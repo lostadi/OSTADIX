@@ -131,6 +131,11 @@ impl Model {
                 MachineOperation::ReadRegister { view } | MachineOperation::ReadFlags { view } => {
                     Some(self.register(*view)?)
                 }
+                MachineOperation::AdjustStack { bytes } => {
+                    let address = (self.register(rsp())? as u64).wrapping_add_signed(*bytes);
+                    self.gpr(X86Gpr::Rsp, u128::from(address));
+                    None
+                }
                 MachineOperation::WriteRegister { view, value, mode } => {
                     let (_, n) = self.value(*value)?;
                     self.write(*view, n, *mode)?;
@@ -175,6 +180,7 @@ impl Model {
                     Some(match kind {
                         BinaryKind::WrappingAdd => a.wrapping_add(c) & mask(bits),
                         BinaryKind::WrappingSub => a.wrapping_sub(c) & mask(bits),
+                        BinaryKind::WrappingMul => a.wrapping_mul(c) & mask(bits),
                         BinaryKind::And => a & c,
                         BinaryKind::Or => a | c,
                         BinaryKind::Xor => a ^ c,
@@ -643,7 +649,8 @@ fn call_and_indirect_control_do_not_fabricate_signatures_or_replay_pc() {
     .unwrap_err()
     .to_string()
     .contains("target-set"));
-    let p = profile();
+    let mut p = profile();
+    p.features.push(StateFeature::CetShadowStack);
     let mut ids = LiftIds::new(1, 1);
     let mut code = vec![];
     let error = {
@@ -656,7 +663,7 @@ fn call_and_indirect_control_do_not_fabricate_signatures_or_replay_pc() {
     assert_eq!(error.source_item, 77);
     assert_eq!(
         error.reason,
-        "x86 RET stack/CET return protocol is not represented"
+        "x86 RET shadow stack protocol is not represented"
     );
     assert!(code.is_empty());
     assert!(!code.iter().any(|i|matches!(&i.operation,MachineOperation::WriteRegister{view,..}
@@ -667,15 +674,237 @@ fn call_and_indirect_control_do_not_fabricate_signatures_or_replay_pc() {
         .contains("RET immediate"));
 }
 
+const SHIFT_INPUTS: [u64; 10] = [
+    0,
+    1,
+    u64::MAX,
+    0xaaaa_aaaa_aaaa_aaaa,
+    0x5555_5555_5555_5555,
+    0x8000_0000_0000_0000,
+    0x4000_0000_0000_0000,
+    0x0123_4567_89ab_cdef,
+    0x7fff_ffff_7fff_7f7f,
+    0xfeed_f00d_8000_8080,
+];
+
+fn shift_observation(
+    code: &[MachineInstruction],
+    input: u64,
+    flags: u128,
+    valid: u128,
+) -> (u64, u128, u128) {
+    let mut state = Model::initialized();
+    state.gpr(X86Gpr::Rax, input.into());
+    state.registers.insert(PhysicalRegister::X86Flags, flags);
+    state.flags_valid = valid;
+    state.execute(code).unwrap();
+    let result = state.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rax }];
+    (
+        result as u64,
+        state.flags() & state.flags_valid,
+        state.flags_valid,
+    )
+}
+
 #[test]
-fn shifts_are_explicitly_unmet_instead_of_preserving_undefined_flags() {
-    for op in [
-        X86Opcode::ShiftLeft,
-        X86Opcode::ShiftRight,
-        X86Opcode::ShiftArithmeticRight,
-        X86Opcode::RotateLeft,
-        X86Opcode::RotateRight,
+fn every_immediate_shift_matches_repeated_single_bit_steps() {
+    for op in ["shl", "sal", "shr", "sar"] {
+        for (reg, n, offset) in [
+            ("al", 8, 0),
+            ("ah", 8, 8),
+            ("ax", 16, 0),
+            ("eax", 32, 0),
+            ("rax", 64, 0),
+        ] {
+            let sign = 1u128 << (n - 1);
+            for imm in 0..=255 {
+                let text = format!("{op} ${imm}, %{reg}");
+                let (_, code) = instruction_stream(&text).unwrap();
+                let count = imm % if n == 64 { 64 } else { 32 };
+                if imm == 1 {
+                    assert_eq!(instruction_stream(&format!("{op} %{reg}")).unwrap().1, code);
+                }
+                for (i, input) in SHIFT_INPUTS.into_iter().enumerate() {
+                    let raw = u128::from(input);
+                    let before = (raw >> offset) & mask(n);
+                    let mut value = before;
+                    let mut carry = 0;
+                    for _ in 0..count {
+                        if matches!(op, "shl" | "sal") {
+                            carry = u128::from(value & sign != 0);
+                            value = (value * 2) & mask(n);
+                        } else {
+                            carry = value & 1;
+                            value = (value / 2) | if op == "sar" { value & sign } else { 0 };
+                        }
+                    }
+                    let answer = if n == 32 {
+                        value
+                    } else {
+                        (raw & !(mask(n) << offset)) | (value << offset)
+                    };
+                    let incoming = if i % 2 == 0 { FLAGS } else { 0 };
+                    let flags_in = if i % 3 == 0 { FLAGS } else { 0 };
+                    let mut valid = flags_in;
+                    let mut flags = incoming;
+                    if count != 0 {
+                        valid = (1 << SF) | (1 << ZF) | (1 << PF);
+                        if count < n || op == "sar" {
+                            valid |= 1 << CF;
+                        }
+                        if count == 1 {
+                            valid |= 1 << OF;
+                        }
+                        // A one-step SAR preserves the sign. SHR's new sign
+                        // is zero. For all three operations OF is sign change.
+                        flags = (carry << CF)
+                            | (u128::from(value & sign != 0) << SF)
+                            | (u128::from((before & sign) != (value & sign)) << OF)
+                            | (u128::from(value == 0) << ZF)
+                            | (u128::from((value as u8).count_ones().is_multiple_of(2)) << PF);
+                    }
+                    assert_eq!(
+                        shift_observation(&code, input, incoming, flags_in),
+                        (answer as u64, flags & valid, valid),
+                        "{text} input={input:#x}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn shift_counts_and_destinations_must_be_supported_and_unambiguous() {
+    for text in [
+        "shr %cl, %rax",
+        "sal %cl, %eax",
+        "sar %cl, %al",
+        "shl %dl, %al",
+        "shl $-1, %rax",
+        "shr $256, %ax",
+        "sar $label, %rbx",
+        "shl $1, %rsp",
+        "shl $0, %esp",
+        "shr %sp",
+        "sar %spl",
+        "shr $1, (%rdi)",
+        "shlq (%rdi)",
+        "shr $3, %xmm1",
+        "sarq $1, %eax",
+        "shlb $2, %rax",
+        "sarl %ax",
+        "sal $1",
+        "shl $1, $2",
+        "shl 1, %rax",
+        "shl $1, %rax, %rdx",
+        "rol $1, %rax",
+        "ror %rdi",
     ] {
+        assert!(instruction_flow(text).is_err(), "{text}");
+    }
+    for (operation, width, spelling) in [
+        (X86Opcode::ShiftLeft, Some(64), "sarq"),
+        (X86Opcode::ShiftRight, None, "shrq"),
+        (X86Opcode::ShiftArithmeticRight, Some(64), "addq"),
+        (X86Opcode::Add, Some(64), "shlq"),
+    ] {
+        assert!(lift(
+            operation,
+            width,
+            spelling,
+            &[imm(1), reg(X86Gpr::Rax, 64, 0)]
+        )
+        .is_err());
+    }
+    let mut state = Model::initialized();
+    state.gpr(X86Gpr::R8, mask(64));
+    state
+        .execute(&instruction_stream("sall $32, %r8d").unwrap().1)
+        .unwrap();
+    assert_eq!(
+        state.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::R8 }],
+        mask(32)
+    );
+}
+
+#[test]
+fn shifts_invalidate_the_flags_later_conditions_must_not_consume() {
+    for (shift, condition, defined) in [
+        ("shlb $8, %ah", "setc", false),
+        ("shrw $17, %ax", "setc", false),
+        ("sarb $31, %al", "setc", true),
+        ("shl $2, %rax", "seto", false),
+        ("sarl $33, %eax", "seto", true),
+        ("shrq $63, %rax", "setz", true),
+    ] {
+        let mut state = Model::initialized();
+        state.gpr(X86Gpr::Rax, 0x1234_5678_9876_5432);
+        state
+            .execute(&instruction_stream(shift).unwrap().1)
+            .unwrap();
+        assert!(state.register(flag(AF)).is_err());
+        state.values.clear();
+        let result = state.execute(&instruction_stream(&format!("{condition} %al")).unwrap().1);
+        if defined {
+            result.unwrap();
+        } else {
+            assert!(result.unwrap_err().contains("undefined x86 flag"));
+        }
+    }
+}
+
+// Compare only architecturally defined flags. The portable test checks their
+// exact validity mask independently. The operand and count here are literals.
+#[test]
+#[cfg(all(target_arch = "x86_64", target_os = "linux", not(miri)))]
+fn native_immediate_shifts_match_results_and_defined_flags() {
+    macro_rules! check {
+        ($text:literal) => {{
+            let (_,code)=instruction_stream($text).unwrap();
+            for input in SHIFT_INPUTS {
+                let (before,after,actual):(u64,u64,u64);
+                // SAFETY: only declared register operands, a fixed integer shift,
+                // and two PUSHFQ snapshots each immediately popped into an output.
+                unsafe {
+                    std::arch::asm!(
+                        "cmpq $1, %rax", "pushfq", "popq %rcx",
+                        $text,
+                        "pushfq", "popq %rdx",
+                        inout("rax") input => actual,
+                        out("rcx") before,
+                        out("rdx") after,
+                        options(att_syntax),
+                    );
+                }
+                let (value,flags,valid)=shift_observation(&code,input,u128::from(before)&FLAGS,FLAGS);
+                assert_eq!((actual,u128::from(after)&valid),(value,flags),"{} {input:#x}",$text);
+            }
+        }};
+    }
+    check!("shr %rax");
+    check!("shl $0, %rax");
+    check!("shl $8, %rax");
+    check!("shl $32, %rax");
+    check!("shl $63, %rax");
+    check!("sar $54, %rax");
+    check!("sar $62, %rax");
+    check!("shr $8, %rax");
+    check!("salq $65, %rax");
+    check!("shll $0, %eax");
+    check!("sarl $32, %eax");
+    check!("shrl $33, %eax");
+    check!("shlw $16, %ax");
+    check!("shrw $31, %ax");
+    check!("sarw $31, %ax");
+    check!("salb $1, %ah");
+    check!("shrb $8, %ah");
+    check!("sarb $255, %al");
+}
+
+#[test]
+fn rotates_remain_explicitly_unmet() {
+    for op in [X86Opcode::RotateLeft, X86Opcode::RotateRight] {
         assert!(
             lift(op, Some(64), "shift", &[imm(1), reg(X86Gpr::Rax, 64, 0)])
                 .unwrap_err()
@@ -711,4 +940,777 @@ fn adc_consumes_defined_cf_and_sets_all_six_flags() {
         assert!(s.execute(&code).unwrap_err().contains("undefined x86 flag"));
         assert!(lift(X86Opcode::AddWithCarry, None, "add", &args).is_err());
     }
+}
+
+// Exercise the real configured-byte reader and dispatcher. Separate the
+// independent width expectations below from the decoder's mnemonic table.
+fn instruction_stream(text: &str) -> Result<(syntax::Opcode, Vec<MachineInstruction>), String> {
+    let (opcode, flow, code) = instruction_flow(text)?;
+    assert_eq!(flow, LiftFlow::Continue);
+    Ok((opcode, code))
+}
+
+fn instruction_flow(text: &str) -> Result<(syntax::Opcode, LiftFlow, Vec<MachineInstruction>), String> {
+    use super::super::native_machine_ir::{
+        ArtifactIdentity, MachineInputForm, SourceFile, SourceWitness, SOURCE_FORMAT,
+    };
+    use super::super::{native_machine_lift_dispatch::lift_instruction, Target};
+    use sha2::{Digest, Sha256};
+
+    let target = Target::X86_64UnknownNone;
+    let p = profile();
+    let identity = |b: &[u8]| ArtifactIdentity {
+        bytes: b.len() as u64,
+        sha256: hex::encode(Sha256::digest(b)),
+    };
+    let data = text.as_bytes();
+    let witness = SourceWitness {
+        format: SOURCE_FORMAT.into(),
+        input_form: MachineInputForm::ConfiguredAssemblyText,
+        unit_id: "test/instruction.s".into(),
+        files: vec![SourceFile {
+            id: 1,
+            logical_path: "instruction.s".into(),
+            identity: identity(data),
+        }],
+        decoded_assembly: identity(data),
+        build_configuration: identity(b"test"),
+        frontend_event: identity(b"test"),
+    };
+    let parsed =
+        syntax::inventory::select_identity_mapped_source(data, data, 1, &witness, &p, target)
+            .and_then(|floor| floor.read(target))
+            .map_err(|e| e.to_string())?;
+    if !parsed.syntax_supported || parsed.records.len() != 1 {
+        return Err(format!("syntax: {:?}", parsed.problems));
+    }
+    let syntax::Syntax::Instruction { opcode, .. } = parsed.records[0].syntax else {
+        return Err("expected one instruction".into());
+    };
+    let mut code = Vec::new();
+    let mut ids = LiftIds::new(0, 1);
+    let mut b = BlockLifter::new(&p, 0, 0, &mut ids, &mut code);
+    let flow = lift_instruction(&parsed, 0, &mut b).map_err(|e| e.to_string())?;
+    for (i, op) in code.iter().enumerate() {
+        assert_eq!((op.source_item, op.state_in, op.state_out), (0, i, i + 1));
+    }
+    Ok((opcode, flow, code))
+}
+
+fn arithmetic_flag_inputs() -> impl Iterator<Item = u128> {
+    (0..=FLAGS).filter(|flags| flags & !FLAGS == 0)
+}
+
+#[test]
+fn setcc_aliases_require_exact_flag_dependencies() {
+    use Condition::*;
+    for (suffixes, condition, required) in [
+        ("e z", Equal, 1 << ZF),
+        ("ne nz", NotEqual, 1 << ZF),
+        ("a nbe", Above, (1 << CF) | (1 << ZF)),
+        ("ae nb nc", AboveEqual, 1 << CF),
+        ("b c nae", Below, 1 << CF),
+        ("be na", BelowEqual, (1 << CF) | (1 << ZF)),
+        ("g nle", Greater, (1 << SF) | (1 << OF) | (1 << ZF)),
+        ("ge nl", GreaterEqual, (1 << SF) | (1 << OF)),
+        ("l nge", Less, (1 << SF) | (1 << OF)),
+        ("le ng", LessEqual, (1 << SF) | (1 << OF) | (1 << ZF)),
+        ("o", Overflow, 1 << OF),
+        ("no", NoOverflow, 1 << OF),
+        ("s", Sign, 1 << SF),
+        ("ns", NoSign, 1 << SF),
+        ("p pe", Parity, 1 << PF),
+        ("np po", NoParity, 1 << PF),
+    ] {
+        for suffix in suffixes.split_whitespace() {
+            let text = format!("set{suffix} %al");
+            let (opcode, code) = instruction_stream(&text).unwrap();
+            assert_eq!(
+                opcode,
+                syntax::Opcode::X86 {
+                    operation: X86Opcode::SetCondition(condition),
+                    width: Some(8),
+                }
+            );
+            for bit in [CF, PF, AF, ZF, SF, OF] {
+                let mut model = Model::initialized();
+                model.flags_valid &= !(1 << bit);
+                let result = model.execute(&code);
+                if required & (1u128 << bit) != 0 {
+                    assert!(result.unwrap_err().contains("undefined x86 flag"), "{text}");
+                } else {
+                    result.unwrap();
+                }
+            }
+            for flags in arithmetic_flag_inputs() {
+                let set = |i| flags & (1u128 << i) != 0;
+                let (c, z, s, o, p) = (set(CF), set(ZF), set(SF), set(OF), set(PF));
+                let expected = match condition {
+                    Equal => z,
+                    NotEqual => !z,
+                    Above => !c && !z,
+                    AboveEqual => !c,
+                    Below => c,
+                    BelowEqual => c || z,
+                    Greater => !z && s == o,
+                    GreaterEqual => s == o,
+                    Less => s != o,
+                    LessEqual => z || s != o,
+                    Overflow => o,
+                    NoOverflow => !o,
+                    Sign => s,
+                    NoSign => !s,
+                    Parity => p,
+                    NoParity => !p,
+                };
+                let mut model = Model::initialized();
+                model.registers.insert(PhysicalRegister::X86Flags, flags);
+                model.gpr(X86Gpr::Rax, 0xface_feed_dead_beef);
+                model.execute(&code).unwrap();
+                assert_eq!(
+                    model.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rax }],
+                    0xface_feed_dead_be00 | u128::from(expected),
+                    "{text} flags {flags:#x}"
+                );
+                assert_eq!((model.flags(), model.flags_valid), (flags, FLAGS));
+            }
+        }
+    }
+}
+
+#[test]
+fn setcc_writes_only_the_selected_register_or_memory_byte() {
+    for (text, register, expected) in [
+        ("setp %dl", X86Gpr::Rdx, 0x1234_5601),
+        ("setnp %cl", X86Gpr::Rcx, 0x1234_5600),
+        ("setp %ah", X86Gpr::Rax, 0x1234_0178),
+        ("setnp %r12b", X86Gpr::R12, 0x1234_5600),
+        ("setp %sil", X86Gpr::Rsi, 0x1234_5601),
+    ] {
+        let (_, code) = instruction_stream(text).unwrap();
+        let mut model = Model::initialized();
+        model.registers.insert(PhysicalRegister::X86Flags, 1 << PF);
+        model.gpr(register, 0x1234_5678);
+        model.execute(&code).unwrap();
+        assert_eq!(
+            model.registers[&PhysicalRegister::X86Gpr { name: register }],
+            expected
+        );
+    }
+    let (_, code) = instruction_stream("setne -1(%rsp,%rax,2)").unwrap();
+    let mut model = Model::initialized();
+    model.gpr(X86Gpr::Rsp, 0x100);
+    model.gpr(X86Gpr::Rax, 2);
+    model.memory.extend([(0x102, 0xaa), (0x104, 0xbb)]);
+    model.execute(&code).unwrap();
+    assert_eq!(
+        model.memory,
+        BTreeMap::from([(0x102, 0xaa), (0x103, 1), (0x104, 0xbb)])
+    );
+}
+
+#[test]
+fn setcc_rejects_wrong_spelling_width_and_unbound_destinations() {
+    for text in [
+        "sete",
+        "sete %al, %bl",
+        "setbad %al",
+        "setw %al",
+        "set %al",
+        "setne $1",
+        "setbe %ax",
+        "setb %ecx",
+        "setl %rax",
+        "seto %xmm0",
+        "sets %spl",
+        "setc *%al",
+        "setae (%eax)",
+        "setne (%rip)",
+        "setle x@GOTPCREL(%rip)",
+        "sete %fs:0(%rax)",
+        "setp (%r8,%rsp,2)",
+    ] {
+        assert!(instruction_stream(text).is_err(), "{text}");
+    }
+    let set = X86Opcode::SetCondition(Condition::Below);
+    for (op, width, name) in [
+        (set, None, "setb"),
+        (set, Some(16), "setb"),
+        (set, Some(8), "setbe"),
+        (set, Some(8), "jb"),
+        (X86Opcode::Push, Some(8), "setb"),
+    ] {
+        assert!(lift(op, width, name, &[reg(X86Gpr::Rax, 8, 0)]).is_err());
+    }
+}
+
+// Compare known instruction literals on native Linux x86-64. The portable
+// truth-table test above also covers combinations a CMP cannot produce.
+#[cfg(all(target_arch = "x86_64", target_os = "linux", not(miri)))]
+#[test]
+fn native_setcc_after_cmp_matches_lifted_bytes_and_flags() {
+    const SEED: u64 = 0xfeed_face_cafe_baff;
+    macro_rules! check {
+        ($name:literal) => {{
+            let (_,code) = instruction_stream(concat!($name," %dl")).unwrap();
+            let mut outputs = [0u64; FLAGS as usize + 1];
+            for flags in arithmetic_flag_inputs() {
+                let mut state = Model::initialized();
+                state.gpr(X86Gpr::Rdx,u128::from(SEED));
+                state.registers.insert(PhysicalRegister::X86Flags,flags);
+                state.execute(&code).unwrap();
+                outputs[flags as usize] = state.registers[&PhysicalRegister::X86Gpr{name:X86Gpr::Rdx}] as u64;
+            }
+            for a in 0..=255u64 {
+                for b in 0..=255u64 {
+                    let (before,after,actual): (u64,u64,u64);
+                    // SAFETY: fixed CMP and SETcc use only declared registers.
+                    // Both PUSHFQ snapshots are immediately popped into outputs.
+                    unsafe {
+                        std::arch::asm!(
+                            "cmp al, cl",
+                            "pushfq", "pop rax",
+                            concat!($name, " dl"),
+                            "pushfq", "pop rcx",
+                            inout("rax") a => before,
+                            inout("rcx") b => after,
+                            inout("rdx") SEED => actual,
+                        );
+                    }
+                    let index = (before & FLAGS as u64) as usize;
+                    assert_eq!((actual, after & FLAGS as u64), (outputs[index], index as u64),
+                        "{} cmp {a:#x}, {b:#x}", $name);
+                }
+            }
+        }};
+    }
+    check!("sete");
+    check!("setne");
+    check!("setb");
+    check!("setbe");
+    check!("seta");
+    check!("setae");
+    check!("setg");
+    check!("setge");
+    check!("setl");
+    check!("setle");
+    check!("seto");
+    check!("setno");
+    check!("sets");
+    check!("setns");
+    check!("setp");
+    check!("setnp");
+}
+
+#[test]
+fn extending_moves_resolve_both_widths_and_preserve_flags() {
+    use ExtensionKind::{SignExtend as S, ZeroExtend as Z};
+    for (kind, source_bits, bits, names) in [
+        (S, 8, 16, "movsbw movsb movsx"),
+        (S, 8, 32, "movsbl movsb movsx"),
+        (S, 8, 64, "movsbq movsb movsx"),
+        (S, 16, 32, "movswl movsw movsx"),
+        (S, 16, 64, "movswq movsw movsx"),
+        (S, 32, 64, "movslq movsl movsx movsxd"),
+        (Z, 8, 16, "movzbw movzb movzx"),
+        (Z, 8, 32, "movzbl movzb movzx"),
+        (Z, 8, 64, "movzbq movzb movzx"),
+        (Z, 16, 32, "movzwl movzw movzx"),
+        (Z, 16, 64, "movzwq movzw movzx"),
+    ] {
+        let src = match source_bits {
+            8 => "%al",
+            16 => "%ax",
+            _ => "%eax",
+        };
+        let dst = match bits {
+            16 => "%ax",
+            32 => "%eax",
+            _ => "%rax",
+        };
+        for name in names.split_whitespace() {
+            // Bare MOVSX/MOVZX have no source-width suffix for a memory operand.
+            let sources: &[&str] = if matches!(name, "movsx" | "movzx") {
+                &[src]
+            } else {
+                &[src, "(%rax)"]
+            };
+            for &source in sources {
+                let text = format!("{name} {source}, {dst}");
+                let (opcode, code) =
+                    instruction_stream(&text).unwrap_or_else(|e| panic!("{text}: {e}"));
+                assert_eq!(
+                    opcode,
+                    syntax::Opcode::X86 {
+                        operation: X86Opcode::MoveExtend { kind, source_bits },
+                        width: Some(bits),
+                    }
+                );
+                let sign = 1 << (source_bits - 1);
+                for n in [0, 1, sign - 1, sign, sign + 1, mask(source_bits)] {
+                    let mut state = Model::initialized();
+                    let old = 0xfedc_ba98_7654_3210 & !mask(source_bits) | n;
+                    state.gpr(X86Gpr::Rax, old);
+                    state.registers.insert(PhysicalRegister::X86Flags, FLAGS);
+                    // A larger-than-requested load would touch uninitialized bytes.
+                    if source != src {
+                        for i in 0..source_bits / 8 {
+                            state
+                                .memory
+                                .insert(old as u64 + u64::from(i), (n >> (8 * i)) as u8);
+                        }
+                    }
+                    let before = state.memory.clone();
+                    state.execute(&code).unwrap();
+                    let extended = match (kind, source_bits) {
+                        (S, 8) => n as i8 as i64 as u128,
+                        (S, 16) => n as i16 as i64 as u128,
+                        (S, 32) => n as i32 as i64 as u128,
+                        _ => n,
+                    };
+                    let preserved = if bits == 16 { old & !0xffff } else { 0 };
+                    let expected = preserved | (extended & mask(bits));
+                    assert_eq!(
+                        state.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rax }],
+                        expected,
+                        "{text}"
+                    );
+                    assert_eq!(state.memory, before);
+                    assert_eq!((state.flags(), state.flags_valid), (FLAGS, FLAGS));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn extending_moves_observe_high_bytes_and_stack_relative_sources() {
+    for (text, expected) in [
+        ("movsbl %ah, %eax", 0xffff_ff80),
+        ("movzx %ah, %ax", 0x1234_5678_abcd_0080),
+        ("movzbl %cl, %eax", 0x81),
+        ("movsbq %r9b, %rax", 0xffff_ffff_ffff_ff82),
+        ("movzwl -10(%rsp), %eax", 0xf123),
+        ("movsxd -2(%rsp,%rcx,2), %rax", 0xffff_ffff_8000_0102),
+    ] {
+        let (_, code) = instruction_stream(text).unwrap();
+        let mut state = Model::initialized();
+        state.gpr(X86Gpr::Rax, 0x1234_5678_abcd_80ff);
+        state.gpr(X86Gpr::R9, 0x82);
+        state.gpr(X86Gpr::Rcx, 0x81);
+        state.gpr(X86Gpr::Rsp, 0x200);
+        state.memory.extend([
+            (0x1f6, 0x23),
+            (0x1f7, 0xf1),
+            (0x300, 2),
+            (0x301, 1),
+            (0x302, 0),
+            (0x303, 0x80),
+        ]);
+        state.execute(&code).unwrap();
+        assert_eq!(
+            state.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rax }],
+            expected,
+            "{text}"
+        );
+        assert_eq!(
+            state.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rsp }],
+            0x200
+        );
+    }
+}
+
+#[test]
+fn extending_moves_reject_ambiguous_illegal_or_misbound_operands() {
+    for text in [
+        "movzx (%rax), %eax",
+        "movsx (%rax), %rax",
+        "movsxd %ax, %rax",
+        "movsxd %eax, %eax",
+        "movzx %eax, %rax",
+        "movzlq %eax, %rax",
+        "movsb",
+        "movsw (%rsi), (%rdi)",
+        "movsd %xmm0, %xmm1",
+        "movzbl %ax, %eax",
+        "movzbl %al, %rax",
+        "movswl %ax, %ax",
+        "movzbl %al, (%rax)",
+        "movzwq %xmm1, %rax",
+        "movzx %rip, %rax",
+        "movsbl $1, %eax",
+        "movsbl *(%rax), %eax",
+        "movzx %al",
+        "movzx %ah, %rax",
+        "movsbq %bh, %rcx",
+        "movzbw %ah, %r8w",
+        "movsbl %al, %esp",
+        "movsxd %eax, %rsp",
+        "movzbw %bl, %sp",
+        "movzbl %fs:0(%rax), %eax",
+        "movslq 8(%rip), %rax",
+        "movsxd ref@GOTPCREL(%rip), %rax",
+        "movzwq 2147483648(%rax), %rax",
+        "movzbl (%rax,%rsp), %eax",
+    ] {
+        assert!(instruction_stream(text).is_err(), "{text}");
+    }
+    let op = X86Opcode::MoveExtend {
+        kind: ExtensionKind::ZeroExtend,
+        source_bits: 8,
+    };
+    let operands = [reg(X86Gpr::Rax, 8, 0), reg(X86Gpr::Rax, 32, 0)];
+    for (operation, bits, spelling) in [
+        (op, Some(32), "movsbl"),
+        (op, None, "movzx"),
+        (op, Some(64), "movzbl"),
+        (op, Some(32), "mov"),
+        (X86Opcode::Move, Some(32), "movzbl"),
+        (
+            X86Opcode::MoveExtend {
+                kind: ExtensionKind::Truncate,
+                source_bits: 8,
+            },
+            Some(32),
+            "movzbl",
+        ),
+        (
+            X86Opcode::MoveExtend {
+                kind: ExtensionKind::ZeroExtend,
+                source_bits: 16,
+            },
+            Some(32),
+            "movzbl",
+        ),
+    ] {
+        assert!(lift(operation, bits, spelling, &operands).is_err());
+    }
+}
+
+const IMUL_WORDS: [u64; 17] = [
+    0,
+    1,
+    2,
+    u64::MAX,
+    u64::MAX - 1,
+    0x7fff,
+    0x8000,
+    0xffff,
+    0x1_0000,
+    0x7fff_ffff,
+    0x8000_0000,
+    0xffff_ffff,
+    0x1_0000_0000,
+    0x7fff_ffff_ffff_ffff,
+    0x8000_0000_0000_0000,
+    0x8000_0000_0000_0001,
+    0xfeed_5eed_dead_beef,
+];
+
+fn imul_result(code: &[MachineInstruction], a: u64, b: u64) -> (u64, u8, u8) {
+    let mut state = Model::initialized();
+    state.gpr(X86Gpr::Rax, a.into());
+    state.gpr(X86Gpr::Rdi, b.into());
+    state.registers.insert(PhysicalRegister::X86Flags, FLAGS);
+    state.flags_valid = 0;
+    state.execute(code).unwrap();
+    assert_eq!(state.flags_valid, (1 << CF) | (1 << OF));
+    for i in [PF, AF, ZF, SF] {
+        assert!(state.register(flag(i)).is_err());
+    }
+    let gpr = |name| state.registers[&PhysicalRegister::X86Gpr { name }] as u64;
+    assert_eq!(gpr(X86Gpr::Rdi), b);
+    (
+        gpr(X86Gpr::Rax),
+        state.register(flag(CF)).unwrap() as u8,
+        state.register(flag(OF)).unwrap() as u8,
+    )
+}
+
+#[test]
+fn imul_truncates_signed_products_and_preserves_only_required_upper_bits() {
+    for (text, bits) in [
+        ("imul %rdi, %rax", 64),
+        ("imul %edi, %eax", 32),
+        ("imulw %di, %ax", 16),
+    ] {
+        let (op, code) = instruction_stream(text).unwrap();
+        assert_eq!(
+            op,
+            syntax::Opcode::X86 {
+                operation: X86Opcode::SignedMultiply,
+                width: Some(bits),
+            }
+        );
+        for a in IMUL_WORDS {
+            for b in IMUL_WORDS {
+                // Independent mathematical signed product and range check.
+                let signed = |n: u64| match bits {
+                    16 => i128::from(n as i16),
+                    32 => i128::from(n as i32),
+                    _ => i128::from(n as i64),
+                };
+                let p = signed(a) * signed(b);
+                let bound = 1i128 << (bits - 1);
+                let overflow = u8::from(!(-bound..bound).contains(&p));
+                let out = match bits {
+                    16 => (a & !0xffff) | u64::from(p as u16),
+                    32 => u64::from(p as u32),
+                    _ => p as u64,
+                };
+                assert_eq!(
+                    imul_result(&code, a, b),
+                    (out, overflow, overflow),
+                    "{text} {a:#x} {b:#x}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn imul_reads_inputs_before_aliasing_writes_and_honors_signed_immediates() {
+    for (text, a, b, expected, overflow) in [
+        ("imul %rax, %rax", 17, 0, 289, 0),
+        ("imul $-7, %rax", 3, 0, (-21i64) as u64, 0),
+        (
+            "imulq $-2147483648, %rdi, %rax",
+            7,
+            2,
+            (-4294967296i64) as u64,
+            0,
+        ),
+        (
+            "imull $-1, %edi, %eax",
+            u64::MAX,
+            0x8000_0000,
+            0x8000_0000,
+            1,
+        ),
+        ("imulw $65535, %di, %ax", 0xface_0000, 3, 0xface_fffd, 0),
+    ] {
+        let (_, code) = instruction_stream(text).unwrap();
+        assert_eq!(
+            imul_result(&code, a, b),
+            (expected, overflow, overflow),
+            "{text}"
+        );
+    }
+    for (text, expected) in [
+        ("imul 1(%rax), %rax", (-512i64) as u64),
+        ("imulq $-3, 1(%rax), %rax", 6),
+    ] {
+        let (_, code) = instruction_stream(text).unwrap();
+        let mut state = Model::initialized();
+        state.gpr(X86Gpr::Rax, 256);
+        state.memory.extend((257..).zip((-2i64).to_le_bytes()));
+        let memory = state.memory.clone();
+        state.execute(&code).unwrap();
+        assert_eq!(state.memory, memory);
+        assert_eq!(
+            state.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rax }],
+            u128::from(expected)
+        );
+        assert_eq!(state.flags_valid, (1 << CF) | (1 << OF));
+    }
+}
+
+#[test]
+fn imul_refuses_wide_pair_forms_bad_widths_and_unbound_sources() {
+    for text in [
+        "imul",
+        "imul %rax",
+        "imulq (%rdi)",
+        "imulb %al",
+        "imul %al, %bl",
+        "imul %ah, %r9b",
+        "imulb %al, %bl",
+        "imulq %edi, %eax",
+        "imul %di, %eax",
+        "imul %xmm1, %rax",
+        "imul %rdi, %rsp",
+        "imul %di, %sp",
+        "imul %edi, %esp",
+        "imul %rax, (%rdi)",
+        "imul (%rax), (%rdi)",
+        "imul %rdi, %rax, %rax",
+        "imul $1, $2, %rax",
+        "imul $1, %rax, %rdi, %rsi",
+        "imul $2147483648, %rax",
+        "imulq $-2147483649, %rdi, %rax",
+        "imulw $65536, %ax",
+        "imull $4294967296, %eax",
+        "imul *(%rax), %rdi",
+        "imul 8(%rip), %rdi",
+        "imul %gs:0(%rax), %rax",
+        "imul $unbound, %rdi",
+        "imul (%r8,), %rax",
+        "imul (%r10,,1), %rax",
+        "imul $0B, %rax",
+        "imul -0b, %rax",
+        "imul ref@GOTPCREL(%rip), %rax",
+        "imul 1(%rdi,%rsp,2), %rax",
+    ] {
+        assert!(instruction_stream(text).is_err(), "{text}");
+    }
+    let multiply = X86Opcode::SignedMultiply;
+    let args = [reg(X86Gpr::Rdi, 64, 0), reg(X86Gpr::Rax, 64, 0)];
+    for (op, width, name) in [
+        (multiply, None, "imul"),
+        (multiply, Some(32), "imul"),
+        (multiply, Some(64), "imull"),
+        (multiply, Some(64), "mul"),
+        (X86Opcode::Move, Some(64), "imulq"),
+    ] {
+        assert!(lift(op, width, name, &args).is_err());
+    }
+}
+
+// A local hardware differential control using static instructions only.
+// The four architecturally undefined flags are intentionally unobserved.
+#[cfg(all(target_arch = "x86_64", target_os = "linux", not(miri)))]
+#[test]
+fn native_imul_matches_lifted_destination_carry_and_overflow() {
+    macro_rules! check {
+        ($text:literal) => {{
+            let (_, code) = instruction_stream($text).unwrap();
+            for a in IMUL_WORDS {
+                for b in IMUL_WORDS {
+                    let mut out = a;
+                    let (cf, of): (u8, u8);
+                    // SAFETY: fixed register-only instructions, with all
+                    // inputs, outputs and flag clobbers declared to rustc.
+                    unsafe {
+                        std::arch::asm!(
+                            $text, "setc {cf}", "seto {of}",
+                            cf = lateout(reg_byte) cf, of = lateout(reg_byte) of,
+                            inout("rax") out, in("rdi") b,
+                            options(att_syntax, nostack, nomem),
+                        );
+                    }
+                    assert_eq!(imul_result(&code, a, b), (out, cf, of), "{} {a:#x} {b:#x}", $text);
+                }
+            }
+        }};
+    }
+    check!("imul %rdi, %rax");
+    check!("imul %edi, %eax");
+    check!("imulw %di, %ax");
+    check!("imul $-7, %rax");
+    check!("imulq $-2147483648, %rdi, %rax");
+    check!("imull $-1, %edi, %eax");
+    check!("imulw $-7, %di, %ax");
+}
+
+#[test]
+fn constant_stack_adjustments_preserve_order_and_flags() {
+    for text in ["push %rsp", "pushw %sp", "push %sp", "pushq (%rsp)", "pushw (%rsp)", "pushq $-128"] {
+        let (_, code) = instruction_stream(text).unwrap();
+        let mut model = Model::initialized();
+        let old = 0x100f;
+        model.gpr(X86Gpr::Rsp, old);
+        model.registers.insert(PhysicalRegister::X86Flags, FLAGS);
+        for i in 0..8 {
+            model.memory.insert(old as u64 + i, 0x85);
+        }
+        let bits = if text.starts_with("pushw") || text.ends_with(" %sp") { 16 } else { 64 };
+        let value = if text.contains('(') { 0x8585_8585_8585_8585u128 }
+            else if text.contains('$') { (-128i128) as u128 } else { old };
+        model.execute(&code).unwrap();
+        assert_eq!(model.flags(), FLAGS);
+        assert_eq!(model.register(rsp()).unwrap(), old - u128::from(bits / 8));
+        model.gpr(X86Gpr::Rcx, mask(64));
+        let (_, pop) = instruction_stream(if bits == 16 { "pop %cx" } else { "popq %rcx" }).unwrap();
+        model.execute(&pop).unwrap();
+        assert_eq!(model.register(rsp()).unwrap(), old);
+        assert_eq!(model.flags(), FLAGS);
+        assert_eq!(model.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rcx }],
+            (mask(64) & !mask(bits)) | (value & mask(bits)));
+    }
+    for op in ["addq", "subq"] {
+        for n in [i32::MIN, -129, -1, 0, 127, 128, i32::MAX] {
+            let (_, code) = instruction_stream(&format!("{op} ${n},%rsp")).unwrap();
+            for old in [0, 8, 0xfff8, 1 << 63, mask(64)] {
+                let mut model = Model::initialized();
+                model.gpr(X86Gpr::Rsp, old);
+                model.execute(&code).unwrap();
+                let expected = expected_arithmetic(old, n as u128 & mask(64), 64, op == "subq");
+                assert_eq!((model.register(rsp()).unwrap(), model.flags()), expected);
+            }
+        }
+    }
+    for invalid in ["pushl %eax", "push %eax", "pop (%rsp)", "pop %rsp", "popw %sp",
+                    "addq %rax,%rsp", "sub $1,%esp", "pushq $2147483648", "retw", "ret $8"] {
+        assert!(instruction_flow(invalid).is_err(), "{invalid}");
+    }
+}
+
+// Kept distinct from authored inputs. The separately invoked hardware probe
+// records its own environment and pins. Replay reads its data, never its ELF.
+#[test]
+#[ignore = "requires OCORE_X86_STACK_REPORT and its SHA256 from stack_oracle.py"]
+fn replay_pinned_x86_stack_observations() {
+    use super::super::native_machine_ir::ReturnMechanism;
+    use sha2::{Digest, Sha256};
+    use std::{env, fs, path::PathBuf};
+    let path = PathBuf::from(env::var_os("OCORE_X86_STACK_REPORT").expect("missing stack report"));
+    let report = fs::read(&path).unwrap();
+    assert_eq!(hex::encode(Sha256::digest(&report)), env::var("OCORE_X86_STACK_REPORT_SHA256").unwrap());
+    let report: serde_json::Value = serde_json::from_slice(&report).unwrap();
+    assert_eq!(report["status"], "STACK_ORACLE_MATCH");
+    assert_eq!(report["host"]["isa"], "x86_64");
+    assert_eq!(report["row_format"], "<16Q");
+    assert_eq!(report["flag_mask"], FLAGS as u64);
+    assert_eq!(report["cases"], 1650);
+    assert_eq!(report["negative_controls"].as_array().unwrap().len(), 12);
+    assert!(report["failures"].as_array().unwrap().is_empty());
+    let read = |name: &str| {
+        let input = path.with_file_name(name).canonicalize().unwrap();
+        let data = fs::read(&input).unwrap();
+        let pins = report["files"].as_array().unwrap().iter().filter(|pin| pin["path"] == input.to_str().unwrap()).collect::<Vec<_>>();
+        assert_eq!(pins.len(), 1);
+        assert_eq!(pins[0]["bytes"], data.len());
+        assert_eq!(pins[0]["sha256"], hex::encode(Sha256::digest(&data)));
+        data
+    };
+    let workload = read("inputs.json");
+    assert_eq!(hex::encode(Sha256::digest(&workload)), "120563314b977577a684e0fbdbfa02e026b34fa7d3ee527a2bdb6124adbbea5d");
+    let inputs: Vec<serde_json::Value> = serde_json::from_slice(&workload).unwrap();
+    let bytes = read("hardware.stdout");
+    assert_eq!(inputs.len(), 1650);
+    assert_eq!(bytes.len(), inputs.len() * 128);
+    let mut counts = BTreeMap::new();
+    for (case, row) in inputs.iter().zip(bytes.chunks_exact(128)) {
+        let text = case[0].as_str().unwrap();
+        *counts.entry(text).or_insert(0) += 1;
+        let (_, flow, code) = instruction_flow(text).unwrap();
+        let word = |n: usize| u64::from_le_bytes(row[8*n..8*n+8].try_into().unwrap());
+        let mut state = Model::initialized();
+        state.gpr(X86Gpr::Rsp, word(0).into());
+        state.registers.insert(PhysicalRegister::X86Flags, word(2).into());
+        state.gpr(X86Gpr::Rax, word(4).into());
+        state.gpr(X86Gpr::Rcx, word(6).into());
+        let memory = |start: usize| (0..24usize).map(|i| (word(0) - 8 + i as u64, row[start * 8 + i])).collect::<BTreeMap<u64,u8>>();
+        state.memory = memory(8);
+        state.execute(&code).unwrap();
+        assert_eq!(state.register(rsp()).unwrap(), u128::from(word(1)), "{text}");
+        assert_eq!(state.flags_valid & FLAGS, FLAGS);
+        assert_eq!(state.flags(), u128::from(word(3)) & FLAGS, "{text}");
+        for (name,n) in [(X86Gpr::Rax,5),(X86Gpr::Rcx,7)] {
+            assert_eq!(state.registers[&PhysicalRegister::X86Gpr { name }], u128::from(word(n)), "{text}");
+        }
+        assert_eq!(state.memory, memory(11), "{text}");
+        if text == "ret" {
+            let LiftFlow::ReturnTo { target, mechanism: ReturnMechanism::X86NearRet } = flow else {
+                panic!("missing computed near return")
+            };
+            assert_eq!(state.value(target.id).unwrap(), (64, word(15).into()));
+            assert_eq!(word(14), word(15));
+        } else {
+            assert_eq!(flow, LiftFlow::Continue);
+        }
+    }
+    assert_eq!(counts.remove("ret"), Some(18));
+    assert_eq!(counts.len(), 34);
+    assert!(counts.values().all(|&n| n == 48));
 }

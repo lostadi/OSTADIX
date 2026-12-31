@@ -24,7 +24,7 @@ const OF: u16 = 11;
 #[derive(Clone, Copy)]
 enum Place { Register(RegisterView), Memory(Scalar) }
 
-fn mask(bits: u16) -> u128 { (1u128 << bits) - 1 }
+fn mask(bits: u16) -> u128 { u128::MAX >> (128 - bits) }
 fn flag(bit: u16) -> RegisterView {
     RegisterView { register: PhysicalRegister::X86Flags, low_bit: bit, bits: 1 }
 }
@@ -216,6 +216,94 @@ fn logical_flags(result: Scalar, b: &mut BlockLifter) -> Result<(), LiftError> {
     szp(result, b)
 }
 
+// Static GPR shifts only. A variable count would need conditional validity for
+// AF/CF/OF and the zero-count path. Memory RMW is a separate obligation.
+fn shift(
+    op: X86Opcode,
+    selected: Option<u16>,
+    operands: &[Operand],
+    b: &mut BlockLifter,
+) -> Result<(), LiftError> {
+    use X86Opcode::*;
+    let (imm, dst) = match operands {
+        [Operand::Register(dst)] => (1, *dst),
+        [Operand::Immediate(expr), Operand::Register(dst)] => {
+            let value = u8::try_from(fold_integer(expr, b)?)
+                .map_err(|_| b.fail("shift requires an unsigned imm8"))?;
+            (u16::from(value), *dst)
+        }
+        [Operand::Register(_), _] => {
+            return reject(b, "variable shift count requires conditional flag validity")
+        }
+        _ => return reject(b, "shift requires one GPR destination and an optional imm8"),
+    };
+    gpr(dst, b)?;
+    if dst.register == rsp().register || selected.is_some_and(|n| n != dst.bits) {
+        return reject(b, "invalid shift destination or width");
+    }
+    let n = dst.bits;
+    let count = imm & if n == 64 { 63 } else { 31 };
+    let value = b.read_register(dst)?;
+    if count == 0 {
+        // No flag changes, even to undefined flags. EAX and other 32-bit
+        // destinations still zero the upper half of their physical register.
+        return write_place(Place::Register(dst), value, b);
+    }
+
+    // Keep just the non-wrapped bits of the rotation. For saturated SAR,
+    // extending the original sign bit gives the same result as repeated SAR.
+    let result = if count >= n && op != ShiftArithmeticRight {
+        b.constant(n, 0)?
+    } else if op == ShiftLeft {
+        let by = b.constant(n, u128::from(n - count))?;
+        let rotated = b.binary(BinaryKind::RotateRightModuloWidth, value, by)?;
+        let keep = b.constant(n, mask(n) & !mask(count))?;
+        b.binary(BinaryKind::And, rotated, keep)?
+    } else {
+        let amount = count.min(n - 1);
+        let by = b.constant(n, u128::from(amount))?;
+        let rotated = b.binary(BinaryKind::RotateRightModuloWidth, value, by)?;
+        let kept = b.cast(rotated, n - amount, ExtensionKind::Truncate)?;
+        let extension = if op == ShiftArithmeticRight {
+            ExtensionKind::SignExtend
+        } else {
+            ExtensionKind::ZeroExtend
+        };
+        b.cast(kept, n, extension)?
+    };
+    write_place(Place::Register(dst), result, b)?;
+
+    // SHL and SHR leave CF undefined at and beyond the operand width.
+    // SAR continues shifting out copies of the sign bit.
+    if count >= n && op != ShiftArithmeticRight {
+        b.invalidate_register(flag(CF))?;
+    } else {
+        let index = if op == ShiftLeft {
+            n - count
+        } else {
+            (count - 1).min(n - 1)
+        };
+        let carry = bit(value, index, b)?;
+        set_flag(CF, carry, b)?;
+    }
+    if count == 1 {
+        let overflow = match op {
+            ShiftLeft => {
+                let change = b.binary(BinaryKind::Xor, value, result)?;
+                bit(change, n - 1, b)?
+            }
+            ShiftRight => bit(value, n - 1, b)?,
+            ShiftArithmeticRight => b.constant(1, 0)?,
+            _ => return reject(b, "invalid shift operation"),
+        };
+        set_flag(OF, overflow, b)?;
+    } else {
+        b.invalidate_register(flag(OF))?;
+    }
+    b.invalidate_register(flag(AF))?;
+    szp(result, b)
+}
+
 fn condition(c: Condition, b: &mut BlockLifter) -> Result<Scalar, LiftError> {
     use Condition::*;
     match c {
@@ -261,9 +349,58 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
     if mnemonic.is_empty() || mnemonic == "lock" || mnemonic.starts_with("rep") {
         return reject(b, "missing mnemonic or unsupported lock/repetition semantics");
     }
+    if matches!(operation, X86Opcode::ShiftLeft | X86Opcode::ShiftRight | X86Opcode::ShiftArithmeticRight)
+        || ["shl", "sal", "shr", "sar"].iter().any(|stem| mnemonic.starts_with(stem))
+    {
+        let expected = syntax::Opcode::X86 { operation, width: selected_width };
+        if !matches!(syntax::opcode(mnemonic, Architecture::X86_64), Some((op, _, _)) if op == expected) {
+            return reject(b, "shift differs from selected opcode or width");
+        }
+    }
+    if let Some(c) = syntax::x86_set_condition(mnemonic) {
+        if operation != X86Opcode::SetCondition(c) || selected_width != Some(8) {
+            return reject(b, "SETcc spelling differs from selected condition or width");
+        }
+    } else if matches!(operation, X86Opcode::SetCondition(_)) {
+        return reject(b, "missing SETcc condition spelling");
+    }
     if operation == X86Opcode::AddWithCarry && !matches!((mnemonic, selected_width),
         ("adc", None) | ("adcb", Some(8)) | ("adcw", Some(16)) | ("adcl", Some(32)) | ("adcq", Some(64))) {
         return reject(b, "ADC spelling differs from selected width");
+    }
+    if mnemonic.starts_with("imul") || operation == X86Opcode::SignedMultiply {
+        let width = syntax::x86_imul_width(mnemonic, operands).map_err(|why| b.fail(why))?;
+        if operation != X86Opcode::SignedMultiply || selected_width != Some(width) {
+            return reject(b, "IMUL differs from selected opcode or width");
+        }
+    }
+    // Reconcile typed and textual forms in both directions. An unsuffixed
+    // alias still needs REX.W for a 64-bit destination, so use the resolved
+    // width in the AH/BH/CH/DH guard below.
+    if let Some(form) = syntax::x86_extension(mnemonic) {
+        let (expected, bits) = form.resolve(operands).map_err(|why| b.fail(why))?;
+        if operation != expected || selected_width != Some(bits) {
+            return reject(b, "extending move differs from selected opcode or widths");
+        }
+    } else if matches!(operation, X86Opcode::MoveExtend { .. }) {
+        return reject(b, "missing extending move spelling");
+    }
+    // Never let a typed edit substitute a different stack operand width
+    // or operation. The reader supplies unsuffixed forms with width None.
+    let stack_form = match mnemonic {
+        "push" => Some((X86Opcode::Push, None)),
+        "pushq" => Some((X86Opcode::Push, Some(64))),
+        "pushw" => Some((X86Opcode::Push, Some(16))),
+        "pop" => Some((X86Opcode::Pop, None)),
+        "popq" => Some((X86Opcode::Pop, Some(64))),
+        "popw" => Some((X86Opcode::Pop, Some(16))),
+        "ret" => Some((X86Opcode::Return, None)),
+        "retq" => Some((X86Opcode::Return, Some(64))),
+        _ => None,
+    };
+    if (stack_form.is_some() || matches!(operation, X86Opcode::Push | X86Opcode::Pop | X86Opcode::Return))
+        && stack_form != Some((operation, selected_width)) {
+        return reject(b, "stack instruction spelling or width mismatch");
     }
     let mut high = false; let mut rex = selected_width == Some(64);
     for o in operands { let (h, r) = encoding_registers(o); high |= h; rex |= r; }
@@ -272,42 +409,62 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
     match operation {
         Nop => { if !operands.is_empty() || selected_width.is_some() { return reject(b, "unsupported operand/suffix on NOP"); } }
         Return => {
-            if !operands.is_empty() || selected_width.is_some() { return reject(b, "RET immediate/far/width semantics are not admitted"); }
-            return reject(b, "x86 RET stack/CET return protocol is not represented");
+            if !operands.is_empty() { return reject(b, "RET immediate/far/width semantics are not admitted"); }
+            if b.profile().features.contains(&super::native_machine_ir::StateFeature::CetShadowStack) {
+                return reject(b, "x86 RET shadow stack protocol is not represented");
+            }
+            let old_sp = b.read_register(rsp())?;
+            let target = b.load(old_sp, 64, 1)?;
+            b.adjust_x86_stack(8)?;
+            return Ok(LiftFlow::ReturnTo {
+                target,
+                mechanism: super::native_machine_ir::ReturnMechanism::X86NearRet,
+            });
         }
         Jump => return Ok(LiftFlow::Jump(direct_target(operands, b)?)),
         ConditionalJump(c) => {
             let target = direct_target(operands, b)?;
             return Ok(LiftFlow::Branch { condition: condition(c, b)?, target });
         }
-        Call => return reject(b, "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding"),
-        RotateLeft | RotateRight | ShiftLeft | ShiftRight | ShiftArithmeticRight => {
-            return reject(b, "shift/rotate count and undefined-flag semantics are not implemented in this semantic subset");
+        SetCondition(c) => {
+            let [operand] = operands else { return reject(b, "SETcc requires one destination"); };
+            let dst = place(operand, 8, b)?;
+            // Read exactly the same flag bits as Jcc. Do not read the old
+            // destination or alter any flags. The resulting byte is 0 or 1.
+            let test = condition(c, b)?;
+            let byte = b.cast(test, 8, ExtensionKind::ZeroExtend)?;
+            write_place(dst, byte, b)?;
         }
+        Call => return reject(b, "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding"),
+        ShiftLeft | ShiftRight | ShiftArithmeticRight => shift(operation, selected_width, operands, b)?,
+        RotateLeft | RotateRight => return reject(b, "rotate count and flag semantics are not implemented"),
         Push => {
             if operands.len() != 1 { return reject(b, "PUSH requires exactly one operand"); }
-            let n = selected_width.unwrap_or(64);
+            let n = selected_width.unwrap_or(match operands[0] {
+                Operand::Register(v) => v.bits,
+                _ => 64,
+            });
             if ![16, 64].contains(&n) { return reject(b, "PUSH only admits 16/64-bit long-mode operands"); }
             let value = source(&operands[0], n, true, b)?;
             let old_sp = b.read_register(rsp())?;
             let count = b.constant(64, (n / 8) as u128)?;
             let new_sp = b.binary(BinaryKind::WrappingSub, old_sp, count)?;
             // PUSH %rsp captures old %rsp; source address uses old %rsp too.
-            b.write_register(rsp(), new_sp, WriteMode::WholeStorage)?;
+            // Commit SP only after the ordered store succeeds.
             b.store(new_sp, value, 1)?;
+            b.adjust_x86_stack(-i64::from(n / 8))?;
         }
         Pop => {
-            if operands.len() != 1 { return reject(b, "POP requires exactly one operand"); }
-            let n = selected_width.unwrap_or(64);
+            let [Operand::Register(dst)] = operands else {
+                return reject(b, "POP requires a register destination; post-increment memory addressing unsupported");
+            };
+            if dst.register == rsp().register { return reject(b, "POP to SP is not a constant adjustment"); }
+            let n = selected_width.unwrap_or(dst.bits);
             if ![16, 64].contains(&n) { return reject(b, "POP only admits 16/64-bit long-mode operands"); }
             let old_sp = b.read_register(rsp())?;
             let value = b.load(old_sp, n, 1)?;
-            let count = b.constant(64, (n / 8) as u128)?;
-            let new_sp = b.binary(BinaryKind::WrappingAdd, old_sp, count)?;
-            b.write_register(rsp(), new_sp, WriteMode::WholeStorage)?;
-            // A memory destination using %rsp is addressed AFTER increment.
-            // POP %rsp writes the popped value AFTER that increment.
             let dst = place(&operands[0], n, b)?;
+            b.adjust_x86_stack(i64::from(n / 8))?;
             write_place(dst, value, b)?;
         }
         Lea => {
@@ -318,6 +475,47 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             let value = if n == 64 { address } else { b.cast(address, n, ExtensionKind::Truncate)? };
             let dst = place(&operands[1], n, b)?;
             write_place(dst, value, b)?;
+        }
+        SignedMultiply => {
+            let (lhs, rhs, dst) = match operands {
+                [a, c @ Operand::Register(dst)] | [a, c, Operand::Register(dst)] => (a, c, dst),
+                _ => return reject(b, "IMUL requires a GPR destination"),
+            };
+            if dst.register == rsp().register {
+                return reject(b, "SP writes require separate state realization");
+            }
+            // Read both inputs before writing even when dst is the address base.
+            // The exact signed product fits 2N bits. CF and OF both indicate
+            // that truncation to N and sign extension changed that product.
+            let n = dst.bits;
+            let a = source(lhs, n, true, b)?;
+            let c = source(rhs, n, true, b)?;
+            let x = b.cast(a, 2 * n, ExtensionKind::SignExtend)?;
+            let y = b.cast(c, 2 * n, ExtensionKind::SignExtend)?;
+            let product = b.binary(BinaryKind::WrappingMul, x, y)?;
+            let low = b.cast(product, n, ExtensionKind::Truncate)?;
+            let restored = b.cast(low, 2 * n, ExtensionKind::SignExtend)?;
+            let fits = b.compare(CompareKind::Equal, product, restored)?;
+            let overflow = invert(fits, b)?;
+            write_place(Place::Register(*dst), low, b)?;
+            set_flag(CF, overflow, b)?;
+            set_flag(OF, overflow, b)?;
+            for bit in [PF, AF, ZF, SF] { b.invalidate_register(flag(bit))?; }
+        }
+        MoveExtend { kind, source_bits } => {
+            let [src, Operand::Register(dst)] = operands else {
+                return reject(b, "extending move requires a GPR destination");
+            };
+            gpr(*dst, b)?;
+            if dst.register == rsp().register {
+                return reject(b, "SP writes require separate state realization");
+            }
+            // Read the source at its own width before touching any overlapping
+            // register, including the base of a memory operand. No flags change.
+            let input = place(src, source_bits, b)?;
+            let value = read_place(input, source_bits, b)?;
+            let extended = b.cast(value, dst.bits, kind)?;
+            write_place(Place::Register(*dst), extended, b)?;
         }
         Move | Add | AddWithCarry | Subtract | Xor | And | Or | Compare | Test => {
             if operands.len() != 2 { return reject(b, "binary x86 instruction requires exactly two operands"); }
@@ -336,7 +534,19 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
                     let delta = b.cast(input, n, ExtensionKind::ZeroExtend)?;
                     (b.binary(BinaryKind::WrappingAdd, sum, delta)?, Some(input))
                 } else { (sum, None) };
-                if !matches!(operation, Compare | Test) { write_place(dst, result, b)?; }
+                if matches!(dst, Place::Register(v) if v == rsp()) && matches!(operation, Add | Subtract) {
+                    let Operand::Immediate(imm) = &operands[0] else {
+                        return reject(b, "dynamic stack adjustment unsupported");
+                    };
+                    if !matches!((operation, mnemonic, selected_width),
+                        (Add, "add", None) | (Add, "addq", Some(64)) |
+                        (Subtract, "sub", None) | (Subtract, "subq", Some(64))) {
+                        return reject(b, "stack arithmetic spelling differs from selected operation");
+                    }
+                    // constant_operand already required an encodable signed imm32.
+                    let amount = i64::try_from(fold_integer(imm, b)?).map_err(|_| b.fail("stack immediate overflow"))?;
+                    b.adjust_x86_stack(if operation == Add { amount } else { -amount })?;
+                } else if !matches!(operation, Compare | Test) { write_place(dst, result, b)?; }
                 if matches!(operation, Add | AddWithCarry | Subtract | Compare) {
                     arithmetic_flags(lhs, rhs, result, matches!(operation, Subtract | Compare), carry_in, b)?;
                 }

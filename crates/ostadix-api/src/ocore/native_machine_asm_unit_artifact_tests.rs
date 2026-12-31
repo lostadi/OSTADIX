@@ -1,6 +1,6 @@
 //! Authored source-only artifact controls; no original capture or ISA execution.
 use super::*;
-use super::super::native_machine_asm_unit::tests::{fixture, Fixture};
+use super::super::native_machine_asm_unit::tests::{fixture, fixture_for, Fixture};
 use super::super::native_machine_ir::{BinaryKind, MachineOperation};
 
 fn encode(f: &Fixture) -> Vec<u8> {
@@ -11,7 +11,7 @@ fn encode(f: &Fixture) -> Vec<u8> {
         unit_selection: &f.whole,
         unit_inventory_json: &f.unit_raw,
         body_floors: &[BodyFloor { body: 0, inventory_json: &f.body_raw }],
-        target: Target::Riscv64UnknownNone,
+        target: f.syntax.profile.abi.target(),
     }).unwrap()
 }
 fn read_with(f: &Fixture, raw: &[u8], target: Target) -> Result<ConstructedUnit, ArtifactError> {
@@ -224,5 +224,51 @@ fn failed_constructor_cannot_serialize_a_partial_source_artifact() {
             assert!(failure.issues.iter().any(|issue| issue.body == Some(0) && issue.reason == "missing required body floor"));
         }
         other => panic!("expected original constructor diagnostic, received {other:?}"),
+    }
+}
+
+#[test]
+fn x86_resealed_stack_product_and_overflow_edits_fail_source_reconstruction() {
+    use super::super::native_machine_ir::STACK_CONTROL_FORMAT;
+    let target = Target::X86_64UnknownNone;
+    let fixture = fixture_for(
+        &["push %rdi", "pop %rax", "imul %rdi,%rax", "setc %al", "ret"],
+        target,
+    );
+    let raw = encode(&fixture);
+    let baseline = read_with(&fixture, &raw, target).unwrap();
+    assert_eq!(baseline.unit.bodies[0].contract.format, STACK_CONTROL_FORMAT);
+    assert!(!baseline.report.ordinary_native_admission);
+
+    for edit in 0..3 {
+        let mut envelope = decoded(&raw);
+        let mut typed: super::super::native_machine_unit::MachineUnit =
+            serde_json::from_slice(&envelope.typed_unit.bytes).unwrap();
+        let block = &mut typed.bodies[0].contract.blocks[0];
+        let mut changed = 0;
+        for instruction in &mut block.instructions {
+            match (edit, &mut instruction.operation) {
+                // Preserve the net depth and the near return's final pop.
+                (0, MachineOperation::AdjustStack { bytes })
+                    if instruction.source_item != block.terminator.source_item =>
+                {
+                    *bytes *= 2;
+                }
+                (1, MachineOperation::Binary { kind, .. }) if *kind == BinaryKind::WrappingMul => {
+                    *kind = BinaryKind::WrappingAdd;
+                }
+                (2, MachineOperation::WriteFlags { view, .. }) if view.low_bit == 11 => {
+                    view.low_bit = 7;
+                }
+                _ => continue,
+            }
+            changed += 1;
+        }
+        assert_eq!(changed, if edit == 0 { 2 } else { 1 });
+        envelope.typed_unit = Blob::new(&serde_json::to_vec(&typed).unwrap());
+        refused(
+            read_with(&fixture, &write(&envelope), target).unwrap_err(),
+            "typed unit differs from reconstructed source",
+        );
     }
 }

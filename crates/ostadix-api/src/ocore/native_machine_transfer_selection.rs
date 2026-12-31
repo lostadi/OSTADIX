@@ -52,6 +52,7 @@ fn candidate(arch: Architecture, steps: &[Step]) -> Result<String> {
     for step in steps {
         match step {
             Step::Primitive(i) => match &i.operation {
+                AdjustStack { .. } => bail!("unsupported stack effect in nonlocal transfer"),
                 ReadRegister { view } => regs.push(reg_name(*view)?),
                 WriteRegister { view, .. } => writes.push(reg_name(*view)?),
                 Load { .. } => loads += 1,
@@ -63,6 +64,9 @@ fn candidate(arch: Architecture, steps: &[Step]) -> Result<String> {
                     let mut bytes = [0; 8];
                     bytes[..little_endian.len()].copy_from_slice(little_endian);
                     imm.push(i64::from_le_bytes(bytes));
+                }
+                Binary { kind: BinaryKind::WrappingMul, .. } => {
+                    bail!("multiply outside register transfer profile")
                 }
                 InvalidateRegister { .. } | Binary { .. } | Compare { .. } | Cast { .. } => {}
             },

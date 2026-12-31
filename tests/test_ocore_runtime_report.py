@@ -321,3 +321,121 @@ class ReportViewer(unittest.TestCase):
                 self.write()
                 self.assertRaises(ValueError, viewer.summarize, self.root)
                 obj[field] = old
+
+
+class AssemblyViewer(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.inventory = self.root / "inventory.json"
+        self.ledger = self.root / "native" / "records.jsonl"
+        self.ledger.parent.mkdir()
+        self.units = []
+        self.cases = ["compiler.c", "test/input.c"]
+        counts = dict(records=2, instructions=2, syntax_problems=1, instruction_syntax_unavailable=1,
+                      isolated_lift_rejected=1, isolated_lift_supported=0)
+        for kind in ("reference", "diagnostic"):
+            for case in self.cases:
+                differs = kind == "diagnostic" and case == "test/input.c"
+                self.units.append({
+                    "input": {"unit": f"native/{kind}/{case}.s",
+                              "assembly": {"bytes": 36, "sha256": ("d" if differs else "a") * 64}},
+                    "result": dict(**counts, profile={"architecture": "x86_64"},
+                                   targets=[["native", "native", "native-unknown-none"]], categories={"Instruction": 2},
+                                   coverage=True, syntax_supported=False, unit_admitted=False,
+                                   runtime_accepted=False, compiler_output_routed_through_ocore=False,
+                                   issues=[dict(kind="UnsupportedInstruction", token="rep", reason="unknown"),
+                                           dict(kind="InstructionLift", token="call", reason="needs ABI")],
+                                   sites=[[0, 0, 10, 0], [1, 16, 35, 1]])})
+        self.host = dict(requests=4, recorded=4, failures=[], reader={"exit": 0},
+                         counts={k: n * 4 for k, n in counts.items()})
+        self.data = dict(schema="ostadix.chibicc-cc1-inventory/v1", generated_target="x86_64-sysv",
+                         status="INVENTORIED", inventory_complete=True, plain_char_profile="target-default",
+                         unit_admitted=False, runtime_accepted=False, all_isa_identity_qualified=False,
+                         generated_program_lowered=False, native_execution_qualified=False, failures=[],
+                         compiler_output_routed_through_ocore=False, recorded=4, expected_outputs=4,
+                         comparison_status="FAILED", comparison_failures=["assembly differs"],
+                         comparisons=[dict(left=["native", "reference"], right=["native", "diagnostic"],
+                                           cases=2, differences={"test/input.c": ["assembly"]})],
+                         case_order=self.cases, lanes={"native": self.host})
+        self.write()
+
+    def write(self):
+        raw = b"".join(json.dumps(row).encode() + b"\n" for row in self.units)
+        self.ledger.write_bytes(raw)
+        self.host["reader"]["stdout"] = dict(path="/not/read/records.jsonl", bytes=len(raw),
+                                               sha256=hashlib.sha256(raw).hexdigest())
+        self.inventory.write_text(json.dumps(self.data))
+
+    def invoke(self, *args):
+        return subprocess.run([sys.executable, "-IB", str(VIEWER), str(self.root), *args],
+                              cwd=self.root, text=True, capture_output=True)
+
+    def test_source_filter_preserves_original_failed_comparison(self):
+        cli = self.invoke("--assembly", "--source", "compiler.c", "--json")
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        value = json.loads(cli.stdout)
+        self.assertEqual(value, viewer.inspect_assembly(self.inventory, "compiler.c"))
+        self.assertTrue(value["inspection_only"])
+        self.assertFalse(value["unit_admitted"] or value["compiler_output_routed_through_ocore"])
+        self.assertEqual((value["all_files"], value["selected_files"], value["typed_files"]), (4, 2, 0))
+        self.assertEqual(value["comparison_status"], "FAILED")
+        self.assertEqual(value["comparison_differences"], 1)
+        self.assertEqual([(g["token"], g["sites"]) for g in value["issues"]], [("call", 2), ("rep", 2)])
+        self.assertEqual(value["issues"][0]["first"]["unit"], "native/reference/compiler.c.s")
+        self.assertNotIn("/not/read", cli.stdout)
+        text = self.invoke("--assembly", "--details").stdout
+        self.assertIn("FAILED", text)
+        self.assertIn("bytes [16, 35)", text)
+        self.assertIn("No complete unit was admitted", text)
+
+    def test_disagreeing_verdict_and_missing_pairs_cannot_erase_differences(self):
+        saved = self.data["comparisons"][0]
+        for rows in [[], [saved, saved], [dict(saved, cases=1)], [dict(saved, differences={})],
+                     [dict(saved, right=saved["left"])], [dict(saved, differences={"compiler.c": ["assembly"]})]]:
+            self.data["comparisons"] = rows
+            self.write()
+            self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+        self.data.update(comparisons=[dict(saved, differences={})], comparison_status="HOSTED_MATCH",
+                         comparison_failures=[])
+        self.write()
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+        self.units[-1]["input"]["assembly"]["sha256"] = "a" * 64
+        self.write()
+        self.assertEqual(viewer.inspect_assembly(self.root)["comparison_status"], "HOSTED_MATCH")
+
+    def test_invalid_sites_in_unselected_units_and_false_admission(self):
+        row = self.units[-1]["result"]
+        for key, value in [
+                ("sites", [[0, 0, 10, 0], [0, 0, 10, 0]]),
+                ("sites", [[0, 0, 10, 1], [1, 11, 37, 0]]),
+                ("sites", [[0, 0, 10, 0], [1, 11, 33, 0]]),
+                ("sites", [[0, 0, 10, 0], [1, 11, 33, -1]]),
+                ("isolated_lift_supported", False), ("profile", {"architecture": "rv64"}),
+                ("categories", {"Instruction": 1, "Data": 1}), ("targets", []),
+                ("unit_admitted", True), ("coverage", False), ("runtime_accepted", True)]:
+            with self.subTest(key=key, value=value):
+                old, row[key] = row[key], value
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
+                row[key] = old
+
+    def test_saved_assembly_rejects_unpinned_and_redirected_data(self):
+        self.ledger.write_bytes(self.ledger.read_bytes() + b" ")
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+        self.write()
+        elsewhere = self.ledger.rename(self.root / "other")
+        self.ledger.symlink_to(elsewhere)
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+        self.data["lanes"] = {"../native": self.host}
+        self.inventory.write_text(json.dumps(self.data))
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+
+    def test_malformed_assembly_modes_fail_even_with_json(self):
+        for args in [("--assembly", "--trace", "f"), ("--source", "compiler.c"),
+                     ("--assembly", "--source", "missing.c")]:
+            rejected = self.invoke("--json", *args)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertNotIn("Traceback", rejected.stderr)
+            self.assertEqual(rejected.stdout, "")

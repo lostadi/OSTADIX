@@ -15,6 +15,9 @@ pub const FORMAT: &str = "ocore-machine-body-contract-v2";
 pub const COMPUTED_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v3";
 /// A tail terminal requires a separately held unit target selection.
 pub const DIRECT_TAIL_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v4";
+/// V5 tracks a checked constant stack displacement and an explicit x86-64
+/// near return. Other return mechanisms and tail selections remain separate.
+pub const STACK_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v5";
 pub const SOURCE_FORMAT: &str = "ocore-machine-original-source-claim-v1";
 pub const INVENTORY_FORMAT: &str = "ocore-selected-machine-inventory-contract-v1";
 pub type StateId = usize;
@@ -188,7 +191,7 @@ pub struct SelectedInstructionInventory {
 pub struct Scalar { pub id: ValueId, pub bits: u16 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum BinaryKind { WrappingAdd, WrappingSub, And, Or, Xor, RotateRightModuloWidth }
+pub enum BinaryKind { WrappingAdd, WrappingSub, And, Or, Xor, RotateRightModuloWidth, WrappingMul }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CompareKind { Equal, UnsignedLess }
@@ -204,6 +207,9 @@ pub enum MachineOperation {
     Constant { little_endian: Vec<u8> },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
+    /// V5 only. Add a signed byte delta to the architectural stack pointer
+    /// modulo 2^64. Memory accesses, flags and the branch are separate effects.
+    AdjustStack { bytes: i64 },
     /// Arithmetic flag views only; privileged/control/reserved flags excluded.
     ReadFlags { view: RegisterView },
     WriteFlags { view: RegisterView, value: ValueId },
@@ -229,10 +235,10 @@ pub struct MachineInstruction {
 #[serde(deny_unknown_fields)]
 pub struct Edge { pub target: BlockId, pub arguments: Vec<ValueId> }
 /// Exact architectural return branch class, not a native realization or source proof.
-/// x86 RET is absent until its stack/CET protocol has a typed realization.
+/// X86NearRet describes the plain, 64-bit non-CET protocol only.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum ReturnMechanism { Rv64Jalr, Aarch64Ret }
+pub enum ReturnMechanism { Rv64Jalr, Aarch64Ret, X86NearRet }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "control", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MachineControl {
@@ -240,7 +246,7 @@ pub enum MachineControl {
     Branch { condition: ValueId, on_true: Edge, on_false: Edge },
     /// Legacy v2 structural marker: contains no computed continuation.
     Return { exit: u32 },
-    /// v3 only. The target is an actual defined address-width SSA value.
+    /// v3 and later. The target is an actual defined address-width SSA value.
     /// This represents the target without authenticating its original-source meaning.
     ReturnTo { exit: u32, target: ValueId, mechanism: ReturnMechanism },
     /// Typed future seam, always rejected by this foundation. No ordinary

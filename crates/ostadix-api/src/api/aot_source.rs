@@ -68,6 +68,10 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
         include_str!("../ocore/native_machine_verify.rs"),
     ),
     (
+        "native_machine_stack.rs",
+        include_str!("../ocore/native_machine_stack.rs"),
+    ),
+    (
         "native_machine_asm_reader.rs",
         include_str!("../ocore/native_machine_asm_reader.rs"),
     ),

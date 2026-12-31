@@ -172,6 +172,23 @@ fn explicit_return_selects_real_jalr() {
     assert_eq!(p.byte_size(), 4);
 }
 #[test]
+fn even_unused_multiply_requires_explicit_selection() {
+    let mut ops = ret();
+    ops.push((
+        Some((105, 64)),
+        MachineOperation::Binary {
+            kind: BinaryKind::WrappingMul,
+            lhs: 100,
+            rhs: 101,
+        },
+    ));
+    let (b, i) = fixture(ops, 104);
+    assert!(select_body(&b, &i, Target::Riscv64UnknownNone, ".Ltest")
+        .unwrap_err()
+        .contains("multiply requires an explicit RV64 selection"));
+}
+
+#[test]
 fn changed_return_target_reaches_low_bit_rejection() {
     let (mut b, i) = fixture(ret(), 104);
     assert_eq!((0x1001u64.wrapping_add(0)) & !1, 0x1000);

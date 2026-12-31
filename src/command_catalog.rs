@@ -69,7 +69,7 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read a saved original runtime or compiler acceptance report. Summarize Lua, chibicc or other profiles and trace saved candidate call paths to nonlocal control.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md"),
+    script!("runtime-report", "compiler", "Read a saved original runtime or compiler acceptance report. Trace candidate calls to nonlocal control or inspect compiler-generated assembly by source file.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md"),
     script!("runtime-check", "compiler", "Check original runtime and compiler lowering from pinned source profiles such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -374,6 +374,13 @@ fn recipes(query: &str) -> Vec<Value> {
             "requires":"Replace RUN with an existing runtime-check output directory or report.json."
         }),
         json!({
+            "id":"assembly-report", "summary":"Find unsupported instructions in saved chibicc assembly by C source.",
+            "guide_topic":"compiler", "human":"o runtime-report INVENTORY --assembly",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}},
+            "effect":"reads saved instruction probes and preserves the original comparison verdict",
+            "requires":"Replace INVENTORY with an inventory_generated.py output directory. Add --source parse.c to focus on a single input."
+        }),
+        json!({
             "id":"compile-wasm", "summary":"Request a WebAssembly (WASI) build from an existing program.",
             "guide_topic":"compiler", "human":"o tool olangc program.O --target wasm -o program.wasm",
             "mcp":{"tool":"o_execute","arguments":{"path":"program.O","action":"compile","target":"wasm","output":"program.wasm"}},
@@ -491,6 +498,7 @@ Use o_execute with source or path and action plan for static inspection; action 
 Resolve source and output paths against an explicit cwd. olangc FILE --target ir|dot performs non-executing analysis; --target script executes. --target binary is native AOT, and --target wasm produces WASI for inline-only plans. Hosted operations need a provider through the browser bundle or image route. Supply --shim-dir ABSOLUTE_BACKENDS when selecting compatibility adapters.
 Source supports --materialize-only NEW_DIR for the exact generated Cargo project without Cargo, --browser-bundle NEW_DIR for the browser WASI host, and --runtime-bundle DIR for an explicitly supplied relocatable runtime tree. Check installed help first: binary builds can lag these source flags. AOT invokes Cargo; run long work as a managed job and use an isolated worktree/approved build environment when live development must be preserved.
 Use o runtime-report RUN to inspect a runtime-check output directory or report.json. With MCP use o_cli with {"command":"runtime-report","args":["RUN","--json"]}. Replace RUN with the actual path. This reads the saved checkpoint, including incomplete runs. Reading a report successfully does not qualify the runtime. Use --details for stage diagnostics.
+For inventory_generated.py output, use o runtime-report INVENTORY --assembly or o_cli with {"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}. Add --source parse.c to inspect a single original input. These probes cover individual instructions. The original comparison status covers every input.
 For a saved Lua inventory, try o runtime-report RUN --trace lua_pcallk or o_cli with {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}. Replace the function name to inspect another caller. These candidate paths describe static calls. Missing paths leave indirect calls and external providers open.
 To check an original runtime or compiler from source, start with o runtime-check --help (also o tool runtime-check --help) or o_cli with {"command":"runtime-check","args":["--help"]}. The project checkout and Python 3 are required.
 From the repository root, use o runtime-check tools/ocore-runtime/acceptance/lua.profile.json --source-checkout /path/to/lua --tools /path/to/tools.json --output /path/to/new-run. For chibicc choose chibicc.profile.json and its matching source checkout. Follow tools/ocore-runtime/acceptance/README.md to pin the frontend, compiler and build tools before running a trusted profile.
@@ -660,6 +668,18 @@ mod tests {
 
     #[test]
     fn report_discovery_offers_read_only_inspection_and_json_for_agents() {
+        let generated = recipes("assembly");
+        let example = generated
+            .iter()
+            .find(|item| item["id"] == "assembly-report")
+            .unwrap();
+        assert!(guide("compiler")
+            .unwrap()
+            .contains(example["human"].as_str().unwrap()));
+        assert_eq!(
+            example["mcp"],
+            json!({"tool":"o_cli","arguments":{"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}})
+        );
         let found = recipes("runtime report");
         let recipe = found
             .iter()

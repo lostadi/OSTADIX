@@ -1,0 +1,168 @@
+"""Portable CC1 inventory controls. No compiler, emulator or generated program runs."""
+from collections import Counter
+from copy import deepcopy
+from hashlib import sha256
+import importlib.util
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+
+SPEC = importlib.util.spec_from_file_location("inventory_generated", Path(__file__).with_name("inventory_generated.py"))
+inventory = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(inventory)
+Unmet = inventory.check.Unmet
+
+
+class ProducerTests(unittest.TestCase):
+    def setUp(self):
+        self.scope = dict(schema="ostadix.chibicc-linux-cc1/v1", profile=inventory.COMPARISON_PROFILE,
+                          clock_epoch=1609459200, host=dict(isa="x86_64", cpu="recorded CPU", kernel="recorded kernel"),
+                          riscv_cpu="rv64", runtime_accepted=False, native_execution_qualified=False,
+                          compiler_output_routed_through_ocore=False, all_isa_identity_qualified=False)
+        env = {"LD_LIBRARY_PATH": "/sdk/lib", "PATH": "/sdk/bin:/usr/bin"}
+        self.config = dict(schema=inventory.check.TOOL_SCHEMA, tools={"cc": "compiler"}, environment=env,
+                           clang_targets={})
+        profile, tools = (dict(path=name, **inventory.identity(name.encode())) for name in ("profile", "tools"))
+        pins = {item["path"]: item for item in (profile, tools)}
+        self.report = dict(schema="ocore-original-runtime-acceptance-result-v1", stage="complete",
+                           started_epoch=1, finished_epoch=2.5, tools_stable=True, isa_inputs_stable=True,
+                           profile=profile, toolchain=tools, isa_inputs_before=pins, isa_inputs_after=pins,
+                           tools_before=self.config["tools"], tools_after=self.config["tools"],
+                           environment_sha256=sha256(json.dumps(env, sort_keys=True).encode()).hexdigest())
+
+    def test_host_metadata_is_recorded_independently_of_replay_hardware(self):
+        inventory.check_scope(self.scope)
+        for change in (dict(cpu=""), dict(kernel=None), dict(isa="aarch64")):
+            with self.subTest(change=change), self.assertRaisesRegex(Unmet, "comparison scope"):
+                inventory.check_scope(dict(self.scope, host={**self.scope["host"], **change}))
+
+    def test_comparison_rule_clock_and_unqualified_scope_are_exact(self):
+        for change in (dict(profile="ignore output differences"), dict(clock_epoch=1609459200.0),
+                       dict(riscv_cpu="unrecorded"), dict(runtime_accepted=0),
+                       dict(compiler_output_routed_through_ocore=True), dict(all_isa_identity_qualified=True)):
+            with self.subTest(change=change), self.assertRaisesRegex(Unmet, "comparison scope"):
+                inventory.check_scope({**self.scope, **change})
+
+    def test_report_needs_finite_positive_ordered_epochs_and_final_stage(self):
+        inventory.check_report(self.report)
+        for stamp in (False, 0, -1, float("nan"), float("inf"), 0.5, "later", None):
+            with self.subTest(stamp=stamp), self.assertRaisesRegex(Unmet, "finalized"):
+                inventory.check_report(dict(self.report, finished_epoch=stamp))
+        for change in (dict(stage="pending"), dict(started_epoch=True), dict(tools_stable=1),
+                       dict(isa_inputs_stable=False)):
+            with self.subTest(change=change), self.assertRaisesRegex(Unmet, "finalized"):
+                inventory.check_report({**self.report, **change})
+
+    def test_report_profile_and_toolchain_must_match_stable_isa_inputs(self):
+        for name in ("profile", "toolchain"):
+            changed = dict(self.report[name], sha256="0" * 64)
+            with self.subTest(name=name), self.assertRaisesRegex(Unmet, "unbound report"):
+                inventory.check_report({**self.report, name: changed})
+        for name in ("isa_inputs_after", "tools_after"):
+            with self.subTest(name=name), self.assertRaisesRegex(Unmet, "changed report"):
+                inventory.check_report({**self.report, name: {}})
+
+    def test_toolchain_requires_exact_schema_and_fields(self):
+        inventory.check_tools(self.config, self.report)
+        for change in (dict(schema="different"), dict(extra=True), dict(clang_targets=[]), dict(tools=None)):
+            with self.subTest(change=change), self.assertRaisesRegex(Unmet, "unsupported CC1 toolchain"):
+                inventory.check_tools({**self.config, **change}, self.report)
+
+    def test_environment_allows_only_explicit_string_search_paths(self):
+        for env in ({}, {"PATH": True}, {"PATH": "x\0y"}, {"PATH": "/bin", "LD_PRELOAD": "unbound"},
+                    {"PATH": "/bin", "LD_LIBRARY_PATH": []}):
+            with self.subTest(env=env), self.assertRaisesRegex(Unmet, "tool environment"):
+                inventory.check_tools(dict(self.config, environment=env), self.report)
+
+    def test_environment_digest_and_tool_identities_are_bound(self):
+        with self.assertRaisesRegex(Unmet, "environment differs"):
+            inventory.check_tools(dict(self.config, environment={"PATH": "/other"}), self.report)
+        with self.assertRaisesRegex(Unmet, "compiler host tools"):
+            inventory.check_tools(dict(self.config, tools={"cc": "changed"}), self.report)
+
+
+class LedgerTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.path = self.root / "case.s"
+        self.source = b"  .loc 1 2\n  1: nop; mov %fs:0, %rax # comment\n"
+        self.path.write_bytes(self.source)
+        self.event = dict(unit="host/reference/case.c.s", configuration=inventory.identity(b"config"),
+                          event=inventory.identity(b"producer"), assembly=inventory.pin(self.path))
+        self.row = dict(targets=inventory.TARGETS, profile=inventory.PROFILE, floor=inventory.identity(b"floor"),
+                        required_features=["thread_pointer"], coverage=True, syntax_supported=True,
+                        unit_admitted=False, runtime_accepted=False, compiler_output_routed_through_ocore=False,
+                        categories={"Debug": 1, "Label": 1, "Instruction": 2}, records=4, instructions=2,
+                        isolated_lift_supported=1, isolated_lift_rejected=1, instruction_syntax_unavailable=0,
+                        syntax_problems=0, issues=[dict(kind="InstructionLift", reason="requires TLS", token="mov")],
+                        sites=[[3, self.source.index(b"mov"), self.source.index(b" #"), 0]])
+
+    def count(self, **changes):
+        record = dict(input=self.event, result={**self.row, **changes})
+        return inventory.output_counts(self.event, record, Counter())
+
+    def test_source_ledger_splits_labels_statements_and_segment_overrides(self):
+        actual = [(self.source[a:b], insn) for a, b, insn in inventory.generated_records(self.source)]
+        self.assertEqual(actual, [(b".loc 1 2", False), (b"1:", False), (b"nop", True), (b"mov %fs:0, %rax", True)])
+        self.assertEqual(self.count()["instructions"], 2)
+
+    def test_integrated_mutations_reject_without_changing_evidence(self):
+        before = deepcopy(self.row)
+        controls = inventory.ledger_controls(self.event, dict(input=self.event, result=self.row))
+        self.assertEqual(len(controls), 9)
+        self.assertEqual(self.row, before)
+
+    def test_reader_cannot_drop_a_backend_or_substitute_host_isa(self):
+        with self.assertRaisesRegex(Unmet, "backend inventory"):
+            self.count(targets=inventory.TARGETS[:-1])
+        with self.assertRaisesRegex(Unmet, "machine profile"):
+            self.count(profile=dict(inventory.PROFILE, architecture="rv64gc"))
+
+    def test_wrong_ordinal_or_shortened_span_rejected_even_for_same_token(self):
+        i, a, b, issue = self.row["sites"][0]
+        for site in ([i - 1, a, b, issue], [i, a, a + 3, issue], [i, a, b, False]):
+            with self.subTest(site=site), self.assertRaisesRegex(Unmet, "disordered issue site"):
+                self.count(sites=[site])
+
+    def test_internally_consistent_omission_still_disagrees_with_source(self):
+        with self.assertRaisesRegex(Unmet, "differs from generated source"):
+            self.count(records=3, instructions=1, isolated_lift_supported=0,
+                       categories={"Debug": 1, "Label": 1, "Instruction": 1})
+
+    def test_assembly_rechecked_before_using_response(self):
+        self.path.write_bytes(self.source.replace(b"nop", b"ret"))
+        with self.assertRaisesRegex(Unmet, "file bytes differ"):
+            self.count()
+
+    def batch(self, events, responses, status):
+        def run(*args, stdout, **kwargs):
+            for response in responses:
+                stdout.write(inventory.encode(response) + b"\n")
+            return SimpleNamespace(returncode=status)
+        with patch.object(inventory.subprocess, "run", side_effect=run):
+            return inventory.batch(self.root, {"path": "reader"}, "host", events)
+
+    def test_reader_error_keeps_the_next_valid_unit_and_raw_log(self):
+        bad = dict(self.event, unit="host/reference/missing.c.s")
+        row = self.batch([bad, self.event], [dict(input=bad, result=dict(error="changed assembly input")),
+                                            dict(input=self.event, result=self.row)], 1)
+        self.assertEqual(row["recorded"], 1)
+        self.assertEqual(row["failures"][0]["location"], bad["unit"])
+        self.assertEqual(row["failures"][0]["detail"], "changed assembly input")
+        self.assertEqual(row["reader"]["exit"], 1)
+        self.assertGreater(row["reader"]["stdout"]["bytes"], 0)
+
+    def test_reader_cannot_succeed_with_empty_output(self):
+        row = self.batch([self.event], [], 0)
+        self.assertEqual(row["recorded"], 0)
+        self.assertTrue(any("omitted all cases" in f["detail"] for f in row["failures"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

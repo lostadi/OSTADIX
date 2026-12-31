@@ -5,8 +5,11 @@ Supply the runtime-check output directory or report.json. A successful read
 says nothing about acceptance. Use runtime-check for the actual acceptance gate.
 """
 import argparse
+from collections import Counter
 import hashlib
+import itertools
 import json
+import re
 import math
 from pathlib import Path
 import sys
@@ -418,20 +421,206 @@ def render(report, details=False):
             print(f"  {display(state):10} {display(name)}  ({scope})")
 
 
+def assembly_comparisons(report, digests):
+    """Reconcile the saved pair verdicts with the assembly identities in each ledger."""
+    lanes = report["lanes"]
+    cases = report["case_order"]
+    pairs = {frozenset(((name, "reference"), (name, "diagnostic"))) for name in lanes}
+    for kind in ("diagnostic", "reference"):
+        pairs.update(frozenset(pair) for pair in itertools.combinations(((name, kind) for name in lanes), 2))
+    for row in report["comparisons"]:
+        left, right = tuple(row["left"]), tuple(row["right"])
+        pair = frozenset((left, right))
+        changes = row["differences"]
+        if (pair not in pairs or type(row["cases"]) is not int or row["cases"] != len(cases)
+                or not isinstance(changes, dict) or not changes.keys() <= set(cases)):
+            raise ValueError("wrong or duplicate compiler comparison")
+        pairs.remove(pair)
+        for case in cases:
+            keys = changes.get(case, [])
+            if (not isinstance(keys, list) or (case in changes and not keys)
+                    or keys != [k for k in ("stdout", "stderr", "assembly") if k in keys]
+                    or ("assembly" in keys) != (digests[left, case] != digests[right, case])):
+                raise ValueError("compiler comparison disagrees with recorded assembly")
+    if pairs:
+        raise ValueError("missing compiler comparison")
+
+
+def inspect_assembly(path, source=None):
+    """Read the saved CC1 inventory and its colocated ledgers, without dispatch."""
+    if path.is_dir():
+        path = path / "inventory.json"
+    path = path.resolve(strict=True)
+    if not path.is_file():
+        raise ValueError("expected a regular inventory file")
+    raw = path.read_bytes()
+    report = load(raw)
+
+    def require(ok, why):
+        if not ok:
+            raise ValueError(why)
+
+    def count(n):
+        require(type(n) is int and n >= 0, "invalid assembly count")
+        return n
+
+    require(report["schema"] == "ostadix.chibicc-cc1-inventory/v1"
+            and report["generated_target"] == "x86_64-sysv", "expected a chibicc assembly inventory")
+    require(report["status"] == "INVENTORIED" and report["inventory_complete"] is True
+            and report["failures"] == [], "incomplete assembly inventory, inspect failures in inventory.json")
+    require(all(report[k] is False for k in ("unit_admitted", "generated_program_lowered", "runtime_accepted",
+            "native_execution_qualified", "compiler_output_routed_through_ocore", "all_isa_identity_qualified")),
+            "unexpected qualification in diagnostic inventory")
+    cases = report["case_order"]
+    lanes = report["lanes"]
+    require(isinstance(lanes, dict) and lanes and isinstance(cases, list) and cases
+            and all(isinstance(case, str) and case for case in cases)
+            and len(set(cases)) == len(cases)
+            and count(report["recorded"]) == count(report["expected_outputs"]) == len(lanes) * len(cases) * 2,
+            "inconsistent assembly file inventory")
+    if source is not None:
+        require(source in cases, "unknown source, use an exact case from --assembly --details")
+    different = sum(len(pair["differences"]) for pair in report["comparisons"])
+    require(report["comparisons"] and report["comparison_status"] == ("FAILED" if different else "HOSTED_MATCH")
+            and isinstance(report["comparison_failures"], list)
+            and bool(report["comparison_failures"]) == bool(different), "inconsistent original comparison")
+    result = dict(schema="ostadix.assembly-report/v1", inspection_only=True,
+                  inventory_sha256=hashlib.sha256(raw).hexdigest(), generated_target=report["generated_target"],
+                  comparison_status=report["comparison_status"], comparison_differences=different,
+                  plain_char_profile=report["plain_char_profile"], source=source, available_sources=cases,
+                  all_files=report["recorded"], selected_files=0, typed_files=0, hosts=[],
+                  unit_admitted=False, compiler_output_routed_through_ocore=False)
+    require(report["plain_char_profile"] in ("target-default", "signed"), "unknown char profile")
+    digests = {}
+    targets = None
+    issues = {}
+    fields = ("records", "instructions", "syntax_problems", "instruction_syntax_unavailable",
+              "isolated_lift_rejected", "isolated_lift_supported")
+    for lane, info in lanes.items():
+        require(lane and lane.isascii() and all(c.isalnum() or c in "-_" for c in lane), "invalid host identifier")
+        require(count(info["recorded"]) == count(info["requests"]) == len(cases) * 2
+                and info["failures"] == [] and count(info["reader"]["exit"]) == 0, "incomplete host ledger")
+        # Ignore absolute paths and commands from the report, even when copied
+        # to another machine. Only a fixed sibling below this directory is read.
+        ledger = path.parent / lane / "records.jsonl"
+        pin = info["reader"]["stdout"]
+        require(ledger.resolve(strict=True) == ledger and ledger.is_file(), "expected a local assembly ledger")
+        data = ledger.read_bytes()
+        require(len(data) == count(pin["bytes"]) and hashlib.sha256(data).hexdigest() == pin["sha256"],
+                "assembly ledger digest differs")
+        expected = [(kind, case) for kind in ("reference", "diagnostic") for case in cases]
+        totals = Counter()
+        selected = Counter()
+        for (kind, case), line in zip(expected, data.splitlines(), strict=True):
+            record = load(line)
+            unit = f"{lane}/{kind}/{case}.s"
+            row = record["result"]
+            assembly = record["input"]["assembly"]
+            require(count(assembly["bytes"]) > 0 and re.fullmatch("[0-9a-f]{64}", assembly["sha256"])
+                    and row["profile"]["architecture"] == "x86_64", "invalid assembly target or identity")
+            digests[(lane, kind), case] = (assembly["bytes"], assembly["sha256"])
+            require(record["input"]["unit"] == unit and row["coverage"] is True and row["unit_admitted"] is False
+                    and row["runtime_accepted"] is False and row["compiler_output_routed_through_ocore"] is False,
+                    "wrong or incomplete assembly record")
+            # The saved backend roster is an independent cross-check on the
+            # list of host lanes. This viewer never discovers or runs tools.
+            if targets is None:
+                targets = row["targets"]
+                names = {architecture for _, architecture, _ in targets}
+                require(len(names) == len(targets) == len(lanes)
+                        and names == {name.split("-", 1)[0] for name in lanes}, "missing compiler host")
+            require(row["targets"] == targets, "inconsistent backend roster")
+            counts = {k: count(row[k]) for k in fields}
+            require(sum(count(n) for n in row["categories"].values()) == row["records"]
+                    and 0 < row["instructions"] == row["categories"]["Instruction"] <= row["records"]
+                    and sum(row[k] for k in fields[3:]) == row["instructions"]
+                    and row["instruction_syntax_unavailable"] <= row["syntax_problems"]
+                    and row["syntax_supported"] is (row["syntax_problems"] == 0)
+                    and isinstance(row["issues"], list) and isinstance(row["sites"], list)
+                    and len(row["sites"]) == row["syntax_problems"] + row["isolated_lift_rejected"],
+                    "inconsistent instruction inventory")
+            totals.update(counts)
+            include = source is None or source == case
+            if include:
+                selected.update(counts)
+                result["selected_files"] += 1
+                result["typed_files"] += row["syntax_supported"]
+            last = None
+            seen = set()
+            rejected = 0
+            for ordinal, start, end, index in row["sites"]:
+                require(count(ordinal) < row["records"] and count(index) < len(row["issues"])
+                        and count(start) < count(end) <= assembly["bytes"]
+                        and (last is None or (ordinal > last[0] and start >= last[2])
+                             or ((ordinal, start, end) == last[:3] and index > last[3])),
+                        "invalid assembly issue site")
+                last = (ordinal, start, end, index)
+                seen.add(index)
+                reason = row["issues"][index]
+                key = (reason["token"], reason["kind"], reason["reason"])
+                require(all(isinstance(v, str) and v for v in key), "invalid issue description")
+                rejected += key[1] == "InstructionLift"
+                if not include:
+                    continue
+                group = issues.setdefault(key, dict(token=key[0], kind=key[1], reason=key[2], sites=0,
+                    first=dict(unit=unit, record=ordinal, start=start, end=end)))
+                group["sites"] += 1
+            require(len(seen) == len(row["issues"]) and rejected == row["isolated_lift_rejected"],
+                    "inconsistent rejection ledger")
+        require(all(count(info["counts"][k]) == totals[k] for k in fields), "assembly ledger total differs")
+        result["hosts"].append(dict(id=lane, **selected))
+    assembly_comparisons(report, digests)
+    result["issues"] = sorted(issues.values(), key=lambda g: (-g["sites"], g["token"], g["kind"], g["reason"]))
+    return result
+
+
+def render_assembly(report, details):
+    print(f"Generated {display(report['generated_target'])} assembly   {display(report['plain_char_profile'])} char profile")
+    print(f"Original comparison across all files   {report['comparison_status']}   {report['comparison_differences']} differences")
+    print("Saved instruction probes only. No complete unit was admitted or executed.")
+    if report["source"] is not None:
+        print(f"Source   {display(report['source'])}")
+    print(f"{report['selected_files']} of {report['all_files']} files selected, {report['typed_files']} with complete syntax")
+    for host in report["hosts"]:
+        print(f"  {host['id']} compiler host   {host['instructions']} instructions, "
+              f"{host['isolated_lift_supported']} isolated lifts, {host['isolated_lift_rejected']} rejected, "
+              f"{host['instruction_syntax_unavailable']} unparsed")
+    issues = report["issues"]
+    for group in issues if details else issues[:5]:
+        print(f"  {group['sites']:7}  {display(group['token'])}  {display(group['reason'])}")
+        if details:
+            first = group["first"]
+            print(f"           First site in {display(first['unit'])}, bytes [{first['start']}, {first['end']})")
+    if details:
+        print("Available sources   " + ", ".join(map(display, report["available_sources"])))
+    elif len(issues) > 5:
+        print(f"  {len(issues)-5} more groups. Use --details for all groups or --source FILE for one input.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run", type=Path, help="runtime-check directory or report.json")
+    parser.add_argument("run", type=Path, help="saved report or output directory")
+    parser.add_argument("--assembly", action="store_true",
+                        help="read a generated chibicc inventory directory or inventory.json")
+    parser.add_argument("--source", metavar="FILE", help="show only this original C input with --assembly")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
-    parser.add_argument("--details", action="store_true", help="include individual stage diagnostics and available nonlocal control counts")
+    parser.add_argument("--details", action="store_true", help="include stage diagnostics, nonlocal control counts or all assembly issue groups")
     parser.add_argument("--trace", metavar="SYMBOL",
                         help="show saved candidate call paths from an exact function name to nonlocal control")
     args = parser.parse_args()
     if args.trace == "":
         parser.error("--trace needs a nonempty function name")
+    if args.assembly and args.trace is not None:
+        parser.error("--trace needs a runtime-check report")
+    if args.source is not None and not args.assembly:
+        parser.error("--source requires --assembly")
     try:
-        result = summarize(args.run, args.details, args.trace)
+        result = (inspect_assembly(args.run, args.source) if args.assembly
+                  else summarize(args.run, args.details, args.trace))
         if args.json:
             print(json.dumps(result, allow_nan=False))
+        elif args.assembly:
+            render_assembly(result, args.details)
         else:
             render(result, args.details)
     except (OSError, AttributeError, KeyError, TypeError, RuntimeError, ValueError, OverflowError) as error:

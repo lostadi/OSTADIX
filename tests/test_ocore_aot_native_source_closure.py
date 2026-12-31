@@ -256,6 +256,14 @@ class NativeAotSourceClosureTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "^" + re.escape(reason) + "$"):
                     require_source_closure(missing)
 
+    def test_stack_verifier_is_required_by_generated_machine_contract(self):
+        files = embedded_native_sources()
+        name = "native_machine_stack.rs"
+        self.assertIn(("native_machine_verify.rs", "include", name), require_source_closure(files))
+        del files[name]
+        with self.assertRaisesRegex(AssertionError, "missing native_machine_stack.rs"):
+            require_source_closure(files)
+
     def test_derived_child_dependency_detects_missing_file_without_a_filename_inventory(self):
         files = {
             "mod.rs": '#[path = "driver.rs"] pub mod driver;',

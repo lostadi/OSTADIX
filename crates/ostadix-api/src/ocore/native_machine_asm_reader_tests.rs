@@ -15,6 +15,89 @@
     fn read(text:&str,a:Architecture,d:&[(&str,SyntaxKind)])->ParsedAssembly{let(s,r,t)=fixture(text,a,d);read_configured_assembly(text.as_bytes(),&s,&r,t).unwrap()}
     fn refloor(s:&mut ReadSelection,raw:&mut Vec<u8>,f:impl FnOnce(&mut SyntaxInventory)){let mut v:SyntaxInventory=serde_json::from_slice(raw).unwrap();f(&mut v);*raw=serde_json::to_vec(&v).unwrap();s.inventory=identity(raw);}
     #[test]
+    fn assembler_location_preserves_omitted_and_explicit_columns() {
+        for arch in [
+            Architecture::X86_64,
+            Architecture::Aarch64,
+            Architecture::Rv64,
+        ] {
+            for (text, column) in [
+                (".loc 1 23", None),
+                (".loc +1 23", None),
+                (".loc 0x1 027 0b100", Some(4)),
+                (".loc 1 23 0", Some(0)),
+                (".loc\t1 23 4", Some(4)),
+            ] {
+                let parsed = read(text, arch, &[(text, SyntaxKind::Debug)]);
+                assert!(parsed.syntax_supported, "{text}: {:?}", parsed.problems);
+                assert_eq!(
+                    parsed.records[0].syntax,
+                    Syntax::Directive(Directive::Location {
+                        file: 1,
+                        line: 23,
+                        column
+                    })
+                );
+                assert!(!parsed.instruction_semantics_lifted && !parsed.machine_body_admitted);
+            }
+            for text in [
+                ".loc",
+                ".loc 1",
+                ".loc -1 2",
+                ".loc 1 -2",
+                ".loc 1 2 -3",
+                ".loc 1 +2 7",
+                ".loc 1 5 +3",
+                ".loc 1 -0 7",
+                ".loc 1 5 -0",
+                ".loc 1, 2",
+                ".loc 1 0b",
+                ".loc 1 2 0B",
+                ".loc 1 0x+1",
+                ".loc 1 2 18446744073709551616",
+                ".loc 1 2 is_stmt",
+                ".loc 1 2 3 basic_block",
+            ] {
+                let parsed = read(text, arch, &[(text, SyntaxKind::Debug)]);
+                assert!(!parsed.syntax_supported, "{text}");
+                assert_eq!(parsed.records[0].syntax, Syntax::Unsupported);
+                assert_eq!(parsed.problems[0].kind, ProblemKind::UnsupportedDirective);
+            }
+        }
+    }
+
+    #[test]
+    fn assembler_binary_prefixes_require_digits_and_keep_signed_zero() {
+        for literal in ["0", "+0", "-0", "-00", "+0x0", "-0b0", "+0B0"] {
+            assert_eq!(
+                operand(&format!("${literal}"), Architecture::X86_64).unwrap(),
+                Operand::Immediate(Expression { first: ExprAtom::Integer(0), rest: vec![] })
+            );
+        }
+        for literal in ["0B", "+0b", "-0b", "+0B", "-0B", "0B+0"] {
+            for text in [format!("movl ${literal}, %eax"), format!("movzbq {literal}, %r11")] {
+                let parsed = read(&text, Architecture::X86_64, &[(&text, SyntaxKind::Instruction)]);
+                assert!(!parsed.syntax_supported, "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn assembler_x86_address_requires_an_index_after_a_comma() {
+        for address in ["(%rax)", "(%rax,%r12)", "(,%r9)", "(,%r9,4)"] {
+            assert!(operand(address, Architecture::X86_64).is_ok(), "{address}");
+        }
+        for address in [
+            "(%r8,)", "(%r8, )", "(%r10,,)", "(%r10,,1)", "(%r10,,4)",
+            "(%r10,,+1)", "(%r10,,0x1)", "(%rax,%rcx,0b+1)", "(%rax,%rcx,0B+1)",
+        ] {
+            let text = format!("movzbq {address}, %r11");
+            let parsed = read(&text, Architecture::X86_64, &[(&text, SyntaxKind::Instruction)]);
+            assert!(!parsed.syntax_supported, "{text}");
+        }
+    }
+
+    #[test]
     fn assembler_register_aliases_are_canonical_and_width_preserving_on_all_three_targets(){
         for(a,left,right,low,bits)in[(Architecture::X86_64,"%ah","%rax",8,8),(Architecture::Aarch64,"w30","lr",0,32),(Architecture::Rv64,"s0","fp",0,64)]{
             let l=register(left,a).unwrap();let r=register(right,a).unwrap();assert_eq!(l.register,r.register);assert_eq!((l.low_bit,l.bits),(low,bits));

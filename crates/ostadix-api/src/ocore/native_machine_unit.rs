@@ -317,7 +317,9 @@ pub enum RecordEffect {
     Location {
         file: u64,
         line: u64,
-        column: u64,
+        /// Keep the key mandatory. Null records an omitted source column.
+        #[serde(deserialize_with = "Option::deserialize")]
+        column: Option<u64>,
     },
     PreprocessorMarker {
         line: u64,
@@ -1561,6 +1563,118 @@ mod tests {
             source: raw,
         }
     }
+    #[test]
+    fn configured_locations_retain_column_identity_without_debug_emission() {
+        use super::super::native_machine_asm_reader::inventory::select_identity_mapped_source;
+        use super::super::native_machine_asm_unit::{construct_configured_unit, ConstructInput};
+        use super::super::native_machine_emit::plan_unit;
+        let location = |column| RecordEffect::Location {
+            file: 1,
+            line: 7,
+            column,
+        };
+        let explicit = r#"{"effect":"location","file":1,"line":7,"column":0}"#;
+        let omitted = r#"{"effect":"location","file":1,"line":7,"column":null}"#;
+        assert_eq!(serde_json::to_string(&location(Some(0))).unwrap(), explicit);
+        assert_eq!(serde_json::to_string(&location(None)).unwrap(), omitted);
+        let dropped = r#"{"effect":"location","file":1,"line":7}"#;
+        assert!(serde_json::from_str::<RecordEffect>(dropped).is_err());
+
+        let (source, records) = lines(vec![
+            (
+                ".text",
+                UnitRecordKind::Section,
+                vec![RecordEffect::SelectSection { section: 0 }],
+            ),
+            (
+                r#".file 1 "src.c""#,
+                UnitRecordKind::Debug,
+                vec![RecordEffect::File {
+                    number: Some(1),
+                    path: b"src.c".to_vec(),
+                }],
+            ),
+            (".loc 1 7", UnitRecordKind::Debug, vec![location(None)]),
+            (".loc 1 7 0", UnitRecordKind::Debug, vec![location(Some(0))]),
+        ]);
+        let declarations = UnitDeclarations {
+            sections: vec![UnitSection {
+                id: 0,
+                name: ".text".into(),
+                kind: SectionKind::ProgramBits,
+                flags: b"ax".to_vec(),
+                alignment: 1,
+                byte_size: Some(0),
+            }],
+            symbols: vec![],
+            initializers: vec![],
+            relocations: vec![],
+            alignments: vec![],
+            records,
+            external_obligations: vec![],
+        };
+        let target = Target::Riscv64UnknownNone;
+        let case = freeze(
+            target,
+            profile(target, MachineAbi::RiscvLp64d),
+            declarations,
+            vec![],
+            vec![],
+            source,
+        );
+        let syntax = select_identity_mapped_source(
+            &case.source,
+            &case.source,
+            0,
+            &case.selection.source,
+            &case.selection.profile,
+            target,
+        )
+        .unwrap();
+        let construct = |selection: &UnitSelection, floor: &[u8]| {
+            construct_configured_unit(ConstructInput {
+                configured_assembly: &case.source,
+                syntax_selection: syntax.selection(),
+                syntax_inventory_json: syntax.inventory_json(),
+                unit_selection: selection,
+                unit_inventory_json: floor,
+                body_floors: &[],
+                target,
+            })
+        };
+        let built = construct(&case.selection, &case.floor).unwrap();
+        assert_eq!(
+            built.unit.declarations.records,
+            case.unit.declarations.records
+        );
+        unqualified(&built.report);
+        let failure = plan_unit(
+            &built.unit,
+            &case.selection,
+            &case.floor,
+            &case.source,
+            target,
+        )
+        .unwrap_err();
+        assert!(failure.structural_failure.is_none());
+        for id in [2, 3] {
+            let entry = failure.records.iter().find(|r| r.record == id).unwrap();
+            assert!(
+                !entry.selected
+                    && entry
+                        .refusals
+                        .iter()
+                        .any(|why| why.contains("debug origin"))
+            );
+        }
+        let mut altered: SelectedUnitInventory = serde_json::from_slice(&case.floor).unwrap();
+        altered.required.records[2].effects = vec![location(Some(0))];
+        let raw = serde_json::to_vec(&altered).unwrap();
+        let mut wrong = case.selection;
+        wrong.inventory = artifact(&raw);
+        assert!(construct(&wrong, &raw).is_err());
+    }
+
     fn data(t: Target, abi: MachineAbi, external: bool, alias: bool) -> Case {
         let mut rows = vec![
             (

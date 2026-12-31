@@ -197,6 +197,18 @@ impl<'a> BlockLifter<'a> {
             )
         }
     }
+    /// Constant changes only. This does not authorize arbitrary SP writes.
+    pub(super) fn adjust_x86_stack(&mut self, bytes: i64) -> Result<(), LiftError> {
+        if !self.profile.matches_layout(Architecture::X86_64)
+            || !self.profile.matches_entry_stack()
+            || self.profile.features.contains(&StateFeature::CetShadowStack)
+            || bytes.unsigned_abs() > 1 << 31
+        {
+            return Err(self.fail("unsupported x86 stack profile or adjustment"));
+        }
+        self.emit(MachineOperation::AdjustStack { bytes }, None).map(|_| ())
+    }
+
     pub fn write_register(
         &mut self,
         register: RegisterView,

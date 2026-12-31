@@ -16,17 +16,21 @@ fn rv(index: u8) -> RegisterView {
     }
 }
 pub(crate) fn fixture(body_lines: &[&str]) -> Fixture {
+    fixture_for(body_lines, Target::Riscv64UnknownNone)
+}
+pub(crate) fn fixture_for(body_lines: &[&str], target: Target) -> Fixture {
+    let x86 = target == Target::X86_64UnknownNone;
     let mut lines = vec![".text", ".globl f", ".type f,@function", "f:"];
     lines.extend_from_slice(body_lines);
     lines.push(".size f,.-f");
     let raw = (lines.join("\n") + "\n").into_bytes();
     let profile = MachineProfile {
-        architecture: Architecture::Rv64,
-        abi: MachineAbi::RiscvLp64d,
+        architecture: Architecture::for_target(target),
+        abi: if x86 { MachineAbi::SysvAmd64 } else { MachineAbi::RiscvLp64d },
         address_bits: 64,
         byte_order: ByteOrder::Little,
         entry_stack_alignment: 16,
-        entry_stack_remainder: 0,
+        entry_stack_remainder: if x86 { 8 } else { 0 },
         features: vec![StateFeature::UserRegisterBits],
         cfi: CfiPolicy::NoCfiDeclared,
     };
@@ -40,7 +44,7 @@ pub(crate) fn fixture(body_lines: &[&str]) -> Fixture {
             identity: artifact(&raw),
         }],
         decoded_assembly: artifact(&raw),
-        build_configuration: artifact(b"authored-rv64-lp64d"),
+        build_configuration: artifact(if x86 { b"authored-x86-64" } else { b"authored-rv64-lp64d" }),
         frontend_event: artifact(b"authored-no-frontend-dispatch"),
     };
     let mut offset = 0u64;
@@ -89,7 +93,7 @@ pub(crate) fn fixture(body_lines: &[&str]) -> Fixture {
         })
         .collect();
     let legacy = artifact(b"authored-noncircular-body-claim");
-    let body = SelectedInstructionInventory {
+    let mut body = SelectedInstructionInventory {
         format: INVENTORY_FORMAT.into(),
         identity: legacy.clone(),
         source: source.clone(),
@@ -119,6 +123,14 @@ pub(crate) fn fixture(body_lines: &[&str]) -> Fixture {
         },
         items,
     };
+    if x86 {
+        let word = |register| RegisterView { register, low_bit: 0, bits: 64 };
+        let gpr = |name| word(PhysicalRegister::X86Gpr { name });
+        let sp = gpr(X86Gpr::Rsp);
+        body.interface.entry.initialized = vec![sp, word(PhysicalRegister::X86Pc), gpr(X86Gpr::Rdi)];
+        body.interface.entry.memory = MemoryInterface::OrderedProcessData;
+        body.interface.exits[0].outputs = vec![sp, gpr(X86Gpr::Rax)];
+    }
     let body_raw = serde_json::to_vec(&body).unwrap();
     let size = unit::SymbolSize::Difference {
         end: unit::SizeAnchor::CurrentLocation {
@@ -231,7 +243,7 @@ impl Fixture {
             unit_selection: &self.whole,
             unit_inventory_json: &self.unit_raw,
             body_floors: floors,
-            target: Target::Riscv64UnknownNone,
+            target: self.syntax.profile.abi.target(),
         })
     }
 }
@@ -411,4 +423,80 @@ fn configured_source_reachable_zero_op_cannot_hide_in_lifted_operations() {
         "{:?}",
         e.issues
     );
+}
+
+#[test]
+fn x86_near_return_binds_the_restored_stack_word_in_a_whole_unit() {
+    use super::super::native_machine_verify::verify;
+    let target = Target::X86_64UnknownNone;
+    let fixture = fixture_for(&["push %rdi", "pop %rax", "retq"], target);
+    let built = fixture.construct().unwrap();
+    let floor: SelectedInstructionInventory = serde_json::from_slice(&fixture.body_raw).unwrap();
+    let body = &built.unit.bodies[0].contract;
+    assert_eq!(body.format, STACK_CONTROL_FORMAT);
+    let report = verify(body, &floor, target).unwrap();
+    assert!(!report.ordinary_native_admission && !report.native_realization_verified);
+    assert!(!report.instruction_semantics_verified && !report.memory_access_validity_verified);
+    assert!(!built.report.ordinary_native_admission);
+    let reject = |changed: &MachineBodyContract, why: &str| {
+        let error = verify(changed, &floor, target).unwrap_err();
+        assert!(error.message.contains(why), "{}", error.message);
+    };
+    let mut old = body.clone();
+    old.format = COMPUTED_CONTROL_FORMAT.into();
+    reject(&old, "V5");
+    let mut redirected = body.clone();
+    let block = &mut redirected.blocks[0];
+    let MachineControl::ReturnTo { target: address, .. } = &mut block.terminator.control else {
+        panic!("missing computed target")
+    };
+    *address = block.instructions[0].result.unwrap().id;
+    reject(&redirected, "ordered word");
+    let mut wrong_pop = body.clone();
+    wrong_pop.blocks[0].instructions.last_mut().unwrap().operation = MachineOperation::AdjustStack { bytes: 16 };
+    reject(&wrong_pop, "eight-byte pop");
+    let mut wrong_read = body.clone();
+    let code = &mut wrong_read.blocks[0].instructions;
+    let index = code.len() - 3;
+    code[index].operation = code[0].operation.clone();
+    reject(&wrong_read, "ordered word");
+    let mut wrong_source = body.clone();
+    wrong_source.blocks[0].instructions.last_mut().unwrap().source_item -= 1;
+    reject(&wrong_source, "exactly its final stack sequence");
+    let mut readonly = body.clone();
+    let sp = readonly.interface.exits[0].outputs[0];
+    readonly.interface.exits[0].preserved.push(sp);
+    let mut edited_floor = floor.clone();
+    edited_floor.interface = readonly.interface.clone();
+    assert!(verify(&readonly, &edited_floor, target).unwrap_err().message.contains("readonly"));
+    let mut hidden = body.clone();
+    hidden.interface.exits[0].outputs.remove(0);
+    edited_floor.interface = hidden.interface.clone();
+    assert!(verify(&hidden, &edited_floor, target).unwrap_err().message.contains("expose final RSP"));
+}
+
+#[test]
+fn x86_stack_depth_agrees_on_every_edge_and_return() {
+    let target = Target::X86_64UnknownNone;
+    for lines in [
+        &["pushq %rdi", "popq %rax", "ret"][..],
+        &["subq $24,%rsp", "mov %rdi,%rax", "add $24,%rsp", "ret"],
+        &["mov %rdi,%rax", "1:", "push %rax", "pop %rax", "test %rax,%rax", "jne 1b", "ret"],
+        &["mov %rdi,%rax", "test %rax,%rax", "je 1f", "sub $8,%rsp", "add $8,%rsp", "1:", "ret"],
+    ] {
+        let built = fixture_for(lines, target).construct().unwrap();
+        assert_eq!(built.unit.bodies[0].contract.format, STACK_CONTROL_FORMAT);
+    }
+    for (lines, reason) in [
+        (&["mov %rdi,%rax", "push %rdi", "ret"][..], "unbalanced"),
+        (&["pop %rax", "push %rax", "ret"], "above entry"),
+        (&["mov %rdi,%rax", "1:", "push %rax", "test %rax,%rax", "jne 1b", "pop %rax", "ret"], "join or loop"),
+        (&["mov %rdi,%rax", "test %rax,%rax", "je 1f", "push %rdi", "1:", "ret"], "join or loop"),
+        (&["mov %rdi,%rax", "ret", "mov %rdi,%rax", "ret"], "unreachable"),
+        (&["push %rdi", "pop %rsp", "mov %rdi,%rax", "ret"], "POP to SP"),
+        (&["mov %rdi,%rsp", "mov %rdi,%rax", "ret"], "SP/PC/zero"),
+    ] {
+        let Err(error) = fixture_for(lines, target).construct() else { panic!("must reject {lines:?}") };
+        assert!(error.issues.iter().any(|issue| issue.reason.contains(reason)), "{lines:?} {:?}", error.issues);
+    }
 }

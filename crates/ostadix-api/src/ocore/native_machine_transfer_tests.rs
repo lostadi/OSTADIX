@@ -249,6 +249,8 @@ fn inputs_are_re_read_and_unsupported_profiles_refused() -> Result<()> {
 #[test]
 fn incomplete_or_redirected_transfers_are_rejected() {
     for (target, role, from, to) in [
+        (X86_64UnknownNone, Save, "lea 8", "addq $0, %rsp\nlea 8"),
+        (X86_64UnknownNone, Save, "lea 8", "push %rax\npop %rax\nlea 8"),
         (X86_64UnknownNone, Save, "lea 8", "lea 16"),
         (X86_64UnknownNone, Save, "mov %rdx, 56", "mov %rbp, 56"),
         (X86_64UnknownNone, Restore, "jmp *56", "jmp *48"),
@@ -351,6 +353,22 @@ fn result_requires_the_actual_abi_value_and_flag_dependencies() {
 }
 
 #[test]
+fn dead_shifts_are_outside_the_transfer_profile() {
+    for op in ["shl $0, %rax", "sar $2, %rax", "shr %rax"] {
+        let source = fixture(X86_64UnknownNone, Save).replace("xor %eax", &format!("{op}\nxor %eax"));
+        let error = input(X86_64UnknownNone, Save, &source).unwrap_err();
+        assert!(format!("{error:#}").contains("shift outside register transfer profile"));
+    }
+}
+
+#[test]
+fn dead_imul_is_outside_the_transfer_profile() {
+    let source = fixture(X86_64UnknownNone, Save).replace("xor %eax", "imul %eax, %eax\nxor %eax");
+    let error = input(X86_64UnknownNone, Save, &source).unwrap_err();
+    assert!(format!("{error:#}").contains("multiply outside register transfer profile"));
+}
+
+#[test]
 fn candidate_shape_is_insufficient() -> Result<()> {
     let target = Riscv64UnknownNone;
     let body = input(target, Restore, &fixture(target, Restore))?;
@@ -359,7 +377,7 @@ fn candidate_shape_is_insufficient() -> Result<()> {
         .lines()
         .position(|line| line.starts_with("add "))
         .unwrap();
-    for dependency in [false, true] {
+    for mutation in 0..3 {
         let mut ops = body.steps.clone();
         let add = ops
             .iter_mut()
@@ -382,13 +400,22 @@ fn candidate_shape_is_insufficient() -> Result<()> {
         let MachineOperation::Binary { kind, .. } = &mut add.operation else {
             unreachable!()
         };
-        if dependency {
-            add.state_in = 0;
-        } else {
-            *kind = BinaryKind::WrappingSub;
-        }
+        let expected = match mutation {
+            0 => {
+                add.state_in = 0;
+                "re-lift exactly"
+            }
+            1 => {
+                *kind = BinaryKind::WrappingSub;
+                "re-lift exactly"
+            }
+            _ => {
+                *kind = BinaryKind::WrappingMul;
+                "multiply outside register transfer profile"
+            }
+        };
         let error = selection::plan(&body.binding, &ops).unwrap_err();
-        assert!(error.to_string().contains("re-lift exactly"), "{error}");
+        assert!(format!("{error:#}").contains(expected), "{error:#}");
     }
     Ok(())
 }

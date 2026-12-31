@@ -200,6 +200,65 @@ types. It cannot establish that each instruction addresses the intended
 import. External providers remain required.</p>
 <p>These checks do not qualify whole-program artifacts, generated-code routing,
 native kernel execution, i686 or ARMv7.</p>
+<h2>Find the instructions blocking compiler output</h2>
+<p>Start with a finished <code>compare_linux.py</code> directory from the previous section.
+Keep the trusted local source checkout, compiler report, tools and outputs at
+the recorded paths. Choose a new directory for each inventory. With Cargo&#39;s
+default target directory, run the following from the repository root.</p>
+<pre><code class="language-sh">cargo +1.97.1 build --locked -p ostadix-api --example ocore_cc1_inventory
+python3 -IBO tools/ocore-runtime/c-compiler/inventory_generated.py \
+  --comparison &quot;$RUN/cc1/comparison.json&quot; \
+  --example target/debug/examples/ocore_cc1_inventory \
+  --output &quot;$RUN/assembly&quot;
+o runtime-report &quot;$RUN/assembly&quot; --assembly
+o runtime-report &quot;$RUN/assembly&quot; --assembly --source parse.c --details
+</code></pre>
+<p>For an agent, use <code>o_cli</code> with the actual inventory directory in place of
+<code>INVENTORY</code>. The local bridge resolves a relative path from the caller&#39;s
+working directory.</p>
+<pre><code class="language-json">{&quot;command&quot;:&quot;runtime-report&quot;,&quot;args&quot;:[&quot;INVENTORY&quot;,&quot;--assembly&quot;,&quot;--source&quot;,&quot;parse.c&quot;,&quot;--json&quot;]}
+</code></pre>
+<pre><code class="language-sh">ostadix-mcp-client --compact --cli runtime-report &quot;$RUN/assembly&quot; --assembly --source parse.c --json
+</code></pre>
+<p>The inventory checks the retained compilation commands, source archive,
+toolchain and both compiler builds for every host. Each of the three
+compiler hosts emits <strong>x86-64</strong> assembly for all 50 C inputs, once with
+the upstream compiler and once with its diagnostic counterpart. A complete
+inventory covers 300 files. The reader retains each refusal in
+<code>HOST/records.jsonl</code> with its original record ID, byte range and issue ID.
+The viewer can read a copied inventory directory with its colocated ledgers.
+It checks the recorded digests and never starts the commands they describe.</p>
+<p><code>--details</code> lists available names and the first byte range for every group.
+<code>--source</code> matches a single original path such as <code>test/unicode.c</code>. The
+comparison status and difference count always refer to <strong>all</strong> inputs.
+A completed inventory can retain a failed comparison. A successful isolated
+lift has no predecessor state, whole-function ABI, relocation or call-target
+proof. The <a href="../validation/chibicc-assembly-20261231.json">recorded results</a>
+keep syntax, instruction probes and original runtime acceptance separate.</p>
+<h3>Check the x86-64 stack operations</h3>
+<p>The V5 machine contract represents a constant change to the stack pointer
+separately from an ordinary register write. It requires matching depths at
+joins and loop backedges, restored depth before a near return, and an
+ordered eight-byte load and pop at the return. This subset excludes CET,
+CFI, dynamic stack adjustments, pops into memory or the stack pointer, and
+callee cleanup. The structural verifier cannot establish memory validity
+or authenticate a return address. Reading a saved typed unit also requires
+reconstructing the operations from the selected source.</p>
+<p>On native x86-64 Linux with Python 3.10 or newer and GNU <code>as</code>, <code>ld</code> and
+<code>objdump</code>, first run the fixed hardware probe. It executes a locally built
+static ELF and saves stack observations in a private directory. Keep the
+raw files local. Replay the exact saved observations through the test model
+of the lifted operations. The ordinary portable tests leave this separate
+hardware check unrun.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/stack_oracle.py --output &quot;$RUN/stack&quot;
+export OCORE_X86_STACK_REPORT=&quot;$(realpath &quot;$RUN/stack/report.json&quot;)&quot;
+export OCORE_X86_STACK_REPORT_SHA256=&quot;$(sha256sum &quot;$OCORE_X86_STACK_REPORT&quot; | cut -d&#39; &#39; -f1)&quot;
+cargo +1.97.1 test --locked -p ostadix-api --lib -- --ignored --exact \
+  ocore::native_machine_lift_x86_64::tests::replay_pinned_x86_stack_observations
+</code></pre>
+<p>Check for <code>STACK_ORACLE_MATCH</code> and one passing Rust replay. A missing tool,
+unsupported host, changed input, omitted observation or mismatch leaves this
+check unmet. This run gives no hardware evidence for another ISA.</p>
 <h2>Execute a C program through O-core</h2>
 <p>The opt-in language gate uses the same unchanged C fixture for a Clang
 reference object and LLVM IR. Its pointer, stack storage, loop, and non-inlined

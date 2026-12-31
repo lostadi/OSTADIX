@@ -349,6 +349,9 @@ impl<'a> Graph<'a> {
             }
             let mut epoch = None;
             match &i.operation {
+                MachineOperation::Binary { kind: BinaryKind::WrappingMul, .. } => {
+                    return Err("multiply requires an explicit RV64 selection".into())
+                }
                 MachineOperation::ReadRegister { view } => {
                     canonical(*view)?;
                     epoch = Some(*epochs.get(&view.register).unwrap_or(&0));
@@ -605,6 +608,9 @@ fn arithmetic(
         let name = match kind {
             BinaryKind::WrappingAdd => "add",
             BinaryKind::WrappingSub => "sub",
+            BinaryKind::WrappingMul => {
+                return Err("multiply requires an explicit RV64 selection".into())
+            }
             BinaryKind::And => "and",
             BinaryKind::Or => "or",
             BinaryKind::Xor => "xor",

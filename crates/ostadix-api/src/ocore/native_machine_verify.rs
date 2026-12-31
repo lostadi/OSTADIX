@@ -59,9 +59,14 @@ fn profile(value: &MachineProfile, target: Target) -> Result<()> {
     require(value.matches_entry_stack(), "entry stack ABI alignment/remainder differs")?;
     require(value.features == vec![StateFeature::UserRegisterBits], "required platform/security/floating state feature is not implemented")
 }
+mod stack {
+    include!("native_machine_stack.rs");
+}
+
 /// Structural branch-class/profile agreement only; not source or native proof.
 pub(super) fn return_mechanism(profile: &MachineProfile, mechanism: ReturnMechanism) -> Result<()> {
     require(matches!((profile.architecture, mechanism),
+        (Architecture::X86_64, ReturnMechanism::X86NearRet) |
         (Architecture::Rv64, ReturnMechanism::Rv64Jalr) |
         (Architecture::Aarch64, ReturnMechanism::Aarch64Ret)),
         "return mechanism differs from machine architecture")
@@ -539,7 +544,8 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
 /// separate original-source producer and semantic lift are independently proven.
 fn verify_with_cfi_input(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, target: Target, initial_cie: Option<&CfiInitialCie>, tail_targets: &[DirectTailTarget]) -> Result<(StructuralReport,CfiSourceProgram)> {
     let direct_tail_control = body.format == DIRECT_TAIL_CONTROL_FORMAT;
-    let computed_control = body.format == COMPUTED_CONTROL_FORMAT || direct_tail_control;
+    let stack_control = body.format == STACK_CONTROL_FORMAT;
+    let computed_control = body.format == COMPUTED_CONTROL_FORMAT || direct_tail_control || stack_control;
     require((body.format == FORMAT || computed_control) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
     identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target)?; symbol(&body.symbol)?;
     require(body.selected_inventory == inventory.identity && body.source == inventory.source && body.symbol == inventory.symbol && body.profile == inventory.profile && body.interface == inventory.interface, "body differs from separately selected inventory/source/profile/interface contract")?;
@@ -612,6 +618,12 @@ fn verify_with_cfi_input(body: &MachineBodyContract, inventory: &SelectedInstruc
             match &i.operation {
                 MachineOperation::Constant {little_endian} => { let out=i.result.ok_or_else(||fail("constant requires result"))?; let bytes=usize::from(out.bits.div_ceil(8)); require(little_endian.len()==bytes,"constant byte extent differs from scalar width")?; if out.bits%8!=0 { require(little_endian[bytes-1] >> (out.bits%8) == 0,"constant has nonzero undefined high padding bits")?; } }
                 MachineOperation::ReadRegister {view:v} => { initialized(&registers,&body.profile,*v)?; result(i,v.bits)?; }
+                MachineOperation::AdjustStack {bytes} => {
+                    no_result(i)?;
+                    require(stack_control && bytes.unsigned_abs() <= 1 << 31, "stack adjustment requires V5 and an encodable constant")?;
+                    require(!protected.contains_key(&sp), "stack adjustment overlaps readonly exit-preserved register bits")?;
+                    initialized(&registers,&body.profile,RegisterView {register:sp,low_bit:0,bits:64})?;
+                }
                 MachineOperation::WriteRegister {view:v,value,mode} => {
                     no_result(i)?; let (layout,mask)=view(&body.profile,*v)?;
                     require(!matches!(layout.role,Role::Stack|Role::Pc|Role::Zero|Role::Flags), "SP/PC/zero/flags register writes require an unimplemented state realization")?;
@@ -669,6 +681,8 @@ fn verify_with_cfi_input(body: &MachineBodyContract, inventory: &SelectedInstruc
                 require(computed_control,"computed return requires v3 machine contract")?;
                 require(available(&values,*target)? == body.profile.address_bits,"return target must have exact profile address width")?;
                 return_mechanism(&body.profile,*mechanism)?;
+                require(stack_control == (*mechanism == ReturnMechanism::X86NearRet),
+                    "x86 near return requires V5 stack control")?;
                 let e=exits.get(exit).ok_or_else(||fail("return has no selected exit interface"))?;
                 for &v in e.preserved.iter().chain(&e.outputs) { initialized(&registers,&body.profile,v)?; }
             }
@@ -693,8 +707,9 @@ fn verify_with_cfi_input(body: &MachineBodyContract, inventory: &SelectedInstruc
     }
     require(consumed_tails.len() == selected_tails.len(), "held tail selection has no actual terminal")?;
     for item in items.values() { require(used.get(&item.id).copied().unwrap_or(0)>0,"missing independently selected original instruction/directive/label coverage")?; }
+    if stack_control { stack::verify(body, &blocks, &exits)?; }
     let cfi_program=cfi(body,inventory,initial_cie)?;
-    Ok((StructuralReport { format:if direct_tail_control {"ocore-machine-structure-relative-inventory-v4"} else if computed_control {"ocore-machine-structure-relative-inventory-v3"} else {"ocore-machine-structure-relative-inventory-v2"},target:target.id(),checked_inventory_items:items.len(),checked_instruction_sites:sites,structural_coverage_relative_to_supplied_inventory:true,source_custody_verified:false,inventory_authority_verified:false,original_unit_completeness_verified:false,instruction_semantics_verified:false,native_realization_verified:false,cfi_semantics_verified:false,memory_access_validity_verified:false,entry_state_realization_verified:false,provider_qualified:false,runtime_qualified:false,isa_equivalence_qualified:false,ordinary_native_admission:false },cfi_program))
+    Ok((StructuralReport { format:if stack_control {"ocore-machine-structure-relative-inventory-v5"} else if direct_tail_control {"ocore-machine-structure-relative-inventory-v4"} else if computed_control {"ocore-machine-structure-relative-inventory-v3"} else {"ocore-machine-structure-relative-inventory-v2"},target:target.id(),checked_inventory_items:items.len(),checked_instruction_sites:sites,structural_coverage_relative_to_supplied_inventory:true,source_custody_verified:false,inventory_authority_verified:false,original_unit_completeness_verified:false,instruction_semantics_verified:false,native_realization_verified:false,cfi_semantics_verified:false,memory_access_validity_verified:false,entry_state_realization_verified:false,provider_qualified:false,runtime_qualified:false,isa_equivalence_qualified:false,ordinary_native_admission:false },cfi_program))
 }
 
 fn verify_with_cfi(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, target: Target) -> Result<(StructuralReport,CfiSourceProgram)> {

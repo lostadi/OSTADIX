@@ -1807,7 +1807,13 @@ fn build_body(
     }
     let contract = MachineBodyContract {
         format: if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
-            MachineControl::DirectTailTransfer { .. })) { DIRECT_TAIL_CONTROL_FORMAT } else { COMPUTED_CONTROL_FORMAT }.into(),
+            MachineControl::DirectTailTransfer { .. })) {
+            DIRECT_TAIL_CONTROL_FORMAT
+        } else if parsed.profile.architecture == Architecture::X86_64 {
+            STACK_CONTROL_FORMAT
+        } else {
+            COMPUTED_CONTROL_FORMAT
+        }.into(),
         selected_inventory: inv.identity.clone(),
         source: parsed.source.clone(),
         symbol: inv.symbol.clone(),

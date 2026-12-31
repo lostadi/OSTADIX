@@ -243,6 +243,10 @@ fn instruction(
     let rsp = word(PhysicalRegister::X86Gpr { name: X86Gpr::Rsp });
     let mut effect = Transfer::default();
     match (opcode, operands.as_slice()) {
+        (Opcode::X86 {
+            operation: X86Opcode::ShiftLeft | X86Opcode::ShiftRight | X86Opcode::ShiftArithmeticRight,
+            ..
+        }, _) => bail!("shift outside register transfer profile"),
         (
             Opcode::X86 {
                 operation: X86Opcode::Move,
@@ -359,6 +363,10 @@ fn lift(parsed: &ParsedAssembly, role: TransferRole) -> Result<Vec<Step>> {
         let emitted = &primitives;
         ensure!(!emitted.is_empty(), "empty instruction {id}");
         for op in emitted {
+            ensure!(
+                !matches!(op.operation, MachineOperation::AdjustStack { .. }),
+                "ordinary stack adjustment inside nonlocal transfer at {id}"
+            );
             ensure!(
                 op.source_item == id && op.state_in == ops.len() && op.state_out == ops.len() + 1,
                 "broken state chain at {id}"

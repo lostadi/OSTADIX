@@ -9,7 +9,7 @@
 //! their records must still occur in that floor. Original bytes are retained.
 use super::common::Target;
 use super::native_machine_ir::{
-    Architecture, ArtifactIdentity, MachineProfile, OriginalSpan,
+    Architecture, ArtifactIdentity, ExtensionKind, MachineProfile, OriginalSpan,
     PhysicalRegister, RegisterView, SourceSpan, SourceWitness, StateFeature, X86Gpr, SOURCE_FORMAT,
 };
 use serde::{Deserialize, Serialize};
@@ -177,7 +177,12 @@ pub enum Condition {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum X86Opcode {
     Move,
+    /// Width is the destination width in Opcode::X86. Both widths are
+    /// resolved from the actual spelling and operands before lifting.
+    MoveExtend { kind: ExtensionKind, source_bits: u16 },
     Lea,
+    /// Two- and three-operand IMUL only. Width is resolved from the GPR destination.
+    SignedMultiply,
     Add,
     AddWithCarry,
     Subtract,
@@ -198,6 +203,7 @@ pub enum X86Opcode {
     ShiftArithmeticRight,
     Nop,
     ConditionalJump(Condition),
+    SetCondition(Condition),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Aarch64Opcode {
@@ -382,7 +388,8 @@ pub enum Directive {
     Location {
         file: u64,
         line: u64,
-        column: u64,
+        /// Omission is distinct from an explicit zero in the configured source.
+        column: Option<u64>,
     },
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -784,27 +791,28 @@ fn label_name(s: &str) -> bool {
 }
 fn integer(s: &str) -> Result<i128, String> {
     let s = s.trim();
-    let (negative, s) = s.strip_prefix('-').map_or((false, s), |s| (true, s));
-    let s = s.strip_prefix('+').unwrap_or(s);
+    let negative = s.starts_with('-');
+    let s = s.strip_prefix(['+', '-']).unwrap_or(s);
     // GNU as integer grammar: leading zero denotes octal, 0b/0B binary,
     // 0x/0X hexadecimal, otherwise nonzero-leading decimal. Oversized and
     // invalid digits remain explicit unsupported syntax, never a new value.
-    let (digits, radix, empty_binary_zero) =
+    let (digits, radix) =
         if let Some(v) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-            (v, 16, false)
+            (v, 16)
         } else if let Some(v) = s.strip_prefix("0b").or_else(|| s.strip_prefix("0B")) {
-            (v, 2, true)
-        } else if let Some(v) = s.strip_prefix('0') {
-            (v, 8, true)
+            (v, 2)
+        } else if s.starts_with('0') {
+            (s, 8)
         } else {
-            (s, 10, false)
+            (s, 10)
         };
-    let value = if digits.is_empty() && empty_binary_zero {
-        0
-    } else {
-        i128::from_str_radix(digits, radix)
-            .map_err(|_| "unsupported or overflowing GNU integer".to_string())?
-    };
+    // Never turn an empty binary prefix or a signed numeric label into
+    // address zero. from_str_radix alone also permits a sign after a prefix.
+    if digits.starts_with(['+', '-']) {
+        return Err("unexpected sign inside GNU integer".into());
+    }
+    let value = i128::from_str_radix(digits, radix)
+        .map_err(|_| "unsupported or overflowing GNU integer".to_string())?;
     if negative {
         value.checked_neg().ok_or_else(|| "integer overflow".into())
     } else {
@@ -1309,7 +1317,9 @@ fn operand(s: &str, a: Architecture) -> Result<Operand, String> {
                             .ok_or("x86 base is not a 64-bit GPR/PC")?,
                     )
                 };
-                let index = if p.len() < 2 || p[1].is_empty() {
+                // The base may be omitted in (,%rcx,4). An empty index in
+                // (%rax,) or (%rax,,1) cannot stand for a base-only address.
+                let index = if p.len() < 2 {
                     None
                 } else {
                     Some(
@@ -1392,6 +1402,11 @@ fn x86_condition(s: &str) -> Option<Condition> {
         _ => return None,
     })
 }
+pub(super) fn x86_set_condition(m: &str) -> Option<Condition> {
+    // SETB and SETL name conditions, not byte/long suffixes.
+    m.strip_prefix("set").and_then(x86_condition)
+}
+
 fn aarch64_condition(s: &str) -> Option<Condition> {
     Some(match s {
         "eq" => Condition::Equal,
@@ -1411,9 +1426,104 @@ fn aarch64_condition(s: &str) -> Option<Condition> {
         _ => return None,
     })
 }
-fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)> {
+// The 'l' in bare IMUL is part of the mnemonic. The one-operand form
+// writes an implicit register pair and has a different state transition.
+pub(super) fn x86_imul_width(m: &str, operands: &[Operand]) -> Result<u16, &'static str> {
+    let (src, dst) = match operands {
+        [src, Operand::Register(dst)] => (src, dst),
+        [Operand::Immediate(_), src, Operand::Register(dst)] => (src, dst),
+        _ => return Err("IMUL requires an optional immediate, source and destination GPR"),
+    };
+    let gpr = |v: &RegisterView| matches!(v.register, PhysicalRegister::X86Gpr { .. })
+        && v.low_bit == 0 && v.bits == dst.bits;
+    if !gpr(dst) || !matches!(dst.bits, 16 | 32 | 64)
+        || !matches!((m, dst.bits), ("imul", _) | ("imulw", 16) | ("imull", 32) | ("imulq", 64))
+    {
+        return Err("invalid IMUL destination or width");
+    }
+    match src {
+        Operand::Register(v) if gpr(v) => Ok(dst.bits),
+        Operand::Address(Address::X86 { .. }) | Operand::Expression(_) => Ok(dst.bits),
+        Operand::Immediate(_) if operands.len() == 2 => Ok(dst.bits),
+        _ => Err("invalid IMUL source or width"),
+    }
+}
+
+// Source and destination suffixes describe different widths. GNU as also
+// accepts AT&T aliases, including MOVSXD for MOVSLQ. The latter is *only*
+// selected for a 32-bit input and a 64-bit destination here. Never infer a
+// memory width from an assembler-specific default for bare MOVSX/MOVZX.
+pub(super) struct X86Extension {
+    kind: ExtensionKind,
+    source: Option<u16>,
+    destination: Option<u16>,
+}
+
+pub(super) fn x86_extension(m: &str) -> Option<X86Extension> {
+    use ExtensionKind::{SignExtend, ZeroExtend};
+    let (kind, source, destination) = match m {
+        "movsbw" => (SignExtend, Some(8), Some(16)),
+        "movsbl" => (SignExtend, Some(8), Some(32)),
+        "movsbq" => (SignExtend, Some(8), Some(64)),
+        "movswl" => (SignExtend, Some(16), Some(32)),
+        "movswq" => (SignExtend, Some(16), Some(64)),
+        "movslq" | "movsxd" => (SignExtend, Some(32), Some(64)),
+        "movzbw" => (ZeroExtend, Some(8), Some(16)),
+        "movzbl" => (ZeroExtend, Some(8), Some(32)),
+        "movzbq" => (ZeroExtend, Some(8), Some(64)),
+        "movzwl" => (ZeroExtend, Some(16), Some(32)),
+        "movzwq" => (ZeroExtend, Some(16), Some(64)),
+        // The MOVS string family cannot have a GPR destination.
+        "movsb" => (SignExtend, Some(8), None),
+        "movsw" => (SignExtend, Some(16), None),
+        "movsl" => (SignExtend, Some(32), None),
+        "movzb" => (ZeroExtend, Some(8), None),
+        "movzw" => (ZeroExtend, Some(16), None),
+        "movsx" => (SignExtend, None, None),
+        "movzx" => (ZeroExtend, None, None),
+        _ => return None,
+    };
+    Some(X86Extension { kind, source, destination })
+}
+
+impl X86Extension {
+    pub(super) fn resolve(&self, operands: &[Operand]) -> Result<(X86Opcode, u16), &'static str> {
+        let [src, Operand::Register(dst)] = operands else {
+            return Err("extending move requires a source and GPR destination");
+        };
+        let source_bits = match src {
+            Operand::Register(v) if matches!(v.register, PhysicalRegister::X86Gpr { .. }) => v.bits,
+            Operand::Address(Address::X86 { .. }) | Operand::Expression(_) =>
+                self.source.ok_or("missing extending move memory width")?,
+            _ => return Err("extending move requires a GPR or memory source"),
+        };
+        if !matches!(dst.register, PhysicalRegister::X86Gpr { .. })
+            || !matches!(dst.bits, 16 | 32 | 64)
+            || !matches!(source_bits, 8 | 16 | 32)
+            || source_bits >= dst.bits
+            || (source_bits == 32 && self.kind != ExtensionKind::SignExtend)
+            || self.source.is_some_and(|n| n != source_bits)
+            || self.destination.is_some_and(|n| n != dst.bits)
+        {
+            return Err("invalid extending move register or width pair");
+        }
+        Ok((X86Opcode::MoveExtend { kind: self.kind, source_bits }, dst.bits))
+    }
+}
+
+pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)> {
     match a {
         Architecture::X86_64 => {
+            if let Some(c) = x86_set_condition(m) {
+                return Some((
+                    Opcode::X86 {
+                        operation: X86Opcode::SetCondition(c),
+                        width: Some(8),
+                    },
+                    1,
+                    1,
+                ));
+            }
             if let Some(c) = m.strip_prefix('j').and_then(x86_condition) {
                 return Some((
                     Opcode::X86 {
@@ -1991,18 +2101,44 @@ fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> 
         }
         ".loc" => {
             let w = words(args)?;
-            if w.len() != 3 {
+            if !(2..=3).contains(&w.len()) {
                 return Err("unsupported .loc options".into());
+            }
+            // GNU as interprets a sign after whitespace as part of the
+            // preceding expression, e.g. ".loc 1 5 +3" selects line 8.
+            // This subset supports literal fields only.
+            if w[1..].iter().any(|word| word.starts_with(['+', '-'])) {
+                return Err("expected integer .loc fields".into());
             }
             Ok(Directive::Location {
                 file: unsigned(w[0])?,
                 line: unsigned(w[1])?,
-                column: unsigned(w[2])?,
+                column: w.get(2).map(|s| unsigned(s)).transpose()?,
             })
         }
         _ => Err("directive has no supported typed syntax variant".into()),
     }
 }
+fn instruction_operands(
+    args: &str,
+    a: Architecture,
+    min: usize,
+    max: usize,
+) -> Result<Vec<Operand>, (ProblemKind, String)> {
+    let operands = split_operands(args).map_err(|e| (ProblemKind::Operand, e))?;
+    if operands.len() < min || operands.len() > max {
+        return Err((
+            ProblemKind::Operand,
+            "wrong instruction operand count".into(),
+        ));
+    }
+    operands
+        .into_iter()
+        .map(|s| operand(s, a))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| (ProblemKind::Operand, e))
+}
+
 fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemKind, String)> {
     if k == SyntaxKind::Label {
         let s = text.strip_suffix(':').unwrap().trim();
@@ -2061,6 +2197,26 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
             .map(Syntax::Directive)
             .map_err(|e| (ProblemKind::UnsupportedDirective, e));
     }
+    if a == Architecture::X86_64 {
+        if matches!(m, "imul" | "imulw" | "imull" | "imulq") {
+            let operands = instruction_operands(args, a, 2, 3)?;
+            let width = x86_imul_width(m, &operands)
+                .map_err(|why| (ProblemKind::Operand, why.into()))?;
+            return Ok(Syntax::Instruction {
+                opcode: Opcode::X86 { operation: X86Opcode::SignedMultiply, width: Some(width) },
+                operands,
+            });
+        }
+        if let Some(form) = x86_extension(m) {
+            let operands = instruction_operands(args, a, 2, 2)?;
+            let (operation, bits) = form.resolve(&operands)
+                .map_err(|reason| (ProblemKind::Operand, reason.into()))?;
+            return Ok(Syntax::Instruction {
+                opcode: Opcode::X86 { operation, width: Some(bits) },
+                operands,
+            });
+        }
+    }
     // The last operand selects a condition, never a symbol reference.
     let ((opcode, min, max), args) = if a == Architecture::Aarch64 && m == "csinc" {
         let (registers, suffix) = args.rsplit_once(',')
@@ -2076,18 +2232,14 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
             )
         })?, args)
     };
-    let operands = split_operands(args).map_err(|e| (ProblemKind::Operand, e))?;
-    if operands.len() < min || operands.len() > max {
-        return Err((
-            ProblemKind::Operand,
-            "wrong instruction operand count".into(),
-        ));
+    let operands = instruction_operands(args, a, min, max)?;
+    if matches!(opcode, Opcode::X86 { operation: X86Opcode::SetCondition(_), .. })
+        && !matches!(operands.as_slice(),
+            [Operand::Register(RegisterView { register: PhysicalRegister::X86Gpr { .. }, bits: 8, .. })
+                | Operand::Address(Address::X86 { .. }) | Operand::Expression(_)])
+    {
+        return Err((ProblemKind::Operand, "SETcc requires an r/m8 destination".into()));
     }
-    let operands = operands
-        .into_iter()
-        .map(|s| operand(s, a))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| (ProblemKind::Operand, e))?;
     Ok(Syntax::Instruction { opcode, operands })
 }
 fn expression_uses(e: &Expression, out: &mut Vec<(u64, Direction)>) {

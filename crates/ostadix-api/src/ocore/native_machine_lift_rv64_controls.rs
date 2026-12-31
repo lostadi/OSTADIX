@@ -30,7 +30,7 @@ fn observe(ops:&[MachineInstruction],regs:&[(RegisterView,u128)],memory:&[u8])->
    MachineOperation::ReadRegister{view}=>{z.reads.push(*view);Some(z.reg(*view))},
    MachineOperation::WriteRegister{view,value,mode}=>{assert_eq!(*mode,WriteMode::WholeStorage);let(bits,v)=z.v(*value);assert_eq!(bits,view.bits);z.regs.push((*view,v));z.writes.push(*view);None},
    MachineOperation::Binary{kind,lhs,rhs}=>{let(bits,a)=z.v(*lhs);let(bbits,b)=z.v(*rhs);assert_eq!(bits,bbits);Some((match kind{
-    BinaryKind::WrappingAdd=>a.wrapping_add(b),BinaryKind::WrappingSub=>a.wrapping_sub(b),BinaryKind::And=>a&b,BinaryKind::Or=>a|b,BinaryKind::Xor=>a^b,
+    BinaryKind::WrappingAdd=>a.wrapping_add(b),BinaryKind::WrappingSub=>a.wrapping_sub(b),BinaryKind::WrappingMul=>a.wrapping_mul(b),BinaryKind::And=>a&b,BinaryKind::Or=>a|b,BinaryKind::Xor=>a^b,
     BinaryKind::RotateRightModuloWidth=>{let n=(b%u128::from(bits))as u32;if n==0{a}else{(a>>n)|(a<<(u32::from(bits)-n))}}
    })&mask(bits))},
    MachineOperation::Compare{kind,lhs,rhs}=>{let(bits,a)=z.v(*lhs);let(bbits,b)=z.v(*rhs);assert_eq!(bits,bbits);Some(u128::from(match kind{CompareKind::Equal=>a==b,CompareKind::UnsignedLess=>a<b}))},

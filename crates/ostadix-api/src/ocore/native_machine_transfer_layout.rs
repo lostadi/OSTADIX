@@ -108,6 +108,7 @@ impl Layout {
                 }
             };
             let origin = match &inst.operation {
+                AdjustStack { .. } => bail!("unsupported stack effect in nonlocal transfer"),
                 Constant { little_endian } if little_endian.len() == 8 => {
                     Number(u64::from_le_bytes(little_endian.as_slice().try_into()?))
                 }
@@ -132,6 +133,9 @@ impl Layout {
                         "unmodeled register invalidation"
                     );
                     Unknown
+                }
+                Binary { kind: BinaryKind::WrappingMul, .. } => {
+                    bail!("multiply outside register transfer profile")
                 }
                 Binary {
                     kind: BinaryKind::WrappingAdd,

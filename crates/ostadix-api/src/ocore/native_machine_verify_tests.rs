@@ -470,6 +470,55 @@ fn cfg_expect_uninitialized(body: &MachineBodyContract, floor: &SelectedInstruct
 }
 
 #[test]
+fn lifted_setbe_requires_defined_carry_and_zero_flags() {
+    use super::super::native_machine_asm_reader::{Condition, Operand, X86Opcode};
+    use super::super::native_machine_lift::{BlockLifter, LiftIds};
+    use super::super::native_machine_lift_x86_64::lower_x86;
+
+    let target = Target::X86_64UnknownNone;
+    let (mut body, mut floor) = fixture(target);
+    let dst = register(PhysicalRegister::X86Gpr { name: Gpr::Rax }, 8);
+    body.interface.exits[0].outputs = vec![dst];
+    body.interface
+        .entry
+        .initialized
+        .push(register(PhysicalRegister::X86Flags, 64));
+    floor.interface = body.interface.clone();
+    let block = &mut body.blocks[0];
+    let code = &mut block.instructions;
+    code.clear();
+    let mut ids = LiftIds::new(0, 1);
+    // AF is undefined after a logical operation. SETBE ignores AF but
+    // requires both CF and ZF, even if either could decide a given input.
+    let mut start = BlockLifter::new(&body.profile, 2, 0, &mut ids, code);
+    start.invalidate_register(cfg_flag_view(4)).unwrap();
+    let mut lift = BlockLifter::new(&body.profile, 3, 1, &mut ids, code);
+    lower_x86(
+        X86Opcode::SetCondition(Condition::BelowEqual),
+        Some(8),
+        "setbe",
+        &[Operand::Register(dst)],
+        &mut lift,
+    )
+    .unwrap();
+    block.terminator.state = lift.state();
+    verify(&body, &floor, target).unwrap();
+    for bit in [0, 6] {
+        let mut invalid = body.clone();
+        invalid.blocks[0].instructions[0].operation = MachineOperation::InvalidateRegister {
+            view: cfg_flag_view(bit),
+        };
+        cfg_expect_uninitialized(&invalid, &floor);
+    }
+    body.interface
+        .entry
+        .initialized
+        .retain(|v| v.register != PhysicalRegister::X86Flags);
+    floor.interface = body.interface.clone();
+    cfg_expect_uninitialized(&body, &floor);
+}
+
+#[test]
 fn invalidated_flag_does_not_reappear_in_a_successor_block() {
     let (body, floor) = cfg_flag_case(CfgFlagGraph::Successor);
     assert!(body.blocks[0].instructions.iter().any(|i| matches!(i.operation,
@@ -1058,3 +1107,50 @@ fn cfi_source_program_serializes_signed_offsets_and_symbolic_initial_rules() {
         assert!(verify_cfi_source_program_with_initial_cie(&second,&second_inventory,t,&initial_first).unwrap_err().message.contains("source-function scope differs"));
         assert!(verify_cfi_source_program_with_initial_cie(&first,&first_inventory,t,&initial_second).unwrap_err().message.contains("source-function scope differs"));
     }
+
+#[test]
+fn imul_only_makes_carry_and_overflow_available() {
+    use super::super::native_machine_asm_reader::{Operand, X86Opcode};
+    use super::super::native_machine_lift::{BlockLifter, LiftIds};
+    use super::super::native_machine_lift_x86_64::lower_x86;
+
+    let target = Target::X86_64UnknownNone;
+    let (mut body, mut floor) = fixture(target);
+    let (arg, dst, _, _) = registers(target);
+    // Start with every flag defined. Undefined outputs must lose that state.
+    body.interface
+        .entry
+        .initialized
+        .extend([register(dst, 64), register(PhysicalRegister::X86Flags, 64)]);
+    floor.interface = body.interface.clone();
+    let block = &mut body.blocks[0];
+    let code = &mut block.instructions;
+    code.clear();
+    let mut ids = LiftIds::new(0, 1);
+    let mut lift = BlockLifter::new(&body.profile, 2, 0, &mut ids, code);
+    lower_x86(
+        X86Opcode::SignedMultiply,
+        Some(64),
+        "imul",
+        &[
+            Operand::Register(register(arg, 64)),
+            Operand::Register(register(dst, 64)),
+        ],
+        &mut lift,
+    )
+    .unwrap();
+    let state = lift.state();
+    let mut read = BlockLifter::new(&body.profile, 3, state, &mut ids, code);
+    read.read_register(cfg_flag_view(0)).unwrap();
+    block.terminator.state = read.state();
+    for bit in [0, 11, 2, 4, 6, 7] {
+        body.blocks[0].instructions.last_mut().unwrap().operation = MachineOperation::ReadFlags {
+            view: cfg_flag_view(bit),
+        };
+        if matches!(bit, 0 | 11) {
+            verify(&body, &floor, target).unwrap();
+        } else {
+            cfg_expect_uninitialized(&body, &floor);
+        }
+    }
+}

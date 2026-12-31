@@ -43,6 +43,15 @@ when the colocated capture still matches its recorded digest. The viewer
 does not revalidate the build or grant acceptance. Use the acceptance
 command's exit status for automated gates.
 
+For [saved compiler-generated assembly](../c-compiler/README.md#find-the-instructions-blocking-compiler-output),
+run `o runtime-report INVENTORY --assembly`. Add `--source parse.c` to
+isolate one input, or `--details` to list all source names and first failure
+sites. Agents can use `o_cli` with
+`{"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}`.
+Replace `INVENTORY` with the output directory from `inventory_generated.py`.
+The original comparison status covers the full run even with a source filter.
+The probes neither execute the generated assembly nor admit any program.
+
 Add `--details` to either human or JSON output to inspect nonlocal control
 when the compiler recorded it. The viewer reads the adjacent lowering report
 only when its saved size and digest match. It checks the requested target,
