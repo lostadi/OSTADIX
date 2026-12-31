@@ -1,0 +1,173 @@
+{
+  "schema": "ostadix.unit-diagnostic/v1",
+  "scope": "The local CLI and background MCP jobs reported the same comparison outcome and diagnostic object identity for four supplied glibc units. Two cross-target inputs use changed flags. No provider or runtime execution is qualified.",
+  "source_base": "2d0bb9c3d8efac697a82d7efc807289c6a29f400",
+  "integration_tree_excluding_this_record": "13b29a80981eb9e7668cce8b3543f16a5b7f24b5",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "commands": [
+    "o capabilities \"LLVM unit\"",
+    "o runtime-check readmit-unit REQUEST.json --tools TOOLS.json --output NEW_DIR --json",
+    "ostadix-mcp-client --compact --background --cli runtime-check readmit-unit REQUEST.json --tools TOOLS.json --output OTHER_DIR --json",
+    "ostadix-mcp-client --compact --job-export JOB_ID NEW_LOG_DIR"
+  ],
+  "tools": {
+    "o-cli": {
+      "sha256": "22ee594e6f08e8995586995c4e0e92888be60a7e400edf5907dff774babe5e71",
+      "bytes": 78277544
+    },
+    "ostadix-mcp": {
+      "sha256": "4beaeb66ea3fac04aedc0bf1ce4a0d5e6c927bc10e148ff3883a0216ac4b436b",
+      "bytes": 38330520
+    },
+    "ocorec": {
+      "sha256": "977245d0473edb9ce2a90c9984a8f2f879fba304b4e40e28520da4869bdf082d",
+      "bytes": 42859176
+    }
+  },
+  "checker": {
+    "sha256": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+    "bytes": 135800
+  },
+  "comparisons": {
+    "chibicc": {
+      "unit_id": "chibicc",
+      "profile": "retained original x86-64 Clang input",
+      "reports": {
+        "cli": {
+          "sha256": "aa17b1b704707c1939e502cff6bf6d567b7418b9b597ab503f0bfd8282c8f931",
+          "bytes": 15536
+        },
+        "mcp": {
+          "sha256": "723feff6ebd3fe304c8807abf67821c5787b6cd6637e0b9d3621a0feab31f654",
+          "bytes": 15467
+        }
+      },
+      "job_status": {
+        "sha256": "983ffc43386c7bac80a839475d90f64a42a3aaf2db281272c4496eaa8fe3d798",
+        "bytes": 1124
+      },
+      "original": {
+        "sha256": "523fbdf08de4a293c999c98776be98c3c044ba0aeefdc834640394d8f203aa73",
+        "bytes": 49905
+      },
+      "module": {
+        "sha256": "afe43daf7d509d0db8a1b1974de211f339026e498dd64f02dc16b020bb634c66",
+        "bytes": 173431
+      },
+      "object": {
+        "sha256": "7cfd985e38ac31b417e5ad0e4e0437a1523df39c3363d5abfe0dab8a3bbd9f83",
+        "bytes": 9184
+      }
+    },
+    "chibicc-signed": {
+      "unit_id": "chibicc-signed",
+      "profile": "retained original x86-64 Clang input",
+      "reports": {
+        "cli": {
+          "sha256": "1a23c7f6b51392f4ae0e20c90169893a4cc38892485e171694fd6c5b47ae9153",
+          "bytes": 15845
+        },
+        "mcp": {
+          "sha256": "1c023a46a971d8089e39704726afd8f24f6ac0f28d0c8aa501cd7e6b57c2a55e",
+          "bytes": 15771
+        }
+      },
+      "job_status": {
+        "sha256": "3720be85689888533874df9cb8159f127b9770b470758f8d348096de58f74390",
+        "bytes": 1124
+      },
+      "original": {
+        "sha256": "d88b5f38232f6a40fb3a378f2d550543c97aba07b6481f3ebf663cb94e037afb",
+        "bytes": 49905
+      },
+      "module": {
+        "sha256": "b9c642738720be463115215d12391d3f4b1e88243804b857631f5d0dfcba408b",
+        "bytes": 173438
+      },
+      "object": {
+        "sha256": "7cfd985e38ac31b417e5ad0e4e0437a1523df39c3363d5abfe0dab8a3bbd9f83",
+        "bytes": 9184
+      }
+    },
+    "aarch64": {
+      "unit_id": "aarch64-noinline",
+      "profile": "changed Clang flags (-fno-inline), diagnostic only",
+      "reports": {
+        "cli": {
+          "sha256": "9db20642051feb1c261948a94c4c359e0ded0e440110dccee01bfba994f07ac4",
+          "bytes": 15539
+        },
+        "mcp": {
+          "sha256": "c18cb8d8a3981fd4c924e50b4d81e63c2852f1a3b51ba0507f666fecb88f556c",
+          "bytes": 15469
+        }
+      },
+      "job_status": {
+        "sha256": "bfcc36bdc9c621adbaa2001ea8812ce5fe117808522a62f1a83afc9f9d3b5718",
+        "bytes": 1124
+      },
+      "original": {
+        "sha256": "27b16b60951f5637ddc6337d98c1cc61a3c2b2fd2f25c54bc2c38e803147152f",
+        "bytes": 35628
+      },
+      "module": {
+        "sha256": "2002126f25c034d7209f4d2fa3ac47ce500edc9571cead8f2534a1430495babd",
+        "bytes": 127274
+      },
+      "object": {
+        "sha256": "ba7c4380c9ae3ba4af45df88324bb3a93351e58083becb5a96fd3a85c7f9b67d",
+        "bytes": 6824
+      }
+    },
+    "riscv64": {
+      "unit_id": "riscv64-noinline",
+      "profile": "changed Clang flags (-fno-inline), diagnostic only",
+      "reports": {
+        "cli": {
+          "sha256": "8807c2c2307c316c5e7a95df1bfe0678dcbe90f842da2ad3cd661154b02e469a",
+          "bytes": 15543
+        },
+        "mcp": {
+          "sha256": "b27de68fddb1e030e2c7c271f3c1af6d135cff8dd6c87062e5f9b4e84854e69c",
+          "bytes": 15469
+        }
+      },
+      "job_status": {
+        "sha256": "a4b7e4985fd3873364e05e221ba3f589c7a47fc540257a4f09c8f9d9529bef02",
+        "bytes": 1124
+      },
+      "original": {
+        "sha256": "fa1b0890555a5fd823da9dfa67a6a55b913a0b5e3d6d1bd9d20bd1a5e1dc120c",
+        "bytes": 44385
+      },
+      "module": {
+        "sha256": "a8e908b63d100a218162b56b4820da1dbd03f1641bd9404e78198ab5d2b37ab8",
+        "bytes": 143934
+      },
+      "object": {
+        "sha256": "f01dd27937e297b17febd8978b6b2a24a65495cf7a1d7e41b8c132eeaa6183ae",
+        "bytes": 7512
+      }
+    }
+  },
+  "checks": {
+    "contracts": 901,
+    "catalog": 18,
+    "mcp": 187,
+    "dispatch_and_structure": 46,
+    "authored_compiler_readmission": 6,
+    "transports": [
+      "stdio",
+      "HTTP",
+      "OAuth"
+    ]
+  },
+  "review": "Independent review reproduced a lost report when input files disappeared during execution and a conflicting duplicate request key. Each final recheck now retains its diagnostic. The checker refuses duplicate fields. The reviewer repeated nine controls including a missing request, tool manifest and helper, a replaced request, changed claim and invalid helper. Both successful and failed saved reports matched their summary pins.",
+  "status": "UNQUALIFIED_RUNTIME",
+  "runtime_accepted": false,
+  "native_execution_qualified": false
+}

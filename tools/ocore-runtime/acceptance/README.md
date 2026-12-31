@@ -61,6 +61,37 @@ can preserve a failed acceptance run. It retrieves the original job receipt,
 directory passed to `--output`. Keep local paths and private logs out of
 published summaries.
 
+## Compare one LLVM unit
+
+Use this when you have the original LLVM file and a claimed O-core native
+module. Run `o capabilities "LLVM unit"` or
+`ostadix-mcp-client --find "LLVM unit"` to find the command. Start with
+`o runtime-check readmit-unit --help`. This comparison imports the original
+LLVM again and checks the complete typed module against the claim.
+
+Supply trusted JSON files. The request uses
+`ocore-original-unit-readmission-request-v1` with a `unit_id`, an
+`original_unit` containing the LLVM file identity, a `claimed_module` file
+identity and a `target` containing `target`, `native_target` and
+`import_profiles`. Use absolute paths and SHA-256 pins. The tool manifest
+must include `ocorec`, `llvm_library` and `inventory_helper`. The checker
+loads the helper and runs the compiler. Give each run a new directory.
+
+```sh
+o runtime-check readmit-unit REQUEST.json --tools TOOLS.json --output LOCAL_RUN
+ostadix-mcp-client --compact --background --cli runtime-check readmit-unit \
+  REQUEST.json --tools TOOLS.json --output AGENT_RUN --json
+```
+
+Read the job status and export its logs as above. With `--json` the summary
+on stdout gives `diagnostic_status`, `unit_id` and the saved `report` path,
+byte count and SHA-256. A failed comparison exits 1. If a pinned tool or
+request disappears during the check, the saved report still records the
+failure. An input error before reporting starts goes to stderr and has
+no report. Use `diagnostic_status` for this comparison. Even a `PASS` leaves
+the runtime status at `UNQUALIFIED_RUNTIME`. A matching unit alone cannot
+establish the origin of its sources, provider closure or runtime behavior.
+
 ## Inspect saved results
 
 Use `o guide reports` or `o_guide` with `{"topic":"reports"}` to choose a

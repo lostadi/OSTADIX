@@ -70,7 +70,7 @@ static COMMANDS: &[Capability] = &[
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
-    script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -382,6 +382,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows usage without building or executing a runtime"
         }),
         json!({
+            "id":"readmit-unit", "summary":"Inspect how to compare one pinned LLVM unit with a claimed native module.",
+            "guide_topic":"compiler", "human":"o runtime-check readmit-unit --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-check","args":["readmit-unit","--help"]}},
+            "effect":"lists request, tool and output requirements without importing or executing code"
+        }),
+        json!({
             "id":"cpython-token", "summary":"Inspect prerequisites to compare CPython Parser/token.c on x86-64 Linux.",
             "guide_topic":"compiler", "human":"o cpython-token --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"cpython-token","args":["--help"]}},
@@ -681,6 +687,13 @@ To find the source profiles in this checkout, run
   o runtime-check --list-profiles
   o_cli {"command":"runtime-check","args":["--list-profiles","--json"]}
 Choose a pinned revision and replace the template paths with a clean source checkout, a tool manifest and a new output directory. Listing profiles does not run their builds or check prerequisites.
+Compare one LLVM unit with a claimed native module
+  o runtime-check readmit-unit --help
+  o_cli {"command":"runtime-check","args":["readmit-unit","--help"]}
+  o runtime-check readmit-unit REQUEST.json --tools TOOLS.json --output NEW_DIR
+  o_cli {"command":"runtime-check","args":["readmit-unit","REQUEST.json","--tools","TOOLS.json","--output","NEW_DIR","--json"],"background":true}
+Use trusted request and tool files and a new directory. Read the job output for diagnostic_status and the saved report path. PASS covers the supplied unit only. Runtime status stays UNQUALIFIED_RUNTIME.
+
 For the original CPython Parser/token.c comparison on x86-64 Linux, inspect the prerequisites first.
   o cpython-token --help
   o_cli {"command":"cpython-token","args":["--help"]}
@@ -851,6 +864,33 @@ mod tests {
                 .unwrap()
                 .contains(recipe["human"].as_str().unwrap()));
         }
+    }
+
+    #[test]
+    fn readmit_unit_discovery_pairs_help_with_a_background_diagnostic() {
+        let guide = guide("compiler").unwrap();
+        for query in ["readmit-unit", "LLVM unit"] {
+            let found = catalog(Path::new("."), Some(query));
+            assert!(found["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["id"] == "runtime-check"));
+            let recipe = found["recipes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == "readmit-unit")
+                .unwrap();
+            assert_eq!(recipe["human"], "o runtime-check readmit-unit --help");
+            assert_eq!(
+                recipe["mcp"],
+                json!({"tool":"o_cli","arguments":{"command":"runtime-check","args":["readmit-unit","--help"]}})
+            );
+            assert!(guide.contains(recipe["human"].as_str().unwrap()));
+        }
+        assert!(guide.contains(r#""NEW_DIR","--json"],"background":true"#));
+        assert!(guide.contains("UNQUALIFIED_RUNTIME"));
     }
 
     #[test]

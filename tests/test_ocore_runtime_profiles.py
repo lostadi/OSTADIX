@@ -1,5 +1,6 @@
 """Exercise both profile discovery surfaces in isolated mode, without a build."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -57,6 +58,65 @@ class RuntimeProfiles(unittest.TestCase):
         self.call(self.file, "--output", "NEW_DIR", code=2)
         self.call(self.file, "--tools", "TOOLS.json", code=2)
         self.assertFalse((self.cwd / "NEW_DIR").exists())
+
+    def test_readmission_reports_missing_files_without_an_accepted_runtime(self):
+        bad = self.cwd / "missing\x1b[2J"
+        args = ("readmit-unit", bad, "--tools", "tools", "--output", "new")
+        text = self.call(*args, code=1)
+        self.assertIn("Unit comparison FAIL", text)
+        self.assertIn("Runtime remains unqualified", text)
+        self.assertNotIn("\x1b", text)
+        summary = json.loads(self.call(*args, "--json", code=1))
+        self.assertEqual(summary["diagnostic_status"], "FAIL")
+        self.assertIs(summary["runtime_accepted"], False)
+        self.assertEqual(summary["status"], "UNQUALIFIED_RUNTIME")
+        self.assertEqual(summary["error_type"], "FileNotFoundError")
+        self.assertNotIn("report", summary)
+        self.assertFalse((self.cwd / "new").exists())
+
+    def test_readmission_rejects_duplicate_json_and_retains_failed_rechecks(self):
+        checker = self.root / "check_runtime.py"
+        request = self.cwd / "request.json"
+        tools = self.cwd / "tools.json"
+        output = self.cwd / "out"
+        args = ("readmit-unit", request, "--tools", tools, "--output", output, "--json")
+        request.write_text('{"unit_id":"first","unit_id":"second"}')
+        tools.write_text("{}")
+        self.assertIn("duplicate unit request field", json.loads(self.call(*args, code=1))["diagnostic"])
+        self.assertFalse(output.exists())
+        request.write_text(json.dumps(dict(schema="ocore-original-unit-readmission-request-v1",
+                                          unit_id="test", original_unit={}, claimed_module={},
+                                          target=dict(target="test", native_target={}, import_profiles={}))))
+        tools.write_text('{"schema":"first","schema":"second"}')
+        self.assertIn("duplicate unit toolchain field", json.loads(self.call(*args, code=1))["diagnostic"])
+        self.assertFalse(output.exists())
+        # Only private temporary files disappear. The helper stops before any compiler runs.
+        helper = self.cwd / "helper.py"
+        helper.write_text("from pathlib import Path\n"
+                          "for name in ('request.json', 'tools.json', 'helper.py'):\n"
+                          "    Path(name).unlink()\n"
+                          "raise RuntimeError('helper failed')\n")
+        pin = dict(path=str(helper), sha256=hashlib.sha256(helper.read_bytes()).hexdigest())
+        tools.write_text(json.dumps(dict(schema="ocore-original-runtime-toolchain-v1",
+                                         tools=dict(ocorec=pin, llvm_library=pin, inventory_helper=pin),
+                                         environment={})))
+        proc = subprocess.run([sys.executable, "-IB", checker, *args], cwd=self.cwd,
+                              capture_output=True, text=True, timeout=8)
+        self.assertEqual((proc.returncode, proc.stderr), (1, ""))
+        result = json.loads(proc.stdout)
+        saved = (output / "report.json").read_bytes()
+        self.assertEqual(result["report"]["sha256"], hashlib.sha256(saved).hexdigest())
+        report = json.loads(saved)
+        self.assertEqual(report["stage"], "diagnostic-complete")
+        self.assertEqual(report["unit"]["status"], "RED")
+        self.assertEqual(report["unit"]["diagnostic"], "helper failed")
+        for after in (report["request_after"], report["toolchain_after"], report["tools_after"]["inventory_helper"]):
+            self.assertEqual(after["error_type"], "FileNotFoundError")
+        for row in (report, result):
+            self.assertFalse(row["tools_and_request_stable"])
+            self.assertFalse(row["unit_readmission_complete"])
+            self.assertFalse(row["runtime_accepted"])
+            self.assertEqual(row["diagnostic_status"], "FAIL")
 
     def test_report_help_separates_saved_inputs_without_opening_them(self):
         viewer = ACCEPTANCE / "runtime_report.py"

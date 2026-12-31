@@ -1243,14 +1243,14 @@ def exact_json(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
 
 
-def unique_json(data):
+def unique_json(data, context="raw LLVM metadata"):
     def pairs(items):
         result = {}
         for name, value in items:
-            require(name not in result, "duplicate raw LLVM metadata field: " + name)
+            require(name not in result, f"duplicate {context} field: " + name)
             result[name] = value
         return result
-    return json.loads(data, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(Unmet("nonfinite raw metadata JSON")))
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(Unmet(f"nonfinite {context} JSON")))
 
 
 def retained_metadata_diagnostics(path):
@@ -1890,19 +1890,44 @@ def unit_readmission_cli(arguments):
         prog="o runtime-check readmit-unit",
         description="Re-import one pinned LLVM unit and compare its complete typed body. "
                     "This diagnostic cannot establish runtime acceptance.")
-    parser.add_argument("request", type=Path)
-    parser.add_argument("--tools", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("request", type=Path, help="trusted JSON request with original LLVM and claimed module pins")
+    parser.add_argument("--tools", type=Path, required=True, help="trusted compiler, LLVM library and inventory helper manifest")
+    parser.add_argument("--output", type=Path, required=True, help="new directory for report.json and diagnostic outputs")
+    parser.add_argument("--json", action="store_true", help="print a compact diagnostic summary and the saved report identity")
     args = parser.parse_args(arguments)
-    request_pin, tools_pin = artifact(args.request), artifact(args.tools)
-    request = json.loads(args.request.read_text())
+    try:
+        summary = run_unit_readmission(args)
+    except Exception as error:
+        summary = {"status": "UNQUALIFIED_RUNTIME", "runtime_accepted": False, "diagnostic_status": "FAIL",
+                   "error_type": type(error).__name__, "diagnostic": str(error)}
+    passed = summary["diagnostic_status"] == "PASS"
+    stream = sys.stdout if passed or "report" in summary else sys.stderr
+    if args.json:
+        print(json.dumps(summary), file=stream)
+    else:
+        # Names, paths and child diagnostics can contain terminal controls.
+        print("Unit comparison", summary["diagnostic_status"], file=stream)
+        if "unit_id" in summary:
+            print("Unit", json.dumps(summary["unit_id"]), file=stream)
+        if "diagnostic" in summary:
+            print("Reason", json.dumps(summary["diagnostic"]), file=stream)
+        if "report" in summary:
+            print("Report", json.dumps(summary["report"]["path"]), file=stream)
+        print("Runtime remains unqualified.", file=stream)
+    return 0 if passed else 1
+
+
+def run_unit_readmission(args):
+    request_pin, request_data = pinned_isa_buffer(artifact(args.request))
+    tools_pin, tools_data = pinned_isa_buffer(artifact(args.tools))
+    request = unique_json(request_data, "unit request")
     exact_keys(request, ["schema", "unit_id", "original_unit", "claimed_module", "target"], "unit readmission request")
     require(request["schema"] == "ocore-original-unit-readmission-request-v1" and isinstance(request["unit_id"], str), "unsupported unit diagnostic request")
     target = request["target"]
     exact_keys(target, ["target", "native_target", "import_profiles"], "unit target")
     require(isinstance(target["target"], str) and isinstance(target["native_target"], dict), "explicit target profile required")
     validate_import_profiles(target["import_profiles"], "unknown or malformed import profile")
-    toolchain = json.loads(args.tools.read_text())
+    toolchain = unique_json(tools_data, "unit toolchain")
     # Standalone unit readmission invokes no frontend.
     toolchain.pop("clang_targets", None)
     exact_keys(toolchain, ["schema", "tools", "environment"], "unit toolchain")
@@ -1916,25 +1941,46 @@ def unit_readmission_cli(arguments):
     require(not runner.output.exists(), "unit diagnostic output must be a new directory")
     runner.output.mkdir(parents=True)
     runner.record = {"schema": "ocore-original-unit-readmission-result-v1", "status": "UNQUALIFIED_RUNTIME", "complete": False, "runtime_accepted": False, "runtime_complete": False, "native_execution_qualified": False, "original_capture_admitted": False, "complete_original_inventory_admitted": False, "complete_olangc_artifact": False, "scope": "diagnostic identity of the supplied original LLVM unit only; no upstream origin/capture, runtime artifact, behavior or execution acceptance", "request": request_pin, "toolchain": tools_pin, "checker_before": artifact(__file__), "tools_before": runner.tools, "commands": [], "started_epoch": time.time()}
-    spec = importlib.util.spec_from_file_location("ocore_unit_inventory_" + runner.tools["inventory_helper"]["sha256"], runner.tools["inventory_helper"]["path"])
-    runner.inventory = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = runner.inventory
-    spec.loader.exec_module(runner.inventory)
-    runner.reader = None
     unit = {"id": request["unit_id"], "status": "RED"}
     runner.record["unit"] = unit
     runner.save()
     try:
+        spec = importlib.util.spec_from_file_location("ocore_unit_inventory_" + runner.tools["inventory_helper"]["sha256"], runner.tools["inventory_helper"]["path"])
+        runner.inventory = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = runner.inventory
+        spec.loader.exec_module(runner.inventory)
+        runner.reader = None
         unit.update(runner.readmit_unit(request["original_unit"], request["claimed_module"], target, runner.output / "unit"))
     except Exception as error:
         unit.update(error_type=type(error).__name__, diagnostic=str(error))
-    runner.record["tools_after"] = {name: artifact(pin["path"]) for name, pin in runner.tools.items()}
-    runner.record["checker_after"] = artifact(__file__)
-    stable = runner.record["tools_before"] == runner.record["tools_after"] and runner.record["checker_before"] == runner.record["checker_after"] and artifact(args.request) == request_pin and artifact(args.tools) == tools_pin
+    # A vanished input invalidates a comparison but must still leave a final
+    # report, including the original unit diagnostic and any other changed pins.
+    def recheck(path):
+        try:
+            return artifact(path)
+        except (OSError, RuntimeError) as error:
+            return {"error_type": type(error).__name__, "diagnostic": str(error)}
+
+    runner.record.update(tools_after={name: recheck(pin["path"]) for name, pin in runner.tools.items()},
+                         checker_after=recheck(__file__), request_after=recheck(args.request),
+                         toolchain_after=recheck(args.tools))
+    stable = all(runner.record[before] == runner.record[after] for before, after in (
+        ("tools_before", "tools_after"), ("checker_before", "checker_after"),
+        ("request", "request_after"), ("toolchain", "toolchain_after")))
+    if not stable:
+        unit["status"] = "RED"
     runner.record.update(tools_and_request_stable=stable, unit_readmission_complete=stable and unit["status"] == "GREEN", finished_epoch=time.time(), stage="diagnostic-complete")
     runner.record["diagnostic_status"] = "PASS" if runner.record["unit_readmission_complete"] else "FAIL"
     runner.save()
-    return 0 if runner.record["unit_readmission_complete"] else 1
+    summary = {key: runner.record[key] for key in (
+        "status", "diagnostic_status", "runtime_accepted", "native_execution_qualified",
+        "unit_readmission_complete", "tools_and_request_stable")}
+    summary.update(unit_id=unit["id"], report=artifact(runner.output / "report.json"))
+    if not stable:
+        summary["diagnostic"] = "Request, tools or checker changed during the comparison"
+    elif "diagnostic" in unit:
+        summary["diagnostic"] = unit["diagnostic"]
+    return summary
 
 
 def resolve_profile_inputs(profile, profile_path, source_checkout):

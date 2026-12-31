@@ -118,8 +118,15 @@ entry:
         data = {"schema": "ocore-original-unit-readmission-request-v1", "unit_id": "authored-probe", "original_unit": {"id": "authored-probe", "llvm_ir": pin(original)}, "claimed_module": pin(claimed), "target": {"target": "riscv64-unknown-none", "native_target": module["target"], "import_profiles": {} if import_profiles is None else import_profiles}}
         request.write_text(json.dumps(data, indent=2) + "\n")
         output = self.out / (name + "-diagnostic")
-        code = self.command([sys.executable, "-I", CHECKER, "readmit-unit", request, "--tools", self.tools_path, "--output", output], name)
+        code = self.command([sys.executable, "-I", CHECKER, "readmit-unit", request, "--tools", self.tools_path, "--output", output, "--json"], name)
         report = json.loads((output / "report.json").read_text())
+        summary = json.loads((self.out / (name + ".stdout")).read_bytes())
+        self.assertEqual(summary["report"], pin(output / "report.json"))
+        self.assertEqual(summary["unit_id"], "authored-probe")
+        for key in ("status", "runtime_accepted", "native_execution_qualified", "diagnostic_status",
+                    "unit_readmission_complete", "tools_and_request_stable"):
+            self.assertEqual(summary[key], report[key])
+        self.assertEqual(summary.get("diagnostic"), report["unit"].get("diagnostic"))
         self.assertEqual(report["schema"], "ocore-original-unit-readmission-result-v1")
         for key in ("runtime_accepted", "native_execution_qualified", "complete_olangc_artifact", "original_capture_admitted", "complete_original_inventory_admitted", "complete"):
             self.assertIs(report[key], False)
