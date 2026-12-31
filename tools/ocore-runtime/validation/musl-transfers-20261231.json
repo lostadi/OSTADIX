@@ -1,0 +1,234 @@
+{
+  "schema": "ostadix.musl-jump-transfer-observations/v1",
+  "date": "2026-12-31",
+  "source_base": "a57e8be1304e5638a292fdbaa1351ca5b4967b07",
+  "scope": "Host-side diagnostic on retained original musl assembly and configured RV64 text. No code was executed on a guest or emitted by this diagnostic.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tools": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "python": "3.14.4",
+    "producer": "Clang 22.1.6",
+    "example_sha256": "eac873bd512c38ce621558406d6e92cd669e9a52406a9d27695b8122ed873de5"
+  },
+  "source_changes": {
+    "crates/ostadix-api/examples/ocore_jump_transfers.rs": "0895097c73aecb8a98f53791a7ce003870c0a49cec40a134a3a8155ffb88d2f7",
+    "tools/ocore-runtime/libc/check_transfers.py": "ea4a15b33401b371dc668ce99a6358e0dbd37061444c63a9815419e188f16276",
+    "tools/ocore-runtime/libc/test_jump_transfers.py": "797fdab9b49920541b20c39ec9c92d39e014f03053ec7ceb216aa3d77f887b90"
+  },
+  "musl_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "caller_evidence": {
+    "file": "tools/ocore-runtime/validation/nonlocal-callers-20261231.json",
+    "sha256": "bf393f5ab3500e816fd2c19466635d979b35f0d4ab30659999f2bc6804f0e774",
+    "comparison": {
+      "bytes": 159987,
+      "sha256": "117b99aec779980c7070e9b97d676dce815c1144e09891776524be0bb5be64af"
+    }
+  },
+  "transfers": {
+    "bytes": 161667,
+    "sha256": "533ffcbfd596cbf937a886fa1e99ce916511412988510d26e39a6d9c01536466"
+  },
+  "units": [
+    {
+      "lane": "x86_64-sysv",
+      "stem": "setjmp",
+      "samples": [
+        0
+      ],
+      "operations": 104,
+      "effects": 42,
+      "records": 21,
+      "target": "x86_64",
+      "instructions": 12,
+      "original": {
+        "bytes": 617,
+        "sha256": "7b74b13ad4bdacf019ff72dc55486119b6d8caa5ba1417f88d73d2b583223425"
+      },
+      "configured": {
+        "bytes": 617,
+        "sha256": "7b74b13ad4bdacf019ff72dc55486119b6d8caa5ba1417f88d73d2b583223425"
+      }
+    },
+    {
+      "lane": "x86_64-sysv",
+      "stem": "longjmp",
+      "samples": [
+        0,
+        1,
+        2,
+        -1,
+        -9,
+        -2147483648,
+        2147483647,
+        305419896,
+        -72775834
+      ],
+      "operations": 214,
+      "effects": 50,
+      "records": 17,
+      "target": "x86_64",
+      "instructions": 11,
+      "original": {
+        "bytes": 548,
+        "sha256": "c505c42f1a48b1150f9b8ef5f8f13b224c65ee1a7c0765354dbdf66d9eb177e6"
+      },
+      "configured": {
+        "bytes": 548,
+        "sha256": "c505c42f1a48b1150f9b8ef5f8f13b224c65ee1a7c0765354dbdf66d9eb177e6"
+      }
+    },
+    {
+      "lane": "aarch64-aapcs64",
+      "stem": "setjmp",
+      "samples": [
+        0
+      ],
+      "operations": 101,
+      "effects": 58,
+      "records": 23,
+      "target": "aarch64",
+      "instructions": 14,
+      "original": {
+        "bytes": 499,
+        "sha256": "0c06b1b8653aa93217c00b6cd13f987b3eb8630fad1a72bd1554c2641c799389"
+      },
+      "configured": {
+        "bytes": 499,
+        "sha256": "0c06b1b8653aa93217c00b6cd13f987b3eb8630fad1a72bd1554c2641c799389"
+      }
+    },
+    {
+      "lane": "aarch64-aapcs64",
+      "stem": "longjmp",
+      "samples": [
+        0,
+        1,
+        2,
+        -1,
+        -9,
+        -2147483648,
+        2147483647,
+        305419896,
+        -72775834
+      ],
+      "operations": 186,
+      "effects": 62,
+      "records": 21,
+      "target": "aarch64",
+      "instructions": 15,
+      "original": {
+        "bytes": 478,
+        "sha256": "2333947c6aae6df011b6f1d6d92e29c0a38c5f4982cd67cfc929c160dcdda63f"
+      },
+      "configured": {
+        "bytes": 478,
+        "sha256": "2333947c6aae6df011b6f1d6d92e29c0a38c5f4982cd67cfc929c160dcdda63f"
+      }
+    },
+    {
+      "lane": "riscv64-lp64d",
+      "stem": "setjmp",
+      "samples": [
+        0
+      ],
+      "operations": 138,
+      "effects": 81,
+      "records": 37,
+      "target": "rv64gc",
+      "instructions": 28,
+      "original": {
+        "bytes": 687,
+        "sha256": "0d6afb1040742c02e01c5c122f0c20d083faf447ee0c75be939c93e6c96d5a66"
+      },
+      "configured": {
+        "bytes": 594,
+        "sha256": "3773c9e6bef8f0bd9dd0a67a3bdf16969a5137a301bc1f4c6190e3eb60ab836b"
+      }
+    },
+    {
+      "lane": "riscv64-lp64d",
+      "stem": "longjmp",
+      "samples": [
+        0,
+        1,
+        2,
+        -1,
+        -9,
+        -2147483648,
+        2147483647,
+        305419896,
+        -72775834
+      ],
+      "operations": 145,
+      "effects": 85,
+      "records": 38,
+      "target": "rv64gc",
+      "instructions": 29,
+      "original": {
+        "bytes": 715,
+        "sha256": "6a1caa8ac715acf78677ac7ffcb9869198f2f0ebe8317fc0b9b22b07ff58b195"
+      },
+      "configured": {
+        "bytes": 622,
+        "sha256": "128ed30eaa85edc81087e7dba2a11f2a1e5d9bc5aa64c38eca693a9630299e53"
+      }
+    }
+  ],
+  "totals": {
+    "records": 157,
+    "instructions": 109,
+    "operations": 888,
+    "effects": 378
+  },
+  "abi": {
+    "status": "ABI_DATAFLOW_MATCH",
+    "validation_sha256": "525a91f03e01556a5d1685732387604d1aeeeeae5f9d09d3c65f94f3517298a6",
+    "rejected_mutations": 112,
+    "failures": []
+  },
+  "input_controls": {
+    "status": "INPUT_CONTROLS_MATCH",
+    "controls_sha256": "073fc8657b3320c59187feae05dea458cedf79fad6c002218e87a05e6898fc88",
+    "cases": [
+      "baseline",
+      "missing-lane",
+      "claimed-lowering",
+      "wrong-abi",
+      "wrong-cpp",
+      "duplicate-assembler",
+      "wrong-environment",
+      "missing-assembler",
+      "added-backend",
+      "changed-blob",
+      "changed-original",
+      "dropped-x86_64-sysv-setjmp",
+      "dropped-x86_64-sysv-longjmp",
+      "dropped-aarch64-aapcs64-setjmp",
+      "dropped-aarch64-aapcs64-longjmp",
+      "dropped-riscv64-lp64d-setjmp",
+      "dropped-riscv64-lp64d-longjmp"
+    ],
+    "failures": []
+  },
+  "review": {
+    "scope": "Independent empirical review of the selected register and memory dataflow, ordered stack and PC effects, and test oracles.",
+    "findings": "No remaining blocker for this diagnostic. Original RV64 source line provenance is not established by the configured-byte pins."
+  },
+  "limits": [
+    "Bounded integer samples and symbolic register patterns only.",
+    "Stack replacement and PC transfer are example-local events. They do not establish live frame, buffer lifetime, signal, unwind or managed boundary safety.",
+    "No CET, PAC, GCS, provider admission, executable generation, or cross-ISA qualification."
+  ],
+  "cpp_origin_map": false,
+  "provider_qualified": false,
+  "provider_assembly_lowered": false,
+  "runtime_accepted": false,
+  "executable": false,
+  "unwind_qualified": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

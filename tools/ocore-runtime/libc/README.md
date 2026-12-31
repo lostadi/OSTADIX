@@ -132,6 +132,36 @@ headers or assembly lowering, signal masks, thread cancellation, unwind,
 Rust or OValue crossings. Lua's hosted glibc providers remain a separate
 profile. See the [compiler and execution results](../validation/nonlocal-callers-20261231.json).
 
+## Check each configured setjmp and longjmp instruction
+
+Use the trusted comparison produced above. Keep its directory and pinned inputs
+in place. Run from the repository root and choose fresh output directories.
+
+```sh
+cargo build --locked -p ostadix-api --example ocore_jump_transfers
+EXAMPLE="${CARGO_TARGET_DIR:-target}/debug/examples/ocore_jump_transfers"
+REPORT="$RUN/jumps/comparison.json"
+"$EXAMPLE" --comparison "$REPORT" > "$RUN/transfers.json"
+python3 -IB -O tools/ocore-runtime/libc/check_transfers.py \
+  --comparison "$REPORT" --transfers "$RUN/transfers.json" --output "$RUN/abi"
+python3 -IB -O tools/ocore-runtime/libc/test_jump_transfers.py \
+  --comparison "$REPORT" --example "$EXAMPLE" --output "$RUN/input"
+```
+
+The example retains each configured source record and lowers instructions to
+ordered operations. It uses MachineIR lifters plus two diagnostic events for
+stack replacement and control transfer. The independent checker compares
+register, memory, stack and PC effects against each ABI and rejects mutations.
+Read `abi/validation.json` and `input/controls.json` for individual failures.
+
+The [six-stream run](../validation/musl-transfers-20261231.json) covered
+109 instructions and 378 effects. The ABI checker rejected 112 mutations,
+and the example accepted the baseline and rejected 16 changed inputs.
+These are bounded dataflow checks. RV64 source and configured bytes were
+pinned separately in this run. The diagnostic emits no executable and grants
+no provider admission. Live-frame lifetime, unwind, signals, managed
+boundaries and protected return mechanisms remain open.
+
 ## Observed-copy foundation
 
 `scripts/ocore_native_copy.py` is an experimental host observer for the original

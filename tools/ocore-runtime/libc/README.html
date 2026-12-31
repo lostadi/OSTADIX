@@ -131,6 +131,30 @@ for the altered jump argument. All outputs must be empty.</p>
 headers or assembly lowering, signal masks, thread cancellation, unwind,
 Rust or OValue crossings. Lua&#39;s hosted glibc providers remain a separate
 profile. See the <a href="../validation/nonlocal-callers-20261231.json">compiler and execution results</a>.</p>
+<h2>Check each configured setjmp and longjmp instruction</h2>
+<p>Use the trusted comparison produced above. Keep its directory and pinned inputs
+in place. Run from the repository root and choose fresh output directories.</p>
+<pre><code class="language-sh">cargo build --locked -p ostadix-api --example ocore_jump_transfers
+EXAMPLE=&quot;${CARGO_TARGET_DIR:-target}/debug/examples/ocore_jump_transfers&quot;
+REPORT=&quot;$RUN/jumps/comparison.json&quot;
+&quot;$EXAMPLE&quot; --comparison &quot;$REPORT&quot; &gt; &quot;$RUN/transfers.json&quot;
+python3 -IB -O tools/ocore-runtime/libc/check_transfers.py \
+  --comparison &quot;$REPORT&quot; --transfers &quot;$RUN/transfers.json&quot; --output &quot;$RUN/abi&quot;
+python3 -IB -O tools/ocore-runtime/libc/test_jump_transfers.py \
+  --comparison &quot;$REPORT&quot; --example &quot;$EXAMPLE&quot; --output &quot;$RUN/input&quot;
+</code></pre>
+<p>The example retains each configured source record and lowers instructions to
+ordered operations. It uses MachineIR lifters plus two diagnostic events for
+stack replacement and control transfer. The independent checker compares
+register, memory, stack and PC effects against each ABI and rejects mutations.
+Read <code>abi/validation.json</code> and <code>input/controls.json</code> for individual failures.</p>
+<p>The <a href="../validation/musl-transfers-20261231.json">six-stream run</a> covered
+109 instructions and 378 effects. The ABI checker rejected 112 mutations,
+and the example accepted the baseline and rejected 16 changed inputs.
+These are bounded dataflow checks. RV64 source and configured bytes were
+pinned separately in this run. The diagnostic emits no executable and grants
+no provider admission. Live-frame lifetime, unwind, signals, managed
+boundaries and protected return mechanisms remain open.</p>
 <h2>Observed-copy foundation</h2>
 <p><code>scripts/ocore_native_copy.py</code> is an experimental host observer for the original
 regular-file <code>cp</code> operation. It records the exact argv, original exit or signal,
