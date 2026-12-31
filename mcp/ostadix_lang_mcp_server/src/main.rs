@@ -2012,7 +2012,8 @@ struct GuideArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct CliArgs {
-    /// Exact Ostadix command ID from o_capabilities, such as O, o, olangc, o-link, octl, or ocorec.
+    /// Exact command ID from o_capabilities, such as O, o, olangc, o-link, octl or ocorec.
+    /// For an o subcommand use command "o" with args such as ["check","--help"].
     command: String,
     /// Literal argument array. All CLI options/subcommands are available; no shell expansion is performed.
     #[serde(default)]
@@ -2165,7 +2166,18 @@ impl OstadixMcp {
         };
         let (program, mut argv) = match capabilities::resolve_command(&root, &args.command) {
             Ok(command) => command,
-            Err(error) => return structured_failure(error),
+            Err(error) => {
+                if let Some(help) = capabilities::start_command_help(&args.command) {
+                    return Ok(CallToolResult::structured_error(serde_json::json!({
+                        "error": error,
+                        "dispatched": false,
+                        "hint": "Use command \"o\" and put the subcommand first in args.",
+                        "help_example": help["mcp"],
+                        "follow_up": [{"tool":"o_guide","arguments":{"topic":"start"}}]
+                    })));
+                }
+                return structured_failure(error);
+            }
         };
         argv.extend(args.args);
         let mut env = BTreeMap::from([
@@ -4920,6 +4932,44 @@ mod tests {
         store
             .reserve("replacement".to_string(), now)
             .expect("released reservation restores one capacity slot");
+    }
+
+    #[tokio::test]
+    async fn rejected_subcommand_returns_safe_help_without_replaying_input() {
+        let server = OstadixMcp::new(
+            RuntimeSearchPath::new(RuntimePathMode::InheritedOnly, vec![]).unwrap(),
+        );
+        for command in ["check", "o check", "eval", "plan", "run", "sh"] {
+            let args = serde_json::from_value(serde_json::json!({
+                "command":command, "args":["private.O"], "stdin":"private input",
+                "env":{"TOKEN":"private token"}, "background":true
+            }))
+            .unwrap();
+            let response = server.execute_cli(args).await.unwrap();
+            assert_eq!(response.is_error, Some(true));
+            let body = response.structured_content.unwrap();
+            assert!(body.get("job_id").is_none());
+            assert!(!body.to_string().contains("private"));
+            if command == "sh" {
+                assert!(body.get("follow_up").is_none());
+                assert!(body.get("help_example").is_none());
+                continue;
+            }
+            assert_eq!(body["dispatched"], false);
+            let verb = command.strip_prefix("o ").unwrap_or(command);
+            assert_eq!(
+                body["help_example"],
+                serde_json::json!({"tool":"o_cli","arguments":{"command":"o","args":[verb,"--help"]}})
+            );
+            assert_eq!(
+                body["follow_up"],
+                serde_json::json!([{"tool":"o_guide","arguments":{"topic":"start"}}])
+            );
+        }
+        assert_eq!(
+            server.jobs.list().await.unwrap()["jobs"],
+            serde_json::json!([])
+        );
     }
 
     #[test]

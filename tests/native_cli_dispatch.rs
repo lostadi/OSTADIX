@@ -65,6 +65,14 @@ fn shared_discovery_is_inert_and_available_without_optional_runtimes() {
         .unwrap();
     assert!(alias.status.success());
     assert_eq!(alias.stdout, output.stdout);
+    let rejected = Command::new(FRONT)
+        .args(["tool", "check", "--help"])
+        .env("O_LANG_ROOT", &root)
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("o tool o check --help"));
+    assert!(!marker.exists());
 }
 
 #[test]
@@ -548,15 +556,16 @@ fn real_evaluator_smoke_and_relocated_bundled_shims_use_typed_value_protocol() {
     )
     .unwrap();
     let invoke = |args: &[&str]| {
-        Command::new(&front)
-            .args(args)
-            .current_dir(dir.path())
-            .env_remove("O_LANG_ROOT")
-            .env_remove("O_BACKENDS_DIR")
-            .env_remove("BACKENDS_DIR")
-            .env_remove("O_LANG_EVALUATOR_BIN")
-            .output()
-            .unwrap()
+        support::output_private_executable(
+            Command::new(&front)
+                .args(args)
+                .current_dir(dir.path())
+                .env_remove("O_LANG_ROOT")
+                .env_remove("O_BACKENDS_DIR")
+                .env_remove("BACKENDS_DIR")
+                .env_remove("O_LANG_EVALUATOR_BIN"),
+        )
+        .unwrap()
     };
     let smoke = invoke(&["smoke"]);
     assert!(
@@ -613,17 +622,18 @@ fn doctor_runtime_only_profile_distinguishes_required_tools_from_optional_specia
     )
     .unwrap();
     let invoke = || {
-        Command::new(&front)
-            .args(["doctor", "--json"])
-            .current_dir(dir.path())
-            .env_remove("O_LANG_ROOT")
-            .env_remove("O_BACKENDS_DIR")
-            .env_remove("BACKENDS_DIR")
-            .env_remove("O_LANG_EVALUATOR_BIN")
-            .env_remove("O_LANG_OLANGC_BIN")
-            .env_remove("O_LANG_OCOREC_BIN")
-            .output()
-            .unwrap()
+        support::output_private_executable(
+            Command::new(&front)
+                .args(["doctor", "--json"])
+                .current_dir(dir.path())
+                .env_remove("O_LANG_ROOT")
+                .env_remove("O_BACKENDS_DIR")
+                .env_remove("BACKENDS_DIR")
+                .env_remove("O_LANG_EVALUATOR_BIN")
+                .env_remove("O_LANG_OLANGC_BIN")
+                .env_remove("O_LANG_OCOREC_BIN"),
+        )
+        .unwrap()
     };
     let output = invoke();
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();

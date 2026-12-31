@@ -348,14 +348,18 @@ The two records remain distinct.
 
 
 def fixture_public_boundary_link_targets() -> dict[str, bytes]:
-    """Close real boundary/required-FP links inside the otherwise synthetic tree.
+    """Close links from real boundary, FP and native foundation documents.
 
     These existing targets need only inert fixture payloads here. The public
     boundary files themselves retain their actual bytes, and the actual-tree
     archive test separately validates the complete real source tree.
     """
     targets = {}
-    for source in release.PUBLIC_BOUNDARY_CONTRACT_RELEASE_PATHS | release.CONSTRAINED_FP_RELEASE_PATHS:
+    for source in (
+        release.PUBLIC_BOUNDARY_CONTRACT_RELEASE_PATHS
+        | release.CONSTRAINED_FP_RELEASE_PATHS
+        | release.NATIVE_FOUNDATION_RELEASE_PATHS
+    ):
         if not source.endswith(".md"):
             continue
         for destination in release._markdown_destinations((PROJECT_ROOT / source).read_text()):

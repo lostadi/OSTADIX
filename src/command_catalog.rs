@@ -46,7 +46,7 @@ macro_rules! script {
 // Keep the Cargo binary coverage test below when adding a workspace command.
 static COMMANDS: &[Capability] = &[
     Capability {
-        id: "o", family: "front-door", summary: "Native dispatcher for execution, planning, evidence, nodes, Worlds, capacity, devices and kernels; legacy script fallback when no native CLI is installed.",
+        id: "o", family: "front-door", summary: "Native dispatcher for execution, planning, evidence, nodes, Worlds, capacity, devices and kernels; legacy script fallback when no native CLI is installed. First steps include o check, o plan, o eval and o run.",
         program: "o-cli", launch: Launch::FrontDoor, help: true,
         docs: &["AGENTS.md", "src/bin/o-cli/native_dispatch.rs"], guide: "all",
     },
@@ -229,12 +229,46 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
     }
 }
 
+const START_COMMANDS: &[&str] = &["check", "plan", "eval", "run"];
+
+// These names describe the first-program workflow. They are never resolver
+// aliases. In particular, an exact catalog ID always wins over a suggestion.
+fn start_command(name: &str) -> Option<&'static str> {
+    if COMMANDS.iter().any(|entry| entry.id == name) {
+        return None;
+    }
+    let verb = name.strip_prefix("o ").unwrap_or(name);
+    START_COMMANDS.iter().copied().find(|&s| s == verb)
+}
+
+fn help_recipe(verb: &str) -> Value {
+    json!({
+        "id": format!("{verb}-help"),
+        "summary": format!("Show the options for o {verb}."),
+        "guide_topic": "start",
+        "human": format!("o {verb} --help"),
+        "mcp": {"tool":"o_cli","arguments":{"command":"o","args":[verb,"--help"]}},
+        "effect": "displays command help"
+    })
+}
+
+/// Offer only a fixed help example, never arguments from a rejected request.
+pub fn start_command_help(name: &str) -> Option<Value> {
+    start_command(name).map(help_recipe)
+}
+
 /// Resolve an exact catalog identifier. Arguments are added by the process
 /// runner as individual argv entries, so the complete native CLI remains usable.
 pub fn resolve_command(root: &Path, name: &str) -> Result<(PathBuf, Vec<String>), String> {
-    let command = COMMANDS.iter().find(|entry| entry.id == name)
-        .ok_or_else(|| format!("unknown Ostadix command {name:?}; use the capability catalog for exact command identifiers"))?;
-    resolve(root, command)
+    if let Some(command) = COMMANDS.iter().find(|entry| entry.id == name) {
+        return resolve(root, command);
+    }
+    if let Some(verb) = start_command(name) {
+        return Err(format!(
+            "{name:?} is an o subcommand. Use 'o {verb} --help' or 'o tool o {verb} --help'."
+        ));
+    }
+    Err(format!("unknown Ostadix command {name:?}; use the capability catalog for exact command identifiers"))
 }
 
 // Match each search word independently so "runtime compiler" also finds
@@ -379,6 +413,11 @@ fn recipes(query: &str) -> Vec<Value> {
     ];
     entries
         .into_iter()
+        .chain(
+            START_COMMANDS
+                .iter()
+                .filter_map(|verb| start_command_help(verb)),
+        )
         .filter(|entry| matches_query(&entry.to_string(), query))
         .collect()
 }
@@ -399,6 +438,7 @@ pub fn guide(topic: &str) -> Option<&'static str> {
         "capacity" => Some(CAPACITY_GUIDE),
         "device" | "android" | "termux" => Some(DEVICE_GUIDE),
         "agents" | "setup" | "lsp" => Some(AGENTS_GUIDE),
+        _ if start_command(topic).is_some() => Some(START_GUIDE),
         _ => None,
     }
 }
@@ -734,6 +774,46 @@ mod tests {
                 .iter()
                 .any(|entry| entry["mcp"]["tool"] == "o_operation"
                     && entry["mcp"]["arguments"]["action"] == action));
+        }
+    }
+
+    #[test]
+    fn first_program_subcommands_have_help_without_becoming_catalog_ids() {
+        let root = Path::new("/nonexistent-ostadix-catalog-test");
+        for verb in ["check", "plan", "eval", "run"] {
+            let example = format!("o {verb} --help");
+            let recipe = start_command_help(verb).unwrap();
+            assert_eq!(recipe["human"], example);
+            assert_eq!(
+                recipe["mcp"],
+                json!({"tool":"o_cli","arguments":{"command":"o","args":[verb,"--help"]}})
+            );
+            for query in [verb.to_owned(), format!("o {verb}")] {
+                let found = catalog(root, Some(&query));
+                assert!(found["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["id"] == "o"));
+                assert!(found["recipes"].as_array().unwrap().contains(&recipe));
+                assert_eq!(guide(&query), guide("start"));
+                let error = resolve_command(root, &query).unwrap_err();
+                assert!(error.contains(&example) && error.contains(&format!("o tool {example}")));
+            }
+        }
+        let check = catalog(root, Some("o check"));
+        assert!(check["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == "runtime-check"));
+        for id in
+            COMMANDS
+                .iter()
+                .map(|entry| entry.id)
+                .chain(["O check", "o check file.O", "run;sh"])
+        {
+            assert!(start_command_help(id).is_none());
         }
     }
 

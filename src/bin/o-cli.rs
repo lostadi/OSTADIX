@@ -194,7 +194,7 @@ struct CapabilitiesArgs {
 
 #[derive(Debug, Args)]
 struct GuideArgs {
-    /// Topic from `o capabilities`: operations, runtime, compiler, mesh, and more.
+    /// Use start for check, plan, eval and run. Find other topics with `o capabilities`.
     #[arg(default_value = "all")]
     topic: String,
     /// Emit the same topic/guide object returned by o_guide.
@@ -205,7 +205,8 @@ struct GuideArgs {
 #[derive(Debug, Args)]
 #[command(override_usage = "o tool COMMAND [ARGS]...")]
 struct ToolArgs {
-    /// Exact catalog ID followed by literal native arguments; no shell expansion.
+    /// Exact catalog ID followed by literal arguments without shell expansion.
+    /// For an o subcommand, try `o tool o check --help`.
     // Including COMMAND in the trailing positional starts forwarding before a
     // native --help/--version flag. Before COMMAND, --help remains tool help.
     #[arg(value_name = "COMMAND", required = true, num_args = 1.., trailing_var_arg = true)]
