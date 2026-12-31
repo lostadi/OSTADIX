@@ -162,6 +162,41 @@ pinned separately in this run. The diagnostic emits no executable and grants
 no provider admission. Live-frame lifetime, unwind, signals, managed
 boundaries and protected return mechanisms remain open.
 
+## Trace the jump operations to original assembly
+
+Use a fresh `compare_jumps.py` run. For x86-64 and AArch64 the configured
+input is the selected upstream file. For RV64, Clang expands the hard-float
+guard and changes whitespace. The comparison retains the original `.S`,
+configured `.s`, macro definitions, token spelling locations and a byte map
+for each function. These two pinned files use direct tokens with one guard.
+Includes, token substitutions and other preprocessing forms need separate
+support.
+
+Use the same `EXAMPLE`, `REPORT` and `RUN` variables as above. Both the reader
+and the independent replay are required. The reader checks inventory
+structure and the guard and token ranges. The replay reconstructs each map
+from the retained actions and compares the original spans and ABI effects.
+Recomputing a digest after changing a token log cannot replace this check.
+
+```sh
+D=tools/ocore-runtime/libc
+"$EXAMPLE" --comparison "$REPORT" --with-origins > "$RUN/mapped.json"
+python3 -IB -O "$D/check_transfers.py" --with-origins \
+  --comparison "$REPORT" --transfers "$RUN/mapped.json" --output "$RUN/mapped-abi"
+python3 -IB -O "$D/test_jump_origins.py" --validator "$D/jump_origins.py" \
+  --comparison "$REPORT" --output "$RUN/origin-controls"
+python3 -IB -O "$D/test_mapped_transfers.py" --example "$EXAMPLE" \
+  --comparison "$REPORT" --output "$RUN/mapped-controls"
+```
+
+The [mapped run](../validation/musl-origins-20261231.json) reconciled 446
+tokens in 75 RV64 records. All six streams retained the same 888 operations
+as the configured-input run. The checker rejected 119 mutations, and the
+two input suites rejected 73 and 33 changes. Each suite also requires a
+passing baseline. Version 1 retains configured locations only. Version 2
+requires both maps. The checker rejects a mismatch in either direction.
+The executable caller tests still link Clang-assembled musl.
+
 ## Observed-copy foundation
 
 `scripts/ocore_native_copy.py` is an experimental host observer for the original

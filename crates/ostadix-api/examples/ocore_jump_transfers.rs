@@ -1,5 +1,7 @@
 //! Diagnostic only. Lower the six configured musl jump streams retained by
 //! compare_jumps.py. Run with --comparison /path/to/comparison.json.
+//! Add --with-origins to consume held source maps. check_transfers.py with
+//! the same option must independently replay the Clang evidence.
 //!
 //! The two event types below are local to this example. They are neither
 //! MachineBody operations nor a native realization. The register-only profile
@@ -349,10 +351,137 @@ fn command<'a>(
     Ok(row)
 }
 
+// The selected RV sources have one statement per line and one taken guard.
+// Check every recorded span against that fixed input before using it in the
+// syntax reader. Token dump, macro and conditional replay belong to the
+// independent checker. A producer claim alone does not authenticate a map.
+fn check_direct_records(
+    original: &[u8],
+    configured: &[u8],
+    records: &[reader::RequiredRecord],
+    map: &Value,
+) -> Result<()> {
+    fn lines(bytes: &[u8]) -> Result<Vec<(SourceSpan, &str)>> {
+        let mut rows = Vec::new();
+        let mut offset = 0;
+        for line in std::str::from_utf8(bytes)?.split_inclusive('\n') {
+            let text = line.trim();
+            let start = (offset + line.len() - line.trim_start().len()) as u64;
+            offset += line.len();
+            if !matches!(text, "" | "#ifndef __riscv_float_abi_soft" | "#endif") {
+                rows.push((
+                    SourceSpan {
+                        start,
+                        end: start + text.len() as u64,
+                    },
+                    text,
+                ));
+            }
+        }
+        Ok(rows)
+    }
+    fn directive(original: &str, text: &str) -> Result<SourceSpan> {
+        let start = original.find(text).context("missing RV guard")? as u64;
+        Ok(SourceSpan {
+            start,
+            end: start + text.len() as u64,
+        })
+    }
+    // The two selected files use bare identifiers, decimal offsets and
+    // punctuation. Do not project this grammar onto arbitrary assembly.
+    fn tokens(mut input: &[u8], mut pos: u64) -> Result<Vec<(&str, SourceSpan)>> {
+        let mut out = Vec::new();
+        while let Some(&first) = input.first() {
+            let (kind, len) = match first {
+                b' ' | b'\t' => ("", 1),
+                b'.' => ("period", 1),
+                b':' => ("colon", 1),
+                b',' => ("comma", 1),
+                b'%' => ("percent", 1),
+                b'(' => ("l_paren", 1),
+                b')' => ("r_paren", 1),
+                b'0'..=b'9' => (
+                    "numeric_constant",
+                    input.iter().take_while(|b| b.is_ascii_digit()).count(),
+                ),
+                b'_' | b'a'..=b'z' | b'A'..=b'Z' => (
+                    "identifier",
+                    input
+                        .iter()
+                        .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+                        .count(),
+                ),
+                _ => bail!("unsupported RV token"),
+            };
+            let end = pos + len as u64;
+            if !kind.is_empty() {
+                out.push((kind, SourceSpan { start: pos, end }));
+            }
+            input = &input[len..];
+            pos = end;
+        }
+        Ok(out)
+    }
+    let source = std::str::from_utf8(original)?;
+    ensure!(
+        map["conditional"]
+            == json!({"name":"__riscv_float_abi_soft",
+        "defined":false,"taken":true,"opening":directive(source,"#ifndef __riscv_float_abi_soft")?,
+        "closing":directive(source,"#endif")?}),
+        "wrong RV guard"
+    );
+    let mut expected = Vec::new();
+    let before = lines(original)?;
+    let after = lines(configured)?;
+    ensure!(
+        records.len() == before.len() && before.len() == after.len(),
+        "incomplete source mapping"
+    );
+    for (i, ((origin, input), (span, output))) in before.into_iter().zip(after).enumerate() {
+        let record = &records[i];
+        ensure!(
+            record.id == i as u64
+                && record.span == span
+                && record.origins
+                    == [OriginalSpan {
+                        file: 1,
+                        span: origin
+                    }]
+                && input
+                    .split_ascii_whitespace()
+                    .eq(output.split_ascii_whitespace()),
+            "different source mapping at record {i}"
+        );
+        let src = tokens(input.as_bytes(), origin.start)?;
+        let dst = tokens(output.as_bytes(), span.start)?;
+        ensure!(
+            src.len() == dst.len(),
+            "different token count at record {i}"
+        );
+        for ((kind, orig), (configured_kind, span)) in src.into_iter().zip(dst) {
+            ensure!(
+                kind == configured_kind,
+                "different token kind at record {i}"
+            );
+            expected.push(
+                json!({"id":expected.len(),"record":i,"kind":kind,"span":span,
+                "origin":OriginalSpan{file:1,span:orig}}),
+            );
+        }
+    }
+    ensure!(
+        map["tokens"] == Value::Array(expected),
+        "different RV token origins"
+    );
+    Ok(())
+}
+
 struct Capture<'a> {
+    with_origins: bool,
     root: &'a Path,
     report: &'a Value,
     compiler: &'a str,
+    compiler_pin: &'a Value,
     toolchain: ArtifactIdentity,
     git_env: Value,
     compiler_env: Value,
@@ -436,15 +565,57 @@ impl Capture<'_> {
             pinned(&event["stdout"], &dir.join(format!("{tag}.stdout")))?;
             Ok(event)
         };
-        if rv {
-            frontend("preprocess", &["-E", "-P", &source, "-o", &assembly])?;
-        }
+        let preprocess = if rv {
+            Some(frontend(
+                "preprocess",
+                &["-E", "-P", &source, "-o", &assembly],
+            )?)
+        } else {
+            None
+        };
         let event = frontend("assemble", &["-c", &assembly, "-o", &obj])?;
         pinned(&row["files"][&obj], &dir.join(&obj))?;
-
-        // Identity origins below refer ONLY to the configured .s. In particular
-        // the separately pinned RV .S has no authenticated CPP expansion map.
-        let logical_path = format!("configured/{arch}/{assembly}");
+        let logical_path = if self.with_origins {
+            format!("src/setjmp/{arch}/{source}")
+        } else {
+            format!("configured/{arch}/{assembly}")
+        };
+        let mut frontend_event = identity(&serde_json::to_vec(event)?);
+        let mapped = if self.with_origins && rv {
+            let name = format!("{stem}.origins.json");
+            let bytes = pinned(&row["files"][&name], &dir.join(&name))?;
+            let map: Value = serde_json::from_slice(&bytes)?;
+            let mut canonical = serde_json::to_vec(&map)?;
+            canonical.push(b'\n');
+            ensure!(
+                bytes == canonical && map.as_object().is_some_and(|o| o.len() == 9),
+                "unexpected CPP map encoding or fields"
+            );
+            let macros = frontend("macros", &["-E", "-dM", &source])?;
+            let tokens = frontend("tokens", &["-E", "-P", "-Xclang", "-dump-tokens", &source])?;
+            let cc = self.compiler_pin;
+            ensure!(
+                map["schema"] == "ostadix.musl-rv64-cpp-origins/v1"
+                    && map["unit"] == logical_path
+                    && map["original"] == json!(identity(&original))
+                    && map["configured"] == json!(identity(&configured))
+                    && map["compiler"] == json!({"bytes":cc["bytes"], "sha256":cc["sha256"]})
+                    && map["events"]
+                        == json!({
+                            "preprocess":identity(&serde_json::to_vec(&preprocess)?),
+                            "macros":identity(&serde_json::to_vec(macros)?),
+                            "tokens":identity(&serde_json::to_vec(tokens)?)
+                        }),
+                "different CPP inputs or event identities"
+            );
+            let records: Vec<reader::RequiredRecord> =
+                serde_json::from_value(map["records"].clone())?;
+            check_direct_records(&original, &configured, &records, &map)?;
+            frontend_event = identity(&serde_json::to_vec(&(frontend_event, identity(&bytes)))?);
+            Some(records)
+        } else {
+            None
+        };
         let witness = SourceWitness {
             format: SOURCE_FORMAT.into(),
             input_form: MachineInputForm::ConfiguredAssemblyText,
@@ -452,11 +623,15 @@ impl Capture<'_> {
             files: vec![SourceFile {
                 id: 1,
                 logical_path,
-                identity: identity(&configured),
+                identity: identity(if self.with_origins {
+                    &original
+                } else {
+                    &configured
+                }),
             }],
             decoded_assembly: identity(&configured),
             build_configuration: self.toolchain.clone(),
-            frontend_event: identity(&serde_json::to_vec(event)?),
+            frontend_event,
         };
         let profile = MachineProfile {
             architecture,
@@ -472,16 +647,39 @@ impl Capture<'_> {
             features: vec![StateFeature::UserRegisterBits],
             cfi: CfiPolicy::NoCfiDeclared,
         };
-        let floor = reader::inventory::select_identity_mapped_source(
-            &configured,
-            &configured,
-            1,
-            &witness,
-            &profile,
-            target,
-        )?;
-        let inventory: Value = serde_json::from_slice(floor.inventory_json())?;
-        let parsed = floor.read(target)?;
+        let (inventory, parsed) = if let Some(records) = mapped {
+            let inventory = reader::SyntaxInventory {
+                format: reader::SYNTAX_INVENTORY_FORMAT.into(),
+                source: witness.clone(),
+                profile: profile.clone(),
+                records,
+            };
+            let bytes = serde_json::to_vec(&inventory)?;
+            let selection = reader::ReadSelection {
+                source: witness,
+                profile,
+                inventory: identity(&bytes),
+            };
+            let parsed = reader::read_configured_assembly(&configured, &selection, &bytes, target)?;
+            (serde_json::to_value(inventory)?, parsed)
+        } else {
+            let floor = reader::inventory::select_identity_mapped_source(
+                &configured,
+                if self.with_origins {
+                    &original
+                } else {
+                    &configured
+                },
+                1,
+                &witness,
+                &profile,
+                target,
+            )?;
+            (
+                serde_json::from_slice::<Value>(floor.inventory_json())?,
+                floor.read(target)?,
+            )
+        };
         let ops = lower(&parsed, stem == "longjmp")?;
         Ok(
             json!({"lane":lane,"stem":stem,"target":target.id(),"original":identity(&original),
@@ -492,9 +690,10 @@ impl Capture<'_> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let with_origins = args.len() == 3 && args[2] == "--with-origins";
     ensure!(
-        args.len() == 2 && args[0] == "--comparison",
-        "usage: ocore_jump_transfers --comparison FILE"
+        (args.len() == 2 || with_origins) && args[0] == "--comparison",
+        "usage: ocore_jump_transfers --comparison FILE [--with-origins]"
     );
     let file = Path::new(&args[1]).canonicalize()?;
     let root = file.parent().context("missing comparison directory")?;
@@ -576,9 +775,11 @@ fn main() -> Result<()> {
         "target set differs or needs additional jump profiles"
     );
     let capture = Capture {
+        with_origins,
         root,
         report: &report,
         compiler: tool("cc")?,
+        compiler_pin: &tools["tools"]["cc"],
         toolchain: identity(&bytes),
         git_env,
         compiler_env,
@@ -596,8 +797,8 @@ fn main() -> Result<()> {
     ensure!(failures.is_empty(), "{}", failures.join("\n"));
     println!(
         "{}",
-        json!({"schema":"ostadix.musl-jump-transfers/v1","comparison":identity(&raw),
-        "units":units,"provider_qualified":false,"runtime_accepted":false,"executable":false,"cpp_origin_map":false})
+        json!({"schema":if with_origins {"ostadix.musl-jump-transfers/v2"} else {"ostadix.musl-jump-transfers/v1"},"comparison":identity(&raw),
+        "units":units,"provider_qualified":false,"runtime_accepted":false,"executable":false,"cpp_origin_map":with_origins})
     );
     Ok(())
 }

@@ -4,11 +4,13 @@
 Supply a trusted compare_jumps.py comparison, the Rust example's JSON and a new
 output directory. No command from either input is executed. This checks explicit
 dataflow against a bounded ABI oracle, without qualifying assembly lowering,
-preprocessor origins, execution, unwinding or native provider ownership.
+execution, unwinding or native provider ownership. Use --with-origins to
+require v2 inventories, including replay of both RV64 CPP token maps.
 """
 import argparse
 import copy
 import hashlib
+import importlib.util
 import itertools
 import json
 from pathlib import Path
@@ -95,7 +97,7 @@ def validate_catalog(catalog):
           "uncovered or mismatched target catalog")
 
 
-def comparison_units(raw, root):
+def comparison_units(raw, root, maps=None):
     report = json.loads(raw, object_pairs_hook=unique)
     require(report["schema"] == "ostadix.musl-jump-callers/v1" and report["status"] == "CALLER_MATCH"
             and report["failures"] == [] and report["source"]["revision"] == REVISION
@@ -171,13 +173,25 @@ def comparison_units(raw, root):
                       [" ".join(s.split()) for s in configured.decode().splitlines() if s.strip()],
                       "wrong RV64 hard-float configuration")
             event = command(base, "assemble-" + stem, prefix + ["-c", asm, "-o", stem + ".o"], build_env)
-            path = f"configured/{arch}/{asm}"
+            path = f"configured/{arch}/{asm}" if maps is None else f"src/setjmp/{arch}/{src}"
+            rows = records(configured)
+            if maps is not None and flags:
+                # Bind the exact map bytes as well as the assembler event.
+                data = checked(lane["files"][stem + ".origins.json"], base / (stem + ".origins.json"))
+                exact(json.loads(data, object_pairs_hook=unique), maps[stem], "different origin map")
+                physical = [r for r in records(original)
+                            if original[r["span"]["start"]:r["span"]["end"]]
+                            not in (b"#ifndef __riscv_float_abi_soft", b"#endif")]
+                for row, source in zip(rows, physical, strict=True):
+                    row["origins"] = source["origins"]
+                exact(rows, maps[stem]["records"], "different original or configured record coverage")
+                event = identity(encode([event, identity(data)]))
             witness = dict(format="ocore-machine-original-source-claim-v1", input_form="configured_assembly_text",
-                           unit_id=path, files=[dict(id=1, logical_path=path, identity=identity(configured))],
+                           unit_id=path, files=[dict(id=1, logical_path=path, identity=identity(configured if maps is None else original))],
                            decoded_assembly=identity(configured), build_configuration=identity(config),
                            frontend_event=event)
             inventory = dict(format="ocore-selected-assembly-syntax-inventory-v1", profile=profile,
-                             source=witness, records=records(configured))
+                             source=witness, records=rows)
             units.append(dict(lane=name, stem=stem, target=target, original=identity(original),
                               configured=identity(configured), inventory=inventory))
     return units, catalog
@@ -479,15 +493,16 @@ def validate_unit(unit, expected):
                 effects=count, records=len(expected["inventory"]["records"]))
 
 
-def validate_root(transfers, comparison):
+def validate_root(transfers, comparison, mapped=False):
+    version = "v2" if mapped else "v1"
     exact({k: v for k, v in transfers.items() if k != "units"},
-          dict(schema="ostadix.musl-jump-transfers/v1", comparison=identity(comparison),
-               cpp_origin_map=False, executable=False, provider_qualified=False, runtime_accepted=False),
+          dict(schema=f"ostadix.musl-jump-transfers/{version}", comparison=identity(comparison),
+               cpp_origin_map=mapped, executable=False, provider_qualified=False, runtime_accepted=False),
           "wrong transfer scope or comparison")
     require(type(transfers["units"]) is list and len(transfers["units"]) == len(LANES) * 2, "wrong unit count")
 
 
-def controls(transfers, comparison, expected, catalog):
+def controls(transfers, comparison, expected, catalog, mapped=False):
     """Mutate successful transfer data in memory, keeping the baseline intact."""
     rejected = {}
 
@@ -502,9 +517,12 @@ def controls(transfers, comparison, expected, catalog):
     extra = copy.deepcopy(catalog)
     extra["targets"].append(dict(extra["targets"][0], id="additional"))
     deny("uncovered target", validate_catalog, (extra,))
-    deny("missing unit", validate_root, ({**transfers, "units": transfers["units"][:-1]}, comparison))
-    deny("changed comparison", validate_root, (transfers, comparison + b"\n"))
-    deny("attempted qualification", validate_root, ({**transfers, "provider_qualified": True}, comparison))
+    deny("missing unit", validate_root, ({**transfers, "units": transfers["units"][:-1]}, comparison, mapped))
+    deny("changed comparison", validate_root, (transfers, comparison + b"\n", mapped))
+    deny("attempted qualification", validate_root, ({**transfers, "provider_qualified": True}, comparison, mapped))
+    if mapped:
+        deny("downgrade to v1", validate_root,
+             ({**transfers, "schema": "ostadix.musl-jump-transfers/v1", "cpp_origin_map": False}, comparison, True))
     for unit, reference in zip(transfers["units"], expected):
         label = f'{unit["lane"]}/{unit["stem"]}/'
         ops = unit["ops"]
@@ -520,6 +538,11 @@ def controls(transfers, comparison, expected, catalog):
         def at(kind):
             return [i for i, e in enumerate(ops) if e["operation"]["op"] == kind]
 
+        if mapped and unit["target"] == "rv64gc":
+            change("configured as original", ["inventory", "source", "files", 0, "identity"], unit["configured"])
+            rows = unit["inventory"]["records"]
+            change("lost CPP provenance", ["inventory", "records", -1, "origins", 0, "span"], rows[-1]["span"])
+            change("shifted CPP origin", ["inventory", "records", -1, "origins"], rows[-2]["origins"])
         change("wrong target", ["target"], "unknown")
         change("forged origin", ["inventory", "records", 0, "origins", 0, "span", "start"], -1)
         change("wrong command", ["inventory", "source", "frontend_event", "bytes"], 0)
@@ -576,6 +599,7 @@ def main():
     parser.add_argument("--comparison", type=Path, required=True)
     parser.add_argument("--transfers", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--with-origins", action="store_true", help="require v2 original-source inventories")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     report = dict(schema="ostadix.musl-jump-dataflow-check/v1", status="FAILED", units=[], failures=[],
@@ -588,15 +612,29 @@ def main():
         report.update(comparison=identity(comparison), transfers=identity(raw),
                       validator=identity(Path(__file__).read_bytes()))
         transfers = json.loads(raw, object_pairs_hook=unique)
-        validate_root(transfers, comparison)
-        expected, catalog = comparison_units(comparison, args.comparison.resolve().parent)
+        validate_root(transfers, comparison, args.with_origins)
+        maps = None
+        if args.with_origins:
+            # Import only the checker installed alongside this script. The
+            # comparison may name producer files but never supplies code.
+            path = Path(__file__).resolve().with_name("jump_origins.py")
+            spec = importlib.util.spec_from_file_location("jump_origins", path)
+            origins = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(origins)
+            report["origin_validator"] = identity(path.read_bytes())
+            maps = origins.verify_comparison(args.comparison)
+            require(args.comparison.read_bytes() == comparison, "comparison changed during replay")
+            report["origin_records"] = sum(len(m["records"]) for m in maps.values())
+            report["origin_tokens"] = sum(len(m["tokens"]) for m in maps.values())
+        expected, catalog = comparison_units(comparison, args.comparison.resolve().parent, maps)
         for unit, reference in zip(transfers["units"], expected):
             try:
                 report["units"].append(validate_unit(unit, reference))
             except Exception as error:
                 report["failures"].append(f'{reference["lane"]}/{reference["stem"]}: {type(error).__name__}: {error}')
         if not report["failures"]:
-            report["rejections"] = controls(transfers, comparison, expected, catalog)
+            report["rejections"] = controls(transfers, comparison, expected, catalog, args.with_origins)
+            report["cpp_origin_map"] = args.with_origins
             report["status"] = "ABI_DATAFLOW_MATCH"
     except Exception as error:
         report["failures"].append(f"{type(error).__name__}: {error}")

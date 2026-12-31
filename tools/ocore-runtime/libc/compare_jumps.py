@@ -23,6 +23,7 @@ SPEC = importlib.util.spec_from_file_location("linux", ROOT / "c-compiler/compar
 linux = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(linux)
 musl = linux.helper("build_inventory", ROOT / "libc")
+origins = linux.helper("jump_origins", Path(__file__).resolve().parent)
 pin, check, require, read_json = linux.pin, linux.check, linux.require, linux.hosted.read_json
 CALLER = Path(__file__).with_name("jump_caller.c")
 ENV = dict(linux.hosted.ENV, GIT_OPTIONAL_LOCKS="0")
@@ -180,10 +181,23 @@ def run_lane(result, out, source, config, name, target):
         raw = data(blob["stdout"])
         require(raw == data(original), "configured source differs from pinned upstream blob")
         (directory / filename).write_bytes(raw)
-        if filename.endswith(".S"):
-            retain(filename)
-            run("preprocess-" + stem, [*cc, "-E", "-P", filename, "-o", stem + ".s"])
-        retain(stem + ".s")
+        retain(filename)
+        if arch == "riscv64":
+            events = {"preprocess": run("preprocess-" + stem, [*cc, "-E", "-P", filename, "-o", stem + ".s"])}
+            retain(stem + ".s")
+            # Capture companion Clang actions with the same source, compiler,
+            # ABI and environment. Keep both primary callers running on a
+            # mapping failure and retain the diagnostic in the comparison.
+            try:
+                events["macros"] = run("macros-" + stem, [*cc, "-E", "-dM", filename])
+                events["tokens"] = run("tokens-" + stem, [*cc, "-E", "-P", "-Xclang", "-dump-tokens", filename])
+                mapped = origins.origin_map(stem, raw, data(files[stem + ".s"]), data(events["tokens"]["stderr"]),
+                                            data(events["macros"]["stdout"]), tools["cc"], events)
+                sidecar = stem + ".origins.json"
+                (directory / sidecar).write_bytes(origins.encode(mapped) + b"\n")
+                retain(sidecar)
+            except Exception as error:
+                result["failures"].append(f"{name}/{stem} CPP: {type(error).__name__}: {error}")
 
     # Keep original inputs intact. Alter one actual register load in an
     # isolated copy. The register sentinels are distinct from one another.
@@ -261,7 +275,7 @@ def compare(result, out, source):
         require(pin(shutil.which(name, path=env["PATH"])) == tools[role], f"wrong {name} on PATH")
     result["git"] = pin(shutil.which("git", path=ENV["PATH"]))
     result["caller"] = pin(CALLER)
-    result["helpers"] = [pin(p) for p in (__file__, musl.__file__, linux.__file__, linux.linux.__file__,
+    result["helpers"] = [pin(p) for p in (__file__, musl.__file__, origins.__file__, linux.__file__, linux.linux.__file__,
                                           linux.hosted.__file__, check.__file__, linux.isa.__file__, linux.REGISTRY)]
     inputs = [result["toolchain"], result["caller"], *result["helpers"], result["git"], *tools.values()]
     for item in inputs:
@@ -299,6 +313,11 @@ def compare(result, out, source):
         result["pairs"].append(dict(left=left, right=right, match=match))
         if not match:
             result["failures"].append(f"missing or differing results for {left} and {right}")
+    if not result["failures"]:
+        try:
+            origins.reconcile(result, out)
+        except Exception as error:
+            result["failures"].append(f"CPP origins: {type(error).__name__}: {error}")
     check_source("-after")
     for item in inputs:
         check.checked(item)

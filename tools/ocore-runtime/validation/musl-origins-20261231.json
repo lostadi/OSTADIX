@@ -1,0 +1,197 @@
+{
+  "schema": "ostadix.musl-jump-origin-observations/v1",
+  "date": "2026-12-31",
+  "source_base": "7f58c327c21c954a7dd3390d71731975b3521e0c",
+  "scope": "Direct RV64 LP64D preprocessing of the two pinned sources. Each record is tied to its original file before lifting. Reconciliation uses the retained Clang macro and token actions. The two other lanes have identical source and configured bytes.",
+  "source_changes": {
+    "crates/ostadix-api/examples/ocore_jump_transfers.rs": "bb03aedea6c1644132e15a11beb396c8c43fc13635cf9e6c2af4cf507d78c213",
+    "tools/ocore-runtime/libc/compare_jumps.py": "f4ed8331e031d4d2599984a7d372ca003fb8c47740404ea217550d9ed40565f1",
+    "tools/ocore-runtime/libc/jump_origins.py": "2b160c2a76759f33cfff6bc993f4d11abf26311d17abe4e44e7a2a4c5c45b4a8",
+    "tools/ocore-runtime/libc/check_transfers.py": "c5776e9921badb4a464fa4aaa5b8d3d49669cfe8aa4943f2caffbd471ebf91b8",
+    "tools/ocore-runtime/libc/test_jump_origins.py": "d4c730771d64e3e380087c622e6b32e458dbfe732e4161650414f88fb4e7725b",
+    "tools/ocore-runtime/libc/test_mapped_transfers.py": "ba581468b6190223659d44abd53490f7832119690840b2e325c4277ae1659990"
+  },
+  "musl_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tools": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "python": "3.14.4",
+    "producer": "Clang 22.1.6",
+    "example_sha256": "e3b8f05c9cd59d7542b12be892ee8d952d0b0408ff451a34a20b34f5a89bbad0",
+    "python_sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "toolchain_manifest_sha256": "33f2a0c254b25f486abb995099c097b44019f46332f2295f0eef23c390a239c8"
+  },
+  "previous": {
+    "file": "tools/ocore-runtime/validation/musl-transfers-20261231.json",
+    "sha256": "8501fb206e8d55d93f523d4d940b5e16bbc1a7bb0e3514a27d8677a0dc65a06f"
+  },
+  "caller": {
+    "status": "CALLER_MATCH",
+    "commands": 101,
+    "sha256": "80595e87c89ec46af8db2fcd2cda1ca80fdd9f81c37526c107adbe09a57d6aae",
+    "provider": "Clang-assembled upstream musl for reference and owned callers",
+    "runners": {
+      "x86_64-sysv": "native",
+      "aarch64-aapcs64": "qemu-user",
+      "riscv64-lp64d": "qemu-user"
+    },
+    "emulators": "QEMU user 10.2.1 on AArch64 and RV64GC, -cpu rv64 on RV64GC",
+    "runs": 24,
+    "failures": []
+  },
+  "origins": {
+    "setjmp": {
+      "unit": "src/setjmp/riscv64/setjmp.S",
+      "original": {
+        "bytes": 687,
+        "sha256": "0d6afb1040742c02e01c5c122f0c20d083faf447ee0c75be939c93e6c96d5a66"
+      },
+      "configured": {
+        "bytes": 594,
+        "sha256": "3773c9e6bef8f0bd9dd0a67a3bdf16969a5137a301bc1f4c6190e3eb60ab836b"
+      },
+      "compiler": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "events": {
+        "preprocess": {
+          "bytes": 1071,
+          "sha256": "97d0cc65ef2dd99e8b95b9f3a1da0021af20641ad87135c0eb61a3644d4a680c"
+        },
+        "macros": {
+          "bytes": 1052,
+          "sha256": "9704fe8c0acce02b8ae9965f44e4bf682e415aa4c061fbf0a8285393c6eb7a2d"
+        },
+        "tokens": {
+          "bytes": 1075,
+          "sha256": "6f0654c7b85d5d5a09d9993fc90777bfee2c687c0cfbddae1d081771a021d393"
+        }
+      },
+      "conditional": {
+        "name": "__riscv_float_abi_soft",
+        "defined": false,
+        "taken": true,
+        "opening": {
+          "start": 405,
+          "end": 435
+        },
+        "closing": {
+          "start": 664,
+          "end": 670
+        }
+      },
+      "records": 37,
+      "tokens": 220,
+      "operations": 138,
+      "map_sha256": "cf5de3501c796236d7b79495d2cebae22893260e72653eb2cab36ca5fe34a2d6"
+    },
+    "longjmp": {
+      "unit": "src/setjmp/riscv64/longjmp.S",
+      "original": {
+        "bytes": 715,
+        "sha256": "6a1caa8ac715acf78677ac7ffcb9869198f2f0ebe8317fc0b9b22b07ff58b195"
+      },
+      "configured": {
+        "bytes": 622,
+        "sha256": "128ed30eaa85edc81087e7dba2a11f2a1e5d9bc5aa64c38eca693a9630299e53"
+      },
+      "compiler": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "events": {
+        "preprocess": {
+          "bytes": 1075,
+          "sha256": "cf67a1cc615e96a8891745135cdde3f4a6081ab818b3aec89785532f3c3ec51c"
+        },
+        "macros": {
+          "bytes": 1055,
+          "sha256": "05c13285096303a90eb9ef415597c63f7bb8af433fc262c1f3ba5fd15009ccfd"
+        },
+        "tokens": {
+          "bytes": 1079,
+          "sha256": "40b5fad61804aaaa46a2b59fab9c0ba48af94fd8da7d855ca857f73e68987cb2"
+        }
+      },
+      "conditional": {
+        "name": "__riscv_float_abi_soft",
+        "defined": false,
+        "taken": true,
+        "opening": {
+          "start": 414,
+          "end": 444
+        },
+        "closing": {
+          "start": 673,
+          "end": 679
+        }
+      },
+      "records": 38,
+      "tokens": 226,
+      "operations": 145,
+      "map_sha256": "4a584dd9173aa429f1e0ff574aa1c29a6f6522e30727a3c915842254c8563d7a"
+    }
+  },
+  "abi": {
+    "status": "ABI_DATAFLOW_MATCH",
+    "v1_v2_operations_identical": true,
+    "mixed_versions_rejected": 2,
+    "units": 6,
+    "records": 157,
+    "instructions": 109,
+    "operations": 888,
+    "effects": 378,
+    "v2_mutations_rejected": 119,
+    "v1_mutations_rejected": 112,
+    "transfers": {
+      "bytes": 161665,
+      "sha256": "c229d5d3df9032b47f2651c1f0f8ea3e531f6cfd51d22aa3bdf51dee0505e648"
+    },
+    "validation_sha256": "2f0e53b65916093fd8133f966f4e39dd553db4a50618ef34e2afd1c8eeab6abd"
+  },
+  "control_runs": [
+    {
+      "status": "ORIGIN_CONTROLS_MATCH",
+      "baseline": 1,
+      "rejected": 73,
+      "failures": [],
+      "controls_sha256": "de3e58b4ed5752ab4856edb49b8d33757f5d201ad8cecf8851e9d619730c197a"
+    },
+    {
+      "status": "MAPPED_INPUT_CONTROLS_MATCH",
+      "baseline": 1,
+      "rejected": 33,
+      "failures": [],
+      "controls_sha256": "36fcd764f882a52ca35279089c520c92d31a5d7fa2a6065648cf1bb456614d71"
+    },
+    {
+      "status": "INPUT_CONTROLS_MATCH",
+      "baseline": 1,
+      "rejected": 16,
+      "failures": [],
+      "controls_sha256": "5000c86e843885ab41095e47001cd1910b7839b555002c16cd9d6a50911c21b2"
+    }
+  ],
+  "independent_review": {
+    "results": "The reviewer reconstructed both RV64 maps and checked cross-version rejection, missing and modified inputs and a simultaneous failure in both units.",
+    "resolution": "Reject contradictory and function-like macro definitions, retain errors for both stems, and check every mapped token and guard before reading the typed inventory. The independent checker also rejects altered Clang logs after their event identities are recomputed."
+  },
+  "limits": [
+    "This is a bounded direct-token mapping. There is no general include, macro-expansion or conditional-language support.",
+    "The Rust reader checks the supplied map structure. Independent CPP replay is required for the source-location result.",
+    "The diagnostic does not emit or admit a native jump provider. Live-frame safety, cross-module effects and provider qualification are still open."
+  ],
+  "cpp_origin_map": true,
+  "provider_qualified": false,
+  "provider_assembly_lowered": false,
+  "runtime_accepted": false,
+  "executable": false,
+  "unwind_qualified": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}
