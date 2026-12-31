@@ -23,6 +23,27 @@ the command as an array, an explicit checkout `cwd` and `background` set to true
 Retain the job ID and read the terminal status, logs and finished report.
 Use trusted inputs only. Source profiles can run build commands.
 
+To run a pinned profile through the local bridge, replace the example paths
+and use a new output directory. Keep the same bridge throughout.
+
+```sh
+ostadix-mcp-client --compact --background --cli runtime-check \
+  tools/ocore-runtime/acceptance/chibicc.profile.json \
+  --source-checkout /absolute/clean/chibicc \
+  --tools /absolute/toolchain.json --output /absolute/new-results
+# Copy structuredContent.job_id from the submission.
+ostadix-mcp-client --job-status JOB_ID
+# After completion, choose a new private directory for the logs.
+ostadix-mcp-client --job-export JOB_ID ./run-logs
+o runtime-report /absolute/new-results --details
+```
+
+Check `state` and `exit_code` in `run-logs/status.json`. A successful export
+can preserve a failed acceptance run. It retrieves the original job receipt,
+`stdout` and `stderr`. The compiler products and `report.json` stay in the
+directory passed to `--output`. Keep local paths and private logs out of
+published summaries.
+
 ## Inspect saved results
 
 Use `o guide reports` or `o_guide` with `{"topic":"reports"}` to choose a
@@ -142,6 +163,29 @@ Relative source and recipe locations resolve from the profile file. The
 `--source-checkout` option overrides the checkout location, keeping the URL,
 revision and recipe pins. The default chibicc checkout is `target/chibicc-source`
 in this repository. Use the original Make graph without editing the source.
+
+### Comparing two checkouts
+
+For a byte comparison, keep the absolute upstream checkout fixed and use a
+new output directory on each run. A second, deliberately relocated checkout
+tests sensitivity to source paths. Record both runs. C programs can observe
+the filename in an assertion message. Stripping debug sections alone cannot
+remove a filename compiled into a string literal.
+
+Pair targets by their exact profile IDs. Use each capture's unit ID to join
+its source record to the independent checks in that run. Across runs, match
+the relative upstream source path, source digest and build configuration.
+Retain missing or ambiguous units as failures. Check the recorded sizes
+and SHA-256 digests against the files before comparing original inputs,
+serialized modules, independent verification reports and diagnostic objects
+separately. Preserve the raw differences, including provenance and paths.
+
+The [Linux checkout comparison](../validation/checkout-replay-20261231.json)
+records the two character profiles, three targets and hosted controls.
+Matching diagnostic objects leave the complete artifact, provider and
+execution gates open.
+
+### Toolchain pins
 
 The toolchain JSON uses schema `ocore-original-runtime-toolchain-v1`, a `tools`
 mapping from role to `{path,sha256}` with an optional `bytes` field, and an
