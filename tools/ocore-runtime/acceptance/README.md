@@ -70,6 +70,11 @@ Keep the adjacent ledgers with the report.
 | `frames.json` from `probe_frames.py` | `o runtime-report FRAMES --frames --details` | `{"query":"divide faults"}` |
 | `report.json` from `check_integer_leaves.py` | `o runtime-report CHECK --leaves --details` | `{"query":"integer leaves"}` |
 
+To include counts of unavailable and refused functions, use
+`o runtime-report CHECK --leaves --selection SELECTION`. Supply the original
+selection directory alongside its matching check. In MCP, search for
+`selector refusals` with `o_capabilities` for the paired arguments.
+
 For a [chibicc function probe](../c-compiler/README.md), add
 `--source test/function.c --function div_long`. Check broad and integer
 counts separately, including unresolved divide faults when recorded.

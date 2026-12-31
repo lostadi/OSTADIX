@@ -2,6 +2,7 @@
 import argparse
 import importlib.util
 from pathlib import Path
+import sys
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("jump_frames", Path(__file__).with_name("jump_frames.py"))
@@ -102,7 +103,10 @@ def controls(target, lane, other, config):
     control = witness["nonlocal_control"]
     frame, = control["functions"]
     site, = frame["call_sites"]
-    validate = jump.validate
+
+    def validate(*args):
+        return jump.validate(*args, library=config["tools"]["llvm_library"])
+
     args = (target, lane, req, source, witness)
     jump.fields(lane, frame=validate(*args, assembly, obj))
     count = receipt_controls(coverage, lane, witness, assembly, obj, target, config, lane["frame_evidence"])
@@ -126,6 +130,14 @@ def controls(target, lane, other, config):
             for row, key, value in previous:
                 row[key] = value
         raise AssertionError(f"accepted {label}")
+
+    decoder = lane["decoder"]
+    for key, value in (("argv", other["decoder"]["argv"]), ("cwd", other["decoder"]["cwd"]),
+                       ("environment", {}), ("status", False)):
+        reject("changed decoder " + key, "unexpected " + key, (decoder, key, value))
+    for stream in ("stdout", "stderr"):
+        reject("crossed decoder " + stream, "unexpected path", (decoder, stream, other["decoder"][stream]))
+        reject("changed decoder " + stream, "file bytes differ", (decoder[stream], "sha256", "0" * 64))
 
     module = jump.read_json(lane["module"])
     ptr = module["types"].index(jump.PTR)
@@ -209,7 +221,8 @@ def main():
     result = jump.read_json(jump.pin(parser.parse_args().frames))
     jump.fields(result, schema=jump.SCHEMA, status="FRAMES_MATCH", failures=[], unmet=jump.UNMET,
                 runtime_accepted=False, unwind_qualified=False, provider_closure=False, **jump.GATES)
-    jump.require(jump.pin(jump.__file__) in result["helpers"], "frame checker changed")
+    for path in (jump.__file__, jump.relocations.__file__, sys.executable):
+        jump.require(jump.pin(path) in result["helpers"], "frame checker changed")
     report = jump.read_json(result["report"])
     targets = jump.linux.check_catalog(report, jump.read_json(report["profile"]))
     jump.fields(result, toolchain=report["toolchain"])

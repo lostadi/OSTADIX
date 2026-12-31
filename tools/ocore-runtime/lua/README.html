@@ -152,6 +152,19 @@ locations, fixed stack layout, continuation, volatile status and the handler
 chain through <code>lua_State.errorJmp</code>. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.</p>
+<p>The trusted frame check also uses the declared LLVM shared library in
+a separate process. It requires disassembler support for the configured
+target. It locates each caller in the original relocatable object, checks
+the relocation to the expected undefined symbol and decodes from the
+function entry. The argument setup, call, continuation spill or terminal
+trap must align with the decoded instructions. Inspect <code>frame.object_calls</code>
+for offsets relative to unlinked <code>.text</code> and the <code>decode.stdout</code> and
+<code>decode.stderr</code> files for the saved LLVM result. See the
+<a href="../validation/integer-widths-20261231.json">three-target measurements</a>.</p>
+<p>Regenerate the frame report before running the edge check on an older
+capture without this evidence. The edge checker reads the saved decoder
+output. The object check precedes linker relaxation and cannot establish
+a final provider address, a live continuation or safe unwinding.</p>
 <p>For a current object build, also require <code>REPRODUCED_FRAME_MATCH</code>. For each
 affected unit, <code>olangc</code> checks the selected MIR file, reproduces the object
 and binds the frame report to the verified assembly map. The separate

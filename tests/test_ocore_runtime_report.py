@@ -1110,21 +1110,33 @@ class LeafViewer(unittest.TestCase):
                          **dict.fromkeys(viewer.FRAME_GATES, False))
         for key in ("required", "proposals", "inventory", "assembler", "comparison"):
             self.data[key] = pin(key, key.encode())
-        for case in ("a.c", "test/b.c"):
+        for index, case in enumerate(("a.c", "test/b.c"), 1):
             unit = f"host/reference/{case}.s"
-            command = dict(exit=0, stdin=pin(case, b"*" * 100), stdout=pin("log", b"log"),
-                           stderr=pin("stderr", b""), object=pin("object", b"obj"))
-            saved = dict(command, unit=unit, status="REFERENCE_OBJECT_MATCH")
-            if case == "a.c":  # Older checkers recorded two identities without paths.
-                for key in ("stdin", "object"):
-                    command[key] = {k: v for k, v in command[key].items() if k != "path"}
-            self.data["units"].append(dict(unit=unit, status="REASSEMBLED", command=command, saved=saved,
+
+            def command(role):
+                folder = f"{role}-{index:04}"
+                cwd = "/unavailable/" + folder
+                stdin = case if role == "object" else folder + "/input.s"
+                cmd = dict(exit=0, stdin=pin(stdin, b"*" * 100), stdout=pin(folder + "/listing", b"log"),
+                           stderr=pin(folder + "/stderr", b""), object=pin(folder + "/original.o", b"obj" * 10),
+                           cwd=cwd, argv=["/unavailable/assembler", "--64", "-L", "-mrelax-relocations=no", "-aln",
+                                          "--debug-prefix-map", cwd + "=.", "--listing-lhs-width=4",
+                                          "--listing-cont-lines=0", "-o", "original.o", "-"],
+                           environment=dict(PATH="/usr/bin:/bin", TZ="UTC", LC_ALL="C", GIT_NO_REPLACE_OBJECTS="1"))
+                if role != "object" and case == "a.c":  # Older replay identities omit the paths.
+                    for key in ("stdin", "object"):
+                        del cmd[key]["path"]
+                return cmd
+
+            saved = dict(command("object"), unit=unit, status="REFERENCE_OBJECT_MATCH",
+                         bindings=pin(f"object-{index:04}/references.json", b"symbols"))
+            self.data["units"].append(dict(unit=unit, status="REASSEMBLED", command=command("source"), saved=saved,
                                            input=dict(unit=unit, assembly=saved["stdin"])))
             original = dict(text=dict(bytes=4, sha256="a"*64), instructions=[0, 3], labels=[3])
             self.data["occurrences"].append(dict(unit=unit, function="sum", status="TEXT_MATCH", start=3, end=99,
-                                                 source_sha256="b"*64, binding="global", command=command,
+                                                 source_sha256="b"*64, binding="global", command=command("proposal"),
                                                  original=original, proposed=deepcopy(original),
-                                                 original_text_start=8, original_text_end=12))
+                                                 original_text_start=8, original_text_end=12, original_first_line=2))
 
     def read(self, *args, code=0):
         self.report.write_text(json.dumps(self.data))
@@ -1189,3 +1201,209 @@ class LeafViewer(unittest.TestCase):
         self.report.symlink_to("other")
         with self.assertRaisesRegex(ValueError, "redirected"):
             viewer.inspect_leaves(self.root)
+
+    def pair(self):
+        pin = FrameViewer.pin
+        folder = self.root / "selector"
+        lane = folder / "host"
+        lane.mkdir(parents=True)
+        (lane / "stderr").write_bytes(b"")
+        self.selection = folder / "selection.json"
+        self.data["comparison_differences"] = 2
+        counts = dict(functions=4, broad_rejected=4, integer_rejected=1, integer_constructed=3,
+                      unresolved_x86_divide_faults=0, unresolved_x86_repeat_stores=0,
+                      selected=2, unavailable=1, refused=1)
+        argv = ["/unavailable/example", "--stdin-jsonl", "--select-x86-leaves"]
+        command = dict(exit=0, argv=argv, stderr=pin("stderr", b""))
+        cases = ["a.c", "test/b.c"]
+        pair = dict(left=["host", "reference"], right=["host", "diagnostic"], cases=2,
+                    differences={k: ["assembly"] for k in cases})
+        self.selector = dict(schema="ostadix.chibicc-leaf-selection/v1", status="SELECTIONS_RECORDED",
+            expected=4, recorded=4, case_order=cases, comparisons=[pair], comparison_status="FAILED",
+            comparison_differences=2, plain_char_profile="target-default", distinct_selected_ranges=1,
+            failures=[], counts=counts, example=pin("example", b"exe"), inventory=self.data["inventory"],
+            comparison=self.data["comparison"], lanes=dict(host=dict(command=command, counts=counts.copy(),
+            requested=4, recorded=4)), **dict.fromkeys(viewer.FRAME_GATES, False))
+
+        def save(path, rows):
+            raw = b"".join(json.dumps(r, sort_keys=True, separators=(",", ":")).encode() + b"\n" for r in rows)
+            path.write_bytes(raw)
+            return pin(path.name, raw)
+
+        records, required, proposed = [], [], []
+        assembly = ".globl sum\n.text\n.type sum, @function\nsum:\nmovq $1, %rax\nret\n"
+        mapping = []
+        cursor = 0
+        for line in assembly.splitlines(True):
+            mapping.append(dict(start=cursor, end=cursor + len(line), source=dict(kind="instruction")))
+            cursor += len(line)
+        identity = dict(bytes=10, sha256="c"*64)
+        rejected = dict(stage="rejected", reason="syntax",
+                        detail=[dict(record=1, kind="Operand", reason="unsupported")])
+        body = dict(stage="constructed", format="ocore-machine-body-contract-v7",
+                    records=len(mapping), locations=0, unresolved=0, digest=identity)
+        for i, (unit, occ) in enumerate(zip(self.data["units"], self.data["occurrences"])):
+            event = unit["input"]
+            event.update(configuration=identity, event=identity)
+            occ["end"] = 100
+            stdin = occ["command"]["stdin"]
+            stdin.update(bytes=len(assembly), sha256=hashlib.sha256(assembly.encode()).hexdigest())
+            for field in ("original", "proposed"):
+                occ[field]["labels"] = []
+            fields = dict(input=event, start=3, end=100, function="sum", source_sha256=occ["source_sha256"])
+            proposed.append(dict(fields, assembly=assembly))
+            required.append(dict(fields, assembly_sha256=occ["command"]["stdin"]["sha256"]))
+            fn = dict(name="sum", start=3, end=100, sha256=occ["source_sha256"], integer=body, broad=rejected,
+                      leaf=dict(state="selected", assembly=assembly, records=mapping))
+            records.append(dict(input=event, result=dict(functions=[fn], unit_admitted=False,
+                                compiler_output_routed_through_ocore=False, runtime_accepted=False)))
+        for i, item in enumerate(deepcopy(records)):
+            event = item["input"]
+            event.update(unit=f"host/diagnostic/{cases[i]}.s", assembly=pin("asm", bytes([i])*100))
+            fn = item["result"]["functions"][0]
+            fn.update(sha256=str(i)*64, integer=rejected if i else body,
+                      leaf=dict(state="unavailable") if i else dict(state="refused", reason="unsupported"))
+            records.append(item)
+        command["stdin"] = save(lane / "requests.jsonl", [r["input"] for r in records])
+        command["stdout"] = save(lane / "records.jsonl", records)
+        for key, rows in (("required", required), ("proposals", proposed)):
+            self.selector[key] = self.data[key] = save(folder / (key + ".jsonl"), rows)
+        self.selection.write_text(json.dumps(self.selector))
+
+    def test_paired_counts_are_global_and_preserve_both_results(self):
+        self.pair()
+        args = ("--selection", self.selection, "--source", "a.c")
+        result = json.loads(self.read(*args, "--json"))
+        pair = result["selection"]
+        self.assertEqual((pair["all_files"], pair["distinct_selected_ranges"]), (4, 1))
+        self.assertEqual(pair["counts"], dict(self.selector["counts"], broad_constructed=0))
+        self.assertEqual(result["comparison_status"], "FAILED")
+        self.assertEqual((result["matched"], len(result["functions"])), (2, 1))
+        self.assertFalse(result["independently_verified"])
+        text = self.read("--selection", self.selection.parent)
+        self.assertIn("4 functions   1 unavailable   1 refused   2 selected", text)
+        self.assertNotIn("/unavailable/", text)
+        self.data.update(status="FAILED", failures=[dict(location="manifest", error="Unmet", detail="changed")])
+        self.assertEqual(json.loads(self.read(*args, "--json"))["reported_status"], "FAILED")
+        self.assertNotIn("selection", json.loads(self.read("--json")))
+
+    def test_paired_rejects_crosses_and_inconsistent_totals_even_outside_filter(self):
+        self.pair()
+        lane = self.selector["lanes"]["host"]
+        for owner, key, bad in (
+            (self.selector, "plain_char_profile", "signed"), (self.selector, "inventory", self.data["comparison"]),
+            (self.selector, "distinct_selected_ranges", True), (self.selector, "runtime_accepted", True),
+            (self.selector["counts"], "selected", 1), (lane["counts"], "refused", 0),
+            (lane["command"], "argv", ["/unavailable/example", "--stdin-jsonl"]),
+            (self.data["units"][1]["input"], "event", dict(bytes=10, sha256="f"*64)),
+            (self.data["occurrences"][1], "function", "other"),
+            (self.data["occurrences"][1]["command"], "stdin", FrameViewer.pin("input.s", b"changed")),
+        ):
+            with self.subTest(key=key):
+                old, owner[key] = owner[key], bad
+                self.selection.write_text(json.dumps(self.selector))
+                self.assertIn("error", json.loads(self.read("--json", "--source", "a.c",
+                                                            "--selection", self.selection, code=2)))
+                owner[key] = old
+
+    def test_repeated_originals_keep_binding_evidence_and_source_lines(self):
+        bindings = self.data["units"][1]["saved"]["bindings"]
+        digest = bindings["sha256"]
+        bindings["sha256"] = "f" * 64
+        self.read("--json", code=2)
+        bindings["sha256"] = digest
+        for line in (False, 0):
+            self.data["occurrences"][1]["original_first_line"] = line
+            self.read("--json", code=2)
+
+    def test_identical_inputs_require_identical_assembly_outputs(self):
+        self.pair()
+        original = self.data
+        for key, value in (("stdout", FrameViewer.pin("proposal-0002/listing", b"other")),
+                           ("object", FrameViewer.pin("proposal-0002/original.o", b"other")),
+                           ("argv", []), ("environment", {}), ("cwd", "/crossed")):
+            self.data = deepcopy(original)
+            self.data["occurrences"][1]["command"][key] = value
+            with self.subTest(key=key):
+                self.read("--selection", self.selection, "--source", "a.c", "--json", code=2)
+
+    def test_replay_receipts_belong_to_their_own_command(self):
+        self.pair()
+        original = self.data
+        for edit in ("source", "proposal", "redirect", "listing", "input", "mixed"):
+            self.data = deepcopy(original)
+            rows = self.data["units" if edit == "source" else "occurrences"]
+            command = rows[1]["command"]
+            if edit in ("source", "proposal"):
+                rows[1]["command"] = rows[0]["command"]
+            elif edit == "redirect":
+                command["cwd"] = "/other/proposal-0002"
+                command["argv"][6] = command["cwd"] + "=."
+                for key in ("stdin", "stdout", "stderr", "object"):
+                    command[key]["path"] = command[key]["path"].replace("/unavailable/", "/other/")
+            elif edit == "mixed":
+                del command["object"]["path"]
+            else:
+                command["stdout" if edit == "listing" else "stdin"]["path"] = "/wrong"
+            with self.subTest(edit=edit):
+                self.read("--selection", self.selection, "--source", "a.c", "--json", code=2)
+
+    def test_original_leaf_origins_and_adjacent_ranges(self):
+        left, right = self.data["occurrences"]
+        right.update(original_text_start=9, original_text_end=13)
+        self.assertIn("original leaf location", self.read("--json", code=2))
+        right.update(original_text_start=8, original_text_end=12, original_first_line=3)
+        self.assertIn("original leaf location", self.read("--json", code=2))
+        self.data["units"].pop()
+        left.update(end=51)
+        right.update(unit=left["unit"], start=51, original_text_start=12, original_text_end=16,
+                     original_first_line=8, source_sha256="c" * 64, function="next")
+        self.read("--json")
+        for changed in (dict(original_first_line=2), dict(original_text_start=13, original_text_end=17),
+                        dict(start=52)):
+            with self.subTest(changed=changed):
+                old = right.copy()
+                right.update(changed)
+                self.assertIn("leaf lines or text ranges", self.read("--json", code=2))
+                right.update(old)
+
+    def test_repeated_claims_must_still_match_the_selected_instructions(self):
+        self.pair()
+        original = self.data
+        for edit in ("short", "label", "outside"):
+            self.data = deepcopy(original)
+            for row in self.data["occurrences"]:
+                if edit == "outside":
+                    row.update(original_text_start=100, original_text_end=104)
+                elif edit == "label":
+                    row["original"].update(labels=[3])
+                else:
+                    row["original"].update(instructions=[0], text=dict(bytes=1, sha256="a" * 64))
+                    row["original_text_end"] = row["original_text_start"] + 1
+                row["proposed"] = deepcopy(row["original"])
+            with self.subTest(edit=edit):
+                self.read("--selection", self.selection, "--json", code=2)
+
+    def test_paired_requires_local_intact_ledgers(self):
+        self.pair()
+        folder = self.selection.parent
+        args = ("--selection", folder, "--json")
+        self.read(*args)
+        for name in ("selection.json", "required.jsonl", "proposals.jsonl", "host/requests.jsonl", "host/records.jsonl"):
+            path = folder / name
+            original = path.rename(self.root / "other")
+            self.assertIn("error", json.loads(self.read(*args, code=2)))
+            path.symlink_to(original)
+            self.assertIn("error", json.loads(self.read(*args, code=2)))
+            path.unlink()
+            original.rename(path)
+        path = folder / "proposals.jsonl"
+        raw = path.read_bytes().replace(b"movq", b"addq")
+        path.write_bytes(raw)
+        self.read(*args, code=2)
+        self.selector["proposals"] = self.data["proposals"] = FrameViewer.pin(path.name, raw)
+        self.selection.write_text(json.dumps(self.selector))
+        self.assertIn("selection differs", self.read(*args, code=2))
+        proc = subprocess.run([sys.executable, "-IB", VIEWER, self.root, "--selection", folder], capture_output=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(b"requires --leaves", proc.stderr)

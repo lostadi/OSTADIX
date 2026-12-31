@@ -16,6 +16,9 @@ import sys
 SPEC = importlib.util.spec_from_file_location("lua_linux", Path(__file__).with_name("compare_linux.py"))
 lua = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(lua)
+ELF = importlib.util.spec_from_file_location("jump_relocations", Path(__file__).with_name("jump_relocations.py"))
+relocations = importlib.util.module_from_spec(ELF)
+ELF.loader.exec_module(relocations)
 linux, check, require, pin, read_json = lua.linux, lua.check, lua.require, lua.pin, lua.read_json
 
 SCHEMA = "ostadix.lua-jump-frames/v1"
@@ -268,7 +271,13 @@ def check_assembly(arch, assembly, sites, save, throw, site, fixed):
     require(emitted == f"  {load.format(56)}\n  {one}\n  {op} _longjmp\n".encode(), "restore transport differs")
 
 
-def validate(target, lane, requirements, original, witness, assembly, obj):
+def decoder_argv(arch, lane, library):
+    obj = lane["mapped.o"]
+    return [str(Path(sys.executable).resolve()), "-IB", str(Path(relocations.__file__).resolve()),
+            "--decode-trusted", arch, library["path"], library["sha256"], obj["path"], obj["sha256"]]
+
+
+def validate(target, lane, requirements, original, witness, assembly, obj, *, library):
     arch = linux.ROUTES[target["id"]][1]
     raw = data(lane["claimed_module"])
     require(raw == data(lane["module"]), "independently readmitted module differs")
@@ -308,7 +317,18 @@ def validate(target, lane, requirements, original, witness, assembly, obj):
     require(provider["required_context"], "missing original provider obligations")
     fixed = check_layout(arch, module, body, claim, frame, site)
     check_assembly(arch, assembly, witness["assembly"]["sites"], save, throw, site, fixed)
+    calls = relocations.inspect(arch, obj)
+    decoder = lane["decoder"]
+    directory = Path(lane["mapped.o"]["path"]).parent
+    fields(decoder, argv=decoder_argv(arch, lane, library), cwd=str(directory), environment=linux.hosted.ENV, status=0)
+    for key in ("stdout", "stderr"):
+        fields(decoder[key], path=str(directory / ("decode." + key)))
+    require(not data(decoder["stderr"]), "LLVM disassembler emitted diagnostics")
+    receipt = read_json(decoder["stdout"])
+    fields(receipt, arch=arch, library_sha256=library["sha256"], object_sha256=digest(obj))
+    relocations.boundaries(arch, calls, receipt["instructions"])
     return dict(save=dict(save, **expected), restore=dict(throw, **restore), fixed_frame_bytes=fixed,
+                object_calls=calls,
                 continuation_sp_from_fp=-fixed, resume_label=site["resume_label"], abi_plan=site["abi_plan"],
                 required_context=provider["required_context"], unmet=UNMET, **GATES)
 
@@ -463,8 +483,16 @@ def run_lane(result, out, report, config, target):
     run("verify", ["--verify-native-map", "mapped.json", *args])
     witness = read_json(lane["mapped.json"])
     assembly, artifact = data(lane["mapped.s"]), data(lane["mapped.o"])
+    # Only the trusted frame producer dispatches the pinned LLVM disassembler.
+    # Offline consumers recheck this record without loading any shared library.
+    library = check.checked(config["tools"]["llvm_library"])
+    arch = linux.ROUTES[name][1]
+    lane["decoder"] = linux.command(result, directory, "decode", decoder_argv(arch, lane, library),
+                                     directory, linux.hosted.ENV)
+    check.checked(library)
+    require(lane["decoder"]["status"] == 0, "LLVM disassembly failed, see decode.stderr")
     lane["frame"] = validate(target, lane, unit["nonlocal_control_requirements"], read_json(ev["source_inventory"]),
-                             witness, assembly, artifact)
+                             witness, assembly, artifact, library=library)
     lane["frame_evidence"] = verify_frame_receipt(coverage, lane, witness, assembly, artifact, target, config,
                                                    required=result["require_frame_receipt"])
     witness["nonlocal_control"]["functions"][0]["call_sites"][0]["result_capture_after_resume"] = False
@@ -488,8 +516,8 @@ def compare(result, out):
             "wrong toolchain or environment")
     result["toolchain"] = report["toolchain"]
     result["sysroot"] = linux.linux.verify_sysroot(config)
-    result["helpers"] = [pin(p) for p in (__file__, lua.__file__, linux.__file__, linux.linux.__file__,
-                                          linux.hosted.__file__, check.__file__, check.OBJECT_ROUTING,
+    result["helpers"] = [pin(p) for p in (__file__, relocations.__file__, sys.executable, lua.__file__,
+                                          linux.__file__, linux.linux.__file__, linux.hosted.__file__, check.__file__, check.OBJECT_ROUTING,
                                           linux.isa.__file__, linux.REGISTRY)]
     pins = [result["report"], report["profile"], report["toolchain"], *result["helpers"], *config["tools"].values()]
     for item in pins:
@@ -501,6 +529,10 @@ def compare(result, out):
             result["failures"].append(f"{name}: {type(error).__name__}: {error}")
     for item in pins:
         check.checked(item)
+    for lane in result["lanes"].values():
+        if "decoder" in lane:
+            for key in ("stdout", "stderr"):
+                check.checked(lane["decoder"][key])
     linux.linux.verify_sysroot(config)
 
 

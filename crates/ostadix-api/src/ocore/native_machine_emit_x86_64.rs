@@ -3,6 +3,8 @@
 //! The plan is a proposal for a selected range. Re-lifting it checks representation
 //! consistency, not original source custody, ELF layout, ABI or fault semantics,
 //! executable behavior, whole-unit completeness or ordinary native admission.
+//! A full-width argument or result carries opaque bits. No pointer validity,
+//! pointee access, indirect call or pointer ABI is established by transport.
 use super::{
     native_machine_asm_reader as reader, native_machine_asm_unit as asm,
     native_machine_ir::*,
@@ -81,20 +83,39 @@ fn immediate(bytes: &[u8]) -> Result<i64> {
 }
 
 fn argument(view: RegisterView) -> Result<&'static str> {
-    for (reg, text) in [
-        (Rdi, "%edi"),
-        (Rsi, "%esi"),
-        (Rdx, "%edx"),
-        (Rcx, "%ecx"),
-        (R8, "%r8d"),
-        (R9, "%r9d"),
+    let index = match (view.low_bit, view.bits) {
+        (0, 8) => 0,
+        (0, 16) => 1,
+        (0, 32) => 2,
+        (0, 64) => 3,
+        _ => bail!("expected a low integer argument view"),
+    };
+    for (reg, names) in [
+        (Rdi, ["%dil", "%di", "%edi", "%rdi"]),
+        (Rsi, ["%sil", "%si", "%esi", "%rsi"]),
+        (Rdx, ["%dl", "%dx", "%edx", "%rdx"]),
+        (Rcx, ["%cl", "%cx", "%ecx", "%rcx"]),
+        (R8, ["%r8b", "%r8w", "%r8d", "%r8"]),
+        (R9, ["%r9b", "%r9w", "%r9d", "%r9"]),
     ] {
-        if view == gpr(reg, 32) {
-            return Ok(text);
+        if view == gpr(reg, view.bits) {
+            return Ok(names[index]);
         }
     }
     bail!("expected SysV integer argument register")
 }
+
+enum Pending {
+    Load(u16),
+    SetNonzero,
+    WidenBoolean,
+}
+
+const ZF: RegisterView = RegisterView {
+    register: PhysicalRegister::X86Flags,
+    low_bit: 6,
+    bits: 1,
+};
 
 // Generate a candidate for each typed operation group. The structural frame
 // verifier already guards saved RBP/return slots and depth at joins. Restrict
@@ -104,26 +125,85 @@ fn argument(view: RegisterView) -> Result<&'static str> {
 struct Frame {
     extent: i64,
     written: BTreeSet<i64>,
-    integers: BTreeSet<i64>,
-    pending_load: bool,
+    integers: BTreeMap<i64, u16>,
+    pending: Option<Pending>,
     temporaries: usize,
     result: bool,
 }
 
 impl Frame {
-    fn instruction(&mut self, operations: &[&MachineOperation]) -> Result<String> {
+    // Require an exact local slot, load width and destination extension. A
+    // loaded qword, including a possible pointer, cannot license another load.
+    fn load(bits: u16, group: &[MachineInstruction]) -> Result<&'static str> {
         use MachineOperation::*;
-        let address = std::mem::take(&mut self.pending_load);
-        if address {
-            ensure!(
-                matches!(operations, [
-                Constant { little_endian }, ReadRegister { view: base }, Binary { .. },
-                Load { .. }, Cast { kind: ExtensionKind::SignExtend, .. }, WriteRegister { view, .. }
-            ] if immediate(little_endian)? == 0 && *base == gpr(Rax,64) && *view == gpr(Rax,64)),
-                "expected signed local integer load"
-            );
-            self.result = true;
-            return Ok("movslq (%rax), %rax".into());
+        let [disp, base, add, load, tail @ ..] = group else {
+            bail!("expected adjacent integer load")
+        };
+        ensure!(
+            matches!(&disp.operation, Constant {little_endian} if immediate(little_endian)? == 0)
+                && matches!(base.operation, ReadRegister {view} if view==gpr(Rax,64))
+                && matches!(
+                    add.operation,
+                    Binary {
+                        kind: BinaryKind::WrappingAdd,
+                        ..
+                    }
+                )
+                && matches!(load.operation, Load { alignment: 1, .. })
+                && load.result.is_some_and(|s| s.bits == bits),
+            "local load does not match spilled slot"
+        );
+        let (write, extension) = tail
+            .split_last()
+            .context("missing local load destination")?;
+        let WriteRegister { view, .. } = write.operation else {
+            bail!("expected local load register")
+        };
+        if bits == 64 && extension.is_empty() && view == gpr(Rax, 64) {
+            return Ok("movq (%rax), %rax");
+        }
+        ensure!(
+            matches!(extension, [cast] if matches!(cast.operation, Cast {kind:ExtensionKind::SignExtend,..})),
+            "expected signed load extension"
+        );
+        match bits {
+            8 if view == gpr(Rax, 32) => Ok("movsbl (%rax), %eax"),
+            16 if view == gpr(Rax, 32) => Ok("movswl (%rax), %eax"),
+            32 if view == gpr(Rax, 64) => Ok("movslq (%rax), %rax"),
+            _ => bail!("unsupported local load width or extension"),
+        }
+    }
+
+    fn instruction(&mut self, group: &[MachineInstruction]) -> Result<String> {
+        use MachineOperation::*;
+        let ops: Vec<_> = group.iter().map(|i| &i.operation).collect();
+        let operations = ops.as_slice();
+        if let Some(next) = self.pending.take() {
+            return Ok(match next {
+                Pending::Load(bits) => {
+                    let line = Self::load(bits,group)?;
+                    self.result = true;
+                    line
+                }
+                Pending::SetNonzero => {
+                    ensure!(matches!(operations, [
+                        ReadFlags {view: flag}, Constant {little_endian}, Binary {kind: BinaryKind::Xor,..},
+                        Cast {kind: ExtensionKind::ZeroExtend,..},
+                        WriteRegister {view, mode:WriteMode::PreserveOtherBits,..}
+                    ] if *flag==ZF && little_endian.as_slice()==[1] && *view==gpr(Rax,8)),
+                        "expected SETNE into AL from adjacent zero test");
+                    self.pending = Some(Pending::WidenBoolean);
+                    "setne %al"
+                }
+                Pending::WidenBoolean => {
+                    ensure!(matches!(operations, [
+                        ReadRegister {view: src}, Cast {kind: ExtensionKind::ZeroExtend,..},
+                        WriteRegister {view, mode:WriteMode::ZeroExtendStorage,..}
+                    ] if *src==gpr(Rax,8) && *view==gpr(Rax,32)),
+                        "expected adjacent AL to EAX zero-extension");
+                    "movzbl %al, %eax"
+                }
+            }.into());
         }
         Ok(match operations {
             [ReadRegister { view }, .., Store { .. }, AdjustStack { bytes: -8 }]
@@ -158,7 +238,14 @@ impl Frame {
                 let (op, src, width) = if *view == gpr(Rsp, 64) {
                     ("movq", "%rsp", 8)
                 } else {
-                    ("movl", argument(*view)?, 4)
+                    let op = match view.bits {
+                        8 => "movb",
+                        16 => "movw",
+                        32 => "movl",
+                        64 => "movq",
+                        _ => bail!("unsupported integer spill width"),
+                    };
+                    (op, argument(*view)?, i64::from(view.bits / 8))
                 };
                 ensure!(
                     offset >= -self.extent
@@ -167,8 +254,8 @@ impl Frame {
                         && (offset..offset + width).all(|byte| self.written.insert(byte)),
                     "unaligned, overlapping or out-of-frame spill"
                 );
-                if width == 4 {
-                    self.integers.insert(offset);
+                if *view != gpr(Rsp, 64) {
+                    self.integers.insert(offset, view.bits);
                 }
                 format!("{op} {src}, {offset}(%rbp)")
             }
@@ -176,11 +263,11 @@ impl Frame {
                 if *base == gpr(Rbp, 64) && *view == gpr(Rax, 64) =>
             {
                 let offset = immediate(little_endian)?;
-                ensure!(
-                    self.integers.contains(&offset),
-                    "address outside initialized integer slots"
-                );
-                self.pending_load = true;
+                let bits = *self
+                    .integers
+                    .get(&offset)
+                    .context("address outside initialized integer slots")?;
+                self.pending = Some(Pending::Load(bits));
                 format!("leaq {offset}(%rbp), %rax")
             }
             [Constant { little_endian }, WriteRegister { view, .. }] if *view == gpr(Rax, 64) => {
@@ -204,15 +291,41 @@ impl Frame {
                     .context("unpaired temporary pop")?;
                 "popq %rdi".into()
             }
-            [ReadRegister { view: src }, ReadRegister { view: dst }, Binary { kind, .. }, WriteRegister { view, .. }, ..]
-                if self.result && *dst == gpr(Rax, 32) && dst == view =>
+            [ReadRegister { view: src }, Cast {
+                kind: ExtensionKind::SignExtend,
+                ..
+            }, WriteRegister {
+                view,
+                mode: WriteMode::ZeroExtendStorage,
+                ..
+            }] if self.result && *src == gpr(Rax, 8) && *view == gpr(Rax, 32) => {
+                "movsbl %al, %eax".into()
+            }
+            [Constant { little_endian }, ReadRegister { view }, Binary {
+                kind: BinaryKind::WrappingSub,
+                ..
+            }, Compare { .. }, ..]
+                if self.result
+                    && *view == gpr(Rax, 32)
+                    && little_endian.as_slice() == [0; 4]
+                    && operations
+                        .iter()
+                        .any(|op| matches!(op,WriteFlags {view,..} if *view==ZF)) =>
             {
-                let op = match kind {
-                    BinaryKind::WrappingAdd => "addl",
-                    BinaryKind::WrappingSub => "subl",
+                self.pending = Some(Pending::SetNonzero);
+                "cmpl $0, %eax".into()
+            }
+            [ReadRegister { view: src }, ReadRegister { view: dst }, Binary { kind, .. }, WriteRegister { view, .. }, ..]
+                if self.result && *dst == gpr(Rax, src.bits) && dst == view =>
+            {
+                let (op, dest) = match (kind, dst.bits) {
+                    (BinaryKind::WrappingAdd, 32) => ("addl", "%eax"),
+                    (BinaryKind::WrappingSub, 32) => ("subl", "%eax"),
+                    (BinaryKind::WrappingAdd, 64) => ("addq", "%rax"),
+                    (BinaryKind::WrappingSub, 64) => ("subq", "%rax"),
                     _ => bail!("unsupported integer arithmetic"),
                 };
-                format!("{op} {}, %eax", argument(*src)?)
+                format!("{op} {}, {dest}", argument(*src)?)
             }
             _ => bail!("unsupported leaf operation sequence"),
         })
@@ -258,11 +371,10 @@ fn proposals(body: &MachineBodyContract, local: &str) -> Result<Instructions> {
     let mut frame = Frame::default();
     let same_site = |a: &MachineInstruction, b: &MachineInstruction| a.source_item == b.source_item;
     for group in entry.instructions.chunk_by(same_site) {
-        let operations: Vec<_> = group.iter().map(|i| &i.operation).collect();
-        insert(group[0].source_item, frame.instruction(&operations)?)?;
+        insert(group[0].source_item, frame.instruction(group)?)?;
     }
     ensure!(
-        frame.extent > 0 && frame.result && !frame.pending_load && frame.temporaries == 0,
+        frame.extent > 0 && frame.result && frame.pending.is_none() && frame.temporaries == 0,
         "incomplete integer leaf"
     );
     insert(entry.terminator.source_item, format!("jmp {local}"))?;

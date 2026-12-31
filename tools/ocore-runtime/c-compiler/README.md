@@ -465,12 +465,32 @@ the assembler inputs, listings, diagnostics, objects and command records.
 creates both ledgers, so the checker cannot establish that the selector
 found every eligible function. Keep the full probe and its failures.
 
-In the [recorded run](../validation/integer-leaves-20261231.json), each
-profile had 36 selected occurrences from six source ranges. Each range
-appeared in two producer streams on three compiler hosts. All produced
-x86-64 assembly. The default character profile still had 24 comparison
-differences. These checks never link or run a generated program and leave
-compiler output routing and cross-ISA qualification open.
+To see how many ranges the selector refused or selected, include the selection
+directory in the same command.
+
+```sh
+o runtime-report "$RUN/leaf-check" --leaves --selection "$RUN/selection"
+```
+
+The matching MCP call is `o_cli` with `command` set to `runtime-report` and
+`args` set to `["CHECK","--leaves","--selection","SELECTION","--json"]`.
+Use directories from the same run. Keep the request and response logs
+alongside the selector's required and proposed assembly ledgers. Summaries
+preserve the original comparison result even when filtered by function.
+
+The [initial selector](../validation/integer-leaves-20261231.json) selected
+36 occurrences across six source ranges per character profile. The
+[wider integer check](../validation/integer-widths-20261231.json) also
+handles exact 8-bit, 16-bit and 64-bit register spills, width-matched local reads,
+signed extensions, 64-bit addition and subtraction, and a zero comparison
+followed immediately by SETNE and zero extension. A 64-bit value can carry
+pointer bits. The selector establishes no pointer validity and does not
+follow the pointer or call through it.
+
+Each source range appears in two producer streams on three compiler hosts.
+All produce x86-64 assembly. The default character profile still has 24
+comparison differences. These checks never link or run a generated program
+and leave compiler output routing and cross-ISA qualification open.
 
 ### Locate unresolved integer divide faults
 

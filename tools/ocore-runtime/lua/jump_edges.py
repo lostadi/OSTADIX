@@ -216,6 +216,8 @@ def inputs(out):
                 "unexpected source qualification")
     require(cross["dependency_closure_complete"] is cross["provider_qualified"] is False
             and cross["artifact_complete"] is cross["runtime_complete"] is False, "unexpected provider gates")
+    for path in (replay.__file__, replay.relocations.__file__, sys.executable):
+        require(pin(path) in frames["helpers"], "caller frame or relocation checker differs")
     require(frames["frame_evidence_status"] == "REPRODUCED_FRAME_MATCH" and frames["unmet"] == replay.UNMET
             and frames["unwind_qualified"] is frames["cross_module_control_admitted"] is False
             and frames["provider_qualified"] is frames["library_exposure_admitted"] is False
@@ -327,7 +329,8 @@ def lane(out, key, directory, inv, frames, native, cross, report, targets):
     mapping = read(frame["mapped.json"])
     assembly, obj = replay.data(frame["mapped.s"]), replay.data(frame["mapped.o"])
     detail = replay.validate(targets[key], frame, row["nonlocal_control_requirements"],
-                             read(raw["source_inventory"]), mapping, assembly, obj)
+                             read(raw["source_inventory"]), mapping, assembly, obj,
+                             library=read(inv["toolchain"])["tools"]["llvm_library"])
     actual = replay.verify_frame_receipt(coverage, frame, mapping, assembly, obj, targets[key],
                                          read(inv["toolchain"]), required=True)
     require(jump.check.exact_json([detail, actual]) == jump.check.exact_json([frame["frame"], evidence]),
@@ -389,7 +392,7 @@ def main():
             out[key] = pin(getattr(args, key))
         out["readelf"] = pin(shutil.which("readelf", path=jump.ENV["PATH"]))
         out["helpers"] = [pin(__file__), *(pin(mod.__file__) for mod in
-                                           (src, host, replay, jump, jump.lua, jump.linux, jump.check))]
+                                           (src, host, replay, replay.relocations, jump, jump.lua, jump.linux, jump.check))]
         selected = inputs(out)
         for key in selected[0]["lanes"]:
             try:

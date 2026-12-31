@@ -176,3 +176,98 @@ fn does_not_promote_other_constructed_frames() {
         );
     }
 }
+
+#[test]
+fn low_argument_views_use_exact_spill_and_reload_widths() {
+    for (op, registers, load) in [
+        (
+            "movb",
+            ["dil", "sil", "dl", "cl", "r8b", "r9b"],
+            "movsbl (%rax), %eax",
+        ),
+        (
+            "movw",
+            ["di", "si", "dx", "cx", "r8w", "r9w"],
+            "movswl (%rax), %eax",
+        ),
+        (
+            "movl",
+            ["edi", "esi", "edx", "ecx", "r8d", "r9d"],
+            "movslq (%rax), %rax",
+        ),
+        (
+            "movq",
+            ["rdi", "rsi", "rdx", "rcx", "r8", "r9"],
+            "movq (%rax), %rax",
+        ),
+    ] {
+        for register in registers {
+            let body = format!("mov %{register}, -16(%rbp)\nlea -16(%rbp), %rax\n{load}");
+            let plan = select(&source(&body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+            assert!(plan.assembly().contains(&format!(
+                "{op} %{register}, -16(%rbp)\nleaq -16(%rbp), %rax\n{load}\n"
+            )));
+        }
+    }
+    let arithmetic =
+        "mov %rdi, -16(%rbp)\nlea -16(%rbp), %rax\nmov (%rax), %rax\nadd %r9, %rax\nsub %rdx, %rax";
+    let plan = select(&source(arithmetic)).unwrap();
+    assert!(plan.assembly().contains("addq %r9, %rax\nsubq %rdx, %rax"));
+    let signed = select(&source("mov $255, %rax\nmovsbl %al, %eax")).unwrap();
+    assert!(signed.assembly().contains("movsbl %al, %eax"));
+}
+
+fn refuse_constructed(ops: &str) {
+    let raw = source(ops);
+    let (built, selection, json) =
+        relift(raw.as_bytes(), "example", &profile()).unwrap_or_else(|e| panic!("{ops}: {e}"));
+    assert_eq!(built.unit.bodies[0].contract.format, FRAME_CONTROL_FORMAT);
+    assert!(
+        plan_leaf(&built.unit, &selection, &json, raw.as_bytes(), TARGET).is_err(),
+        "{ops}"
+    );
+}
+
+#[test]
+fn no_partial_overlapping_uninitialized_or_external_reads() {
+    for ops in [
+        "mov %dh, -9(%rbp)\nmov $1, %rax",
+        "mov %di, -11(%rbp)\nmov $1, %rax",
+        "mov %di, -12(%rbp)\nmov %dl, -11(%rbp)\nmov $1, %rax",
+        "mov %rdi, -16(%rbp)\nmov %si, -12(%rbp)\nmov $1, %rax",
+        "mov %dil, -12(%rbp)\nlea -12(%rbp), %rax\nmovswl (%rax), %eax",
+        "mov %dil, -12(%rbp)\nlea -12(%rbp), %rax\nmovzbl (%rax), %eax",
+        "mov %di, -12(%rbp)\nlea -12(%rbp), %rax\nmovsbl (%rax), %eax",
+        "mov %rdi, -16(%rbp)\nlea -16(%rbp), %rax\nmovsxd (%rax), %rax",
+        "mov %edi, -16(%rbp)\nlea -16(%rbp), %rax\nmov (%rax), %rax",
+        "mov %rdi, -16(%rbp)\nlea -16(%rbp), %rax\nmov 8(%rax), %rax",
+        "mov %rdi, -16(%rbp)\nlea -16(%rbp), %rax\nmov (%rax), %rax\nmovsxd (%rax), %rax",
+        "lea -8(%rbp), %rax\nmov (%rax), %rax",
+        "mov (%rdi), %rax",
+    ] {
+        refuse_constructed(ops)
+    }
+}
+
+#[test]
+fn nonzero_conversion_requires_adjacent_zero_test_and_exact_views() {
+    let ops = "mov $7, %rax\ncmp $0, %eax\nsetne %al\nmovzx %al, %eax";
+    let plan = select(&source(ops)).unwrap();
+    assert!(plan
+        .assembly()
+        .contains("cmpl $0, %eax\nsetne %al\nmovzbl %al, %eax"));
+    for (from, to) in [
+        ("$0", "$1"),
+        ("$0, %eax", "$0, %rax"),
+        ("setne", "sete"),
+        ("setne", "add %edi, %eax\nsetne"),
+        ("%al", "%dl"),
+        ("%al", "%ah"),
+        ("movzx", "movsbl"),
+        ("movzx %al, %eax", "movzx %al, %rax"),
+        ("\nmovzx %al, %eax", ""),
+        ("\nsetne %al\nmovzx %al, %eax", ""),
+    ] {
+        refuse_constructed(&ops.replace(from, to));
+    }
+}

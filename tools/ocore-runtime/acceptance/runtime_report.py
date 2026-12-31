@@ -491,13 +491,14 @@ LUA_FRAME_NOTE = "Lua jump_frames.py uses a separate format. For Lua control pat
 
 def saved_input(path, requested, *, leaves=False):
     """Suggest a mode only for a recognized schema. Never switch modes or follow a peer path."""
-    if leaves and path.is_symlink():
+    leaf_input = leaves or requested == "selection.json"
+    if leaf_input and path.is_symlink():
         raise ValueError("redirected integer leaf report")
     if path.is_dir():
         path = path / requested
-        if leaves and path.is_symlink():
+        if leaf_input and path.is_symlink():
             raise ValueError("redirected integer leaf report")
-        if not leaves and not path.is_symlink() and not path.exists():
+        if not leaf_input and not path.is_symlink() and not path.exists():
             choices = []
             lua = False
             for name, (option, schemas) in REPORT_MODES.items():
@@ -1179,10 +1180,11 @@ def frame_number(n):
 def frame_rows(directory, name, pin):
     # Never consult a producer path, including when a saved run has moved.
     path = directory / name
-    frame_require(path.resolve(strict=True) == path and path.is_file(), "expected a local frame ledger")
+    frame_require(not directory.is_symlink() and not path.is_symlink() and path.resolve(strict=True) == path
+                  and path.is_file(), f"expected a local {name} ledger")
     raw = path.read_bytes()
     frame_require(saved_object_pin(pin) and raw.endswith(b"\n") and len(raw) == frame_number(pin["bytes"])
-                  and hashlib.sha256(raw).hexdigest() == pin["sha256"], "changed or incomplete frame ledger")
+                  and hashlib.sha256(raw).hexdigest() == pin["sha256"], f"changed or incomplete frame ledger {name}")
     return raw.splitlines()
 
 
@@ -1312,12 +1314,23 @@ def frame_counts(counts, expected, fields):
 def inspect_frames(path, source=None, function=None):
     """Summarize saved observations. Never inspect external assembly or run the probe."""
     path, raw, report = saved_input(path, "frames.json")
+    return frame_inventory(path, raw, report, source, function)
+
+
+def frame_inventory(path, raw, report, source, function, *, proposals=None):
+    """Selection records extend the same frame inventory with one decision per range."""
     differences = frame_number(report["comparison_differences"])
-    schemas = REPORT_MODES["frames.json"][1]
-    frame_require(report["schema"] in schemas, "unknown CC1 frame report schema")
-    version = schemas.index(report["schema"]) + 1
+    selecting = proposals is not None
+    if selecting:
+        version, status = 3, "SELECTIONS_RECORDED"
+    else:
+        schemas = REPORT_MODES["frames.json"][1]
+        frame_require(report["schema"] in schemas, "unknown CC1 frame report schema")
+        version, status = schemas.index(report["schema"]) + 1, "FRAME_PROBES_RECORDED"
     fields = (*FRAME_COUNTS, *FRAME_SITES[:version - 1])
-    frame_require(report["status"] == "FRAME_PROBES_RECORDED"
+    if selecting:
+        fields += ("unavailable", "refused", "selected")
+    frame_require(report["status"] == status
                   and report["failures"] == [] and all(report[k] is False for k in FRAME_GATES)
                   and report["plain_char_profile"] in ("target-default", "signed")
                   and report["comparison_status"] == ("FAILED" if differences else "HOSTED_MATCH"),
@@ -1342,8 +1355,9 @@ def inspect_frames(path, source=None, function=None):
         errors = folder / "stderr"
         frame_require(errors.resolve(strict=True) == errors and errors.is_file() and errors.stat().st_size == 0,
                       "missing, redirected or nonempty frame stderr")
+        options = ["--stdin-jsonl"] + (["--select-x86-leaves"] if selecting else [])
         frame_require(saved_object_pin(report["example"])
-                      and command["argv"] == [report["example"]["path"], "--stdin-jsonl"]
+                      and command["argv"] == [report["example"]["path"], *options]
                       and frame_number(command["exit"]) == 0 and saved_object_pin(command["stderr"], empty=True)
                       and frame_number(info["requested"]) == frame_number(info["recorded"]) == len(requests)
                       and len(requests) > 0 and len(requests) % 2 == 0, "incomplete frame command")
@@ -1374,7 +1388,10 @@ def inspect_frames(path, source=None, function=None):
             for item in rows(result["functions"], "name"):
                 name = item["name"]
                 start, end = frame_number(item["start"]), frame_number(item["end"])
-                frame_require(set(item) == {"name", "start", "end", "sha256", "broad", "integer"}
+                keys = {"name", "start", "end", "sha256", "broad", "integer"}
+                if selecting:
+                    keys.add("leaf")
+                frame_require(set(item) == keys
                               and re.fullmatch(r"[a-zA-Z0-9_]+", name) and start < end <= assembly["bytes"]
                               and (previous is None or previous == start) and frame_hash(item["sha256"]),
                               "invalid or noncontiguous function range")
@@ -1406,7 +1423,13 @@ def inspect_frames(path, source=None, function=None):
                                                       first_issue=value["detail"][0] if outcome != "constructed" else None))
                     # Unit digests bind a particular frontend event. Compare only observations.
                     signature.append({k: v for k, v in value.items() if k != "digest"})
-                outcome_hash = hashlib.sha256(json.dumps(signature[-2:], sort_keys=True, allow_nan=False).encode()).digest()
+                if selecting:
+                    state = selected_leaf(event, item, proposals)
+                    counts[state] += 1
+                    selected[state] += 1
+                    signature.append(item["leaf"])
+                outcomes = signature[-3:] if selecting else signature[-2:]
+                outcome_hash = hashlib.sha256(json.dumps(outcomes, sort_keys=True, allow_nan=False).encode()).digest()
                 observation = (name, end - start, outcome_hash)
                 frame_require(ranges.setdefault(item["sha256"], observation) == observation,
                               "conflicting observations for identical function bytes")
@@ -1454,19 +1477,27 @@ def render_frames(report, details):
         print("Available sources   " + ", ".join(map(display, report["available_sources"])))
 
 
-def leaf_command(command):
-    # Earlier checkers saved stdin and object identities without a path.
-    def identity(pin):
-        if set(pin) == {"bytes", "sha256"}:
-            frame_require(frame_number(pin["bytes"]) > 0 and frame_hash(pin["sha256"]), "invalid leaf identity")
-        else:
-            frame_require(saved_object_pin(pin), "invalid leaf pin")
-        return pin["bytes"], pin["sha256"]
-
-    frame_require(frame_number(command["exit"]) == 0 and saved_object_pin(command["stdout"])
-                  and saved_object_pin(command["stderr"], empty=True),
+def leaf_command(command, assembler, *, replay=False):
+    cwd = command["cwd"]
+    frame_require(isinstance(cwd, str) and Path(cwd).anchor == "/" and str(Path(cwd)) == cwd
+                  and command["argv"] == [assembler["path"], "--64", "-L", "-mrelax-relocations=no", "-aln",
+                                          "--debug-prefix-map", cwd + "=.", "--listing-lhs-width=4",
+                                          "--listing-cont-lines=0", "-o", "original.o", "-"]
+                  and command["environment"] == dict(PATH="/usr/bin:/bin", TZ="UTC", LC_ALL="C",
+                                                      GIT_NO_REPLACE_OBJECTS="1"),
+                  "unexpected recorded leaf assembler invocation")
+    frame_require(frame_number(command["exit"]) == 0 and saved_object_pin(command["stdout"], cwd + "/listing")
+                  and saved_object_pin(command["stderr"], cwd + "/stderr", empty=True),
                   "unsuccessful recorded leaf assembly")
-    return [identity(command[k]) for k in ("stdin", "stdout", "object")]
+    # Early replay commands omitted both paths. The inventory always has full pins.
+    inputs = (command["stdin"], command["object"])
+    if replay and all(set(p) == {"bytes", "sha256"} for p in inputs):
+        frame_require(all(frame_number(p["bytes"]) > 0 and frame_hash(p["sha256"]) for p in inputs),
+                      "invalid leaf identity")
+    else:
+        frame_require(saved_object_pin(command["stdin"], cwd + "/input.s" if replay else None)
+                      and saved_object_pin(command["object"], cwd + "/original.o"), "crossed leaf command pins")
+    return [(command[k]["bytes"], command[k]["sha256"]) for k in ("stdin", "stdout", "object")]
 
 
 def leaf_match(row):
@@ -1485,11 +1516,109 @@ def leaf_match(row):
                   and labels == sorted(labels) and set(labels) <= set(starts)
                   and json.dumps(original, sort_keys=True) == json.dumps(row["proposed"], sort_keys=True),
                   "contradictory leaf bytes or instruction and label offsets")
-    leaf_command(row["command"])
 
 
-def inspect_leaves(path, source=None, function=None, details=False):
-    """Only read the supplied check_integer_leaves report. All paths and commands in it are inert."""
+def selected_leaf(event, item, proposals):
+    """Rebuild the proposal from the saved selector row. Never read the original assembly."""
+    leaf, body = item["leaf"], item["integer"]
+    state = leaf["state"]
+    if body["stage"] == "rejected":
+        frame_require(leaf == {"state": "unavailable"}, "rejected frame has a selection")
+    elif state == "refused":
+        frame_require(set(leaf) == {"state", "reason"} and isinstance(leaf["reason"], str)
+                      and leaf["reason"].strip(), "missing leaf refusal reason")
+    else:
+        frame_require(state == "selected" and set(leaf) == {"state", "assembly", "records"}
+                      and body["format"] == "ocore-machine-body-contract-v7" and body["unresolved"] == 0
+                      and isinstance(leaf["records"], list) and len(leaf["records"]) == body["records"],
+                      "invalid selected integer leaf")
+        assembly = leaf["assembly"].encode("ascii")
+        cursor = locations = 0
+        for record in leaf["records"]:
+            first, last = frame_number(record["start"]), frame_number(record["end"])
+            debug = record["source"]["kind"] == "debug"
+            frame_require(cursor == first <= last <= len(assembly) and (first == last) == debug
+                          and (debug or assembly[first:last].endswith(b"\n") and assembly[first:last].count(b"\n") == 1),
+                          "inconsistent selected assembly spans")
+            cursor = last
+            locations += int(debug)
+        frame_require(cursor == len(assembly) and locations == body["locations"], "incomplete selected assembly map")
+        proposals.append(dict(input=event, function=item["name"], source_sha256=item["sha256"],
+                              start=item["start"], end=item["end"], assembly=leaf["assembly"]))
+    return state
+
+
+def paired_selection(path, check):
+    """Reconcile the local ledgers with the selector and the supplied check report."""
+    path, raw, report = saved_input(path, "selection.json")
+    frame_require(report["schema"] == "ostadix.chibicc-leaf-selection/v1",
+                  "--selection needs selection.json from select_integer_leaves.py")
+    for key in ("inventory", "comparison", "required", "proposals"):
+        pin = report[key]
+        frame_require(saved_object_pin(pin) and saved_object_pin(check.get(key))
+                      and all(pin[k] == check[key][k] for k in ("bytes", "sha256")),
+                      f"selection and check have different {key} identities")
+    frame_require(all(report[k] == check[k] for k in ("plain_char_profile", "comparison_status", "comparison_differences")),
+                  "selection and check have different comparison profiles")
+    proposals = []
+    summary = frame_inventory(path, raw, report, None, None, proposals=proposals)
+    distinct = frame_number(report["distinct_selected_ranges"])
+    frame_require(0 < len(proposals) == check["required_occurrences"] == summary["counts"]["selected"]
+                  and distinct == len({p["source_sha256"] for p in proposals}), "inconsistent selection totals")
+
+    # Compare full records with the producer's canonical JSON encoding, including
+    # types. Reading only the pinned hashes would miss a contradictory selector.
+    def encode(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+    units = {row["unit"]: row for row in check["units"]}
+    frame_require(set(units) == {p["input"]["unit"] for p in proposals}, "different selected units in check")
+    expected = {}
+    required = frame_rows(path.parent, "required.jsonl", report["required"])
+    actual = frame_rows(path.parent, "proposals.jsonl", report["proposals"])
+    for proposal, need, given in zip(proposals, required, actual, strict=True):
+        identity = proposal.copy()
+        assembly = identity.pop("assembly").encode("ascii")
+        digest = hashlib.sha256(assembly).hexdigest()
+        frame_require(given == encode(proposal) and need == encode(dict(identity, assembly_sha256=digest)),
+                      "selection differs from required or proposed occurrence")
+        event = identity.pop("input")
+        unit = event["unit"]
+        saved = units[unit]
+        if saved["status"] == "REASSEMBLED" or "input" in saved:
+            frame_require(encode(event) == encode(saved["input"]), "crossed selected unit input")
+        if saved["status"] == "REASSEMBLED":
+            expected[unit, proposal["start"]] = (identity, assembly, digest)
+    for row in check["occurrences"]:
+        key = (row["unit"], row["start"])
+        frame_require(key in expected, "unselected occurrence in check")
+        identity, assembly, digest = expected.pop(key)
+        frame_require(all(row[k] == value for k, value in identity.items()), "crossed selected function range")
+        if row["status"] == "TEXT_MATCH":
+            pin = row["command"]["stdin"]
+            frame_require(row["binding"] == "global" and (pin["bytes"], pin["sha256"]) == (len(assembly), digest),
+                          "checked proposal differs from selection")
+            lines = assembly.splitlines()
+            name = row["function"].encode("ascii")
+            frame_require(lines[:4] == [b".globl " + name, b".text", b".type " + name + b", @function", name + b":"],
+                          "unexpected selected function declaration")
+            starts = row["original"]["instructions"]
+            labels, count = [], 0
+            for line in lines[4:]:
+                frame_require(count < len(starts), "extra selected instructions or labels")
+                if line.endswith(b":"):
+                    labels.append(starts[count])
+                else:
+                    count += 1
+            frame_require(count == len(starts) and labels == row["original"]["labels"],
+                          "selected instruction or label positions differ from object")
+    frame_require(not expected, "missing selected occurrence in check")
+    return dict(report_sha256=summary["report_sha256"], all_files=summary["all_files"],
+                distinct_selected_ranges=distinct, counts=summary["counts"])
+
+
+def inspect_leaves(path, source=None, function=None, details=False, selection=None):
+    """Read supplied reports and local ledgers. All producer paths and commands are inert."""
     _, raw, report = saved_input(path, "report.json", leaves=True)
     status, failures = report["status"], report["failures"]
     frame_require(status in ("MANIFEST_TEXT_MATCH", "FAILED")
@@ -1506,8 +1635,20 @@ def inspect_leaves(path, source=None, function=None, details=False):
                       and all(saved_object_pin(report[k]) for k in ("inventory", "required", "proposals",
                                                                    "assembler", "comparison")),
                       "inconsistent leaf manifest or original comparison")
-    units = {}
-    for item in rows(report["units"], "unit"):
+    # Compare recorded paths lexically. A saved check may have moved since replay.
+    replay_roots = set()
+
+    def replay(row, folder):
+        command = row["command"]
+        identities = leaf_command(command, report["assembler"], replay=True)
+        cwd = Path(command["cwd"])
+        replay_roots.add(cwd.parent)
+        frame_require(cwd.name == folder and len(replay_roots) == 1, "crossed leaf replay directory")
+        return identities
+
+    units, original_sizes, text_ranges, origins = {}, {}, {}, {}
+    originals, emitted, object_text = {}, {}, {}
+    for index, item in enumerate(rows(report["units"], "unit"), 1):
         unit = item["unit"]
         frame_require(re.fullmatch(r"[A-Za-z0-9_-]+/(reference|diagnostic)/.+\.s", unit)
                       and item["status"] in ("FAILED", "REASSEMBLED"), "invalid leaf input")
@@ -1515,22 +1656,45 @@ def inspect_leaves(path, source=None, function=None, details=False):
             event, saved = item["input"], item["saved"]
             frame_require(event["unit"] == saved["unit"] == unit and event["assembly"] == saved["stdin"]
                           and saved["status"] == "REFERENCE_OBJECT_MATCH"
-                          and leaf_command(saved) == leaf_command(item["command"]), "crossed leaf input")
-            units[unit] = event["assembly"]["bytes"]
+                          and saved_object_pin(saved["bindings"], saved["cwd"] + "/references.json"), "crossed leaf input")
+            source_pin, listing, obj = leaf_command(saved, report["assembler"])
+            bindings = saved["bindings"]
+            evidence = listing, obj, bindings["bytes"], bindings["sha256"]
+            frame_require([source_pin, listing, obj] == replay(item, f"source-{index:04}")
+                          and originals.setdefault(source_pin, evidence) == evidence,
+                          "crossed or conflicting original assembly outputs")
+            original_sizes[unit] = saved["object"]["bytes"]
+            units[unit] = source_pin
     grouped, spans, seen = {}, {}, {}
     matched = 0
     occurrences = report["occurrences"]
     frame_require(isinstance(occurrences, list), "invalid leaf occurrences")
-    for row in occurrences:
+    for index, row in enumerate(occurrences, 1):
         unit, name = row["unit"], row["function"]
         start, end = frame_number(row["start"]), frame_number(row["end"])
-        frame_require(unit in units and start < end <= units[unit] and frame_hash(row["source_sha256"])
+        frame_require(unit in units and start < end <= units[unit][0] and frame_hash(row["source_sha256"])
                       and isinstance(name, str) and name and row["status"] in ("FAILED", "TEXT_MATCH"),
                       "invalid leaf occurrence")
         spans.setdefault(unit, []).append((start, end))
         ok = row["status"] == "TEXT_MATCH"
         if ok:
             leaf_match(row)
+            proposal, listing, obj = replay(row, f"proposal-{index:04}")
+            # Repeated input with the same assembler options must reproduce
+            # the same listing, object and selected text across all hosts.
+            evidence = listing, obj, row["original"]
+            frame_require(emitted.setdefault(proposal, evidence) == evidence
+                          and object_text.setdefault(obj, row["original"]) == row["original"],
+                          "conflicting outputs for identical proposal bytes")
+            frame_require(row["original_text_end"] <= original_sizes[unit]
+                          and row["original"]["text"]["bytes"] <= obj[0], "leaf text exceeds object size")
+            line = frame_number(row["original_first_line"])
+            location = start, end, line, row["original_text_start"], row["original_text_end"]
+            origin = name, row["source_sha256"], location
+            frame_require(1 <= line <= start + 1 and (line == 1) == (start == 0)
+                          and origins.setdefault((units[unit], start), origin) == origin,
+                          "inconsistent original leaf location")
+            text_ranges.setdefault(unit, []).append(location)
             witness = (name, end - start, row["binding"], row["original"])
             frame_require(seen.setdefault(row["source_sha256"], witness) == witness,
                           "conflicting matches for identical leaf bytes")
@@ -1543,6 +1707,14 @@ def inspect_leaves(path, source=None, function=None, details=False):
     for intervals in spans.values():
         intervals.sort()
         frame_require(all(a[1] <= b[0] for a, b in zip(intervals, intervals[1:])), "overlapping leaf ranges")
+    for ranges in text_ranges.values():
+        ranges.sort()
+        # Each original function owns a nonempty interval up to the next symbol.
+        for left, right in zip(ranges, ranges[1:]):
+            _, end, line, _, limit = left
+            start, _, next_line, begin, _ = right
+            frame_require(line < next_line and limit <= begin and (end == start) == (limit == begin),
+                          "inconsistent leaf lines or text ranges")
     failed_units = len(report["units"]) - len(units)
     required = report.get("required_occurrences")
     if required is None:
@@ -1559,6 +1731,8 @@ def inspect_leaves(path, source=None, function=None, details=False):
                   scope="Supplied manifest only. Selection completeness, lowering, compiler output routing and execution remain open.",
                   required_occurrences=required, recorded=len(occurrences), matched=matched,
                   **{k: report.get(k) for k in comparison}, **dict.fromkeys(FRAME_GATES, False))
+    if selection is not None:
+        result["selection"] = paired_selection(selection, report)
     if details or source is not None or function is not None:
         result.update(functions=[grouped[k] for k in sorted(grouped)], failures=failures)
     return result
@@ -1567,6 +1741,12 @@ def inspect_leaves(path, source=None, function=None, details=False):
 def render_leaves(report):
     print(f"Saved x86-64 integer leaves   {report['reported_status']}")
     print("Unverified report. No objects were inspected or programs run.")
+    if "selection" in report:
+        selection = report["selection"]
+        counts = selection["counts"]
+        print(f"Selector   {selection['all_files']} files   {counts['functions']} functions   "
+              f"{counts['unavailable']} unavailable   {counts['refused']} refused   "
+              f"{counts['selected']} selected   {selection['distinct_selected_ranges']} distinct ranges")
     print(f"Manifest   {report['required_occurrences'] or 'unknown'} selected   {report['recorded']} recorded   "
           f"{report['matched']} matched   failures {report['failure_count']}")
     if report["comparison_status"]:
@@ -1591,6 +1771,8 @@ def main():
     inputs.add_argument("--frames", action="store_true", help="inspect a CC1 function probe directory or frames.json")
     inputs.add_argument("--assembly", action="store_true",
                         help="read a generated chibicc inventory directory or inventory.json")
+    parser.add_argument("--selection", metavar="SELECTION", type=Path,
+                        help="with --leaves, reconcile a saved selector directory or selection.json and its ledgers")
     parser.add_argument("--source", metavar="FILE", help="filter --assembly, --frames or --leaves by exact C source name")
     parser.add_argument("--function", metavar="NAME", help="filter --frames or --leaves by exact function name")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
@@ -1604,12 +1786,14 @@ def main():
         parser.error("--trace needs a nonempty function name")
     if (args.assembly or args.frames or args.leaves) and args.trace is not None:
         parser.error("--trace needs a runtime-check report")
+    if args.selection is not None and not args.leaves:
+        parser.error("--selection requires --leaves")
     if args.function is not None and not (args.frames or args.leaves):
         parser.error("--function requires --frames or --leaves")
     if args.source is not None and not (args.assembly or args.frames or args.leaves):
         parser.error("--source requires --assembly, --frames or --leaves")
     try:
-        result = (inspect_leaves(args.run, args.source, args.function, args.details) if args.leaves
+        result = (inspect_leaves(args.run, args.source, args.function, args.details, args.selection) if args.leaves
                   else inspect_frames(args.run, args.source, args.function) if args.frames
                   else inspect_assembly(args.run, args.source) if args.assembly
                   else summarize(args.run, args.details, args.trace))

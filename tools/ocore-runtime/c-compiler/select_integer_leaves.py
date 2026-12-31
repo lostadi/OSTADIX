@@ -20,6 +20,39 @@ inventory = frames.inventory
 require, same = frames.require, frames.same
 
 
+def validate_instruction(source, selected):
+    """Check the CC1 spellings accepted by this selector, before assembly."""
+    original, *operands = source.split()
+    actual, *args = selected.split()
+    require(args == operands, "changed instruction operands or branch target")
+    if original in (b"ret", b"retq"):
+        require(not operands and actual in (b"ret", b"retq"), "changed return")
+        return
+    if original == b"jmp":
+        require(len(operands) == 1 and operands[0].startswith(b".L") and actual == original,
+                "changed local jump")
+        return
+    require(operands and re.fullmatch(
+        rb"pushq?|popq?|mov[bwlq]?|movsbl|movswl|movslq|movzbl|leaq?|add[lq]?|sub[lq]?|cmpl?|setne", actual),
+        "unexpected instruction in integer leaf")
+    # CC1 leaves the width implicit for register operands. The selector
+    # makes it explicit and expands two aliases from the original producer.
+    if original in (b"mov", b"lea", b"push", b"pop", b"add", b"sub", b"cmp"):
+        register = operands[0].rstrip(b",") if original == b"mov" and operands[0].startswith(b"%") else operands[-1]
+        for suffix, names in (
+            (b"b", b"%dil %sil %dl %cl %r8b %r9b %al"),
+            (b"w", b"%di %si %dx %cx %r8w %r9w"),
+            (b"l", b"%edi %esi %edx %ecx %r8d %r9d %eax"),
+            (b"q", b"%rdi %rsi %rdx %rcx %r8 %r9 %rax %rbp %rsp"),
+        ):
+            if register in names.split():
+                require(actual in (original, original + suffix), "changed instruction width or operation")
+                return
+        require(False, "unknown integer operand width")
+    expected = {b"movsxd": b"movslq", b"movzx": b"movzbl"}.get(original, original)
+    require(actual == expected, "changed integer operation")
+
+
 def validate_map(raw, records, assembly):
     """Bind each selected statement or zero-width location to the original span."""
     encoded = assembly.encode("ascii")
@@ -52,16 +85,7 @@ def validate_map(raw, records, assembly):
         if instruction:
             require(source["kind"] == "instruction" and not out.strip().startswith(b".")
                     and b":" not in out, "instruction became a directive or label")
-            # The byte comparison remains independent. Guard the control
-            # boundaries here too, before handing proposals to an assembler.
-            old, new = text.split(), out.split()
-            if old[0] == b"jmp":
-                require(old == new, "changed branch target")
-            elif old[0] in (b"ret", b"retq"):
-                require(new in ([b"ret"], [b"retq"]), "changed return")
-            else:
-                require(re.fullmatch(rb"(?:pushq?|popq?|mov[lq]?|movslq|leaq?|addl?|sub[lq]?)", new[0]),
-                        "unexpected instruction in integer leaf")
+            validate_instruction(text, out)
         elif text.endswith(b":"):
             require(source["kind"] == "label" and out.strip() == text, "changed local or function label")
             if i == 3:

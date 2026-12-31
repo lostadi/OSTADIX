@@ -134,6 +134,33 @@ class LeafControls(unittest.TestCase):
             with self.subTest(new=new), self.assertRaises(UNMET):
                 leaves.validate_map(RAW, self.good["records"], self.good["assembly"].replace(old, new))
 
+    def test_explicit_widths_must_match_original_argument_registers(self):
+        for suffix, registers in ((b"b", b"dil sil dl cl r8b r9b"), (b"w", b"di si dx cx r8w r9w"),
+                                  (b"l", b"edi esi edx ecx r8d r9d"), (b"q", b"rdi rsi rdx rcx r8 r9")):
+            for register in registers.split():
+                operands = b" %" + register + b", -16(%rbp)"
+                for width in (b"b", b"w", b"l", b"q"):
+                    command = b"mov" + width + operands
+                    if width == suffix:
+                        leaves.validate_instruction(b"mov" + operands, command)
+                    else:
+                        with self.subTest(command=command), self.assertRaises(UNMET):
+                            leaves.validate_instruction(b"mov" + operands, command)
+
+    def test_extensions_boolean_and_arithmetic_preserve_operations_and_operands(self):
+        for source, expected in (
+            (b"movsxd (%rax), %rax", b"movslq (%rax), %rax"),
+            (b"movzx %al, %eax", b"movzbl %al, %eax"),
+            (b"movsbl %al, %eax", b"movsbl %al, %eax"),
+            (b"movswl (%rax), %eax", b"movswl (%rax), %eax"),
+            (b"cmp $0, %eax", b"cmpl $0, %eax"), (b"setne %al", b"setne %al"),
+            (b"add %rdi, %rax", b"addq %rdi, %rax"), (b"sub %edi, %eax", b"subl %edi, %eax"),
+        ):
+            leaves.validate_instruction(source, expected)
+            for altered in (b"movl " + expected.split(maxsplit=1)[1], expected.replace(b"%", b"%-", 1)):
+                with self.subTest(altered=altered), self.assertRaises(UNMET):
+                    leaves.validate_instruction(source, altered)
+
     def test_non_list_function_inventory_is_rejected(self):
         for invalid in ({}, "", None):
             self.response["result"]["functions"] = invalid
