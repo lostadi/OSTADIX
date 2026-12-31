@@ -229,6 +229,38 @@ fn write_flags(b: &mut BlockLifter, flags: Flags) -> R<()> {
         WriteMode::WholeStorage,
     )
 }
+/// ADD/SUB shift the second register at the operand width before computing
+/// either the result or NZCV. Mask off the wrapped bits of the rotation.
+fn shifted_addend(
+    b: &mut BlockLifter,
+    value: Scalar,
+    kind: syntax::ShiftKind,
+    amount: u16,
+) -> R<Scalar> {
+    use syntax::ShiftKind::*;
+    let bits = value.bits;
+    if amount >= bits || kind == RotateRight {
+        return Err(b.fail("invalid A64 ADD/SUB shift kind or amount"));
+    }
+    if amount == 0 {
+        return Ok(value);
+    }
+    let right = if kind == LogicalLeft { bits - amount } else { amount };
+    let distance = b.constant(bits, u128::from(right))?;
+    let rotated = b.binary(BinaryKind::RotateRightModuloWidth, value, distance)?;
+    let keep = if kind == LogicalLeft { mask(bits) ^ mask(amount) } else { mask(bits - amount) };
+    let kept = b.constant(bits, keep)?;
+    let logical = b.binary(BinaryKind::And, rotated, kept)?;
+    if kind != ArithmeticRight {
+        return Ok(logical);
+    }
+    let negative = sign(b, value)?;
+    let fill = b.cast(negative, bits, ExtensionKind::SignExtend)?;
+    let high = b.constant(bits, mask(bits) ^ keep)?;
+    let extension = b.binary(BinaryKind::And, fill, high)?;
+    b.binary(BinaryKind::Or, logical, extension)
+}
+
 fn arithmetic(
     b: &mut BlockLifter,
     x: Scalar,
@@ -582,12 +614,19 @@ pub(super) fn lower_aarch64(
             } else {
                 matches!(m.as_str(), "add" | "adds" | "adc" | "adcs")
             };
-            if !valid || operands.len() != 3 {
+            if !valid || !matches!(operands.len(), 3 | 4) {
                 return Err(b.fail("A64 arithmetic spelling/shift form is not selected"));
             }
             let flags = m.ends_with('s');
             let carry = m.starts_with("adc") || m.starts_with("sbc");
             let y_imm = immediate(&operands[2]);
+            let shift = match operands.get(3) {
+                None => None,
+                Some(syntax::Operand::Shift { kind, amount }) if !carry && !y_imm => {
+                    Some((*kind, u16::from(*amount)))
+                }
+                _ => return Err(b.fail("A64 shifted arithmetic requires ADD/SUB registers")),
+            };
             let allow_sp = !carry && y_imm;
             let bits = width(b, &operands[0], allow_sp && !flags)?;
             register_input(b, &operands[1], allow_sp)?;
@@ -604,6 +643,10 @@ pub(super) fn lower_aarch64(
             }
             let x = value(b, &operands[1], bits, allow_sp)?;
             let y = value(b, &operands[2], bits, false)?;
+            let y = match shift {
+                Some((kind, amount)) => shifted_addend(b, y, kind, amount)?,
+                None => y,
+            };
             let cin = if carry { Some(read_flags(b)?.c) } else { None };
             let (x, f) = arithmetic(b, x, y, subtract, cin)?;
             write(b, &operands[0], x, allow_sp && !flags)?;

@@ -574,6 +574,26 @@ relocations remain unsupported. The RV64GC operation takes the low
 stack pointer still requires a separate stack operation. None of
 the six original assembly streams passed full unit admission.
 
+### Check shifted AArch64 arithmetic
+
+The original GCC output for both profiles contains `add x0,x5,x1,lsl 5`.
+O-core now applies the shift at the W or X register width before ADD,
+ADDS, SUB or SUBS. LSL and LSR zero-fill. ASR copies the sign bit.
+The flag-setting forms compute NZCV from the shifted operand. The
+reader and lifter still reject unsupported rotate, carry, stack
+pointer, mixed-width and out-of-range forms.
+
+```sh
+cargo test --locked -p ostadix-api --lib shifted_
+```
+
+The [comparison record](../validation/aarch64-shift-20261231.json)
+separates the original assembly inventory from two QEMU-user checks
+of individual instructions. Each AArch64 stream went from 83 to 84
+isolated instructions out of 143. All six units still fail admission.
+The emulation checks compare registers and flags with the lifted
+operations. They do not exercise a compiled glibc program.
+
 ### Earlier results
 
 The [six recorded probes](../validation/atexit-providers-20261231.json)

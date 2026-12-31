@@ -626,3 +626,140 @@ fn csinc_consumes_nzcv_without_updating_it_and_rejects_sp() {
     refusal(op, "csinc", &[reg(0, 32), reg(1, 32), reg(2, 64)], "widths differ");
     refusal(op, "csinc", &[reg(0, 64), reg(1, 64), syntax::Operand::Register(sp())], "W/X");
 }
+
+#[test]
+fn shifted_add_sub_preserves_register_encoding_restrictions() {
+    use syntax::{Aarch64Opcode::*, Operand::Shift, ShiftKind::*};
+    let left = Shift { kind: LogicalLeft, amount: 1 };
+    let sp = syntax::Operand::Register(sp());
+    let x = reg(1, 64);
+    for (op, spelling, args, reason) in [
+        (Add, "add", [x.clone(), x.clone(), imm(1), left.clone()], "requires ADD/SUB registers"),
+        (Add, "adc", [x.clone(), x.clone(), x.clone(), left.clone()], "requires ADD/SUB registers"),
+        (Subtract, "sbcs", [x.clone(), x.clone(), x.clone(), left.clone()], "requires ADD/SUB registers"),
+        (Add, "adds", [x.clone(), x.clone(), x.clone(), imm(1)], "requires ADD/SUB registers"),
+        (Subtract, "sub", [x.clone(), x.clone(), x.clone(), Shift { kind: RotateRight, amount: 0 }], "invalid A64"),
+        (Subtract, "subs", [x.clone(), x.clone(), x.clone(), Shift { kind: LogicalRight, amount: 64 }], "invalid A64"),
+        (Add, "add", [reg(0, 32), reg(1, 32), reg(2, 32), Shift { kind: ArithmeticRight, amount: 32 }], "invalid A64"),
+        (Add, "add", [sp.clone(), x.clone(), x.clone(), left.clone()], "SP only"),
+        (Add, "adds", [x.clone(), sp.clone(), x.clone(), left.clone()], "SP only"),
+        (Subtract, "sub", [x.clone(), x.clone(), sp, left.clone()], "SP only"),
+        (Subtract, "subs", [x.clone(), x, reg(2, 32), left], "width mismatch"),
+    ] {
+        let out = refusal(op, spelling, &args, reason);
+        assert!(!out.iter().any(|i| matches!(i.operation, MachineOperation::WriteRegister { .. }
+            | MachineOperation::WriteFlags { .. })));
+    }
+}
+
+// Test-only evaluation of the scalar primitives used by shifted arithmetic.
+// Use direct host shifts and wide signed sums for the independent expectation.
+fn shifted_result(ops: &[MachineInstruction], bits: u16, x: u128, y: u128) -> (u128, Option<u128>) {
+    use std::collections::BTreeMap;
+    let mut values: BTreeMap<usize, (u16, u128)> = BTreeMap::new();
+    let mut result = None;
+    let mut flags = None;
+    for op in ops {
+        let raw = match &op.operation {
+            MachineOperation::Constant { little_endian } => {
+                little_endian.iter().rev().fold(0u128, |n, &b| (n << 8) | u128::from(b))
+            }
+            MachineOperation::ReadRegister { view } => {
+                assert_eq!(view.bits, bits);
+                assert!(result.is_none());
+                match view.register {
+                    PhysicalRegister::Aarch64Gpr { index: 1 } => x,
+                    PhysicalRegister::Aarch64Gpr { index: 2 } => y,
+                    _ => panic!("unexpected input register"),
+                }
+            }
+            MachineOperation::Binary { kind, lhs, rhs } => {
+                let (width, a) = values[lhs];
+                let (right, b) = values[rhs];
+                assert_eq!(width, right);
+                match kind {
+                    BinaryKind::WrappingAdd => a.wrapping_add(b),
+                    BinaryKind::WrappingSub => a.wrapping_sub(b),
+                    BinaryKind::And => a & b,
+                    BinaryKind::Or => a | b,
+                    BinaryKind::Xor => a ^ b,
+                    BinaryKind::RotateRightModuloWidth => {
+                        let n = b % u128::from(width);
+                        (a >> n) | (a << (u128::from(width) - n))
+                    }
+                    _ => panic!("unexpected arithmetic primitive"),
+                }
+            }
+            MachineOperation::Cast { kind, value } => {
+                let (width, v) = values[value];
+                match kind {
+                    ExtensionKind::ZeroExtend => v,
+                    ExtensionKind::SignExtend if width == 1 => 0u128.wrapping_sub(v),
+                    _ => panic!("unexpected cast"),
+                }
+            }
+            MachineOperation::Compare { kind, lhs, rhs } => {
+                u128::from(match kind {
+                    CompareKind::Equal => values[lhs].1 == values[rhs].1,
+                    CompareKind::UnsignedLess => values[lhs].1 < values[rhs].1,
+                })
+            }
+            MachineOperation::WriteRegister { view, value, mode } => {
+                assert_eq!(view.register, PhysicalRegister::Aarch64Gpr { index: 2 });
+                assert_eq!(view.bits, bits);
+                assert_eq!(*mode, if bits == 32 { WriteMode::ZeroExtendStorage } else { WriteMode::WholeStorage });
+                assert!(result.replace(values[value].1).is_none());
+                continue;
+            }
+            MachineOperation::WriteFlags { value, .. } => {
+                assert!(flag_write(op));
+                assert!(flags.replace(values[value].1).is_none());
+                continue;
+            }
+            _ => panic!("unexpected shifted arithmetic effect"),
+        };
+        let scalar = op.result.unwrap();
+        assert!(values.insert(scalar.id, (scalar.bits, raw & mask(scalar.bits))).is_none());
+    }
+    (result.unwrap(), flags)
+}
+
+#[test]
+fn shifted_register_results_and_nzcv_match_wide_arithmetic_at_every_amount() {
+    use syntax::{Aarch64Opcode::*, ShiftKind::*};
+    for bits in [32, 64] {
+        let top = 1u128 << (bits - 1);
+        let all = mask(bits);
+        let signed = |v: u128| ((v ^ top) as i128) - top as i128;
+        for (op, name, subtract, flags) in [
+            (Add, "add", false, false), (Add, "adds", false, true),
+            (Subtract, "sub", true, false), (Subtract, "subs", true, true),
+        ] {
+            for kind in [LogicalLeft, LogicalRight, ArithmeticRight] {
+                for n in 0..bits {
+                    let shift = syntax::Operand::Shift { kind, amount: n as u8 };
+                    let args = [reg(2, bits), reg(1, bits), reg(2, bits), shift];
+                    let (flow, ops) = success(op, name, &args);
+                    assert!(matches!(flow, LiftFlow::Continue));
+                    for (x, y) in [(0, 0), (1, all), (all, 1), (top, 1), (top - 1, 1),
+                                   (top, top), (all, all), (top + 37, top + 1), (37, all - 12)] {
+                        let z = match kind {
+                            LogicalLeft => (y << n) & all,
+                            LogicalRight => y >> n,
+                            ArithmeticRight => ((signed(y) >> n) as u128) & all,
+                            RotateRight => unreachable!(),
+                        };
+                        let wide = if subtract { signed(x) - signed(z) } else { signed(x) + signed(z) };
+                        let value = wide as u128 & all;
+                        let c = if subtract { x >= z } else { x + z > all };
+                        let v = wide != signed(value);
+                        let nzcv = 8 * u128::from(value >= top) + 4 * u128::from(value == 0)
+                            + 2 * u128::from(c) + u128::from(v);
+                        assert_eq!(shifted_result(&ops, bits, x, y), (value, flags.then_some(nzcv)),
+                                   "{name} {bits} {kind:?} {n} {x:#x} {y:#x}");
+                    }
+                }
+            }
+        }
+    }
+}
