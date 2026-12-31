@@ -1,0 +1,1909 @@
+{
+  "schema": "ostadix.gnu-operands/v1",
+  "scope": "The reader preserves the original record identities in six captured GNU assembly streams. Per profile, twelve additional AArch64 instructions and three RV64GC instructions lowered in isolation. All six complete units remain unsupported.",
+  "source_base": "840caf0303e317cd7fd2a1b479b75f0bcec14f33",
+  "integration_tree_excluding_this_record": "d019d2a829319b581d6619ddfaa728fd6c915c4f",
+  "compiler_build_tree": "04f2a0e53c4df2fd0b508ef9c8ce96c27b0d5235",
+  "build_tree_difference": "The integration tree adds the spelling comparison helper, its tests, CI and documentation.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "compiler": "Rust 1.97.1 on Linux x86-64",
+  "execution": "Native host assembly and analysis only for the original GNU inputs. QEMU user AArch64 and RV64GC and native x86-64 for the separate hosted inventories. No full system boot.",
+  "commands": [
+    "python3 -IBO tools/ocore-runtime/c-compiler/check_gcc_spelling.py DEFAULT/pipes.json SIGNED/pipes.json",
+    "cargo test -p ostadix-api --locked --lib -- ocore::native_machine_"
+  ],
+  "original_record_checks": [
+    {
+      "target": "aarch64-aapcs64",
+      "profile": "chibicc",
+      "source": {
+        "sha256": "4fd7b4de1f55d6d92f57a126c0aa8f8cd29d059fc098f27fdcea76fa6ad88686",
+        "bytes": 48354
+      },
+      "floor": {
+        "bytes": 368832,
+        "sha256": "52d4f2e8580ded21472534242b6a99f6c2404acb4c90c785e626a1a89a8f970e"
+      },
+      "before": {
+        "records": 2974,
+        "instructions": 143,
+        "instruction_syntax_unavailable": 68,
+        "isolated_lift_supported": 71,
+        "isolated_lift_rejected": 4,
+        "syntax_problems": 1451,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "after": {
+        "records": 2974,
+        "instructions": 143,
+        "instruction_syntax_unavailable": 52,
+        "isolated_lift_supported": 83,
+        "isolated_lift_rejected": 8,
+        "syntax_problems": 1435,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "changes": [
+        {
+          "id": 37,
+          "span": {
+            "start": 716,
+            "end": 740
+          },
+          "line": 38,
+          "text": "stp\tx29, x30, [sp, -32]!",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "token": "stp"
+          }
+        },
+        {
+          "id": 45,
+          "span": {
+            "start": 897,
+            "end": 919
+          },
+          "line": 46,
+          "text": "stp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 71,
+          "span": {
+            "start": 1502,
+            "end": 1517
+          },
+          "line": 72,
+          "text": "ldr\tx1, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 100,
+          "span": {
+            "start": 2175,
+            "end": 2191
+          },
+          "line": 101,
+          "text": "str\txzr, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 120,
+          "span": {
+            "start": 2632,
+            "end": 2653
+          },
+          "line": 121,
+          "text": "add\tx0, x5, x1, lsl 5",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "A64 arithmetic spelling/shift form is not selected",
+            "token": "add"
+          }
+        },
+        {
+          "id": 129,
+          "span": {
+            "start": 2828,
+            "end": 2843
+          },
+          "line": 130,
+          "text": "str\tx1, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 142,
+          "span": {
+            "start": 3133,
+            "end": 3155
+          },
+          "line": 143,
+          "text": "ldp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 197,
+          "span": {
+            "start": 4317,
+            "end": 4332
+          },
+          "line": 198,
+          "text": "str\tx1, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 203,
+          "span": {
+            "start": 4428,
+            "end": 4450
+          },
+          "line": 204,
+          "text": "ldp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 258,
+          "span": {
+            "start": 5541,
+            "end": 5565
+          },
+          "line": 259,
+          "text": "stp\tx29, x30, [sp, -48]!",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "token": "stp"
+          }
+        },
+        {
+          "id": 263,
+          "span": {
+            "start": 5646,
+            "end": 5668
+          },
+          "line": 264,
+          "text": "stp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 264,
+          "span": {
+            "start": 5670,
+            "end": 5692
+          },
+          "line": 265,
+          "text": "stp\tx21, x22, [sp, 32]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 337,
+          "span": {
+            "start": 7391,
+            "end": 7413
+          },
+          "line": 338,
+          "text": "stp\tx21, x22, [x3, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 382,
+          "span": {
+            "start": 8362,
+            "end": 8384
+          },
+          "line": 383,
+          "text": "ldp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 385,
+          "span": {
+            "start": 8420,
+            "end": 8442
+          },
+          "line": 386,
+          "text": "ldp\tx21, x22, [sp, 32]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 509,
+          "span": {
+            "start": 11252,
+            "end": 11276
+          },
+          "line": 510,
+          "text": "stp\tx29, x30, [sp, -16]!",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "token": "stp"
+          }
+        }
+      ],
+      "unchanged_syntax_updated_reasons": [
+        "ldr\tx3, [x4, x3]",
+        "ldr\tx2, [x2, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__pointer_chk_guard]",
+        "ldr\tx1, [x1, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx1, [x1, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__exit_funcs_lock]"
+      ]
+    },
+    {
+      "target": "riscv64-lp64d",
+      "profile": "chibicc",
+      "source": {
+        "sha256": "323e339a134f41397055e3a53a212a41fce6082a25cd829a257191d6d3d99254",
+        "bytes": 41311
+      },
+      "floor": {
+        "bytes": 336975,
+        "sha256": "9f13d4e40ae2c00960c7504357cc25935d8d6281dd77962e4f525d971087a798"
+      },
+      "before": {
+        "records": 2727,
+        "instructions": 151,
+        "instruction_syntax_unavailable": 32,
+        "isolated_lift_supported": 111,
+        "isolated_lift_rejected": 8,
+        "syntax_problems": 1168,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "after": {
+        "records": 2727,
+        "instructions": 151,
+        "instruction_syntax_unavailable": 29,
+        "isolated_lift_supported": 114,
+        "isolated_lift_rejected": 8,
+        "syntax_problems": 1165,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "changes": [
+        {
+          "id": 303,
+          "span": {
+            "start": 4988,
+            "end": 5000
+          },
+          "line": 306,
+          "text": "sext.w\ta5,a5",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 353,
+          "span": {
+            "start": 5835,
+            "end": 5847
+          },
+          "line": 356,
+          "text": "sext.w\ta5,a5",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 426,
+          "span": {
+            "start": 6937,
+            "end": 6949
+          },
+          "line": 429,
+          "text": "sext.w\ta5,a0",
+          "lift": true,
+          "residual": null
+        }
+      ],
+      "unchanged_syntax_updated_reasons": []
+    },
+    {
+      "target": "x86_64-sysv",
+      "profile": "chibicc",
+      "source": {
+        "sha256": "60b5f70b71d0cfa0a347e7d7c21d4da58841ccf1954fc97ab982e99ec822c520",
+        "bytes": 73349
+      },
+      "floor": {
+        "bytes": 573466,
+        "sha256": "d1359fa6da629851e2a22665f863a63d9fb08c61454eeee88ad8f07407de422a"
+      },
+      "before": {
+        "records": 4607,
+        "instructions": 212,
+        "instruction_syntax_unavailable": 31,
+        "isolated_lift_supported": 143,
+        "isolated_lift_rejected": 38,
+        "syntax_problems": 2206,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "after": {
+        "records": 4607,
+        "instructions": 212,
+        "instruction_syntax_unavailable": 31,
+        "isolated_lift_supported": 143,
+        "isolated_lift_rejected": 38,
+        "syntax_problems": 2206,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "changes": [],
+      "unchanged_syntax_updated_reasons": []
+    },
+    {
+      "target": "aarch64-aapcs64",
+      "profile": "chibicc-signed",
+      "source": {
+        "sha256": "41c2caaa29cc1368ac313c43b788b884e8486112e18b9e142422a15b94f7cdf3",
+        "bytes": 48361
+      },
+      "floor": {
+        "bytes": 368832,
+        "sha256": "0b1dd072a300c484dd1db03fcaf000fd190eca2ec2b6cdfa0d2b599da0a77ad5"
+      },
+      "before": {
+        "records": 2974,
+        "instructions": 143,
+        "instruction_syntax_unavailable": 68,
+        "isolated_lift_supported": 71,
+        "isolated_lift_rejected": 4,
+        "syntax_problems": 1451,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "after": {
+        "records": 2974,
+        "instructions": 143,
+        "instruction_syntax_unavailable": 52,
+        "isolated_lift_supported": 83,
+        "isolated_lift_rejected": 8,
+        "syntax_problems": 1435,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "changes": [
+        {
+          "id": 37,
+          "span": {
+            "start": 716,
+            "end": 740
+          },
+          "line": 38,
+          "text": "stp\tx29, x30, [sp, -32]!",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "token": "stp"
+          }
+        },
+        {
+          "id": 45,
+          "span": {
+            "start": 897,
+            "end": 919
+          },
+          "line": 46,
+          "text": "stp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 71,
+          "span": {
+            "start": 1502,
+            "end": 1517
+          },
+          "line": 72,
+          "text": "ldr\tx1, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 100,
+          "span": {
+            "start": 2175,
+            "end": 2191
+          },
+          "line": 101,
+          "text": "str\txzr, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 120,
+          "span": {
+            "start": 2632,
+            "end": 2653
+          },
+          "line": 121,
+          "text": "add\tx0, x5, x1, lsl 5",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "A64 arithmetic spelling/shift form is not selected",
+            "token": "add"
+          }
+        },
+        {
+          "id": 129,
+          "span": {
+            "start": 2828,
+            "end": 2843
+          },
+          "line": 130,
+          "text": "str\tx1, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 142,
+          "span": {
+            "start": 3133,
+            "end": 3155
+          },
+          "line": 143,
+          "text": "ldp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 197,
+          "span": {
+            "start": 4317,
+            "end": 4332
+          },
+          "line": 198,
+          "text": "str\tx1, [x5, 8]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 203,
+          "span": {
+            "start": 4428,
+            "end": 4450
+          },
+          "line": 204,
+          "text": "ldp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 258,
+          "span": {
+            "start": 5541,
+            "end": 5565
+          },
+          "line": 259,
+          "text": "stp\tx29, x30, [sp, -48]!",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "token": "stp"
+          }
+        },
+        {
+          "id": 263,
+          "span": {
+            "start": 5646,
+            "end": 5668
+          },
+          "line": 264,
+          "text": "stp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 264,
+          "span": {
+            "start": 5670,
+            "end": 5692
+          },
+          "line": 265,
+          "text": "stp\tx21, x22, [sp, 32]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 337,
+          "span": {
+            "start": 7391,
+            "end": 7413
+          },
+          "line": 338,
+          "text": "stp\tx21, x22, [x3, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 382,
+          "span": {
+            "start": 8362,
+            "end": 8384
+          },
+          "line": 383,
+          "text": "ldp\tx19, x20, [sp, 16]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 385,
+          "span": {
+            "start": 8420,
+            "end": 8442
+          },
+          "line": 386,
+          "text": "ldp\tx21, x22, [sp, 32]",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 509,
+          "span": {
+            "start": 11252,
+            "end": 11276
+          },
+          "line": 510,
+          "text": "stp\tx29, x30, [sp, -16]!",
+          "lift": false,
+          "residual": {
+            "kind": "InstructionLift",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "token": "stp"
+          }
+        }
+      ],
+      "unchanged_syntax_updated_reasons": [
+        "ldr\tx3, [x4, x3]",
+        "ldr\tx2, [x2, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__pointer_chk_guard]",
+        "ldr\tx1, [x1, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx1, [x1, :got_lo12:__exit_funcs_lock]",
+        "ldr\tx0, [x0, :got_lo12:__exit_funcs_lock]"
+      ]
+    },
+    {
+      "target": "riscv64-lp64d",
+      "profile": "chibicc-signed",
+      "source": {
+        "sha256": "e3dddb7d3d3cbec9cb90c2709b5511fb889330784ac600bcb4ace2cce5479ef3",
+        "bytes": 41318
+      },
+      "floor": {
+        "bytes": 336975,
+        "sha256": "ed51807d7c33cb0754fdec6247d4b5eb6edba9ff1333f8e4576aaf3049b0541e"
+      },
+      "before": {
+        "records": 2727,
+        "instructions": 151,
+        "instruction_syntax_unavailable": 32,
+        "isolated_lift_supported": 111,
+        "isolated_lift_rejected": 8,
+        "syntax_problems": 1168,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "after": {
+        "records": 2727,
+        "instructions": 151,
+        "instruction_syntax_unavailable": 29,
+        "isolated_lift_supported": 114,
+        "isolated_lift_rejected": 8,
+        "syntax_problems": 1165,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "changes": [
+        {
+          "id": 303,
+          "span": {
+            "start": 4988,
+            "end": 5000
+          },
+          "line": 306,
+          "text": "sext.w\ta5,a5",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 353,
+          "span": {
+            "start": 5835,
+            "end": 5847
+          },
+          "line": 356,
+          "text": "sext.w\ta5,a5",
+          "lift": true,
+          "residual": null
+        },
+        {
+          "id": 426,
+          "span": {
+            "start": 6937,
+            "end": 6949
+          },
+          "line": 429,
+          "text": "sext.w\ta5,a0",
+          "lift": true,
+          "residual": null
+        }
+      ],
+      "unchanged_syntax_updated_reasons": []
+    },
+    {
+      "target": "x86_64-sysv",
+      "profile": "chibicc-signed",
+      "source": {
+        "sha256": "60b5f70b71d0cfa0a347e7d7c21d4da58841ccf1954fc97ab982e99ec822c520",
+        "bytes": 73349
+      },
+      "floor": {
+        "bytes": 573466,
+        "sha256": "ea8fd2281877b74e9047de11a8630c1e9bdbbe0e014f2daa4081e5b78232248b"
+      },
+      "before": {
+        "records": 4607,
+        "instructions": 212,
+        "instruction_syntax_unavailable": 31,
+        "isolated_lift_supported": 143,
+        "isolated_lift_rejected": 38,
+        "syntax_problems": 2206,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "after": {
+        "records": 4607,
+        "instructions": 212,
+        "instruction_syntax_unavailable": 31,
+        "isolated_lift_supported": 143,
+        "isolated_lift_rejected": 38,
+        "syntax_problems": 2206,
+        "coverage": true,
+        "unit_admitted": false,
+        "runtime_accepted": false
+      },
+      "changes": [],
+      "unchanged_syntax_updated_reasons": []
+    }
+  ],
+  "review": {
+    "previous": {
+      "sha256": "e4f279237169c11de633b891a10e9a6d4485c16f85d0458eb78ae5b09b39ff42",
+      "bytes": 5971733
+    },
+    "current": {
+      "sha256": "5be6ba538309c6fa92153a09b1fe7e75532e8ec07dd2f6ca99f3c378952e02ce",
+      "bytes": 6020991
+    },
+    "checker": {
+      "sha256": "f805e0e8e2cfeb77003fc0a98a79dd84774bf9544f21e0a7a09613387399d1f8",
+      "bytes": 4864
+    },
+    "driver": {
+      "sha256": "d625300c811ad9786301e742c72701dd1e1e7258b027add824d7a43c4b2377ce",
+      "bytes": 10137
+    },
+    "log": {
+      "sha256": "1e12780d0da3bb2c1952d323ab47ec2e9979d557d325458ca6f2d6866fbc27ab",
+      "bytes": 1841
+    },
+    "ground_truth": {
+      "sha256": "f3bc02e1c44b20f355d24f1a7d9238e9bca5cee1731ebe909c06703040853d74",
+      "bytes": 238
+    },
+    "variants": {
+      "sha256": "52cfeb718def732528aed379622e628d96c986196812bcc3a2cf146a04b953d5",
+      "bytes": 241
+    },
+    "notes": [
+      "An independent reviewer checked every original record span, ID and origin. The six syntax inventories kept their original floors. Every previously successful isolated lift was preserved.",
+      "GNU as produced matching encodings for 658 AArch64 operand pairs and 4,225 RV64 register pairs. The compiler controls rejected 75 AArch64 and 14 RV64 malformed or unsupported inputs.",
+      "The prior reader missed GNU unmarked shifts and displacements and the RV64 word extension alias. The new syntax leaves the shifted addition and three preindexed stack writes unlowered in both AArch64 profiles. The x86-64 record results did not change."
+    ]
+  },
+  "object_comparisons": {
+    "scope": "GNU as whole-object spelling comparisons only. No producer, linking, execution or admission.",
+    "runtime_accepted": false,
+    "verified_ocore_import": false,
+    "registered_producer": false,
+    "reports": [
+      {
+        "report_sha256": "b62255b4577a94d85d0f33cfe726c7d7aa03e3bb19c5cc3c78e90ee960bcdfcb",
+        "lanes": [
+          {
+            "target": "aarch64-aapcs64",
+            "flags": [
+              "--gdwarf-5",
+              "-EL",
+              "-mabi=lp64"
+            ],
+            "assembler": {
+              "bytes": 1054448,
+              "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+            },
+            "source": {
+              "bytes": 3623,
+              "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292"
+            },
+            "stream": {
+              "bytes": 48354,
+              "sha256": "4fd7b4de1f55d6d92f57a126c0aa8f8cd29d059fc098f27fdcea76fa6ad88686"
+            },
+            "object": {
+              "bytes": 15696,
+              "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+            },
+            "all_spellings": {
+              "bytes": 48370,
+              "sha256": "3073b3c1a8fc65d2f96a6a76a3fe1232f5f3db358b9923f00aedbfc519a08d6e"
+            },
+            "matched": [
+              {
+                "line": 38,
+                "start": 730,
+                "end": 740,
+                "spelling": "[sp, -32]!",
+                "alias": "[sp, #-32]!",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 46,
+                "start": 911,
+                "end": 919,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 72,
+                "start": 1510,
+                "end": 1517,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 101,
+                "start": 2184,
+                "end": 2191,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 121,
+                "start": 2648,
+                "end": 2653,
+                "spelling": "lsl 5",
+                "alias": "lsl #5",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 130,
+                "start": 2836,
+                "end": 2843,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 143,
+                "start": 3147,
+                "end": 3155,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 198,
+                "start": 4325,
+                "end": 4332,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 204,
+                "start": 4442,
+                "end": 4450,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 259,
+                "start": 5555,
+                "end": 5565,
+                "spelling": "[sp, -48]!",
+                "alias": "[sp, #-48]!",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 264,
+                "start": 5660,
+                "end": 5668,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 265,
+                "start": 5684,
+                "end": 5692,
+                "spelling": "[sp, 32]",
+                "alias": "[sp, #32]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 338,
+                "start": 7405,
+                "end": 7413,
+                "spelling": "[x3, 16]",
+                "alias": "[x3, #16]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 383,
+                "start": 8376,
+                "end": 8384,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 386,
+                "start": 8434,
+                "end": 8442,
+                "spelling": "[sp, 32]",
+                "alias": "[sp, #32]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              },
+              {
+                "line": 510,
+                "start": 11266,
+                "end": 11276,
+                "spelling": "[sp, -16]!",
+                "alias": "[sp, #-16]!",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495"
+                }
+              }
+            ],
+            "different": [
+              {
+                "start": 730,
+                "spelling": "[sp, -32]!",
+                "replacement": "[sp, -48]!",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "fe30a65a2df145cf86f7edb01dd687b7e5e23568db9e610c5eaed3e1bc023a72"
+                }
+              },
+              {
+                "start": 7405,
+                "spelling": "[x3, 16]",
+                "replacement": "[x3, 24]",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "134f9df0088fa15b7128f302db9930fe7f55f0018369dab7f5ec01ef15aa5691"
+                }
+              },
+              {
+                "start": 2648,
+                "spelling": "lsl 5",
+                "replacement": "lsl 4",
+                "object": {
+                  "bytes": 15696,
+                  "sha256": "b53a0dd59ccdd4894bca665ff23db769b5170fee70c790ec19f39d2973149dbc"
+                }
+              }
+            ]
+          },
+          {
+            "target": "riscv64-lp64d",
+            "flags": [
+              "--gdwarf-5",
+              "--traditional-format",
+              "-fpic",
+              "-march=rv64imafdc_zicsr_zifencei",
+              "-march=rv64imafdc_zicsr_zifencei",
+              "-mabi=lp64d",
+              "-misa-spec=20191213"
+            ],
+            "assembler": {
+              "bytes": 556664,
+              "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+            },
+            "source": {
+              "bytes": 3623,
+              "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292"
+            },
+            "stream": {
+              "bytes": 41311,
+              "sha256": "323e339a134f41397055e3a53a212a41fce6082a25cd829a257191d6d3d99254"
+            },
+            "object": {
+              "bytes": 43192,
+              "sha256": "356f6707348f6aa8617dd5e1f1baad2cb6131633430ee51be6a879f919f13942"
+            },
+            "all_spellings": {
+              "bytes": 41314,
+              "sha256": "14f1c84ce812ac51a9987e10101fb1943a3615e1caf56adba0fc9d9daeb7e37e"
+            },
+            "matched": [
+              {
+                "line": 306,
+                "start": 4988,
+                "end": 5000,
+                "spelling": "sext.w\ta5,a5",
+                "alias": "addiw\ta5,a5,0",
+                "object": {
+                  "bytes": 43192,
+                  "sha256": "356f6707348f6aa8617dd5e1f1baad2cb6131633430ee51be6a879f919f13942"
+                }
+              },
+              {
+                "line": 356,
+                "start": 5835,
+                "end": 5847,
+                "spelling": "sext.w\ta5,a5",
+                "alias": "addiw\ta5,a5,0",
+                "object": {
+                  "bytes": 43192,
+                  "sha256": "356f6707348f6aa8617dd5e1f1baad2cb6131633430ee51be6a879f919f13942"
+                }
+              },
+              {
+                "line": 429,
+                "start": 6937,
+                "end": 6949,
+                "spelling": "sext.w\ta5,a0",
+                "alias": "addiw\ta5,a0,0",
+                "object": {
+                  "bytes": 43192,
+                  "sha256": "356f6707348f6aa8617dd5e1f1baad2cb6131633430ee51be6a879f919f13942"
+                }
+              }
+            ],
+            "different": [
+              {
+                "start": 4988,
+                "spelling": "sext.w\ta5,a5",
+                "replacement": "addi\ta5,a5,0",
+                "object": {
+                  "bytes": 43192,
+                  "sha256": "45eb380cba7c7f99b879c7d2f93e32975f5969cdb5c6d5666411f6d2f899044c"
+                }
+              },
+              {
+                "start": 5835,
+                "spelling": "sext.w\ta5,a5",
+                "replacement": "addi\ta5,a5,0",
+                "object": {
+                  "bytes": 43192,
+                  "sha256": "bdbfd85e6f2f5399e6b708747899d22e4bdd86828b5d3e6a6945e197d7869982"
+                }
+              },
+              {
+                "start": 6937,
+                "spelling": "sext.w\ta5,a0",
+                "replacement": "addi\ta5,a0,0",
+                "object": {
+                  "bytes": 43192,
+                  "sha256": "2b86994f8fb3c2c410e03c9af3d21ecae47927bb43a187740220e6e5aa37fb11"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "report_sha256": "080b72b881a2856985793bbdddab60fc1736e573144bc39465a6d7e9d81f7bb3",
+        "lanes": [
+          {
+            "target": "aarch64-aapcs64",
+            "flags": [
+              "--gdwarf-5",
+              "-EL",
+              "-mabi=lp64"
+            ],
+            "assembler": {
+              "bytes": 1054448,
+              "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+            },
+            "source": {
+              "bytes": 3623,
+              "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292"
+            },
+            "stream": {
+              "bytes": 48361,
+              "sha256": "41c2caaa29cc1368ac313c43b788b884e8486112e18b9e142422a15b94f7cdf3"
+            },
+            "object": {
+              "bytes": 15704,
+              "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+            },
+            "all_spellings": {
+              "bytes": 48377,
+              "sha256": "e0177ac9e19eb5fc96f508ff01118e0c7b62b64a106dbf6fbc2fc86711a25461"
+            },
+            "matched": [
+              {
+                "line": 38,
+                "start": 730,
+                "end": 740,
+                "spelling": "[sp, -32]!",
+                "alias": "[sp, #-32]!",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 46,
+                "start": 911,
+                "end": 919,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 72,
+                "start": 1510,
+                "end": 1517,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 101,
+                "start": 2184,
+                "end": 2191,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 121,
+                "start": 2648,
+                "end": 2653,
+                "spelling": "lsl 5",
+                "alias": "lsl #5",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 130,
+                "start": 2836,
+                "end": 2843,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 143,
+                "start": 3147,
+                "end": 3155,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 198,
+                "start": 4325,
+                "end": 4332,
+                "spelling": "[x5, 8]",
+                "alias": "[x5, #8]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 204,
+                "start": 4442,
+                "end": 4450,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 259,
+                "start": 5555,
+                "end": 5565,
+                "spelling": "[sp, -48]!",
+                "alias": "[sp, #-48]!",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 264,
+                "start": 5660,
+                "end": 5668,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 265,
+                "start": 5684,
+                "end": 5692,
+                "spelling": "[sp, 32]",
+                "alias": "[sp, #32]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 338,
+                "start": 7405,
+                "end": 7413,
+                "spelling": "[x3, 16]",
+                "alias": "[x3, #16]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 383,
+                "start": 8376,
+                "end": 8384,
+                "spelling": "[sp, 16]",
+                "alias": "[sp, #16]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 386,
+                "start": 8434,
+                "end": 8442,
+                "spelling": "[sp, 32]",
+                "alias": "[sp, #32]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              },
+              {
+                "line": 510,
+                "start": 11266,
+                "end": 11276,
+                "spelling": "[sp, -16]!",
+                "alias": "[sp, #-16]!",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4"
+                }
+              }
+            ],
+            "different": [
+              {
+                "start": 730,
+                "spelling": "[sp, -32]!",
+                "replacement": "[sp, -48]!",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "e1e5731025d4fb1237b4ba488aa7ab938a81b04e0069ff524f77162823417974"
+                }
+              },
+              {
+                "start": 7405,
+                "spelling": "[x3, 16]",
+                "replacement": "[x3, 24]",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "e547fb801aec1f877e0b31d023b51e31c9b8909e1a902ce3cf39118690928b60"
+                }
+              },
+              {
+                "start": 2648,
+                "spelling": "lsl 5",
+                "replacement": "lsl 4",
+                "object": {
+                  "bytes": 15704,
+                  "sha256": "97aeb408ded71e013825c6e6604cb28cd2f748db7cd50c48cd2a0c7a95dd2671"
+                }
+              }
+            ]
+          },
+          {
+            "target": "riscv64-lp64d",
+            "flags": [
+              "--gdwarf-5",
+              "--traditional-format",
+              "-fpic",
+              "-march=rv64imafdc_zicsr_zifencei",
+              "-march=rv64imafdc_zicsr_zifencei",
+              "-mabi=lp64d",
+              "-misa-spec=20191213"
+            ],
+            "assembler": {
+              "bytes": 556664,
+              "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+            },
+            "source": {
+              "bytes": 3623,
+              "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292"
+            },
+            "stream": {
+              "bytes": 41318,
+              "sha256": "e3dddb7d3d3cbec9cb90c2709b5511fb889330784ac600bcb4ace2cce5479ef3"
+            },
+            "object": {
+              "bytes": 43200,
+              "sha256": "a2ff19173a68d1acd1b7ea7e94ac3806abe91dd7c64f027be793e47feb1081e7"
+            },
+            "all_spellings": {
+              "bytes": 41321,
+              "sha256": "c0f6d9e19b186deb6efdd27d0f0545a44e61801302ab23fd4875975036ac6e1e"
+            },
+            "matched": [
+              {
+                "line": 306,
+                "start": 4988,
+                "end": 5000,
+                "spelling": "sext.w\ta5,a5",
+                "alias": "addiw\ta5,a5,0",
+                "object": {
+                  "bytes": 43200,
+                  "sha256": "a2ff19173a68d1acd1b7ea7e94ac3806abe91dd7c64f027be793e47feb1081e7"
+                }
+              },
+              {
+                "line": 356,
+                "start": 5835,
+                "end": 5847,
+                "spelling": "sext.w\ta5,a5",
+                "alias": "addiw\ta5,a5,0",
+                "object": {
+                  "bytes": 43200,
+                  "sha256": "a2ff19173a68d1acd1b7ea7e94ac3806abe91dd7c64f027be793e47feb1081e7"
+                }
+              },
+              {
+                "line": 429,
+                "start": 6937,
+                "end": 6949,
+                "spelling": "sext.w\ta5,a0",
+                "alias": "addiw\ta5,a0,0",
+                "object": {
+                  "bytes": 43200,
+                  "sha256": "a2ff19173a68d1acd1b7ea7e94ac3806abe91dd7c64f027be793e47feb1081e7"
+                }
+              }
+            ],
+            "different": [
+              {
+                "start": 4988,
+                "spelling": "sext.w\ta5,a5",
+                "replacement": "addi\ta5,a5,0",
+                "object": {
+                  "bytes": 43200,
+                  "sha256": "a669faa21ba2ce68ca7dcd40cc5db87c05464241965f886945d632619616e6c7"
+                }
+              },
+              {
+                "start": 5835,
+                "spelling": "sext.w\ta5,a5",
+                "replacement": "addi\ta5,a5,0",
+                "object": {
+                  "bytes": 43200,
+                  "sha256": "73faa6422ae4c797dcd9023f610bce24171430e367e4ae51ac388742441bc1e1"
+                }
+              },
+              {
+                "start": 6937,
+                "spelling": "sext.w\ta5,a0",
+                "replacement": "addi\ta5,a0,0",
+                "object": {
+                  "bytes": 43200,
+                  "sha256": "e1b783f6cab5c1b2a617bc2fccaed7b55a7b1fb0399b7ea2dbff611bd01b1c27"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "checks": {
+    "native": {
+      "passed": 881,
+      "log": {
+        "sha256": "9f2a435ea71706facd914ae8b875959d6b591780dece659d2134a0e1263f3cd9",
+        "bytes": 95521
+      },
+      "ignored": 3
+    },
+    "olangc": {
+      "passed": 469,
+      "log": {
+        "sha256": "1687687bcd8749b1cd73e449d638a8ceac2f0eacfac2a3db65781d89b02b972c",
+        "bytes": 54742
+      },
+      "ignored": 1
+    },
+    "ocorec": {
+      "passed": 17,
+      "log": {
+        "sha256": "3db3fb359d30c1dfdb3266a08222e6dac2323567d17b99a1882fbeae7e159ecd",
+        "bytes": 2284
+      }
+    },
+    "focus": {
+      "passed": 49,
+      "log": {
+        "sha256": "7b35b66dba2af3ce4b295b6d6981bc591eddd0c5e437062b47ec84fe01370e62",
+        "bytes": 9334
+      }
+    },
+    "token": {
+      "passed": 4,
+      "log": {
+        "sha256": "90bbcad63ead3bfd85674b9d67c9cebb7c31b16bb7cbba1033f5c0b1423e113c",
+        "bytes": 960
+      }
+    },
+    "spelltests": {
+      "passed": 3,
+      "log": {
+        "sha256": "645a39ab782cd3ff2e4aa7e9b886b4b53b24b7fc8914d8e821ef65a6b31222e2",
+        "bytes": 494
+      }
+    },
+    "contracts": {
+      "passed": 949,
+      "log": {
+        "sha256": "eee2ddcc8ed9a63c0bab63630c0536bbc81c46358c10e8dad964d5d0cda72479",
+        "bytes": 167265
+      }
+    }
+  },
+  "original_source_inventory": {
+    "host": {
+      "isa": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+    },
+    "tools": {
+      "olangc": {
+        "sha256": "3fdde74916fa611fb24af50eed1973c23267da311199bd0a80fb8c9d4fc98555",
+        "bytes": 84768616
+      },
+      "ocorec": {
+        "sha256": "7189e0bce293cf069e8803269e8443705a53bca4521d82716f4931e801ca8488",
+        "bytes": 42875784
+      },
+      "llvm_library": {
+        "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+        "bytes": 199494192
+      },
+      "inventory_helper": {
+        "sha256": "fb7b22d74a4c758ba48edfe320c17789d766ae750ec15c19afbdc4691449f65d",
+        "bytes": 196680
+      },
+      "capture_verifier": {
+        "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+        "bytes": 405487
+      },
+      "nm": {
+        "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+        "bytes": 54115048
+      },
+      "dis": {
+        "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+        "bytes": 4875816
+      },
+      "lld": {
+        "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "bytes": 200250304
+      },
+      "qemu_aarch64": {
+        "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+        "bytes": 7108312
+      },
+      "qemu_riscv64": {
+        "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+        "bytes": 4669656
+      },
+      "ar": {
+        "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+        "bytes": 52390304
+      },
+      "ranlib": {
+        "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+        "bytes": 52390304
+      },
+      "cc": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cc_aarch64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cc_x86_64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cxx": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cxx_aarch64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cxx_x86_64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "sysroot_manifest": {
+        "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+        "bytes": 548307
+      }
+    },
+    "inspected": 156,
+    "independently_checked_bodies": 156,
+    "green_units": 153,
+    "runs": {
+      "lua": {
+        "upstream": "https://github.com/lua/lua.git",
+        "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+        "recipe": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+        "status": "RED",
+        "exit_code": 1,
+        "report": {
+          "sha256": "07a17f7a09af9fda48ea8856a983ffa836c2fb887c11a4b54ccce168b54207b6",
+          "bytes": 2559526
+        },
+        "command_count": 620,
+        "profile": {
+          "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+          "bytes": 11543
+        },
+        "targets": {
+          "riscv64-lp64d": {
+            "capture": {
+              "sha256": "b871846a86f42d9c868bb461447ee810d0569936b3510770337d182f328421be",
+              "bytes": 6648539
+            },
+            "lowering": {
+              "sha256": "e70221b42ed56032f7e649ffec4a5d1cbaf319908aac0af8c2159d8e88fc87ef",
+              "bytes": 32462362
+            },
+            "recorded_units": 34,
+            "checked_bodies": 34,
+            "green_units": 33,
+            "source_stderr": {
+              "sha256": "28925ce51d1a5e75bde9de5efad7ec0eaeea6e8189142b2cfaadb3cf5c0c21ad",
+              "bytes": 710
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 28a8f49bc809458398e5c29879cd9a4e:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "all_original_units_independently_checked",
+              "ordered_olangc_object_inputs",
+              "emitted_object_symbol_inventory",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "x86_64-sysv": {
+            "capture": {
+              "sha256": "68196833eed87577538153930662119fc92f85f7ffb28fb4772d931768225323",
+              "bytes": 9466531
+            },
+            "lowering": {
+              "sha256": "b282baf56b376d0e6de3e373ad58b8fd4584ea14b2cc435e1e37b285329c2201",
+              "bytes": 27880188
+            },
+            "recorded_units": 34,
+            "checked_bodies": 34,
+            "green_units": 33,
+            "source_stderr": {
+              "sha256": "98dafe6c2a0727c8697f425b6e30dad83dce4fe43bb8c7c477d6cb216ddb34b4",
+              "bytes": 710
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 34b932c373874497b502396594cd44ef:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "all_original_units_independently_checked",
+              "ordered_olangc_object_inputs",
+              "emitted_object_symbol_inventory",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "aarch64-aapcs64": {
+            "capture": {
+              "sha256": "830a7c4397eafde6f3cd8d274645cc975572d94bf867d9e4b6a97b677e73472a",
+              "bytes": 7579458
+            },
+            "lowering": {
+              "sha256": "37f1e764d2a55cf096a68468ee47ff861be714ba3617db1c2b85a927a9cd6da1",
+              "bytes": 28214965
+            },
+            "recorded_units": 34,
+            "checked_bodies": 34,
+            "green_units": 33,
+            "source_stderr": {
+              "sha256": "586d5b24b8374e82b9bbf19d815786a14e26aea0d01d90914de714adb90b9608",
+              "bytes": 710
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 8b28df3757dd4db597110e001644340e:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "all_original_units_independently_checked",
+              "ordered_olangc_object_inputs",
+              "emitted_object_symbol_inventory",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          }
+        },
+        "hosted": {
+          "matched_pairs": 3,
+          "checks_per_target": 8,
+          "status": "HOSTED_MATCH",
+          "comparison": {
+            "sha256": "88a346d990114bcf6894337ced1619ff825dd4ce502a475ac285511bf67c91a4",
+            "bytes": 243033
+          }
+        }
+      },
+      "chibicc": {
+        "upstream": "https://github.com/rui314/chibicc.git",
+        "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+        "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+        "status": "RED",
+        "exit_code": 1,
+        "report": {
+          "sha256": "030ac3bd86cfaa91a27d6bba220eae5f8c8b236a8cf0be55bbd6250d83775439",
+          "bytes": 1066696
+        },
+        "command_count": 205,
+        "profile": {
+          "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+          "bytes": 4454
+        },
+        "targets": {
+          "riscv64-lp64d": {
+            "capture": {
+              "sha256": "50dced4454091601da6e64bb53364806d022b65644f5e917816d4ca12cfcc401",
+              "bytes": 1524302
+            },
+            "lowering": {
+              "sha256": "32f20369fba1e76c8e0cf5bcca784f4eb0c77d6dfbb429f8ecb9be7a3e102119",
+              "bytes": 17077809
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "f2c58f4221c2eddf848570c29cc157fd7e0e71cc6dd6edd2af3f6320a1ca1055",
+              "bytes": 506
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "x86_64-sysv": {
+            "capture": {
+              "sha256": "de43884338eb7516bb2f63bb9cb6408ca33c24ce57997df475ea3ad3d66d3a11",
+              "bytes": 4936249
+            },
+            "lowering": {
+              "sha256": "cad379949e247cd3ff1219b607f6be4e0efaf43812de885a51fc61cb26f196c7",
+              "bytes": 15795408
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "1ce104196f1a1a5a76ba11f01a9c60a9334cdb896eca12f83cc3146bc56fa73c",
+              "bytes": 506
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "aarch64-aapcs64": {
+            "capture": {
+              "sha256": "2f44d772e4b2d07d60789c07eb62a83dc77442339b94bd78653835b17be1a099",
+              "bytes": 2523027
+            },
+            "lowering": {
+              "sha256": "b860c3f36681f52a8f39fc5cbfba0d66021f1fc4e0dab4041acc85dc5ed73729",
+              "bytes": 15936522
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "00d14c43d265ac00992494835a7ad7625ae7aa6c044605ab17c03fe24a04a723",
+              "bytes": 506
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          }
+        },
+        "hosted": {
+          "cases": 450,
+          "differences": 24,
+          "differing_inputs": [
+            "test/constexpr.c",
+            "test/literal.c",
+            "test/string.c",
+            "test/unicode.c",
+            "tokenize.c",
+            "unicode.c"
+          ],
+          "status": "FAILED",
+          "comparison": {
+            "sha256": "8107674a15235f42cddf3addb932864919be8153e1bca9042cbff8f89749a247",
+            "bytes": 1393901
+          }
+        }
+      },
+      "chibicc-signed": {
+        "upstream": "https://github.com/rui314/chibicc.git",
+        "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+        "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+        "status": "RED",
+        "exit_code": 1,
+        "report": {
+          "sha256": "ea769b2a5d946dda297171c557952a6df8c79ab682f16550abf650189e5a629d",
+          "bytes": 1080417
+        },
+        "command_count": 205,
+        "profile": {
+          "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+          "bytes": 4454
+        },
+        "targets": {
+          "riscv64-lp64d": {
+            "capture": {
+              "sha256": "af8f9b4c6f2b2f7d371135860702346add02173683d7a6a0d8cba218ede71440",
+              "bytes": 1536846
+            },
+            "lowering": {
+              "sha256": "430f8b87bf2b73b9abe5364410a75af268dfdb9dc5e86890cf55467879cc09fb",
+              "bytes": 17084227
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "0b3a3068e5936c29daeb3370f1d7cd95ec8fb7810cb59b42acc57a52b8583363",
+              "bytes": 513
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "x86_64-sysv": {
+            "capture": {
+              "sha256": "809fe1d2e4228fb4116a73956b3b3dfbf2433bd21d7c3963037d649ca370ffa5",
+              "bytes": 4960256
+            },
+            "lowering": {
+              "sha256": "fa47b82509c92406829fde6cf31f333eaf077fb3203a9398955220b512b0f73d",
+              "bytes": 15799174
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "c108565a808a81ed5765b1bbb88ba3b21c9d4492f293e1b75b9638c3a9acc560",
+              "bytes": 513
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "aarch64-aapcs64": {
+            "capture": {
+              "sha256": "01424b74dc61ea55557cdcfc43d356b1fb2dec1dc03f256196e93ceb29452af6",
+              "bytes": 2535177
+            },
+            "lowering": {
+              "sha256": "8ef91be65dabc1e4d732bf1cb03592158dcecba9b8c619108722332f9e0ca3c5",
+              "bytes": 15942940
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "60c51e0e255ea30fa9c7aa7f994bb41afc516943bb7317abe1072ce5c08cbf36",
+              "bytes": 513
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          }
+        },
+        "hosted": {
+          "cases": 450,
+          "differences": 0,
+          "differing_inputs": [],
+          "status": "HOSTED_MATCH",
+          "comparison": {
+            "sha256": "f02067b489b423b8a5e45fa60c2f4ae1260ba049a26fdb2fb4e47e6168faef14",
+            "bytes": 1424701
+          }
+        }
+      }
+    }
+  },
+  "limitations": [
+    "Typed syntax and isolated instruction checks do not admit the original assembly bodies. There is no registered GCC producer or complete O-core import here.",
+    "The three original Lua ldo.c units remain blocked on nonlocal control and provider closure. Both chibicc profiles still lack verified provider closure. The default character profile retains all 24 observed differences."
+  ],
+  "registered_producer": false,
+  "runtime_accepted": false,
+  "compiler_output_routed_through_ocore": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

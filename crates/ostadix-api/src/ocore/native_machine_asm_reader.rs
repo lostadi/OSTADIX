@@ -253,6 +253,7 @@ pub enum RiscvOpcode {
     Move,
     LoadImmediate,
     SetEqualZero,
+    SignExtendWord,
     AddImmediate,
     Add,
     Subtract,
@@ -1265,11 +1266,8 @@ fn operand(s: &str, a: Architecture) -> Result<Operand, String> {
             ("ror", ShiftKind::RotateRight),
         ] {
             if let Some(v) = s.strip_prefix(name).and_then(|v| v.strip_prefix(' ')) {
-                let n = integer(
-                    v.trim()
-                        .strip_prefix('#')
-                        .ok_or("shift requires # amount")?,
-                )?;
+                let amount = v.trim();
+                let n = integer(amount.strip_prefix('#').unwrap_or(amount))?;
                 return Ok(Operand::Shift {
                     kind,
                     amount: u8::try_from(n).map_err(|_| "shift amount outside byte range")?,
@@ -1291,9 +1289,18 @@ fn operand(s: &str, a: Architecture) -> Result<Operand, String> {
                 .filter(|v| gp64(*v, a))
                 .ok_or("AArch64 address requires a 64-bit GPR/SP")?;
             let offset = if p.len() == 2 {
-                Some(expression(
-                    p[1].strip_prefix('#').ok_or("address offset requires #")?,
-                )?)
+                // GCC omits the optional # on numeric displacements. Keep
+                // register offsets and relocations out of the bare form.
+                Some(if let Some(marked) = p[1].strip_prefix('#') {
+                    expression(marked)?
+                } else {
+                    Expression {
+                        first: ExprAtom::Integer(integer(p[1]).map_err(|_| {
+                            "unmarked AArch64 address offset requires an integer"
+                        })?),
+                        rest: vec![],
+                    }
+                })
             } else {
                 None
             };
@@ -1670,6 +1677,7 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
                 "mv" => (RiscvOpcode::Move, 2),
                 "li" => (RiscvOpcode::LoadImmediate, 2),
                 "seqz" => (RiscvOpcode::SetEqualZero, 2),
+                "sext.w" => (RiscvOpcode::SignExtendWord, 2),
                 "addi" | "addiw" => (RiscvOpcode::AddImmediate, 3),
                 "add" | "addw" => (RiscvOpcode::Add, 3),
                 "sub" | "subw" => (RiscvOpcode::Subtract, 3),
@@ -2285,6 +2293,15 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
         })?, args)
     };
     let operands = instruction_operands(args, a, min, max)?;
+    // The shared register lookup folds case, but GNU as requires the
+    // lower-case RV64 register spellings for this two-GPR alias.
+    if opcode == Opcode::Riscv(RiscvOpcode::SignExtendWord)
+        && (args.bytes().any(|b| b.is_ascii_uppercase()) || !operands.iter().all(|o|
+            matches!(o, Operand::Register(RegisterView { register: PhysicalRegister::RiscvGpr { .. },
+                                                        low_bit: 0, bits: 64 }))))
+    {
+        return Err((ProblemKind::Operand, "sext.w requires two RV64 integer registers".into()));
+    }
     if matches!(opcode, Opcode::X86 { operation: X86Opcode::SetCondition(_), .. })
         && !matches!(operands.as_slice(),
             [Operand::Register(RegisterView { register: PhysicalRegister::X86Gpr { .. }, bits: 8, .. })

@@ -442,6 +442,30 @@ must match the original GCC files byte for byte.</p>
 AArch64 and RV64GC Clang failures. The GCC assembly still needs a
 registered producer, complete import and verification before it can
 contribute to a runtime artifact.</p>
+<h3>Check AArch64 and RV64GC instruction spellings</h3>
+<p>Use <code>check_gcc_spelling.py</code> in the same checkout as the pipe probe.
+Keep both profiles&#39; original reports, source trees, build directories
+and tools available. With the same Linux and bubblewrap prerequisites,
+the following check reassembles complete streams. It never runs target
+machine code.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/check_gcc_spelling.py \
+  &quot;$DEFAULT/gcc-pipes/pipes.json&quot; &quot;$SIGNED/gcc-pipes/pipes.json&quot;
+</code></pre>
+<p>For each report the checker verifies the three producer records and
+compares two targets. On AArch64 it adds the optional <code>#</code> to integer
+address offsets and a shift amount. On RV64GC it substitutes
+<code>addiw rd, rs, 0</code> for <code>sext.w rd, rs</code>. Each individual substitution
+and the combined substitutions must leave the entire GNU object
+unchanged. Changing an offset, shift count or word extension must
+change the object.</p>
+<p>The <a href="../validation/gnu-operands-20261231.json">original assembly comparisons</a>
+separate those object checks from O-core&#39;s instruction results. O-core
+reads the unmodified assembly with its original spans. A bare offset
+must be a GNU integer, so <code>010</code> is eight. Register offsets and bare
+relocations remain unsupported. The RV64GC operation takes the low
+32 bits and sign-extends bit 31 into the destination. A write to the
+stack pointer still requires a separate stack operation. None of
+the six original assembly streams passed full unit admission.</p>
 <h3>Earlier results</h3>
 <p>The <a href="../validation/atexit-providers-20261231.json">six recorded probes</a>
 remain blocked. The x86-64 importer rejects a call in the protected

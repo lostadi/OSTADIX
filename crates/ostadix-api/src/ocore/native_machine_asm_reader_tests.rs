@@ -161,6 +161,32 @@
         assert!(register("x31",Architecture::Aarch64).is_none());assert!(register("x32",Architecture::Rv64).is_none());
     }
     #[test]
+    fn aarch64_gnu_unmarked_integers_keep_the_marked_value_and_original_span() {
+        let arch = Architecture::Aarch64;
+        for (bare, marked) in [
+            ("stp x29, x30, [sp, -32]!", "stp x29, x30, [sp, #-32]!"),
+            ("ldr x0, [x5, 8]", "ldr x0, [x5, #8]"),
+            ("ldr x0, [x5, 010]", "ldr x0, [x5, #8]"),
+            ("add x0, x1, x2, lsl 5", "add x0, x1, x2, lsl #5"),
+            ("add x0, x1, x2, lsl 010", "add x0, x1, x2, lsl #8"),
+        ] {
+            let parse = |line: &str| read(line, arch, &[(line, SyntaxKind::Instruction)]);
+            let left = parse(bare);
+            let right = parse(marked);
+            assert!(left.syntax_supported && right.syntax_supported, "{bare}");
+            assert_eq!(left.records[0].syntax, right.records[0].syntax);
+            assert_eq!(left.records[0].required.span, span(0, bare.len()));
+            assert!(!left.machine_body_admitted && !left.provider_qualified);
+        }
+        for bad in [
+            "[x0, x2]", "[x3, slot]", "[x5, :lo12:s]", "[sp, --32]!", "[x0, 08]",
+            "[x0, 2+4]", "[x0, 0x+1]", "lsl 08", "lsl -1", "lsl 256", "lsl ##3", "lsl x4",
+        ] {
+            assert!(operand(bad, arch).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn assembler_all_three_instruction_address_forms_are_typed_not_lifted(){
         let p=read("movq -010(%rax,%rcx,4),%rdx\n",Architecture::X86_64,&[("movq -010(%rax,%rcx,4),%rdx",SyntaxKind::Instruction)]);
         assert!(p.syntax_supported);
@@ -301,7 +327,7 @@
         // subset. Keeping their whole records is not rejecting upstream source.
         for(text,a,expected,reason)in[
             ("vmovdqa %ymm0,%ymm1\n",Architecture::X86_64,ProblemKind::UnsupportedInstruction,"typed syntax variant"),
-            ("ldr x1,[x0,x2]\n",Architecture::Aarch64,ProblemKind::Operand,"address offset requires #"),
+            ("ldr x1,[x0,x2]\n",Architecture::Aarch64,ProblemKind::Operand,"unmarked AArch64 address offset requires an integer"),
             ("fld fs0,%lo(slot)(a0)\n",Architecture::Rv64,ProblemKind::Operand,"unsupported relocation expression")]{
             let p=read(text,a,&[(text.trim(),SyntaxKind::Instruction)]);assert_eq!(p.records.len(),1);assert_eq!(p.records[0].required.span,span(0,text.trim().len()));assert!(matches!(p.records[0].syntax,Syntax::Unsupported));assert_eq!(p.problems.len(),1);assert_eq!(p.problems[0].kind,expected);assert!(p.problems[0].reason.contains(reason));assert!(!p.syntax_supported);assert!(!p.instruction_semantics_lifted);
         }
@@ -651,4 +677,30 @@ fn jump_operands_do_not_turn_malformed_registers_into_machine_state() {
     let parsed = read(&format!("{valid}\n"), Architecture::Aarch64, &[(valid, SyntaxKind::Instruction)]);
     assert!(parsed.syntax_supported);
     lift_selected_record(&parsed, 0);
+}
+
+#[test]
+fn parsed_rv_sext_w_preserves_both_registers_and_word_width() {
+    for (line, src) in [("sext.w\ta5,a5", 15), ("sext.w\ta5,a0", 10), ("sext.w x15,x10", 10)] {
+        let parsed = read(&format!("{line}\n"), Architecture::Rv64, &[(line, SyntaxKind::Instruction)]);
+        assert!(parsed.syntax_supported);
+        assert!(!parsed.instruction_semantics_lifted && !parsed.original_source_authenticated);
+        let reg = |index| Operand::Register(view(PhysicalRegister::RiscvGpr { index }, 64));
+        assert_eq!(parsed.records[0].syntax, Syntax::Instruction {
+            opcode: Opcode::Riscv(RiscvOpcode::SignExtendWord), operands: vec![reg(15), reg(src)],
+        });
+        let (flow, ops) = lift_selected_record(&parsed, 0);
+        assert!(matches!(flow, LiftFlow::Continue));
+        let casts: Vec<_> = ops.iter().filter_map(|i| match &i.operation {
+            lift_ir::MachineOperation::Cast { kind, .. } => Some((*kind, i.result.unwrap().bits)),
+            _ => None,
+        }).collect();
+        assert_eq!(casts, [(lift_ir::ExtensionKind::Truncate, 32), (lift_ir::ExtensionKind::SignExtend, 64)]);
+    }
+    for line in ["sext.w a0", "sext.w a0,a1,0", "sext.w a5,0", "sext.w a5,x010", "sext.w a5,x+10",
+                 "sext.w A5,A0", "sext.w X15,X10", "sext.w fa0,a0", "sext.w a5,fa0", "sext.w a0,0(a1)"] {
+        let parsed = read(&format!("{line}\n"), Architecture::Rv64, &[(line, SyntaxKind::Instruction)]);
+        assert!(!parsed.syntax_supported, "{line}");
+        assert!(matches!(parsed.records[0].syntax, Syntax::Unsupported));
+    }
 }

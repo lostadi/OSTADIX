@@ -139,6 +139,17 @@ pub fn lower_rv64(operation: RiscvOpcode, spelling: &str, operands: &[Operand],
     }
     use RiscvOpcode::*;
     match operation {
+        SignExtendWord => {
+            arity(operands, 2, b)?;
+            if spelling != "sext.w" { return Err(b.fail("unsupported RV64 sign extension spelling")); }
+            let dst = gpr(&operands[0], b)?;
+            let src = gpr(&operands[1], b)?;
+            // ADDIW rd, rs, 0 discards the high half before extending bit 31.
+            let input = read(src, b)?;
+            let word = narrow(input, 32, b)?;
+            let value = word_result(word, b)?;
+            write(dst, value, b)?;
+        }
         SetEqualZero => {
             arity(operands, 2, b)?;
             if spelling != "seqz" { return Err(b.fail("unsupported RV64 zero comparison spelling")); }

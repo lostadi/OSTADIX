@@ -544,6 +544,36 @@ AArch64 and RV64GC Clang failures. The GCC assembly still needs a
 registered producer, complete import and verification before it can
 contribute to a runtime artifact.
 
+### Check AArch64 and RV64GC instruction spellings
+
+Use `check_gcc_spelling.py` in the same checkout as the pipe probe.
+Keep both profiles' original reports, source trees, build directories
+and tools available. With the same Linux and bubblewrap prerequisites,
+the following check reassembles complete streams. It never runs target
+machine code.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/check_gcc_spelling.py \
+  "$DEFAULT/gcc-pipes/pipes.json" "$SIGNED/gcc-pipes/pipes.json"
+```
+
+For each report the checker verifies the three producer records and
+compares two targets. On AArch64 it adds the optional `#` to integer
+address offsets and a shift amount. On RV64GC it substitutes
+`addiw rd, rs, 0` for `sext.w rd, rs`. Each individual substitution
+and the combined substitutions must leave the entire GNU object
+unchanged. Changing an offset, shift count or word extension must
+change the object.
+
+The [original assembly comparisons](../validation/gnu-operands-20261231.json)
+separate those object checks from O-core's instruction results. O-core
+reads the unmodified assembly with its original spans. A bare offset
+must be a GNU integer, so `010` is eight. Register offsets and bare
+relocations remain unsupported. The RV64GC operation takes the low
+32 bits and sign-extends bit 31 into the destination. A write to the
+stack pointer still requires a separate stack operation. None of
+the six original assembly streams passed full unit admission.
+
 ### Earlier results
 
 The [six recorded probes](../validation/atexit-providers-20261231.json)

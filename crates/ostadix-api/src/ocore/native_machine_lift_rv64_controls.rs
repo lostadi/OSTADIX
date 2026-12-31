@@ -225,3 +225,32 @@ fn rv_seqz_tests_all_xlen_bits_and_zero_extends_the_predicate() {
     refusal(op, "snez", &[r(10), r(11)], "spelling");
     refusal(op, "seqz", &[r(10), i(0)], "integer register");
 }
+
+#[test]
+fn rv_sext_w_discards_high_bits_before_sign_extension() {
+    let op = RiscvOpcode::SignExtendWord;
+    for src in [10, 15] {
+        for bits in [0u64, 0x8000_0000, 0xffff_ffff, 0x8000_0000_7fff_ffff, 0x5555_5555_8000_0001,
+                     0xffff_ffff_0000_0000, u64::MAX] {
+            let initial = [(g(src), u128::from(bits))];
+            let (_, state, _) = run(op, "sext.w", &[r(15), r(src)], &initial, &[]);
+            let (_, alias, _) = run(RiscvOpcode::AddImmediate, "addiw", &[r(15), r(src), i(0)], &initial, &[]);
+            assert_eq!(state.reg(g(15)), u128::from(bits as i32 as i64 as u64));
+            assert_eq!(state.reg(g(15)), alias.reg(g(15)));
+            assert_eq!(state.reads, vec![g(src)]);
+            assert_eq!(state.writes, vec![g(15)]);
+            assert_eq!((state.loads, state.stores), (0, 0));
+        }
+    }
+    let (_, zero, _) = run(op, "sext.w", &[r(15), r(0)], &[], &[]);
+    assert_eq!(zero.reg(g(15)), 0);
+    assert!(zero.reads.is_empty());
+    let (_, discarded, _) = run(op, "sext.w", &[r(0), r(10)], &[(g(10), 1)], &[]);
+    assert!(discarded.writes.is_empty());
+    refusal(op, "sext.h", &[r(10), r(11)], "spelling");
+    refusal(op, "sext.w", &[r(10), Operand::Register(f(11))], "integer register");
+    refusal(op, "sext.w", &[r(10), r(11), i(0)], "2 operands");
+    let (result, ops) = lift(op, "sext.w", &[r(2), r(11)]);
+    assert!(result.unwrap_err().reason.contains("SP/PC/zero"));
+    assert!(!ops.iter().any(|i| matches!(i.operation, MachineOperation::WriteRegister { .. })));
+}
