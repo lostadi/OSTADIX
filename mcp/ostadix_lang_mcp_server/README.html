@@ -581,6 +581,28 @@ text block repeats the structured object exactly as compact UTF-8 JSON.
 Errors, distinct text, annotations and multimodal blocks stay available.
 This option affects the local CLI display only. It preserves the MCP protocol,
 job IDs, server limits and existing Python API.</p>
+<h3>Pipe a command&#39;s JSON into another program</h3>
+<p>Put <code>--stdout-json</code> before <code>--cli</code>. Everything after the command name goes
+to the command, including its own <code>--json</code> option.</p>
+<pre><code class="language-sh">ostadix-mcp-client --stdout-json --cli runtime-check --list-profiles --json
+ostadix-mcp-client --stdout-json --cli runtime-report RUN --next --json
+</code></pre>
+<p>Replace <code>RUN</code> with a saved run directory. The second command returns the
+report itself. Read <code>reported_status</code> to see whether the runtime passed.
+An exit code of zero means the viewer produced a complete JSON document.
+The report can still be RED.</p>
+<p>This option works with foreground <code>--cli</code> requests. Use it separately from
+<code>--compact</code> and <code>--background</code>. The client checks successful completion and
+both streams before writing the original UTF-8 JSON bytes to stdout.
+It forwards diagnostics to stderr and escapes control characters on a
+terminal. The client rejects partial output, multiple documents, duplicate
+fields and invalid JSON.</p>
+<p>On a failed command or invalid output, stdout stays empty. Read the
+diagnostic on stderr for the original receipt and job ID when available.
+For a partial page use <code>ostadix-mcp-client --job-export JOB_ID NEW_DIRECTORY</code>
+in the same session. This reads the saved result without running the
+command again. If a connection fails before the receipt arrives, check
+<code>--jobs</code> before considering a retry.</p>
 <p>The bridge uses <code>OSTADIX_MCP</code> for the server executable and honors explicit
 <code>O_LANG_ROOT</code> and <code>O_BACKENDS_DIR</code>. Without those overrides it reads adjacent
 <code>ostadix-install.json</code>, then uses the checkout discovery described below.

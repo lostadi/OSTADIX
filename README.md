@@ -94,6 +94,9 @@ Agents can call `o_guide` with `{"topic":"start"}` or `o_capabilities` with
 Use `--execute` to run trusted input. The [local MCP client](mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell)
 also accepts JSON on standard input. Use `ostadix-mcp-client --compact --cli o guide compiler`
 to pass a command and its arguments directly to `o_cli`.
+To pipe a command's JSON straight into another program, use
+`ostadix-mcp-client --stdout-json --cli runtime-check --list-profiles --json`.
+The client checks the job status and both output streams before writing JSON.
 For background work, use `o guide jobs`. Find existing jobs with
 `ostadix-mcp-client --compact --jobs` or call `o_job_list` in the original MCP session.
 Once a local job finishes, `ostadix-mcp-client --job-export JOB_ID ./result`

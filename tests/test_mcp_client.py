@@ -657,6 +657,113 @@ class PersistentBridgeTests(unittest.TestCase):
         daemon.wait.assert_called_once_with(timeout=2)
 
 
+class StdoutJsonTests(unittest.TestCase):
+    @staticmethod
+    def receipt(stdout=b'{"ok":true}\n', stderr=b''):
+        def page(stream, data):
+            return dict(job_id="job-1", stream=stream, text=data.decode("utf-8", "replace"), encoding="utf8_lossy",
+                        complete=True, eof=True, offset=0, bytes_read=len(data), next_offset=len(data),
+                        total_bytes=len(data), merged_into=None, follow_up=[], limit_bytes=65536)
+
+        return dict(isError=False, structuredContent=dict(
+            job_id="job-1", state="completed", exit_code=0, pty=False, cleanup=dict(logs_drained=True, child_reaped=True),
+            stdout=page("stdout", stdout), stderr=page("stderr", stderr)))
+
+    def invoke(self, result, *pages, terminal=False):
+        args = ["runtime-report", "RUN", "--next", "--json", "--"]
+        stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
+        stderr = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
+        stderr.isatty = lambda: terminal
+        responses = [{"result": item} for item in (result, *pages)]
+        with patch.object(client.Configuration, "from_environment"), patch.object(
+                client, "request", side_effect=responses) as rpc, patch.object(
+                client.sys, "stdout", stdout), patch.object(client.sys, "stderr", stderr):
+            status = client.main(["--stdout-json", "--cli", *args])
+        self.assertEqual(rpc.call_count, len(responses))
+        self.assertEqual(rpc.call_args_list[0].args[1], dict(
+            name="o_cli", arguments=dict(command=args[0], args=args[1:], cwd=os.getcwd())))
+        for call in rpc.call_args_list[1:]:
+            self.assertFalse(call.kwargs["start"])
+            self.assertEqual(call.args[1], dict(name="o_job_read", arguments=dict(
+                job_id="job-1", stream="stdout", offset=0, encoding="base64")))
+        return status, stdout.buffer.getvalue(), stderr.buffer.getvalue()
+
+    def reject(self, result, *pages):
+        status, stdout, stderr = self.invoke(result, *pages)
+        self.assertEqual((status, stdout), (1, b""))
+        error = json.loads(stderr)
+        self.assertIs(error["isError"], True)
+        self.assertEqual(error["result"], result)
+        if result.get("structuredContent", {}).get("job_id"):
+            self.assertEqual(error["follow_up"], ["--job-export", "job-1", "DIRECTORY"])
+
+    def test_exact_json_bytes_and_stderr_preserve_literal_arguments(self):
+        large_numbers = b"[1e999, -2.0e-9999, " + b"9" * 5000 + b"]"
+        for data in (' { "λ" : [1.00e+01, true, null] }\r\n'.encode(), b"false", b"null", b"[]", large_numbers):
+            warning = "warning λ\n".encode()
+            self.assertEqual(self.invoke(self.receipt(data, warning)), (0, data, warning))
+        warning = b"bad\x1b[31mX\rX\x00\n"
+        result = self.receipt(b"{}", warning)
+        self.assertEqual(self.invoke(result), (0, b"{}", warning))
+        self.assertEqual(self.invoke(result, terminal=True), (0, b"{}", b"bad\\x1b[31mX\\rX\\x00\n"))
+
+    def test_rejects_malformed_ambiguous_or_multiple_documents(self):
+        for data in (b"", b"help text", b"{} {}", b"1\n2", b"[] trailing", b'{"x":1,"x":2}',
+                     b'{"nested":{"x":0,"\\u0078":1}}', b"NaN", b"-Infinity", b'"\\ud800"'):
+            with self.subTest(data=data):
+                self.reject(self.receipt(data, b"warning\n"))
+
+    def test_lossy_preview_requires_exact_original_utf8_without_redispatch(self):
+        for data in ('"�"'.encode(), b'"\xff"'):
+            result = self.receipt(data)
+            page = dict(result["structuredContent"]["stdout"], encoding="base64", data=base64.b64encode(data).decode())
+            del page["text"]
+            raw = dict(isError=False, structuredContent=page)
+            if b"\xff" in data:
+                self.reject(result, raw)
+            else:
+                self.assertEqual(self.invoke(result, raw), (0, data, b""))
+            for change in (dict(job_id="another-job"), dict(error="bad"), dict(merged_into="stderr"),
+                           dict(data="!"), dict(data="ImFiYyI=")):
+                self.reject(result, dict(isError=False, structuredContent=dict(page, **change)))
+
+    def test_failed_or_unfinished_jobs_preserve_the_full_receipt_only_on_stderr(self):
+        failure = self.receipt(b'{"partial":true}', b"failed command\n")
+        failure.update(isError=True, content=[dict(type="text", text="server details")])
+        failure["structuredContent"].update(state="failed", exit_code=2, error="command failed")
+        self.reject(failure)
+        self.reject(dict(isError=True, structuredContent=dict(error="unknown command")))
+        self.reject(dict(self.receipt(), isError=True))
+        for change in (dict(state="running"), dict(exit_code=False), dict(exit_code=1),
+                       dict(pty=True), dict(signal=9), dict(error="failed"), dict(input_error="stdin"),
+                       dict(cleanup=dict(child_reaped=False, logs_drained=True)),
+                       dict(cleanup=dict(child_reaped=True, logs_drained=False))):
+            with self.subTest(change=change):
+                result = self.receipt()
+                result["structuredContent"].update(change)
+                self.reject(result)
+
+    def test_both_streams_must_be_complete_and_bound_to_the_same_job(self):
+        for stream in ("stdout", "stderr"):
+            for change in (dict(job_id="crossed"), dict(stream="other"), dict(encoding="base64"),
+                           dict(complete=False), dict(eof=False), dict(merged_into="stdout"),
+                           dict(follow_up=[{"tool": "o_job_read"}]), dict(limit_bytes=1), dict(limit_bytes=True),
+                           dict(offset=False), dict(offset=1), dict(next_offset=5), dict(bytes_read=17),
+                           dict(total_bytes=0, next_offset=0, bytes_read=0), dict(total_bytes=99)):
+                with self.subTest(stream=stream, change=change):
+                    result = self.receipt(stderr=b"warning")
+                    result["structuredContent"][stream].update(change)
+                    self.reject(result)
+
+    def test_only_foreground_cli_accepts_the_option_before_dispatch(self):
+        with patch.object(client, "request") as rpc, patch.object(client.sys, "stderr", io.StringIO()):
+            for args in (["--background", "--cli", "o"], ["--compact", "--cli", "o"], ["--jobs"],
+                         ["--stdout-json", "--cli", "o"], ["o_cli", "{}"], ["--check", "example.O"]):
+                with self.subTest(args=args), self.assertRaises(SystemExit):
+                    client.main(["--stdout-json", *args])
+            rpc.assert_not_called()
+
+
 class JobExportTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

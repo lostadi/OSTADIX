@@ -8,6 +8,8 @@ a path or ``-`` for UTF-8 source on standard input.
 Search the catalog with ``--find "runtime report"`` or read a workflow with
 ``--guide start``. Use ``--cli COMMAND [ARGS...]`` for o_cli in the caller's working directory.
 Place client flags first. Every argument after COMMAND goes to that command.
+Use ``--stdout-json --cli runtime-check --list-profiles --json`` to read
+the command's JSON directly. Diagnostics go to stderr.
 For longer runs, use ``--background --cli COMMAND [ARGS...]``. Keep the
 returned job_id and use ``--job-status ID`` or ``--job-read ID`` in the
 same session. Use ``--job-export ID DIRECTORY`` to save a finished job's
@@ -890,6 +892,66 @@ def _export_job(config: Configuration, timeout: float | None, job_id: str, direc
     return {"isError": False, "structuredContent": summary}
 
 
+def _cli_json(result: dict[str, Any], config: Configuration, timeout: float | None) -> tuple[bytes, bytes]:
+    """Validate a completed foreground receipt before publishing a single JSON document."""
+    job = result.get("structuredContent")
+    if not isinstance(job, dict):
+        raise BridgeError("o_cli returned no structured receipt")
+    job_id = job.get("job_id")
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise BridgeError("o_cli returned no job ID")
+    cleanup = job.get("cleanup")
+    if (result.get("isError") is not False or job.get("state") != "completed"
+            or type(job.get("exit_code")) is not int or job["exit_code"] != 0
+            or any(job.get(k) is not None for k in ("error", "signal", "input_error"))
+            or job.get("pty") is not False or not isinstance(cleanup, dict)
+            or cleanup.get("child_reaped") is not True or cleanup.get("logs_drained") is not True):
+        raise BridgeError("o_cli did not complete successfully with separate, drained logs")
+
+    def page_size(page: Any, name: str, encoding: str) -> int:
+        if (not isinstance(page, dict) or page.get("job_id") != job_id or page.get("stream") != name
+                or page.get("encoding") != encoding or page.get("follow_up") != []
+                or page.get("complete") is not True or page.get("eof") is not True
+                or page.get("merged_into") is not None or page.get("error") is not None):
+            raise BridgeError(f"expected complete, unmerged {name}")
+        size, limit = page.get("total_bytes"), page.get("limit_bytes")
+        if (type(size) is not int or type(limit) is not int or limit < 1 or not 0 <= size <= limit
+                or any(type(page.get(k)) is not int or page[k] != n for k, n in (
+                    ("offset", 0), ("bytes_read", size), ("next_offset", size)))):
+            raise BridgeError(f"inconsistent {name} byte positions")
+        return size
+
+    def stream(name: str) -> bytes:
+        page = job.get(name)
+        size = page_size(page, name, "utf8_lossy")
+        text = page.get("text")
+        if not isinstance(text, str):
+            raise BridgeError(f"missing {name} text")
+        data = text.encode("utf-8")
+        if "\ufffd" in text:
+            # Read the same job once in base64 to distinguish legitimate U+FFFD
+            # from lossy UTF-8 decoding. Never reissue the original command.
+            raw = _job_receipt(config, timeout, "o_job_read", job_id, stream=name, offset=0, encoding="base64")
+            if page_size(raw, name, "base64") != size or not isinstance(raw.get("data"), str):
+                raise BridgeError(f"expected lossless {name} page")
+            data = base64.b64decode(raw["data"], validate=True)
+            if data.decode("utf-8", errors="replace") != text:
+                raise BridgeError(f"{name} changed during lossless read")
+        if len(data) != size:
+            raise BridgeError(f"inconsistent {name} byte count")
+        return data
+
+    stdout, stderr = stream("stdout"), stream("stderr")
+    try:
+        # Validate numeric tokens without imposing Python integer or float range limits.
+        value = json.loads(stdout.decode("utf-8"), parse_int=str, parse_float=str, object_pairs_hook=_unique_fields)
+        # Reject NaN, Infinity and unpaired surrogates. Keep the original bytes.
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (ValueError, BridgeError, RecursionError, OverflowError) as error:
+        raise BridgeError("expected one strict UTF-8 JSON document on stdout") from error
+    return stdout, stderr
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     action = parser.add_mutually_exclusive_group()
@@ -921,6 +983,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Stream for --job-read (default stdout).")
     parser.add_argument("--offset", action="append", help="Byte position for --job-read (default 0).")
     parser.add_argument("--base64", action="store_true", help="Request lossless bytes with --job-read.")
+    parser.add_argument("--stdout-json", action="count",
+                        help="Before foreground --cli, write the command's complete JSON stdout directly. "
+                             "Pass native --json after the command if required. Diagnostics go to stderr.")
     parser.add_argument("--compact", action="store_true",
                         help="Print tool results as JSON. Omit a sole plain text block only when it exactly repeats successful structuredContent.")
     parser.add_argument("--timeout", type=float, help="Explicit transport deadline in seconds; 0 disables it. Execution tools default to no deadline.")
@@ -941,6 +1006,9 @@ def main(argv: list[str] | None = None) -> int:
             raw, tail = raw[:end], raw[end:]
             break
     arguments = parser.parse_args(raw)
+    if arguments.stdout_json and (arguments.stdout_json != 1 or arguments.cli is None
+                                  or arguments.background or arguments.compact):
+        parser.error("--stdout-json requires a foreground --cli command without --compact")
     if arguments.background and arguments.cli is None:
         parser.error("--background requires --cli COMMAND")
     if arguments.job_read is None and (arguments.stream is not None or arguments.offset is not None or arguments.base64):
@@ -990,10 +1058,31 @@ def main(argv: list[str] | None = None) -> int:
         )
         with _RequestProgress(tool, value, arguments.timeout, show_progress, sys.stderr):
             result = _result(request("tools/call", {"name": tool, "arguments": value}, timeout, config=config))
+        if arguments.stdout_json:
+            try:
+                stdout, stderr = _cli_json(result, config, timeout)
+            except (BridgeError, OSError, ValueError, RecursionError, OverflowError) as error:
+                # Preserve the full receipt, including failed stdout and stderr,
+                # without injecting a second document into a pipeline.
+                diagnostic = {"isError": True, "error": str(error), "result": result}
+                job = result.get("structuredContent")
+                job_id = job.get("job_id") if isinstance(job, dict) else None
+                if isinstance(job_id, str) and job_id:
+                    diagnostic["follow_up"] = ["--job-export", job_id, "DIRECTORY"]
+                print(json.dumps(diagnostic), file=sys.stderr)
+                return 1
+            if stderr and sys.stderr.isatty():
+                # Keep warnings readable without interpreting terminal control sequences.
+                text = stderr.decode("utf-8", errors="backslashreplace")
+                stderr = "".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in text).encode()
+            sys.stderr.buffer.write(stderr)
+            sys.stdout.buffer.write(stdout)
+            return 0
         print(_render_tool(result, compact=arguments.compact))
         return 1 if result.get("isError") is True else 0
     except (BridgeError, OSError, ValueError, RecursionError, OverflowError) as error:
-        print(json.dumps({"isError": True, "error": str(error)}, ensure_ascii=False), file=sys.stderr if arguments.serve else sys.stdout)
+        print(json.dumps({"isError": True, "error": str(error)}, ensure_ascii=bool(arguments.stdout_json)),
+              file=sys.stderr if arguments.serve or arguments.stdout_json else sys.stdout)
         return 1
 
 

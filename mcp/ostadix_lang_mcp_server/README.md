@@ -568,6 +568,35 @@ Errors, distinct text, annotations and multimodal blocks stay available.
 This option affects the local CLI display only. It preserves the MCP protocol,
 job IDs, server limits and existing Python API.
 
+### Pipe a command's JSON into another program
+
+Put `--stdout-json` before `--cli`. Everything after the command name goes
+to the command, including its own `--json` option.
+
+```sh
+ostadix-mcp-client --stdout-json --cli runtime-check --list-profiles --json
+ostadix-mcp-client --stdout-json --cli runtime-report RUN --next --json
+```
+
+Replace `RUN` with a saved run directory. The second command returns the
+report itself. Read `reported_status` to see whether the runtime passed.
+An exit code of zero means the viewer produced a complete JSON document.
+The report can still be RED.
+
+This option works with foreground `--cli` requests. Use it separately from
+`--compact` and `--background`. The client checks successful completion and
+both streams before writing the original UTF-8 JSON bytes to stdout.
+It forwards diagnostics to stderr and escapes control characters on a
+terminal. The client rejects partial output, multiple documents, duplicate
+fields and invalid JSON.
+
+On a failed command or invalid output, stdout stays empty. Read the
+diagnostic on stderr for the original receipt and job ID when available.
+For a partial page use `ostadix-mcp-client --job-export JOB_ID NEW_DIRECTORY`
+in the same session. This reads the saved result without running the
+command again. If a connection fails before the receipt arrives, check
+`--jobs` before considering a retry.
+
 The bridge uses `OSTADIX_MCP` for the server executable and honors explicit
 `O_LANG_ROOT` and `O_BACKENDS_DIR`. Without those overrides it reads adjacent
 `ostadix-install.json`, then uses the checkout discovery described below.

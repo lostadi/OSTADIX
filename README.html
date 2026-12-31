@@ -59,6 +59,9 @@ printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | ostadix-mcp-client --com
 Use <code>--execute</code> to run trusted input. The <a href="mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell">local MCP client</a>
 also accepts JSON on standard input. Use <code>ostadix-mcp-client --compact --cli o guide compiler</code>
 to pass a command and its arguments directly to <code>o_cli</code>.
+To pipe a command&#39;s JSON straight into another program, use
+<code>ostadix-mcp-client --stdout-json --cli runtime-check --list-profiles --json</code>.
+The client checks the job status and both output streams before writing JSON.
 For background work, use <code>o guide jobs</code>. Find existing jobs with
 <code>ostadix-mcp-client --compact --jobs</code> or call <code>o_job_list</code> in the original MCP session.
 Once a local job finishes, <code>ostadix-mcp-client --job-export JOB_ID ./result</code>

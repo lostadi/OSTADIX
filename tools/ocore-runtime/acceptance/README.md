@@ -113,6 +113,10 @@ The error includes a short preview. Read `lowered/coverage.json` in
 the source product directory for the complete `units`, `issues` and
 `provider_admission_issue` records.
 
+For an agent that needs the JSON document directly, use
+`ostadix-mcp-client --stdout-json --cli runtime-report RUN --next --json`.
+Read `reported_status` even when the viewer exits successfully.
+
 In the JSON summary, read `targets[].source_command`. With `--next`, use
 `evidence.source_commands` keyed by target ID on the source pipeline
 action. Each available record includes the stderr byte count and SHA-256.
