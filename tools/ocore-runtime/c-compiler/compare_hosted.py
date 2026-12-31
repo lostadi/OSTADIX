@@ -48,7 +48,7 @@ def one(rows):
     return item
 
 
-def executable(path, machine=62):
+def executable(path, machine=62, *, require_dyn=False):
     require(machine in MACHINES.values(), "unknown executable target")
     require(path.is_file() and not path.is_symlink() and os.access(path, os.X_OK),
             f"expected executable file {path}")
@@ -57,7 +57,7 @@ def executable(path, machine=62):
     flags = int.from_bytes(header[48:52], "little")
     # LP64D uses EF_RISCV_FLOAT_ABI_DOUBLE. Only EF_RISCV_RVC may vary.
     require(len(header) == 64 and header[:7] == b"\x7fELF\x02\x01\x01"
-            and int.from_bytes(header[16:18], "little") in (2, 3)
+            and int.from_bytes(header[16:18], "little") in ((3,) if require_dyn else (2, 3))
             and int.from_bytes(header[18:20], "little") == machine
             and int.from_bytes(header[20:24], "little") == 1
             and int.from_bytes(header[24:32], "little") > 0
@@ -146,6 +146,34 @@ def verify_readmission(unit, folder, snapshot, claimed, report, spec):
                 "--emit", "obj", "--target", spec["target"], "-o", str(folder / "diagnostic.o")])
 
 
+def check_command_logs(row, directory, label):
+    require(row["cwd"] == str(directory) and type(row["exit_code"]) is int and not row.get("timed_out"),
+            "incomplete or misplaced " + label + " command")
+    for stream in ("stdout", "stderr"):
+        expected = directory / (label + "." + stream)
+        require(not expected.is_symlink() and row[stream] == pin(expected), label + " log identity differs")
+
+
+def verify_capture_command(report, target, root, admission):
+    tools = report["tools_before"]
+    verifier = tools["capture_verifier"]
+    python = report["capture_verifier_python_before"]
+    require(python == report["capture_verifier_python_after"] == check.checked(python),
+            "capture Python identity changed")
+    directory = root / "independent-capture"
+    receipt = directory / "verification.json"
+    expected = [python["path"], "-I", verifier["path"], "verify-report",
+                target["capture"]["path"], "--receipt", str(receipt)]
+    producers = [row for row in report["commands"] if str(receipt) in row["argv"]]
+    require(len(producers) == 1 and producers[0]["argv"] == expected
+            and check.exact_json(admission["command"]) == check.exact_json(producers[0])
+            and producers[0]["exit_code"] == 0 and admission["capture_verifier"] == verifier
+            and admission["report"] == target["capture"]
+            and not receipt.is_symlink() and admission["verification"] == pin(receipt),
+            "missing, ambiguous or failed capture verification command")
+    check_command_logs(producers[0], directory, "verify-capture")
+
+
 def inputs(report_pin, target_id=TARGET):
     require(target_id in MACHINES, "no hosted ELF profile for requested target")
     report = read_json(report_pin)
@@ -191,6 +219,10 @@ def inputs(report_pin, target_id=TARGET):
     require(target["capture"] == pin(product / "capture/report.json"), "capture path differs")
     capture = read_json(target["capture"])
     admission = evidence("independent_capture_admission")
+    verify_capture_command(report, target, root, admission)
+    tools = report["tools_before"]
+    require(report["actual_olangc_sibling_ocorec"] == tools["ocorec"]
+            == pin(Path(tools["olangc"]["path"]).with_name("ocorec")), "unexpected source compiler sibling")
     inventory = check.check_capture_replay(
         read_json(admission["verification"]), target["capture"], capture,
         read_json(identity["recipe"]), identity["recipe"], source,
@@ -200,6 +232,11 @@ def inputs(report_pin, target_id=TARGET):
                   and str(product) in row["argv"])
     require(command["argv"][0] == report["tools_before"]["olangc"]["path"]
             and command["cwd"] == str(root), "unexpected source pipeline compiler or directory")
+    # Provider closure may fail after capture. Keep the actual exit and
+    # diagnostics, and require the source receipt to agree about success.
+    check_command_logs(command, root, "source-pipeline")
+    require(read_json(target["source_receipt"])["success"] is (command["exit_code"] == 0),
+            "source pipeline status differs from receipt")
     clang_targets = read_json(report["toolchain"]).get("clang_targets", {})
     flags = check.clang_target_flags(spec, clang_targets[target_id]) if target_id in clang_targets else None
     if flags is None:
@@ -211,7 +248,7 @@ def inputs(report_pin, target_id=TARGET):
                     "unexpected native plain char override")
     reconstructed = check.check_original_build(
         impl, spec, report["tools_before"], product, command, target["source_receipt"], capture,
-        {"status": "GREEN", "evidence": admission}, flags)
+        {"status": "GREEN", "evidence": admission}, flags, output_kind=check.lowering_kind(profile))
     require(check.exact_json(original) == check.exact_json(reconstructed),
             "original build evidence differs")
     selection = evidence("complete_original_unit_selection")
@@ -237,7 +274,6 @@ def inputs(report_pin, target_id=TARGET):
     originals, lowered = check.check_selected_units(capture, coverage)
     indices = {u["id"]: i for i, u in enumerate(capture["units"])}
     actions = {a["id"]: a for a in capture["invocations"]}
-    objects = []
     for name in ordered:
         unit = units[name]
         folder = root / "independent" / hashlib.sha256(name.encode()).hexdigest()
@@ -254,9 +290,29 @@ def inputs(report_pin, target_id=TARGET):
             product, target["capture"], originals[name], indices[name], producer, row, coverage,
             report["tools_before"]["ocorec"], spec, report["tools_before"]["llvm_library"])
         verify_readmission(unit, folder, snapshot, row["module"], report, spec)
-        objects.append(unit["fresh_owned_diagnostic_object"])
+    # Fresh independent objects are the byte oracle. Only the source
+    # compiler's own objects in reconstructed reference order enter the link.
+    routing = check.check_object_routing(
+        product, spec, target, links, report["tools_before"], report["commands"],
+        report["isa_inputs_before"].get(str(check.OBJECT_ROUTING)))
+    require(check.exact_json(routing) == check.exact_json(evidence("ordered_olangc_object_inputs")),
+            "reconstructed olangc object inputs differ from retained evidence")
+    def observed_symbols(name, argv):
+        unit_dir = root / "independent" / hashlib.sha256(name.encode()).hexdigest()
+        observations = [row for row in report["commands"] if row["argv"] == argv]
+        require(len(observations) == 1 and observations[0]["cwd"] == str(unit_dir)
+                and all(observations[0][key] == pin(unit_dir / ("emitted-symbols." + key))
+                        for key in ("stdout", "stderr")), "missing or crossed object symbol observation")
+        return observations[0]
+
+    symbols = check.object_symbols(routing, coverage, spec, report["tools_before"], observed_symbols)
+    require(check.exact_json(symbols) == check.exact_json(evidence("emitted_object_symbol_inventory")),
+            "retained object symbol evidence differs")
+    program = one(routing["programs"])
+    require(program["unit_order"] == ordered and program["output"] == link["output"]
+            and len(program["objects"]) == len(ordered), "unexpected ordered olangc object inputs")
     return {"source": identity, "profile": profile_pin, "reference": link["output"],
-            "unit_order": ordered, "objects": objects}
+            "unit_order": ordered, "objects": program["objects"], "routing": routing}
 
 
 def compare(out, result):
@@ -296,9 +352,9 @@ def compare(out, result):
     command("clock", ["cc", "-shared", "-fPIC", "clock.c", "-o", preload])
     result.update(clock_source=pin(out / "clock.c"), clock_library=pin(preload))
     diagnostic = out / "diagnostic-chibicc"
-    command("link", ["cc", "-no-pie", *(p["path"] for p in selected["objects"]), "-o", diagnostic])
+    command("link", ["cc", "-pie", "-Wl,-z,text", *(p["path"] for p in selected["objects"]), "-o", diagnostic])
     runs = result["runs"] = {}
-    for label, compiler in (("reference", selected["reference"]), ("diagnostic", executable(diagnostic))):
+    for label, compiler in (("reference", selected["reference"]), ("diagnostic", executable(diagnostic, require_dyn=True))):
         run = runs[label] = {"compiler": compiler, "artifacts": {}}
         archive = command(label + "-archive", ["git", "archive", "--format=tar", REVISION], source)
         run["archive"] = archive["stdout"]
@@ -355,7 +411,7 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True)
     result = {"schema": "ostadix.chibicc-hosted-comparison/v1",
-              "profile": "native Linux x86-64 with host cc and libc, UTC time(3) fixed for __TIME__",
+              "profile": "native Linux x86-64, hosted PIE of routed olangc objects with host cc and libc, UTC time(3) fixed for __TIME__",
               "clock_epoch": 1609459200, "comparison": "zero exits, exact stdout/stderr and all 83 ELF files",
               "host": {"isa": platform.machine(), "kernel": platform.release()},
               "runtime_accepted": False, "native_execution_qualified": False,

@@ -111,11 +111,11 @@ def run_lane(result, out, inputs, toolchain, spec, sources):
     clock = directory / "clock.so"
     diagnostic = directory / "diagnostic-chibicc"
     for label, args in [("clock", ["-shared", "-fPIC", out / "clock.c", "-o", clock]),
-                        ("link", ["-no-pie", *(o["path"] for o in inputs["objects"]), "-o", diagnostic])]:
+                        ("link", ["-pie", "-Wl,-z,text", *(o["path"] for o in inputs["objects"]), "-o", diagnostic])]:
         row = command(result, directory, label, [compiler, *flags, *args], directory, build_env)
         require(row["status"] == 0, f"{label} failed for {name}")
     lane["clock"] = pin(clock)
-    lane["binary"] = hosted.executable(diagnostic, machine)
+    lane["binary"] = hosted.executable(diagnostic, machine, require_dyn=True)
     # QEMU receives target LD_PRELOAD only through -E, never in its own environment.
     run_env = dict(hosted.ENV)
     prefix = []
@@ -199,7 +199,7 @@ def compare(report_pin, out, result):
     # signed plain char on both cross targets. Keep default results separate.
     result["plain_char_profile"] = config["clang_targets"]["riscv64-lp64d"].get("plain_char", "target-default")
     result["tools"] = config["tools"]
-    result["helpers"] = [pin(path) for path in (__file__, hosted.__file__, linux.__file__, check.__file__, isa.__file__, REGISTRY)]
+    result["helpers"] = [pin(path) for path in (__file__, hosted.__file__, linux.__file__, check.__file__, check.OBJECT_ROUTING, isa.__file__, REGISTRY)]
     source = Path(report["selected_source_checkout"])
     require(out != source and source not in out.parents, "write results outside the source checkout")
     work = out / "source"
@@ -243,7 +243,7 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True)
     result = {"schema": "ostadix.chibicc-linux-cc1/v1", "status": "FAILED", "clock_epoch": 1609459200,
-              "profile": "Hosted compiler bodies, original x86-64 assembly output, fixed time(3) and UTC. Compare successful exits, stdout, stderr and assembly bytes exactly.",
+              "profile": "Hosted PIE links of routed olangc objects, original x86-64 assembly output, fixed time(3) and UTC. Compare successful exits, stdout, stderr and assembly bytes exactly.",
               "commands": [], "lanes": {}, "failures": [], "runtime_accepted": False,
               "native_execution_qualified": False, "compiler_output_routed_through_ocore": False,
               "all_isa_identity_qualified": False}

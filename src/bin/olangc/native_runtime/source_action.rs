@@ -687,6 +687,9 @@ impl<'a> AdmittedCaptureView<'a> {
     pub(super) fn raw(&self) -> &'a [u8] {
         &self.owner.raw
     }
+    pub(super) fn report(&self) -> (&'a Path, &'a Value) {
+        (&self.owner.path, &self.owner.capture)
+    }
     pub(super) fn selected(&self) -> &'a BTreeSet<String> {
         &self.owner.selected
     }

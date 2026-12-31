@@ -360,4 +360,6 @@ with `python3 scripts/render_docs.py write` using the pinned marked version;
 
 ## Evidence
 
-Show real command output. Smoke: `O examples/hello.O backends` → `2`.
+Show real command output. With the Python backend, `o eval 'python^(1 + 1)_python'`
+returns `2`. The polyglot smoke test `O examples/hello.O backends` uses Python,
+Bash and JavaScript and prints `hello from Python and Bash and JavaScript!`.

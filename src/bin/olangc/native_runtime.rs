@@ -33,6 +33,8 @@ mod provider_order;
 mod source_action;
 pub(crate) use source_action::compile_runtime_mixed_diagnostic;
 
+#[path = "native_runtime/object_routing.rs"]
+mod object_routing;
 #[path = "native_runtime/provider_group.rs"]
 mod provider_group;
 #[path = "native_runtime/whole_artifact.rs"]
@@ -3933,10 +3935,11 @@ fn lower_held_capture_with_compiler(
         }
         dependency_module_records.push(record);
     }
-    if let Some(expected) = &compiler_digest {
-        if fs::read(compiler).map(|bytes| digest(&bytes)).ok().as_ref() != Some(expected) {
-            issues.push("actual O-core compiler changed during lowering".into());
-        }
+    let compiler_stable = compiler_digest.as_ref().is_some_and(|expected| {
+        fs::read(compiler).map(|bytes| digest(&bytes)).ok().as_ref() == Some(expected)
+    });
+    if compiler_digest.is_some() && !compiler_stable {
+        issues.push("actual O-core compiler changed during lowering".into());
     }
     if fs::read(report)
         .map(|current| digest(&current))
@@ -3996,6 +3999,22 @@ fn lower_held_capture_with_compiler(
     if !unit_complete || !provider_admission_complete {
         closure["closed"] = json!(false);
     }
+    // A direct object route can be observed before providers close. A route
+    // neither authorizes linking nor changes existing module-set admission.
+    let routing = if output_kind == "obj" && !stage_only {
+        Some((|| -> Result<Value> {
+            if !(source_capture_complete && preflight_ok && unit_complete && compiler_stable) {
+                bail!("routing requires a stable capture and all original objects");
+            }
+            let view = admitted_capture
+                .as_ref()
+                .context("missing admitted capture")?
+                .checked_view(report, &bytes, &selected)?;
+            object_routing::record(view, target, &output, &records)
+        })())
+    } else {
+        None
+    };
     let mut complete = source_capture_complete
         && preflight_ok
         && provider_admission_complete
@@ -4086,6 +4105,14 @@ fn lower_held_capture_with_compiler(
         ("remaining_runtime_requirements".to_owned(), json!(capture["remaining_runtime_requirements"])),
         ("scope".to_owned(), json!("self-contained verified native module-set and own-emitter relocatable objects; no script/runtime orchestration or native qualification")),
     ]);
+    if let Some(route) = routing {
+        match route {
+            Ok(record) => receipt.insert("object_routing".into(), record),
+            Err(error) => {
+                receipt.insert("object_routing_issue".into(), json!(format!("{error:#}")))
+            }
+        };
+    }
     if expected_linux_syscall_profile.is_some() {
         receipt.insert(
             "linux_syscall_profile".into(),

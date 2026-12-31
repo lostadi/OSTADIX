@@ -283,7 +283,29 @@ def check_build_producers(capture, target, build_step, steps, frontends):
     return producers
 
 
-def check_capture_command(receipt, capture, verifier, tools, target, generated):
+def lowering_kind(profile):
+    # Object emission covers the implementation units only. Native delivery
+    # still requires a complete link, resources and the full provider graph.
+    return "obj" if profile["requirements"]["delivery"] == "native" else "ir"
+
+
+def source_argv(implementation, target, tools, generated, output_kind):
+    require(output_kind in ("obj", "ir"), "unsupported original source output request")
+    argv = [tools["olangc"]["path"], implementation["recipe"]["path"], "--native-runtime",
+            "--native-runtime-source", implementation["source_checkout"],
+            "--native-runtime-output", output_kind, "--native-isa", target["target"],
+            "--native-runtime-unit-inventory", target["unit_inventory"],
+            "--native-runtime-jobs", str(target["jobs"]), "--llvm-library", tools["llvm_library"]["path"],
+            "--llvm-sha256", tools["llvm_library"]["sha256"], "-o", str(generated)]
+    for flag, role in target["frontend_tools"].items():
+        require(role in tools, "selected frontend tool is unpinned: " + role)
+        argv += [flag, checked(tools[role])["path"]]
+    for flag, value in target["import_profiles"].items():
+        argv += [flag, value]
+    return argv
+
+
+def check_capture_command(receipt, capture, verifier, tools, target, generated, output_kind):
     """Bind the compiler's child command to the independently replayed worker."""
     process, invocation = receipt["capture_process"], receipt["capture_invocation"]
     worker = checked(receipt["capture_worker"])
@@ -304,7 +326,7 @@ def check_capture_command(receipt, capture, verifier, tools, target, generated):
     require(invocation["schema"] == "ocore-source-capture-invocation-v1"
             and invocation["program"] == process["program"] and invocation["argv"] == argv
             and invocation["requested_target"] == target["target"]
-            and invocation["requested_output_kind"] == receipt["output_kind"] == "ir"
+            and invocation["requested_output_kind"] == receipt["output_kind"] == output_kind
             and invocation["source_root"] == receipt["source"] and invocation["logical_worker_argv"] == logical
             and execution["mode"] == "hash-bound-consumed-buffer-v1"
             and len(argv) >= 6 and argv[:2] == ["-I", "-c"]
@@ -395,7 +417,7 @@ def check_cross_commands(capture, producers, flags, linker):
 
 
 def check_original_build(implementation, target, tools, generated, source_command, receipt_pin,
-                         capture, admission, expected_flags=None):
+                         capture, admission, expected_flags=None, *, output_kind):
     """Check a fresh olangc build using the independently admitted capture.
 
     The outer command can fail during lowering after its capture child succeeded.
@@ -405,6 +427,8 @@ def check_original_build(implementation, target, tools, generated, source_comman
         raise Unverified("Pinned source and recipe identity does not prove original build execution without independent capture admission")
     require(source_command and source_command["argv"][0] == tools["olangc"]["path"],
             "original build driver differs from selected compiler")
+    require(source_command["argv"] == source_argv(implementation, target, tools, generated, output_kind),
+            "source invocation differs from the requested build and delivery profile")
     require(source_command.get("clang_target_flags") == expected_flags,
             "cross frontend command differs from selected configuration")
     evidence = admission["evidence"]
@@ -429,7 +453,7 @@ def check_original_build(implementation, target, tools, generated, source_comman
             and capture["source"]["url"] == implementation["upstream_url"]
             and receipt["requested_target"] == target["target"],
             "original build receipt, source, recipe or admitted capture differs")
-    check_capture_command(receipt, capture, evidence["capture_verifier"], tools, target, generated)
+    check_capture_command(receipt, capture, evidence["capture_verifier"], tools, target, generated, output_kind)
     roles = {"clang": "cc", "nm": "llvm-nm", "llvm_dis": "llvm-dis"}
     frontends = {}
     for name, tool in capture["tools"].items():
@@ -463,6 +487,87 @@ def check_original_build(implementation, target, tools, generated, source_comman
             "source_receipt": receipt_pin, "capture": report, "inventory": inventory, "steps": steps,
             "frontends": frontends, "producers": producers, "reference_outputs": outputs,
             "dependency_closure_complete": False, "runtime_complete": False, "native_execution_qualified": False}
+
+
+OBJECT_ROUTING = Path(__file__).resolve().with_name("object_routing.py")
+
+
+def check_object_routing(generated, target, result, links, tools, commands, checker_pin):
+    # Load the local verifier by the exact bytes recorded at admission. Never
+    # import an executable path supplied by a report.
+    require(checker_pin == artifact(OBJECT_ROUTING) and checker_pin["path"] == str(OBJECT_ROUTING),
+            "object routing checker identity differs")
+    pin, source = pinned_isa_buffer(checker_pin)
+    spec = importlib.util.spec_from_file_location("ocore_object_routing_" + pin["sha256"], pin["path"])
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(source, str(OBJECT_ROUTING), "exec"), module.__dict__)
+    try:
+        evidence = module.reconstruct(generated, target, result, links, tools, commands,
+                                      check_object=check_diagnostic_object, import_snapshot=import_snapshot)
+    except ValueError as error:
+        raise Unmet(str(error)) from error
+    require(checked(pin) == pin, "object routing checker changed")
+    return evidence
+
+
+def external_symbols(data, inventory):
+    """Cross-check externally visible ELF names, without claiming linker resolution."""
+    defined, undefined = [], []
+    for line in data.decode("utf-8").splitlines():
+        fields = line.rsplit(" ", 3)
+        require(len(fields) == 4 and fields[0] and re.fullmatch(r"[A-Za-z]", fields[1])
+                and all(re.fullmatch(r"[0-9a-fA-F]+", value) for value in fields[2:]),
+                "unsupported llvm-nm external symbol record")
+        name, kind = fields[:2]
+        if kind in ("U", "w", "v"):
+            undefined.append(name)
+        else:
+            require(kind in {"A", "B", "C", "D", "G", "I", "R", "S", "T", "V", "W"},
+                    "unsupported external symbol type " + kind)
+            defined.append(name)
+    require(all(type(item["binding"]) is int for item in inventory["definitions"]),
+            "invalid ELF definition binding")
+    exported = [item["name"] for item in inventory["definitions"] if item["binding"] != 0]
+    require(sorted(defined) == sorted(exported) and sorted(undefined) == sorted(inventory["undefined_symbols"]),
+            "emitted ELF symbols differ from object inventory")
+    helpers = [item["name"] for item in inventory["generated_floating_helper_requirements"]]
+    require(set(helpers) <= set(undefined), "missing external generated floating helper")
+    return {"defined": sorted(defined), "undefined": sorted(undefined), "generated_helpers": sorted(helpers)}
+
+
+def object_symbols(routing, coverage, target, tools, observe):
+    # Backend-generated helper calls can be absent from LLVM declarations.
+    # Inspect exactly the routed objects, once per unit even across programs.
+    role = target["frontend_tools"].get("--native-runtime-llvm-nm")
+    require(role in tools, "emitted object symbol inventory requires a pinned llvm-nm")
+    nm = checked(tools[role])
+    units = {row["id"]: row for row in coverage["units"]}
+    records, programs = {}, []
+    for program in routing["programs"]:
+        exports, imports, helpers = set(), set(), set()
+        for name, item in zip(program["unit_order"], program["objects"], strict=True):
+            if name not in records:
+                require(units[name]["object"] == checked(item), "emitted object inventory identity differs")
+                argv = [nm["path"], "--extern-only", "--no-demangle", "--format=posix", item["path"]]
+                row = observe(name, argv)
+                require(row["argv"] == argv and type(row["exit_code"]) is int and row["exit_code"] == 0
+                        and not row.get("timed_out") and checked(row["stderr"])["bytes"] == 0,
+                        "emitted object symbol inspection failed for " + name)
+                _, raw = pinned_isa_buffer(row["stdout"])
+                inventory = external_symbols(raw, units[name]["object_inventory"])
+                require(checked(item) == item, "emitted object changed during symbol inspection")
+                records[name] = dict(inventory, object=item, stdout=row["stdout"], stderr=row["stderr"])
+            record = records[name]
+            require(record["object"] == item, "inconsistent object for shared program unit")
+            exports.update(record["defined"])
+            imports.update(record["undefined"])
+            helpers.update(record["generated_helpers"])
+        programs.append({"name": program["name"], "external_names": sorted(imports - exports),
+                         "exported_names": sorted(exports), "generated_helpers": sorted(helpers)})
+    require(records and len(records) == routing["owned_unit_count"] and checked(nm) == nm,
+            "incomplete or unstable emitted object symbol inspection")
+    return {"scope": "ELF names only. Binding, visibility, version, archive selection and platform providers remain open.",
+            "llvm_nm": nm, "units": records, "programs": programs, "dependency_closure_complete": False}
 
 
 def checked_complete_units(selection, units):
@@ -1216,6 +1321,7 @@ class Runner:
         identity["scope"] = "Selected local source revision and recipe metadata only; no build execution."
         source_command = None
         clang_flags = None
+        output_kind = lowering_kind(self.profile)
         generated = path / "source-product"
         capture_path = generated / "capture/report.json"
         coverage_path = generated / "lowered/coverage.json"
@@ -1227,12 +1333,7 @@ class Runner:
             # changed selected executable must not be invoked as a trusted tool.
             for role in ["olangc", "ocorec"]:
                 checked(self.tools[role])
-            argv = [self.tools["olangc"]["path"], self.profile["implementation"]["recipe"]["path"], "--native-runtime", "--native-runtime-source", self.profile["implementation"]["source_checkout"], "--native-runtime-output", "ir", "--native-isa", target["target"], "--native-runtime-unit-inventory", target["unit_inventory"], "--native-runtime-jobs", str(target["jobs"]), "--llvm-library", self.tools["llvm_library"]["path"], "--llvm-sha256", self.tools["llvm_library"]["sha256"], "-o", str(generated)]
-            for flag, role in target["frontend_tools"].items():
-                require(role in self.tools, "selected frontend tool is unpinned: " + role)
-                argv += [flag, checked(self.tools[role])["path"]]
-            for flag, value in target["import_profiles"].items():
-                argv += [flag, value]
+            argv = source_argv(self.profile["implementation"], target, self.tools, generated, output_kind)
             if target["id"] in self.clang_targets:
                 clang_flags = clang_target_flags(target, self.clang_targets[target["id"]])
                 require("lld" in self.tools, "cross build requires pinned lld")
@@ -1278,8 +1379,9 @@ class Runner:
         def original_build():
             require(identity["status"] == "GREEN", "original source identity failed")
             return check_original_build(self.profile["implementation"], target, self.tools, generated,
-                                        source_command, result.get("source_receipt"), capture, admission, clang_flags)
-        self.stage(result, "original_source_and_build", original_build)
+                                        source_command, result.get("source_receipt"), capture, admission, clang_flags,
+                                        output_kind=output_kind)
+        build = self.stage(result, "original_source_and_build", original_build)
         result["original_recipe_required_rules"] = recipe.get("coverage", {}).get("required_units", [])
         unit_maps = None
         if isinstance(capture.get("lowering_unit_ids"), list) and capture["lowering_unit_ids"]:
@@ -1293,6 +1395,7 @@ class Runner:
                 raise Unverified("selected-list equality is not independently reconstructed original-recipe/journal admission")
             require(coverage.get("schema") == "ocore-runtime-lowering-v1"
                     and coverage["requested_target"] == target["target"]
+                    and coverage["output_kind"] == output_kind
                     and coverage["capture_report"] == result["capture"]["path"]
                     and coverage["capture_sha256"] == result["capture"]["sha256"]
                     and checked(result["capture"]) == result["capture"],
@@ -1351,7 +1454,26 @@ class Runner:
                 checked(result["lowering"])
                 checked(admission["evidence"]["inventory"])
             return checked_complete_units(selection, result["units"])
-        self.stage(result, "all_original_units_independently_checked", all_units)
+        independent = self.stage(result, "all_original_units_independently_checked", all_units)
+        if output_kind == "obj":
+            def original_objects():
+                if any(stage["status"] != "GREEN" for stage in (build, links, independent)):
+                    raise Unverified("object routing needs admitted build, reference link and all original units")
+                checker_pin = self.record.setdefault("isa_inputs_before", {}).setdefault(
+                    str(OBJECT_ROUTING), artifact(OBJECT_ROUTING))
+                return check_object_routing(generated, target, result, links["evidence"], self.tools,
+                                            self.record["commands"], checker_pin)
+            routing = self.stage(result, "ordered_olangc_object_inputs", original_objects)
+
+            def inspect_symbols():
+                if routing["status"] != "GREEN":
+                    raise Unverified("missing original object routes")
+                def observe(name, argv):
+                    folder = path / "independent" / hashlib.sha256(name.encode()).hexdigest()
+                    return self.command(argv, folder, "emitted-symbols")
+                return object_symbols(routing["evidence"], coverage, target, self.tools, observe)
+            self.stage(result, "emitted_object_symbol_inventory", inspect_symbols)
+
         def providers():
             for pin in target["provider_profiles"]:
                 checked(pin)

@@ -91,6 +91,27 @@ linker input list. Nested links and ambiguous archive membership remain
 unverified. The broader `original_program_graph` gate still needs program and
 library role validation and transitive link evidence.
 
+For native delivery the runner requests `--native-runtime-output obj` from
+`olangc`. Verified IR and OIR profiles still request IR from this source
+pipeline. The original invocation, capture request and lowering receipt must
+agree with the selected profile.
+
+On supported direct links, `coverage.json` contains an `object_routing` record.
+Each original linker occurrence has its own ordinal, original input and
+retained snapshot. An owned occurrence also names its producer, LLVM unit
+and emitted `module.o`. Repeated external provider occurrences remain distinct.
+An `object_routing_issue` reports a failed reconstruction. Nested links and
+implementation objects extracted from archives still need separate support.
+
+The `ordered_olangc_object_inputs` stage independently joins those inputs to the
+admitted reference build and compares every emitted object with the fresh
+readmission object byte for byte. The `emitted_object_symbol_inventory` stage
+uses the selected LLVM symbol reader on those objects. It retains definitions,
+undefined names and generated floating-point helpers per object. The set of
+names absent from a program's exports describes work for provider resolution.
+Symbol names alone cannot determine binding, visibility, symbol versions or
+which archive members the final link uses.
+
 Full acceptance requires verified provider and symbol closure, a complete
 `olangc` artifact, declared resources, and reference versus owned behavior
 on every applicable ISA. A successful capture, verified module set, diagnostic

@@ -36,6 +36,8 @@ class ExecutableProfileTests(unittest.TestCase):
                             allowed = flags in ((4, 5) if machine == 243 else (0,))
                             if machine == requested and allowed:
                                 self.assertEqual(hosted.executable(sample, requested), hosted.pin(sample))
+                                with self.assertRaises(hosted.check.Unmet):
+                                    hosted.executable(sample, requested, require_dyn=True)
                             else:
                                 with self.assertRaises(hosted.check.Unmet):
                                     hosted.executable(sample, requested)
@@ -86,6 +88,39 @@ def controls(report_path, target_id):
         command = hosted.one(c for c in report["commands"] if path in c["argv"] and "--native-runtime" in c["argv"])
         command["argv"][0] = report["tools_before"]["ocorec"]["path"]
 
+    def change_order(report, target, a, b):
+        stage = hosted.one(s for s in target["stages"] if s["name"] == "ordered_olangc_object_inputs")
+        stage["evidence"]["programs"][0]["objects"].reverse()
+
+    def drop_symbols(report, target, a, b):
+        stage = hosted.one(s for s in target["stages"] if s["name"] == "emitted_object_symbol_inventory")
+        stage["evidence"]["programs"][0]["external_names"] = []
+
+    def admission(target):
+        return hosted.one(s for s in target["stages"] if s["name"] == "independent_capture_admission")["evidence"]
+
+    def missing_verify(report, target, a, b):
+        report["commands"].remove(admission(target)["command"])
+
+    def failed_verify(report, target, a, b):
+        verify = admission(target)["command"]
+        observed = hosted.one(c for c in report["commands"] if c["argv"] == verify["argv"])
+        observed["exit_code"] = verify["exit_code"] = 1
+
+    def crossed_logs(report, target, a, b):
+        path = str(Path(target["source_receipt"]["path"]).parent)
+        source = hosted.one(c for c in report["commands"] if path in c["argv"] and "--native-runtime" in c["argv"])
+        source["stdout"] = source["stderr"]
+
+    reject("missing verification command", missing_verify, "capture verification command")
+    reject("failed verification", failed_verify, "capture verification command")
+    reject("changed verification interpreter", lambda r, *_: r.update(capture_verifier_python_after={}),
+           "capture Python identity changed")
+    reject("crossed source logs", crossed_logs, "source-pipeline log identity differs")
+    reject("changed compiler sibling", lambda r, *_: r.update(actual_olangc_sibling_ocorec={}),
+           "unexpected source compiler sibling")
+    reject("substituted object order", change_order, "object inputs differ")
+    reject("omitted external names", drop_symbols, "symbol evidence differs")
     reject("crossed LLVM snapshots", crossed_inputs, "LLVM snapshot differs")
     reject("boolean object exit status", boolean_status, "unsuccessful or misplaced diagnostic command")
     reject("second object producer", duplicate_producer, "ambiguous or different producer")
@@ -95,7 +130,7 @@ def controls(report_path, target_id):
         message = "independent readmission differs" if field == "claimed_verification" else "independent file pin differs"
         reject("crossed " + field, lambda r, t, a, b: a.update({field: b[field]}), message)
     hosted.check.checked(report_pin)
-    print("verified 9 original inputs and rejected all 9 altered reports")
+    print("verified 9 original inputs and rejected all 16 altered reports")
 
 
 if __name__ == "__main__":

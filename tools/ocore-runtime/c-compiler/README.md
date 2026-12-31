@@ -112,8 +112,9 @@ python3 -B -I tools/ocore-runtime/c-compiler/compare_hosted.py \
   --report /absolute/results/report.json --output /absolute/new/comparison
 ```
 
-The diagnostic link uses host `cc` and the nine freshly verified O-core
-objects in original link order. Both compilers run the unchanged upstream
+The hosted link uses `cc -pie -Wl,-z,text` and the nine `module.o` files
+emitted by `olangc` in independently reconstructed reference order. The
+fresh diagnostic objects serve as byte comparisons only. Both compilers run the unchanged upstream
 `test-all` target from fresh source archives at the same path. The comparison
 uses one Make job and supplies a fixed `time(3)` via `LD_PRELOAD` for both runs
 so that `__TIME__` is reproducible. It retains raw logs and compares exit
@@ -156,8 +157,9 @@ python3 -B -I "$D/acceptance/check_runtime.py" "$D/acceptance/chibicc.profile.js
 
 The acceptance command currently exits nonzero. Keep that result. Inspect
 `report.json` for all three targets and nine independent original-unit checks
-per target. The following diagnostics require the original build and verification
-evidence and cannot turn a RED acceptance result green.
+per target. Both `ordered_olangc_object_inputs` and
+`emitted_object_symbol_inventory` must succeed. The following hosted diagnostics
+use only the bound `olangc` objects and cannot turn a RED acceptance result green.
 
 ```sh
 REPORT="$RUN/acceptance/report.json"
@@ -180,7 +182,12 @@ plain `char` signedness, start a separate run with `--signed-char` on the
 toolchain generator. It adds `-fsigned-char` on both cross targets and
 checks that the unchanged native frontend uses signed plain `char` too.
 The [recorded comparison](../validation/chibicc-linux-20261231.json) keeps
-both profiles separate. The hosted links still require external providers.
+both profiles separate. The [subsequent object routing run](../validation/chibicc-objects-20261231.json)
+repeats both profiles with the compiler's own object files and hosted PIE
+links. The earlier comparisons used independent diagnostic objects and
+non-PIE links. The new links still require external providers and have copy
+relocations for the three glibc standard streams that the reference binaries
+lack.
 These checks do not qualify whole-program artifacts, generated-code routing,
 native kernel execution, i686 or ARMv7.
 

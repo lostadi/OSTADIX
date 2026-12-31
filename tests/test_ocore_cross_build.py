@@ -247,3 +247,28 @@ class CrossBuildTests(unittest.TestCase):
                 self.assertEqual(row.get("clang_target_flags"), flags)
             self.assertNotIn(VARIABLE, runner.environment)
             self.assertEqual(os.environ[VARIABLE], "ambient")
+
+
+class ObjectSymbolTests(unittest.TestCase):
+    def setUp(self):
+        self.inventory = {"definitions": [{"name": "export", "binding": 1}, {"name": "local", "binding": 0}],
+                          "undefined_symbols": ["__trunctfdf2", "weak"],
+                          "generated_floating_helper_requirements": [{"name": "__trunctfdf2"}]}
+        self.symbols = b"export T 1a 20\n__trunctfdf2 U 0 0\nweak w 0 0\n"
+
+    def test_local_symbols_and_implicit_helpers_are_distinct(self):
+        self.assertEqual(checker.external_symbols(self.symbols, self.inventory),
+                         {"defined": ["export"], "undefined": ["__trunctfdf2", "weak"],
+                          "generated_helpers": ["__trunctfdf2"]})
+
+    def test_incomplete_duplicate_and_malformed_symbol_output_fail(self):
+        for data in (b"", self.symbols + b"weak w 0 0\n", self.symbols.replace(b" w ", b" W "),
+                     self.symbols.replace(b" T ", b" ? "), self.symbols.replace(b"1a", b"bad!"),
+                     self.symbols.replace(b"export", b"local")):
+            with self.subTest(data=data), self.assertRaises(checker.Unmet):
+                checker.external_symbols(data, self.inventory)
+
+    def test_hidden_helper_does_not_disappear_with_undefined_name(self):
+        self.inventory["undefined_symbols"] = ["weak"]
+        with self.assertRaisesRegex(checker.Unmet, "generated floating helper"):
+            checker.external_symbols(b"export T 1a 20\nweak w 0 0\n", self.inventory)

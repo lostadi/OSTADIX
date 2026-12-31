@@ -342,4 +342,6 @@ manifest and named native build/QEMU harnesses. Regenerate tracked HTML exports
 with <code>python3 scripts/render_docs.py write</code> using the pinned marked version;
 <code>check</code> verifies complete output bytes.</p>
 <h2>Evidence</h2>
-<p>Show real command output. Smoke: <code>O examples/hello.O backends</code> → <code>2</code>.</p>
+<p>Show real command output. With the Python backend, <code>o eval &#39;python^(1 + 1)_python&#39;</code>
+returns <code>2</code>. The polyglot smoke test <code>O examples/hello.O backends</code> uses Python,
+Bash and JavaScript and prints <code>hello from Python and Bash and JavaScript!</code>.</p>

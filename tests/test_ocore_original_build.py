@@ -25,7 +25,7 @@ class OriginalBuildTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.command = {"argv": ["/olangc"], "started_epoch": 1.0, "finished_epoch": 4.0, "exit_code": 1}
+        self.command = {"started_epoch": 1.0, "finished_epoch": 4.0, "exit_code": 1}
         self.recipe = {"commands": [
             {"name": "plan", "argv": ["plan", "{source}"], "cwd": "{recipe_dir}"},
             {"name": "build", "argv": ["{cc}", "engine.c", "-o", "engine"]}]}
@@ -35,7 +35,9 @@ class OriginalBuildTests(unittest.TestCase):
         self.target = {"target": "x86_64-unknown-none", "jobs": 2, "native_target": native,
                        "programs": [{"reference_output": "engine"}], "frontend_tools": {"--native-runtime-cc": "cc"}}
         frontend = self.write("clang", "clang")
-        self.tools = {"cc": frontend, "olangc": {"path": "/olangc"}}
+        self.tools = {"cc": frontend, "olangc": {"path": "/olangc"}, "llvm_library": self.write("parser", "parser")}
+        self.target.update(unit_inventory="inventory.json", import_profiles={})
+        self.command["argv"] = checker.source_argv(self.impl, self.target, self.tools, self.root, "ir")
         build, capture = str(self.root / "build"), str(self.root / "capture")
         output = self.write("build/engine", "reference program")
         self.inventory = {"runtime_outputs": [output]}
@@ -85,7 +87,7 @@ class OriginalBuildTests(unittest.TestCase):
             "capture_process": {"argv": argv, "program": "python3", "exit_code": 0, "success": True,
                                 "input_postguards": {"success": True, "errors": []}}}
 
-    def check(self):
+    def check(self, output_kind="ir"):
         # Re-pin the synthetic journal after mutation. The tests below check
         # consistency across independent records, in addition to file pins.
         report = self.write("capture/report.json", self.capture)
@@ -94,7 +96,24 @@ class OriginalBuildTests(unittest.TestCase):
         self.receipt["capture_report"] = report
         pin = self.write("source-recipe.json", self.receipt)
         return checker.check_original_build(self.impl, self.target, self.tools, self.root, self.command,
-                                            pin, self.capture, self.admission)
+                                            pin, self.capture, self.admission, output_kind=output_kind)
+
+    def test_delivery_controls_both_driver_and_worker_output(self):
+        for delivery, kind in [("native", "obj"), ("verified_ir", "ir"), ("oir", "ir")]:
+            self.assertEqual(checker.lowering_kind({"requirements": {"delivery": delivery}}), kind)
+        with self.assertRaisesRegex(checker.Unmet, "source invocation"):
+            self.check("obj")
+        argv = self.command["argv"]
+        argv[argv.index("--native-runtime-output")+1] = "obj"
+        self.receipt["output_kind"] = "obj"
+        with self.assertRaisesRegex(checker.Unmet, "capture command"):
+            self.check("obj")
+        self.receipt["capture_invocation"]["requested_output_kind"] = "obj"
+        self.assertEqual(self.check("obj")["reference_outputs"], self.inventory["runtime_outputs"])
+        for extra in (["--native-runtime-output", "ir"], ["--native-isa", "aarch64-unknown-none"]):
+            self.command["argv"] = argv + extra
+            with self.assertRaisesRegex(checker.Unmet, "source invocation"):
+                self.check("obj")
 
     def test_failed_later_lowering_keeps_bounded_build_provenance(self):
         proof = self.check()
