@@ -954,6 +954,24 @@ fn branch(
         ));
     }
     if let MachineOperation::Compare { kind, lhs, rhs } = &g.node(id)?.instruction.operation {
+        // Select a signed branch only when both full-width operands of an
+        // unsigned comparison have exactly the sign bit flipped. The original
+        // reads still have to refer to the current physical register epochs.
+        if *kind == CompareKind::UnsignedLess {
+            let unbiased = |value| {
+                let (a, b) = g.binary(value, BinaryKind::Xor)?;
+                [(a, b), (b, a)].into_iter().find_map(|(input, mask)| {
+                    (g.constant(mask) == Some((1 << 63, 64))).then_some(input)
+                })
+            };
+            if let (Some(a), Some(b)) = (unbiased(*lhs), unbiased(*rhs)) {
+                return Ok((
+                    if inverted { "bge" } else { "blt" },
+                    g.gpr(a, 64, physical)?,
+                    g.gpr(b, 64, physical)?,
+                ));
+            }
+        }
         let a = g.gpr(*lhs, 64, physical)?;
         let b = g.gpr(*rhs, 64, physical)?;
         return Ok((

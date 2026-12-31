@@ -254,3 +254,55 @@ fn rv_sext_w_discards_high_bits_before_sign_extension() {
     assert!(result.unwrap_err().reason.contains("SP/PC/zero"));
     assert!(!ops.iter().any(|i| matches!(i.operation, MachineOperation::WriteRegister { .. })));
 }
+
+#[test]
+fn rv_ordered_branches_use_the_whole_register_and_keep_the_original_target() {
+    use syntax::Condition::*;
+    use RiscvOpcode::{BranchOrdered as Pair, BranchOrderedZero as Zero};
+    let target = Expression { first: syntax::ExprAtom::Symbol(".L33".into()), rest: vec![] };
+    let values = [0u64, 1, 2, 0x8000_0000, 1 << 32, i64::MAX as u64, 1 << 63, u64::MAX - 1, u64::MAX];
+    for (op, name) in [
+        (Pair(Less), "blt"), (Pair(GreaterEqual), "bge"),
+        (Pair(Greater), "bgt"), (Pair(LessEqual), "ble"),
+        (Pair(Below), "bltu"), (Pair(AboveEqual), "bgeu"),
+        (Pair(Above), "bgtu"), (Pair(BelowEqual), "bleu"),
+        (Zero(Less), "bltz"), (Zero(GreaterEqual), "bgez"),
+        (Zero(Greater), "bgtz"), (Zero(LessEqual), "blez"),
+    ] {
+        let mut args = vec![r(10)];
+        if matches!(op, Pair(_)) { args.push(r(11)); }
+        args.push(Operand::Expression(target.clone()));
+        let (flow, ops) = lift(op, name, &args);
+        let LiftFlow::Branch { condition, target: actual } = flow.unwrap() else { panic!() };
+        assert_eq!(actual, target);
+        for x in values {
+            for y in values {
+                let (a, b) = (x as i64, y as i64);
+                let expected = match name {
+                    "blt" => a < b, "bge" => a >= b, "bgt" => a > b, "ble" => a <= b,
+                    "bltu" => x < y, "bgeu" => x >= y, "bgtu" => x > y, "bleu" => x <= y,
+                    "bltz" => a < 0, "bgez" => a >= 0, "bgtz" => a > 0, "blez" => a <= 0,
+                    _ => unreachable!(),
+                };
+                let state = observe(&ops, &[(g(10), x.into()), (g(11), y.into())], &[]);
+                assert_eq!(state.v(condition.id), (1, expected.into()), "{name} {x:x} {y:x}");
+                assert!(state.writes.is_empty());
+                assert_eq!(state.stores + state.loads, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn rv_ordered_branches_reject_mismatched_forms_before_effects() {
+    use syntax::Condition::*;
+    use RiscvOpcode::{BranchOrdered as Pair, BranchOrderedZero as Zero};
+    refusal(Pair(Greater), "blt", &[r(5), r(4), i(2)], "spelling");
+    refusal(Pair(BelowEqual), "ble", &[r(5), r(4), i(2)], "spelling");
+    refusal(Pair(Equal), "beq", &[r(5), r(4), i(2)], "condition");
+    refusal(Zero(Below), "bltz", &[r(5), i(2)], "condition");
+    refusal(Pair(Greater), "bgt", &[r(5), i(2)], "3 operands");
+    refusal(Zero(Greater), "bgtz", &[r(5), r(4), i(2)], "2 operands");
+    refusal(Pair(Greater), "bgt", &[r(5), i(0), i(2)], "integer register");
+    refusal(Pair(Greater), "bgt", &[r(5), r(4), r(1)], "target expression");
+}

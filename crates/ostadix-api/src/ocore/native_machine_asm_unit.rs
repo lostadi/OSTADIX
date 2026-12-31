@@ -292,9 +292,9 @@ fn local_control_operand(opcode: asm::Opcode, operands: &[asm::Operand],
         asm::Opcode::Aarch64(A::TestBranchZero | A::TestBranchNonzero)
             if operands.len() == 3 => Some(2),
         asm::Opcode::Riscv(R::Jump) if operands.len() == 1 => Some(0),
-        asm::Opcode::Riscv(R::BranchEqual | R::BranchNotEqual)
+        asm::Opcode::Riscv(R::BranchEqual | R::BranchNotEqual | R::BranchOrdered(_))
             if operands.len() == 3 => Some(2),
-        asm::Opcode::Riscv(R::BranchZero | R::BranchNonzero)
+        asm::Opcode::Riscv(R::BranchZero | R::BranchNonzero | R::BranchOrderedZero(_))
             if operands.len() == 2 => Some(1),
         asm::Opcode::Riscv(R::JumpAndLink)
             if mnemonic == Some("jal") && operands.len() == 2
@@ -1484,6 +1484,8 @@ fn control_opcode(op: asm::Opcode) -> bool {
                 | asm::RiscvOpcode::JumpAndLink
                 | asm::RiscvOpcode::BranchEqual
                 | asm::RiscvOpcode::BranchNotEqual
+                | asm::RiscvOpcode::BranchOrdered(_)
+                | asm::RiscvOpcode::BranchOrderedZero(_)
                 | asm::RiscvOpcode::BranchZero
                 | asm::RiscvOpcode::BranchNonzero
                 | asm::RiscvOpcode::Return

@@ -1250,7 +1250,7 @@ jobs:
             fi
           done
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends clang lld llvm binutils qemu-user qemu-system-x86 qemu-system-arm qemu-system-riscv opensbi default-jdk-headless grub-efi-amd64-bin mtools ovmf xorriso dpkg-dev
+          sudo apt-get install --yes --no-install-recommends clang lld llvm binutils binutils-aarch64-linux-gnu qemu-user qemu-system-x86 qemu-system-arm qemu-system-riscv opensbi default-jdk-headless grub-efi-amd64-bin mtools ovmf xorriso dpkg-dev
           qemu-system-x86_64 --version
       - name: Verify declared O-core prerequisites
         run: python3 scripts/contract_surfaces.py probe-runtimes --suite ocore-qemu
@@ -1296,6 +1296,17 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_ocore_native_equivalence.py -v
           python3 -m unittest discover -s tests -p test_ocore_native_map.py -v
+      - name: Compare lifted AArch64 register shifts with GNU as and QEMU user
+        run: |
+          set -euo pipefail
+          run=$(mktemp -d "$RUNNER_TEMP/aarch64-shift.XXXXXXXX")
+          python3 -IBO tools/ocore-runtime/c-compiler/aarch64_shift_oracle.py --output "$run/shift" | tee "$run/result.json"
+          export OCORE_AARCH64_SHIFT_REPORT="$run/shift/report.json"
+          OCORE_AARCH64_SHIFT_REPORT_SHA256=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])' < "$run/result.json")
+          export OCORE_AARCH64_SHIFT_REPORT_SHA256
+          case_name=ocore::native_machine_lift_aarch64::tests::shift_oracle::replay_pinned_aarch64_shift_observations
+          cargo test --locked -p ostadix-api --lib -- --ignored --exact "$case_name" --format pretty | tee "$run/replay.log"
+          grep -Fx "test $case_name ... ok" "$run/replay.log"
       - name: Verify imported IR contracts and complete capture inventories
         env:
           OCORE_TEST_POINTER_CONSTANTS_OUTPUT_DIR: target/ocore-pointer-initializers

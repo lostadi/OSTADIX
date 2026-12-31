@@ -1891,3 +1891,62 @@ fn legacy_source_cannot_hide_rep_stosb() {
         );
     }
 }
+
+#[test]
+fn rv_ordered_branch_edges_survive_configured_unit_construction_and_selection() {
+    use super::super::native_machine_emit_rv64::select_body;
+    for (source, expected) in [
+        ("blt a0,ra,.L33", "blt x10, x1"),
+        ("bge a0,ra,.L33", "bge x10, x1"),
+        ("bgt a0,ra,.L33", "blt x1, x10"),
+        ("ble a0,ra,.L33", "bge x1, x10"),
+        ("bltu a0,ra,.L33", "bltu x10, x1"),
+        ("bgeu a0,ra,.L33", "bgeu x10, x1"),
+        ("bgtu a0,ra,.L33", "bltu x1, x10"),
+        ("bleu a0,ra,.L33", "bgeu x1, x10"),
+        ("bltz a0,.L33", "blt x10, x0"),
+        ("bgez a0,.L33", "bge x10, x0"),
+        ("bgtz a0,.L33", "blt x0, x10"),
+        ("blez a0,.L33", "bge x0, x10"),
+    ] {
+        let f = fixture(&[source, "addi a0,a0,1", ".L33:", "ret"]);
+        let built = f.construct().unwrap();
+        let blocks = &built.unit.bodies[0].contract.blocks;
+        assert_eq!(blocks.len(), 3);
+        let MachineControl::Branch { on_true, on_false, .. } = &blocks[0].terminator.control
+            else { panic!("{source}") };
+        assert_eq!((on_true.target, on_false.target), (blocks[2].id, blocks[1].id));
+        // Select the constructed body under an explicit LP64D leaf interface.
+        // The authored unit fixture makes no section-layout or admission claim.
+        let mut body = built.unit.bodies[0].contract.clone();
+        let mut floor: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+        let mut saved: Vec<_> = [1, 2, 3, 4, 8, 9].into_iter().chain(18..=27).map(rv).collect();
+        saved.extend([8, 9].into_iter().chain(18..=27).map(|index| RegisterView {
+            register: PhysicalRegister::RiscvFpr { index }, low_bit: 0, bits: 64,
+        }));
+        body.interface.entry.initialized.extend_from_slice(&saved[2..]);
+        body.interface.exits[0].preserved = saved;
+        floor.interface = body.interface.clone();
+        let plan = select_body(&body, &floor, Target::Riscv64UnknownNone, ".Ltest").unwrap();
+        let assembly = plan.assembly();
+        let lines: Vec<_> = assembly.lines().map(str::trim).collect();
+        let taken = format!("{expected}, .Ltest_{} # machine-source-item {}", on_true.target, blocks[0].terminator.source_item);
+        let fallthrough = format!("jal x0, .Ltest_{} # machine-source-item {}", on_false.target, blocks[0].terminator.source_item);
+        assert!(lines.windows(2).any(|pair| pair == [taken.as_str(), fallthrough.as_str()]),
+            "{source}: {assembly}");
+
+        if source.starts_with("bgt ") {
+            let ops = &mut body.blocks[0].instructions;
+            let mask = ops.iter_mut().find_map(|i| match &mut i.operation {
+                MachineOperation::Constant { little_endian } if *little_endian == (1u64 << 63).to_le_bytes() =>
+                    Some(little_endian),
+                _ => None,
+            }).unwrap();
+            *mask = (1u64 << 62).to_le_bytes().to_vec();
+            assert!(select_body(&body, &floor, Target::Riscv64UnknownNone, ".Ltest").is_err());
+        }
+    }
+    for source in ["bgt a0,ra,missing", "bgt a0,ra,.L33+4", "bgt a0,a1,.L33"] {
+        assert!(fixture(&[source, "addi a0,a0,1", ".L33:", "ret"]).construct().is_err(), "{source}");
+    }
+}

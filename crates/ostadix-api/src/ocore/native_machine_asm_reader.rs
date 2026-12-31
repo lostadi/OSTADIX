@@ -269,6 +269,8 @@ pub enum RiscvOpcode {
     BranchNotEqual,
     BranchZero,
     BranchNonzero,
+    BranchOrdered(Condition),
+    BranchOrderedZero(Condition),
     Return,
     Nop,
 }
@@ -1436,6 +1438,13 @@ pub(super) fn x86_set_condition(m: &str) -> Option<Condition> {
     m.strip_prefix("set").and_then(x86_condition)
 }
 
+// GNU as accepts both b.cond and bcond. Share the exact suffix table
+// with lowering so a preserved mnemonic cannot change its typed predicate.
+pub(super) fn aarch64_branch_condition(m: &str) -> Option<Condition> {
+    let suffix = m.strip_prefix('b')?;
+    aarch64_condition(suffix.strip_prefix('.').unwrap_or(suffix))
+}
+
 fn aarch64_condition(s: &str) -> Option<Condition> {
     Some(match s {
         "eq" => Condition::Equal,
@@ -1626,7 +1635,7 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
             ))
         }
         Architecture::Aarch64 => {
-            if let Some(c) = m.strip_prefix("b.").and_then(aarch64_condition) {
+            if let Some(c) = aarch64_branch_condition(m) {
                 return Some((Opcode::Aarch64(Aarch64Opcode::ConditionalBranch(c)), 1, 1));
             }
             let (op, min, max) = match m {
@@ -1691,6 +1700,18 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
                 "jalr" => (RiscvOpcode::JumpRegister, 3),
                 "jal" => (RiscvOpcode::JumpAndLink, 2),
                 "beq" => (RiscvOpcode::BranchEqual, 3),
+                "blt" => (RiscvOpcode::BranchOrdered(Condition::Less), 3),
+                "bge" => (RiscvOpcode::BranchOrdered(Condition::GreaterEqual), 3),
+                "bgt" => (RiscvOpcode::BranchOrdered(Condition::Greater), 3),
+                "ble" => (RiscvOpcode::BranchOrdered(Condition::LessEqual), 3),
+                "bltu" => (RiscvOpcode::BranchOrdered(Condition::Below), 3),
+                "bgeu" => (RiscvOpcode::BranchOrdered(Condition::AboveEqual), 3),
+                "bgtu" => (RiscvOpcode::BranchOrdered(Condition::Above), 3),
+                "bleu" => (RiscvOpcode::BranchOrdered(Condition::BelowEqual), 3),
+                "bltz" => (RiscvOpcode::BranchOrderedZero(Condition::Less), 2),
+                "bgez" => (RiscvOpcode::BranchOrderedZero(Condition::GreaterEqual), 2),
+                "bgtz" => (RiscvOpcode::BranchOrderedZero(Condition::Greater), 2),
+                "blez" => (RiscvOpcode::BranchOrderedZero(Condition::LessEqual), 2),
                 "bne" => (RiscvOpcode::BranchNotEqual, 3),
                 "beqz" => (RiscvOpcode::BranchZero, 2),
                 "bnez" => (RiscvOpcode::BranchNonzero, 2),
@@ -2293,14 +2314,21 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
         })?, args)
     };
     let operands = instruction_operands(args, a, min, max)?;
-    // The shared register lookup folds case, but GNU as requires the
-    // lower-case RV64 register spellings for this two-GPR alias.
-    if opcode == Opcode::Riscv(RiscvOpcode::SignExtendWord)
-        && (args.bytes().any(|b| b.is_ascii_uppercase()) || !operands.iter().all(|o|
-            matches!(o, Operand::Register(RegisterView { register: PhysicalRegister::RiscvGpr { .. },
-                                                        low_bit: 0, bits: 64 }))))
-    {
-        return Err((ProblemKind::Operand, "sext.w requires two RV64 integer registers".into()));
+    // The shared lookup folds case, but GNU as requires lower-case RV64
+    // register names. Do not fold or constrain the case of a branch label.
+    if let Opcode::Riscv(op) = opcode {
+        let count = match op {
+            RiscvOpcode::SignExtendWord | RiscvOpcode::BranchOrdered(_) => 2,
+            RiscvOpcode::BranchOrderedZero(_) => 1,
+            _ => 0,
+        };
+        if count != 0 && (args.split(',').take(count).any(|r| r.bytes().any(|b| b.is_ascii_uppercase()))
+            || !operands[..count].iter().all(|o| matches!(o, Operand::Register(RegisterView {
+                register: PhysicalRegister::RiscvGpr { .. }, low_bit: 0, bits: 64,
+            }))))
+        {
+            return Err((ProblemKind::Operand, format!("{m} requires {count} RV64 integer register operand(s)")));
+        }
     }
     if matches!(opcode, Opcode::X86 { operation: X86Opcode::SetCondition(_), .. })
         && !matches!(operands.as_slice(),

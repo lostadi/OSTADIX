@@ -594,6 +594,49 @@ isolated instructions out of 143. All six units still fail admission.
 The emulation checks compare registers and flags with the lifted
 operations. They do not exercise a compiled glibc program.
 
+To repeat the 34,560 Cortex-A53 comparisons on Linux, use Python 3.10
+or newer, readable `/proc/cpuinfo`, the workspace Rust toolchain, GNU
+`aarch64-linux-gnu-as` and `aarch64-linux-gnu-ld.bfd`, and
+`qemu-aarch64` with the `cortex-a53` CPU. Run from the repository root.
+Use a new directory for each capture. Keep it private because the report
+includes host details and tool paths.
+
+```sh
+run=$(mktemp -d)
+python3 -IBO tools/ocore-runtime/c-compiler/aarch64_shift_oracle.py \
+  --output "$run/shift" > "$run/result.json"
+cat "$run/result.json"
+export OCORE_AARCH64_SHIFT_REPORT="$run/shift/report.json"
+OCORE_AARCH64_SHIFT_REPORT_SHA256=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])' < "$run/result.json")
+export OCORE_AARCH64_SHIFT_REPORT_SHA256
+cargo test --locked -p ostadix-api --lib -- --ignored --exact \
+  ocore::native_machine_lift_aarch64::tests::shift_oracle::replay_pinned_aarch64_shift_observations
+```
+
+Expect `OBSERVED` and one passing test. The Python command assembles
+1,728 instructions and compares 20 input states each against its own
+arithmetic model. The Rust test checks the saved report and compares
+the lifted operations with the same register and flag observations.
+It reads the files beside the report and never runs the saved executable.
+
+### Check conditional branches in the GCC captures
+
+AArch64 accepts the same flag conditions with and without the dot in
+`b.eq` and `beq`. RV64GC compares all 64 bits for signed and unsigned
+branches. For example, `bgt a5,a4,.L33` selects `blt a4,a5,.L33`.
+The reader preserves case in the destination and checks the lower-case
+register spelling separately.
+
+```sh
+cargo test --locked -p ostadix-api --lib rv_ordered_branch
+```
+
+The [branch comparisons](../validation/ordered-branches-20261231.json)
+record which source instructions changed and which remained unsupported.
+The selected RV64GC branch bodies use an explicit leaf calling convention.
+The execution results cover authored cases under user-mode emulation.
+The complete original assembly streams still fail unit admission.
+
 ### Earlier results
 
 The [six recorded probes](../validation/atexit-providers-20261231.json)

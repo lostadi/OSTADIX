@@ -258,6 +258,48 @@ pub fn lower_rv64(operation: RiscvOpcode, spelling: &str, operands: &[Operand],
                 b.store(address, value, 1)?;
             }
         }
+        BranchOrdered(predicate) | BranchOrderedZero(predicate) => {
+            use syntax::Condition::*;
+            let zero = matches!(operation, BranchOrderedZero(_));
+            arity(operands, if zero { 2 } else { 3 }, b)?;
+            let expected = match (predicate, zero) {
+                (Less, false) => "blt",
+                (GreaterEqual, false) => "bge",
+                (Greater, false) => "bgt",
+                (LessEqual, false) => "ble",
+                (Below, false) => "bltu",
+                (AboveEqual, false) => "bgeu",
+                (Above, false) => "bgtu",
+                (BelowEqual, false) => "bleu",
+                (Less, true) => "bltz",
+                (GreaterEqual, true) => "bgez",
+                (Greater, true) => "bgtz",
+                (LessEqual, true) => "blez",
+                _ => return Err(b.fail("invalid RV64 ordered branch condition")),
+            };
+            if spelling != expected { return Err(b.fail("unsupported RV64 branch spelling")); }
+            let lhs = gpr(&operands[0], b)?;
+            let rhs = if zero { None } else { Some(gpr(&operands[1], b)?) };
+            let destination = target(&operands[if zero { 1 } else { 2 }], b)?;
+            let mut lhs = read(lhs, b)?;
+            let mut rhs = if let Some(v) = rhs { read(v, b)? } else { b.constant(64, 0)? };
+            if matches!(predicate, Greater | LessEqual | Above | BelowEqual) {
+                std::mem::swap(&mut lhs, &mut rhs);
+            }
+            // Flipping bit 63 maps two's-complement order onto unsigned order
+            // without losing the distinction between XLEN and word values.
+            if matches!(predicate, Less | GreaterEqual | Greater | LessEqual) {
+                let sign = b.constant(64, 1 << 63)?;
+                lhs = b.binary(BinaryKind::Xor, lhs, sign)?;
+                rhs = b.binary(BinaryKind::Xor, rhs, sign)?;
+            }
+            let mut condition = b.compare(CompareKind::UnsignedLess, lhs, rhs)?;
+            if matches!(predicate, GreaterEqual | LessEqual | AboveEqual | BelowEqual) {
+                let one = b.constant(1, 1)?;
+                condition = b.binary(BinaryKind::Xor, condition, one)?;
+            }
+            return Ok(LiftFlow::Branch { condition, target: destination });
+        }
         BranchEqual | BranchNotEqual | BranchZero | BranchNonzero => {
             let zero = matches!(operation, BranchZero | BranchNonzero);
             arity(operands, if zero { 2 } else { 3 }, b)?;

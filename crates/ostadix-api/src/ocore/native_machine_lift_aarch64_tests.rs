@@ -1,4 +1,4 @@
-//! Authored typed operands, not original GNU fixtures or native-value execution.
+//! Authored instructions and optional QEMU-user observations. No runtime qualification.
 use super::super::native_machine_ir::{
     Architecture, ByteOrder, CfiPolicy, MachineAbi, MachineInstruction, MachineOperation,
     MachineProfile, StateFeature,
@@ -349,6 +349,15 @@ fn branches_keep_boolean_width_and_original_symbol() {
     );
 }
 #[test]
+fn gnu_conditional_branch_rejects_changed_spelling_and_register_destinations() {
+    let gt = syntax::Aarch64Opcode::ConditionalBranch(syntax::Condition::Greater);
+    for spelling in ["beq", "bge", "bl", "b..gt", "gt"] {
+        assert!(refusal(gt, spelling, &[label()], "differs from typed condition").is_empty());
+    }
+    assert!(refusal(gt, "bgt", &[reg(1, 64)], "not a preserved expression").is_empty());
+}
+
+#[test]
 fn tbz_bit_bound_mutations_reach_width_guard() {
     success(
         syntax::Aarch64Opcode::TestBranchZero,
@@ -654,7 +663,11 @@ fn shifted_add_sub_preserves_register_encoding_restrictions() {
 
 // Test-only evaluation of the scalar primitives used by shifted arithmetic.
 // Use direct host shifts and wide signed sums for the independent expectation.
-fn shifted_result(ops: &[MachineInstruction], bits: u16, x: u128, y: u128) -> (u128, Option<u128>) {
+fn shifted_writes(
+    ops: &[MachineInstruction],
+    bits: u16,
+    read: impl Fn(u8) -> u128,
+) -> (Option<(u8, u128)>, Option<u128>) {
     use std::collections::BTreeMap;
     let mut values: BTreeMap<usize, (u16, u128)> = BTreeMap::new();
     let mut result = None;
@@ -666,12 +679,10 @@ fn shifted_result(ops: &[MachineInstruction], bits: u16, x: u128, y: u128) -> (u
             }
             MachineOperation::ReadRegister { view } => {
                 assert_eq!(view.bits, bits);
-                assert!(result.is_none());
-                match view.register {
-                    PhysicalRegister::Aarch64Gpr { index: 1 } => x,
-                    PhysicalRegister::Aarch64Gpr { index: 2 } => y,
-                    _ => panic!("unexpected input register"),
-                }
+                assert!(result.is_none() && flags.is_none());
+                assert_eq!(view.low_bit, 0);
+                let PhysicalRegister::Aarch64Gpr { index } = view.register else { panic!("expected GPR") };
+                read(index) & mask(bits)
             }
             MachineOperation::Binary { kind, lhs, rhs } => {
                 let (width, a) = values[lhs];
@@ -705,14 +716,16 @@ fn shifted_result(ops: &[MachineInstruction], bits: u16, x: u128, y: u128) -> (u
                 })
             }
             MachineOperation::WriteRegister { view, value, mode } => {
-                assert_eq!(view.register, PhysicalRegister::Aarch64Gpr { index: 2 });
-                assert_eq!(view.bits, bits);
+                let PhysicalRegister::Aarch64Gpr { index } = view.register else { panic!("expected GPR") };
+                assert!(op.result.is_none());
+                assert_eq!((view.low_bit, view.bits, values[value].0), (0, bits, bits));
                 assert_eq!(*mode, if bits == 32 { WriteMode::ZeroExtendStorage } else { WriteMode::WholeStorage });
-                assert!(result.replace(values[value].1).is_none());
+                assert!(result.replace((index, values[value].1)).is_none());
                 continue;
             }
             MachineOperation::WriteFlags { value, .. } => {
-                assert!(flag_write(op));
+                assert!(op.result.is_none() && flag_write(op));
+                assert_eq!(values[value].0, 4);
                 assert!(flags.replace(values[value].1).is_none());
                 continue;
             }
@@ -721,8 +734,22 @@ fn shifted_result(ops: &[MachineInstruction], bits: u16, x: u128, y: u128) -> (u
         let scalar = op.result.unwrap();
         assert!(values.insert(scalar.id, (scalar.bits, raw & mask(scalar.bits))).is_none());
     }
-    (result.unwrap(), flags)
+    (result, flags)
 }
+
+fn shifted_result(ops: &[MachineInstruction], bits: u16, x: u128, y: u128) -> (u128, Option<u128>) {
+    let (write, flags) = shifted_writes(ops, bits, |index| match index {
+        1 => x,
+        2 => y,
+        _ => panic!("unexpected input register"),
+    });
+    let (index, value) = write.unwrap();
+    assert_eq!(index, 2);
+    (value, flags)
+}
+
+#[path = "native_machine_lift_aarch64_oracle.rs"]
+mod shift_oracle;
 
 #[test]
 fn shifted_register_results_and_nzcv_match_wide_arithmetic_at_every_amount() {

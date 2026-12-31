@@ -391,6 +391,41 @@ fn lift_selected_record(parsed: &ParsedAssembly, index: usize) -> (LiftFlow, Vec
 }
 
 #[test]
+fn parsed_aarch64_gnu_branch_aliases_keep_their_target_and_nzcv_predicate() {
+    use Condition::*;
+    let parse = |line: &str| {
+        read(line, Architecture::Aarch64, &[(line, SyntaxKind::Instruction)])
+    };
+    for (suffix, expected) in [
+        ("eq", Equal), ("ne", NotEqual), ("hi", Above), ("ls", BelowEqual),
+        ("hs", AboveEqual), ("cs", AboveEqual), ("lo", Below), ("cc", Below),
+        ("gt", Greater), ("ge", GreaterEqual), ("lt", Less), ("le", LessEqual),
+        ("mi", Sign), ("pl", NoSign), ("vs", Overflow), ("vc", NoOverflow),
+    ] {
+        let bare = format!("b{suffix}\t.L29");
+        let parsed = parse(&bare);
+        let dotted = parse(&format!("b.{suffix}\t.L29"));
+        assert!(parsed.syntax_supported && dotted.syntax_supported, "{suffix}");
+        assert_eq!(parsed.original, bare.as_bytes());
+        assert_eq!(parsed.records[0].required.span, span(0, bare.len()));
+        assert_eq!(parsed.records[0].syntax, dotted.records[0].syntax);
+        assert!(matches!(parsed.records[0].syntax, Syntax::Instruction {
+            opcode: Opcode::Aarch64(Aarch64Opcode::ConditionalBranch(c)), ..
+        } if c == expected));
+        let (flow, ops) = lift_selected_record(&parsed, 0);
+        assert!(matches!(&flow, LiftFlow::Branch { condition, target }
+            if condition.bits == 1 && target.rest.is_empty()
+            && matches!(&target.first, ExprAtom::Symbol(s) if s == ".L29")));
+        assert_eq!((flow, ops), lift_selected_record(&dotted, 0));
+        assert!(!parsed.machine_body_admitted && !parsed.provider_qualified);
+    }
+    for bad in ["b..gt .L29", "bgte .L29", "bl .L29", "bgt", "beq x0,.L29",
+                "beqz .L29", "bal .L29", "bnv .L29", "bc.eq .L29"] {
+        assert!(!parse(bad).syntax_supported, "{bad}");
+    }
+}
+
+#[test]
 fn parsed_rv_word_shift_aliases_keep_raw_spelling_and_word_extension() {
     let forms = ["addiw a0,a1,-1", "addw a0,a1,a2", "subw a0,a1,a2",
         "andi a0,a1,-1", "ori a0,a1,1", "xori a0,a1,1",
@@ -702,5 +737,20 @@ fn parsed_rv_sext_w_preserves_both_registers_and_word_width() {
         let parsed = read(&format!("{line}\n"), Architecture::Rv64, &[(line, SyntaxKind::Instruction)]);
         assert!(!parsed.syntax_supported, "{line}");
         assert!(matches!(parsed.records[0].syntax, Syntax::Unsupported));
+    }
+}
+
+#[test]
+fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
+    for line in ["bgt A5,a4,.L33", "bgt a5,X14,.L33", "bgtz X15,.L33", "bgtz FP,.L33",
+                 "bgt fa5,a4,.L33", "bgt a5,x014,.L33", "bgtz 1,.L33"] {
+        let parsed = read(&format!("{line}\n"), Architecture::Rv64, &[(line, SyntaxKind::Instruction)]);
+        assert!(!parsed.syntax_supported, "{line}");
+    }
+    for line in ["bgt a5,a4,.L33", "bgtz fp,.L33", "bgtu zero,x0,.L33"] {
+        let parsed = read(&format!("{line}\n"), Architecture::Rv64, &[(line, SyntaxKind::Instruction)]);
+        assert!(parsed.syntax_supported, "{line}");
+        let (LiftFlow::Branch { target, .. }, _) = lift_selected_record(&parsed, 0) else { panic!() };
+        assert_eq!(target.first, ExprAtom::Symbol(".L33".into()));
     }
 }

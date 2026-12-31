@@ -5,6 +5,14 @@ schema = "ostadix.ci-test-suites/v2"
 # these stable IDs; CI and the Rust integration-test helper consume the same
 # probe contract. In particular, OpenSSL exposes `version` as a subcommand, not
 # the generic `--version` accepted by most other tools.
+[runtime_probes.aarch64-linux-gnu-as]
+executable = "aarch64-linux-gnu-as"
+probe_args = ["--version"]
+
+[runtime_probes."aarch64-linux-gnu-ld.bfd"]
+executable = "aarch64-linux-gnu-ld.bfd"
+probe_args = ["--version"]
+
 [runtime_probes.bash]
 executable = "bash"
 probe_args = ["--version"]
@@ -150,7 +158,7 @@ required_executables = ["bash"]
 required_executables = ["bash", "python3"]
 
 [suites.ocore-qemu]
-required_executables = ["clang", "grub-mkrescue", "grub-mkstandalone", "mcopy", "python3", "qemu-system-aarch64", "qemu-system-x86_64", "xorriso"]
+required_executables = ["aarch64-linux-gnu-as", "aarch64-linux-gnu-ld.bfd", "cargo", "clang", "grub-mkrescue", "grub-mkstandalone", "mcopy", "python3", "qemu-aarch64", "qemu-system-aarch64", "qemu-system-x86_64", "xorriso"]
 
 [suites.ocore-lifecycle]
 required_executables = ["cargo", "clang", "ld.lld", "llvm-nm", "llvm-objcopy", "python3", "qemu-aarch64", "qemu-riscv64", "rustc"]

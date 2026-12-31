@@ -360,26 +360,6 @@ fn condition(b: &mut BlockLifter, c: &syntax::Condition) -> R<Scalar> {
         Parity | NoParity => unreachable!(),
     }
 }
-fn condition_spelling(c: &syntax::Condition, m: &str) -> bool {
-    use syntax::Condition::*;
-    match c {
-        Equal => m == "b.eq",
-        NotEqual => m == "b.ne",
-        Above => m == "b.hi",
-        AboveEqual => matches!(m, "b.hs" | "b.cs"),
-        Below => matches!(m, "b.lo" | "b.cc"),
-        BelowEqual => m == "b.ls",
-        Greater => m == "b.gt",
-        GreaterEqual => m == "b.ge",
-        Less => m == "b.lt",
-        LessEqual => m == "b.le",
-        Overflow => m == "b.vs",
-        NoOverflow => m == "b.vc",
-        Sign => m == "b.mi",
-        NoSign => m == "b.pl",
-        Parity | NoParity => false,
-    }
-}
 fn target(b: &BlockLifter, o: &syntax::Operand) -> R<syntax::Expression> {
     match o {
         syntax::Operand::Expression(e) | syntax::Operand::Immediate(e) => Ok(e.clone()),
@@ -744,7 +724,7 @@ pub(super) fn lower_aarch64(
             if matches!(c, syntax::Condition::Parity | syntax::Condition::NoParity) {
                 return Err(b.fail("A64 has no parity condition"));
             }
-            if !condition_spelling(&c, &m) {
+            if syntax::aarch64_branch_condition(&m) != Some(c) {
                 return Err(b.fail("A64 conditional branch spelling differs from typed condition"));
             }
             let destination = target(b, &operands[0])?;
