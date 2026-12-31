@@ -745,6 +745,9 @@ fn audit_operation(
                 _ => out.at(place, "indirect-call", "the callee is not a direct symbol"),
             }
         }
+        Operation::X86FsLoad64 { .. } => {
+            out.at(place, "x86-fs-load", "external Linux thread context read")
+        }
         Operation::LinuxSyscall {
             number: _,
             arguments: _,

@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -92,6 +93,47 @@ class ProviderInputTests(unittest.TestCase):
                      marker + data.replace("__internal_atexit", "unrelated")):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.diagnostic("import", text)
+
+    def test_native_verifier_rejection_after_complete_import(self):
+        def artifact(name, data):
+            path = self.root / name
+            path.write_text(data)
+            return probe.pin(path)
+
+        llvm = artifact("original-input.ll", "original")
+        tools = dict(ocorec=artifact("ocorec", "compiler"), llvm_library=artifact("llvm", "library"))
+        receipt = dict(schema="ocore.raw-llvm-metadata-diagnostics/v1", input_bytes=llvm["bytes"],
+                       input_sha256=llvm["sha256"], import_complete=True,
+                       parser=dict(sha256=tools["llvm_library"]["sha256"], version=[22, 1, 6]))
+        mir = self.root / "module.native-ir.json"
+
+        def admit(status=1, stderr=probe.CET_REJECTION, stdout="", target="x86_64-unknown-none", **changes):
+            consumer = dict(readmission=dict(metadata_diagnostics=dict(parser=receipt["parser"])))
+            self.lane = dict(clang=dict(original_llvm=llvm), consumer=consumer)
+            artifact("import-metadata.json", json.dumps(dict(receipt, **changes)))
+            child = dict(status=status, stderr=artifact("stderr", stderr), stdout=artifact("stdout", stdout))
+            runner = SimpleNamespace(directory=self.root, lane=self.lane, tools=tools, command=lambda *_: child)
+            probe.admit(runner, dict(import_profiles=[], target=target))
+
+        admit()
+        self.assertEqual(self.lane["blocked"], dict(stage="verify", status=1, stderr=probe.pin(self.stderr),
+                         message="cause: x86-64 CET: expected scalar definitions and external data without nonlocal effects"))
+        self.assertNotIn("claimed_module", self.lane)
+        for changes in (dict(import_complete=False), dict(import_complete=1), dict(error={}),
+                        dict(input_sha256="0" * 64), dict(input_bytes=0), dict(parser=dict(sha256="0" * 64)),
+                        dict(input_bytes=float(llvm["bytes"])), dict(parser=dict(receipt["parser"], version=[22, 1, 7])),
+                        dict(target="aarch64-unknown-none"), dict(status=True), dict(status=-11),
+                        dict(stdout="unexpected"), dict(stderr=probe.CET_REJECTION + "Traceback\n"),
+                        dict(stderr=probe.CET_REJECTION.replace("native compilation", "command")),
+                        dict(stderr=probe.CET_REJECTION.replace("<native-module>", "<driver>")),
+                        dict(stderr="error: ocorec failed\nphase: native compilation\ncause: output failed\n")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                admit(**changes)
+            self.assertNotIn("blocked", self.lane)
+        mir.write_bytes(b"stale")
+        with self.assertRaisesRegex(ValueError, "unexpected module"):
+            admit()
+        self.assertNotIn("blocked", self.lane)
 
     def test_private_header_mapping_and_ordered_flags(self):
         source, build, sdk, sysroot, mirror = [self.root / name for name in ("src", "build", "sdk", "root", "copy")]

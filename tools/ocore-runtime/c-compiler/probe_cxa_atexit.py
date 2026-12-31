@@ -4,7 +4,7 @@
 Requires import_atexit.py inputs, GNU readelf and the original build tools.
 Copy each configured build before running the shared cxa_atexit.os Make rule.
 No source changes, fallback options, target execution or final link. A blocked
-frontend or import returns 1. Broken evidence or tools return 2.
+frontend, import or native verification returns 1. Broken evidence or tools return 2.
 """
 import argparse
 import importlib.util
@@ -39,6 +39,21 @@ ACTIONS = {
 VERSIONS = {"x86_64": ("GLIBC_2.2.5", "R_X86_64_JUMP_SLOT", 7),
             "aarch64": ("GLIBC_2.17", "R_AARCH64_JUMP_SLOT", 1026),
             "riscv64": ("GLIBC_2.27", "R_RISCV_JUMP_SLOT", 5)}
+# The CLI has no structured native verification error channel. Recognize
+# only this reviewed diagnostic. Unknown failures require investigation.
+CET_REJECTION = """error: ocorec failed
+phase: native compilation
+cause: x86-64 CET: expected scalar definitions and external data without nonlocal effects
+
+  --> <native-module>
+  This compiler failure has no source span.
+
+O-core pipeline: source -> AST -> typed HIR -> SSA MIR -> target assembly/object.
+  O-core native compilation does not construct a hosted O HGraph.
+
+next: check the selected target, assembler, and output path reported in the cause.
+
+"""
 
 
 def candidates(records):
@@ -183,12 +198,17 @@ def rejection(lane, stage, row):
     if type(row["status"]) is int and row["status"] == 0:
         return False
     require(type(row["status"]) is int and row["status"] == 1, "unexpected failure during " + stage)
-    lines = checked(row["stderr"]).read_text().splitlines()
+    stderr = checked(row["stderr"]).read_bytes()
+    lines = stderr.decode().splitlines()
     if stage == "clang":
         errors = [line for line in lines if ": error:" in line or ": fatal error:" in line]
         require(errors and all(re.fullmatch(r".+:[1-9]\d*:[1-9]\d*: error: .+", line) for line in errors),
                 "missing source diagnostic or broken Clang driver")
         first = errors[0]
+    elif stage == "verify":
+        require(stderr == CET_REJECTION.encode() and not checked(row["stdout"]).read_bytes(),
+                "unrecognized native verification failure")
+        first = lines[2]
     else:
         prefix = "cause: LLVM import failed: child exit status: 1; "
         first = one(line for line in lines if line.startswith(prefix))
@@ -248,13 +268,20 @@ def admit(runner, spec):
     child = runner.command(args, d, "import-provider")
     lane["metadata"] = pin(metadata)
     receipt = read(lane["metadata"])
+    # The worker finishes LLVM import before ocorec verifies the temporary
+    # NativeModule. A verifier failure must leave no published MIR.
+    complete = receipt["import_complete"]
     require(receipt["schema"] == "ocore.raw-llvm-metadata-diagnostics/v1"
             and receipt["parser"]["sha256"] == lib["sha256"]
+            and exact(receipt["parser"]) == exact(lane["consumer"]["readmission"]["metadata_diagnostics"]["parser"])
             and receipt["input_sha256"] == lane["clang"]["original_llvm"]["sha256"]
-            and receipt["input_bytes"] == lane["clang"]["original_llvm"]["bytes"]
-            and receipt["import_complete"] is (child["status"] == 0), "crossed provider diagnostics")
-    if rejection(lane, "import", child):
-        require(not mir.exists(), "failed import left an unexpected module")
+            and type(receipt["input_bytes"]) is int and receipt["input_bytes"] == lane["clang"]["original_llvm"]["bytes"]
+            and type(complete) is bool and complete == ("error" not in receipt)
+            and (complete or child["status"] != 0), "crossed provider diagnostics")
+    if child["status"] != 0:
+        require(not mir.exists() and not mir.is_symlink(), "failed import left an unexpected module")
+        require(not complete or spec["target"] == "x86_64-unknown-none", "unexpected native verifier target")
+    if rejection(lane, "verify" if complete else "import", child):
         return
     lane["claimed_module"] = pin(mir)
     target = dict(spec, native_target=dict(spec["native_target"], strict_fp_profile="integer_only_v1"))

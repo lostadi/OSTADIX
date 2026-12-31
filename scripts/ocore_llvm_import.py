@@ -514,7 +514,7 @@ class LLVM:
             "LLVMGetAtomicRMWBinOp": (B, [P]), "LLVMGetWeak": (B, [P]),
             "LLVMGetCmpXchgSuccessOrdering": (B, [P]),
             "LLVMGetCmpXchgFailureOrdering": (B, [P]),
-            "LLVMIsAInlineAsm": (P, [P]),
+            "LLVMIsAInlineAsm": (P, [P]), "LLVMIsAArgument": (P, [P]), "LLVMIsAInstruction": (P, [P]),
             "LLVMGetInlineAsmAsmString": (P, [P, C.POINTER(S)]),
             "LLVMGetInlineAsmConstraintString": (P, [P, C.POINTER(S)]),
             "LLVMGetInlineAsmDialect": (U, [P]),
@@ -604,7 +604,7 @@ class Importer:
         "atomic_load", "atomic_store", "atomic_fence", "atomic_compare_exchange", "atomic_rmw",
         "landing_pad", "eh_type_id", "invoke", "resume", "return", "jump", "branch",
         "switch", "unreachable", "integer_count_leading_zeros", "integer_abs",
-        "integer_population_count", "ptr_mask", "indirect_branch",
+        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64",
     }
     WIDE_VOLATILE_PROFILE = "ordinary-ram-split-v1"
     ATOMIC_ORDERINGS = {1: "unordered", 2: "monotonic", 4: "acquire", 5: "release",
@@ -728,6 +728,9 @@ class Importer:
         self.strict_fp_sites = set()
         self.constrained_mul_seen = False
         self.fp_register_barrier_seen = False
+        self.x86_rotates = []
+        self.x86_fs_reads = []
+        self.rotate_locations = {}
         self.fp_locations, self.fp_srcloc = {}, {}
         self.attribute_names = {}
         for name in self.ERASED | self.ERASED_RESTRICTIONS | {"returns_twice",
@@ -1013,6 +1016,11 @@ class Importer:
                     self.reject("unsupported sspstrong indirect or exceptional transfer")
                 if opcode == 45:
                     callee = a.GetCalledValue(inst)
+                    if a.IsAInlineAsm(callee) and self.pointer_rotate_candidate(inst, callee):
+                        # This one exact register operation introduces neither
+                        # a call boundary nor addressable stack storage.
+                        self.pointer_rotate_contract(inst, callee)
+                        continue
                     if (not a.IsAFunction(callee) or a.GetIntrinsicID(callee)
                             or a.GetPointerAddressSpace(a.TypeOf(callee)) != 0 or a.GetNumOperandBundles(inst)
                             or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee)
@@ -1975,23 +1983,23 @@ class Importer:
             self.reject("noalias scope declaration requires a list containing exactly one scope")
         return node["id"]
 
-    def fp_source_location(self, metadata):
+    def register_source_location(self, metadata, owner="FP register barrier"):
         a = self.a
         value = a.MetadataAsValue(self.context, metadata) if metadata else None
         if not value or a.GetMetadataKind(metadata) != 4 or not a.IsAMDNode(value):
-            self.reject("FP register barrier srcloc requires an actual MDTuple")
+            self.reject(f"{owner} srcloc requires an actual MDTuple")
         count = a.GetMDNodeNumOperands(value)
         if not count:
-            self.reject("FP register barrier srcloc requires a nonempty constant-integer tuple")
+            self.reject(f"{owner} srcloc requires a nonempty constant-integer tuple")
         operands = (P * count)()
         a.GetMDNodeOperands(value, operands)
         integers = []
         for operand in operands:
             if not operand or not a.IsAConstantInt(operand):
-                self.reject("FP register barrier srcloc only admits typed constant integers")
+                self.reject(f"{owner} srcloc only admits typed constant integers")
             width = a.GetIntTypeWidth(a.TypeOf(operand))
             if not 1 <= width <= 64:
-                self.reject("FP register barrier srcloc integer width must be 1..64")
+                self.reject(f"{owner} srcloc integer width must be 1..64")
             integers.append({"width": width, "bits": str(a.ConstIntGetZExtValue(operand))})
         # Reconstruct only an interned tuple in the same context, without
         # changing any module attachment. Identity against this uniqued node
@@ -2004,6 +2012,89 @@ class Importer:
         if metadata not in self.fp_locations:
             self.fp_locations[metadata] = len(self.fp_locations)
         return {"node": self.fp_locations[metadata], "storage": storage, "operands": integers}
+
+    def pointer_rotate_candidate(self, value, callee):
+        # A candidate has no authority to bypass the complete contract below.
+        size = S()
+        data = self.a.GetInlineAsmAsmString(callee, C.byref(size))
+        pattern = b"rol $$2*8+1, $0"
+        return (self.a.GetTypeKind(self.a.TypeOf(value)) == 12 and size.value == len(pattern)
+                and C.string_at(data, size.value) == pattern)
+
+    def pointer_rotate_contract(self, value, callee):
+        """Recognize one parsed x86-64 instruction, never assemble source text."""
+        if value in self.rotate_locations:
+            return
+        a = self.a
+        function = a.GetBasicBlockParent(a.GetInstructionParent(value))
+        ty = a.TypeOf(value)
+        sig = a.GetInlineAsmFunctionType(callee)
+        n = S()
+        raw = a.GetInlineAsmConstraintString(callee, C.byref(n))
+        layout = (a.GetDataLayoutStr(self.module) or b"").decode()
+        abi = self.source_abi_witness(function)
+        if (not self.pointer_rotate_candidate(value, callee)
+                or a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu" or not layout.startswith("e-")
+                or self.linux_syscall_profile is not None or not self.has_strict_fp(function)
+                or abi not in (None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})
+                or a.ABISizeOfType(self.layout, ty) != 8 or a.GetPointerAddressSpace(ty)
+                or C.string_at(raw, n.value) != b"=r,0,~{dirflag},~{fpsr},~{flags}"
+                or a.GetInlineAsmDialect(callee) or a.GetInlineAsmNeedsAlignedStack(callee)
+                or a.GetInlineAsmHasSideEffects(callee) or a.GetInlineAsmCanUnwind(callee)
+                or a.GetInstructionCallConv(value) or a.GetNumOperandBundles(value) or a.GetTailCallKind(value) != 1
+                or a.GetInstructionOpcode(value) != 45 or sig != a.GetCalledFunctionType(value)
+                or a.IsFunctionVarArg(sig) or a.CountParamTypes(sig) != 1 or a.GetReturnType(sig) != ty
+                or a.GetNumArgOperands(value) != 1 or a.GetPointerAddressSpace(a.TypeOf(callee))):
+            self.reject("unsupported x86 pointer rotate contract")
+        for token in layout.split("-"):
+            fields = token.split(":")
+            if ((re.fullmatch("p0*", fields[0]) and (fields[1] != "64" or len(fields) >= 5 and fields[4] != "64"))
+                    or token.startswith("ni:") or token[:1] in {"A", "G", "P"} and token[1:] != "0"):
+                self.reject("x86 pointer rotate requires an integral 64-bit AS0 pointer and index")
+        arg = a.GetOperand(value, 0)
+        if (a.TypeOf(arg) != ty or not (a.IsAArgument(arg) or a.IsAInstruction(arg))):
+            self.reject("x86 pointer rotate requires one AS0 SSA pointer")
+        attrs = []
+        for slot in (0, 1, 0xffffffff):
+            for attr in self.attribute_records(value, slot, True):
+                if slot != 0xffffffff or not a.IsEnumAttribute(attr) or a.GetEnumAttributeValue(attr):
+                    self.reject("unsupported x86 pointer rotate attributes")
+                attrs.append(self.attribute_names.get(a.GetEnumAttributeKind(attr)))
+        if len(attrs) != 3 or set(attrs) != {"memory", "nounwind", "strictfp"}:
+            self.reject("x86 pointer rotate requires exact nounwind strictfp memory(none)")
+        entries = a.InstructionGetAllMetadataOtherThanDebugLoc(value, C.byref(n))
+        try:
+            debug = a.GetMDKindIDInContext(self.context, b"dbg", 3)
+            positions = [i for i in range(n.value) if a.ValueMetadataEntriesGetKind(entries, i) != debug]
+            if (len(positions) != 1 or a.ValueMetadataEntriesGetKind(entries, positions[0]) != self.srcloc_metadata_kind):
+                self.reject("x86 pointer rotate requires only the original srcloc attachment")
+            md = a.ValueMetadataEntriesGetMetadata(entries, positions[0])
+            site = self.register_source_location(md, "x86 pointer rotate")
+            if (site["storage"] != "uniqued" or len(site["operands"]) != 1
+                    or site["operands"][0]["width"] != 64):
+                self.reject("x86 pointer rotate requires a uniqued i64 srcloc")
+            self.rotate_locations[value] = int(site["operands"][0]["bits"])
+        finally:
+            if entries:
+                a.DisposeValueMetadataEntries(entries)
+
+    def pointer_rotate(self, value, callee, args, instructions):
+        self.pointer_rotate_contract(value, callee)
+        if len(args) != 1 or args[0]["kind"] != "value":
+            self.reject("x86 pointer rotate requires an SSA value")
+        self.x86_rotates.append({
+            "profile": "x86_64_linux_rol17_ptr_v1",
+            "site": {k: self.source_sites[value][k] for k in ("function", "block", "source_instruction")},
+            "instruction": len(instructions), "input": args[0]["id"], "result": self.values[value],
+            "srcloc": self.rotate_locations[value]})
+        ty = self.integer_type(64)
+        def binary(kind, lhs, rhs):
+            return self.synthetic({"op":"binary", "kind":kind, "lhs":lhs, "rhs":rhs, "flags":[]}, ty, instructions)
+        integer = self.synthetic({"op":"cast", "kind":"ptr_to_int", "value":args[0]}, ty, instructions)
+        stable = self.synthetic({"op":"freeze", "value":integer}, ty, instructions)
+        left = binary("shl", stable, self.literal(17))
+        right = binary("l_shr", stable, self.literal(47))
+        return {"op":"cast", "kind":"int_to_ptr", "value":binary("or", left, right)}
 
     def fp_register_barrier_shape(self, value, callee):
         a = self.a
@@ -2243,6 +2334,8 @@ class Importer:
                 if kind == self.diassign_metadata_kind:
                     self.debug_assignment_attachment(value, a.ValueMetadataEntriesGetMetadata(entries, i), global_value)
                     continue
+                if kind == self.srcloc_metadata_kind and value in self.rotate_locations:
+                    continue
                 if kind == self.srcloc_metadata_kind and self.linux_syscall_profile is not None:
                     if (global_value or a.GetInstructionOpcode(value) != 45
                             or not a.IsAInlineAsm(a.GetCalledValue(value))):
@@ -2253,7 +2346,7 @@ class Importer:
                         and a.GetInstructionOpcode(value) == 45
                         and a.IsAInlineAsm(a.GetCalledValue(value))
                         and self.fp_register_barrier_shape(value, a.GetCalledValue(value))):
-                    self.fp_srcloc[value] = self.fp_source_location(a.ValueMetadataEntriesGetMetadata(entries, i))
+                    self.fp_srcloc[value] = self.register_source_location(a.ValueMetadataEntriesGetMetadata(entries, i))
                     continue
                 if kind == self.noundef_metadata_kind:
                     if global_value or a.GetInstructionOpcode(value) != 27:
@@ -3235,8 +3328,54 @@ class Importer:
             mask.append(None if lane == poison else lane)
         return mask
 
+    def x86_fs_load64(self, value):
+        """One fixed AS257 read. Never convert a segmented pointer to an AS0 address."""
+        a = self.a
+        ptr = a.GetOperand(value, 0)
+        function = a.GetBasicBlockParent(a.GetInstructionParent(value))
+        abi = self.source_abi_witness(function)
+        layout = (a.GetDataLayoutStr(self.module) or b"").decode()
+        if (a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu"
+                or layout != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                or self.linux_syscall_profile is not None or self.tls_profile is not None
+                or abi not in (None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})
+                or a.GetVolatile(value) or a.GetOrdering(value)
+                or a.GetTypeKind(a.TypeOf(value)) != 8 or a.GetIntTypeWidth(a.TypeOf(value)) != 64
+                or not a.IsAConstantExpr(ptr) or a.GetConstOpcode(ptr) != 40 or a.GetNumOperands(ptr) != 1):
+            self.reject("unsupported pointer address space 257 for this x86 FS read profile")
+        allowed = {a.GetMDKindIDInContext(self.context, name, len(name)) for name in (b"dbg", b"tbaa")}
+        count = S()
+        entries = a.InstructionGetAllMetadataOtherThanDebugLoc(value, C.byref(count))
+        try:
+            if any(a.ValueMetadataEntriesGetKind(entries, i) not in allowed for i in range(count.value)):
+                self.reject("unexpected metadata on x86 FS read")
+        finally:
+            if entries:
+                a.DisposeValueMetadataEntries(entries)
+        raw = a.GetOperand(ptr, 0)
+        if not a.IsAConstantInt(raw) or a.GetIntTypeWidth(a.TypeOf(raw)) != 64:
+            self.reject("x86 FS reads require a fixed i64 byte displacement")
+        offset, alignment = a.ConstIntGetZExtValue(raw), self.instruction_alignment(value)
+        if (not 0 < offset <= 0x7fffffff or offset % 8
+                or alignment not in (1, 2, 4, 8, 16) or offset % alignment):
+            self.reject("unsupported x86 FS displacement or alignment")
+        site = self.source_sites[value]
+        if site["instruction"] != site["source_instruction"]:
+            self.reject("x86 FS read requires an unchanged source instruction ordinal")
+        self.x86_fs_reads.append({
+            "profile": "x86_64_linux_fs_load64_v1", "result": self.values[value],
+            "site": {key: site[key] for key in ("function", "block", "source_instruction")},
+            "instruction": site["instruction"], "offset": offset, "alignment": alignment})
+        self.refinements.add(
+            "x86_64_linux_fs_load64_v1: plain i64 AS257 constant displacement read from current FS base. "
+            "Requires an initialized 16-byte aligned thread context and readable storage at each source site. "
+            "Thread provider, fault behavior and execution remain unqualified.")
+        return {"op": "x86_fs_load64", "offset": offset, "alignment": alignment}
+
     def instruction(self, value, instructions):
         a, opcode = self.a, self.a.GetInstructionOpcode(value)
+        if opcode == 45 and a.IsAInlineAsm(a.GetCalledValue(value)) and self.pointer_rotate_candidate(value, a.GetCalledValue(value)):
+            self.pointer_rotate_contract(value, a.GetCalledValue(value))
         self.metadata(value)
         fabs_call = (opcode == 45 and a.IsAFunction(a.GetCalledValue(value))
                      and a.name(a.GetCalledValue(value)) in self.FLOAT_ABS_INTRINSICS)
@@ -3363,7 +3502,9 @@ class Importer:
             memory_type = a.TypeOf(value) if opcode == 27 else a.TypeOf(a.GetOperand(value, 0))
             if a.GetTypeKind(memory_type) == 13 and (a.GetOrdering(value) or a.GetVolatile(value)):
                 self.reject("volatile/atomic vector memory requires an explicit supported effect realization")
-            if a.GetOrdering(value):
+            if opcode == 27 and a.GetPointerAddressSpace(a.TypeOf(a.GetOperand(value, 0))) == 257:
+                operation = self.x86_fs_load64(value)
+            elif a.GetOrdering(value):
                 operation = self.atomic_operation(value, opcode)
             elif opcode == 27:
                 operation = {"op": "load", "pointer": operand(0), "alignment": self.instruction_alignment(value), "volatile": bool(a.GetVolatile(value))}
@@ -3420,7 +3561,9 @@ class Importer:
                     [self.operand(a.GetOperand(value, i)) for i in range(2 if intrinsic in self.CONSTRAINED_MUL_INTRINSICS else a.GetNumArgOperands(value))])
             if intrinsic:
                 self.intrinsic_signature(intrinsic, signature)
-            if a.IsAInlineAsm(callee) and self.linux_syscall_profile is not None:
+            if value in self.rotate_locations:
+                operation = self.pointer_rotate(value, callee, args, instructions)
+            elif a.IsAInlineAsm(callee) and self.linux_syscall_profile is not None:
                 operation = self.linux_syscall(value, callee, signature, args)
             elif a.IsAInlineAsm(callee):
                 operation = self.fp_register_barrier(value, callee, signature, args)
@@ -4120,6 +4263,18 @@ class Importer:
                                    "referenced_comdat_count": len(self.comdats),
                                    "noalias_metadata_source": [],
                                    "refinements": sorted(self.refinements)}}
+            if self.x86_fs_reads:
+                if target.get("strict_fp_profile") not in (None, "integer_only_v1"):
+                    self.reject("unsupported x86 FS mixed FP profile")
+                result["provenance"]["x86_fs_reads"] = self.x86_fs_reads
+            if self.x86_rotates:
+                if len(self.x86_rotates) != len(self.rotate_locations) or target.get("strict_fp_profile") != "integer_only_v1":
+                    self.reject("incomplete x86 pointer rotate inventory or mixed profile")
+                result["provenance"]["x86_pointer_rotates"] = self.x86_rotates
+                result["provenance"]["refinements"] = sorted({
+                    row.replace("or inline assembly admitted", "or executable inline assembly admitted")
+                    for row in self.refinements} | {
+                    "x86_64_linux_rol17_ptr_v1: exact tied AS0 pointer register rotation by 17 bits. One stable permitted undef/poison refinement under llvm_defined_behavior_v1. No memory or floating operation. Declared clobbers permit loss of arithmetic flags, but no source operation reads them. Preserve DF and FP status. No arbitrary machine code or address-space conversion."})
             if module_symbols is not None:
                 validate_elf_module_symbols(module_symbols, result)
                 result["elf_module_symbols"] = module_symbols

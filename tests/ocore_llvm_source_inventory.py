@@ -260,7 +260,7 @@ class Reader:
                 raise InventoryMismatch("sspstrong does not support typed ABI storage")
         return signature
 
-    def stack_policy(self, function, instructions, call=False):
+    def stack_policy(self, function, instructions, call=False, *, rotates=()):
         requirements, sizes = [], []
         for attr in self.slot_attributes(function, 0xffffffff, call):
             if self.IsEnumAttribute(attr):
@@ -293,6 +293,8 @@ class Reader:
             if self.IsAAllocaInst(inst) or opcode in (4, 5, 67):
                 raise InventoryMismatch("unsupported sspstrong storage or transfer")
             if opcode == 45:
+                if inst in rotates:  # Exact register contract already checked.
+                    continue
                 callee = self.GetCalledValue(inst)
                 if (not self.IsAFunction(callee) or self.GetIntrinsicID(callee)
                         or self.GetPointerAddressSpace(self.TypeOf(callee))
@@ -886,6 +888,9 @@ class Reader:
                 "result_type":result, "operation":operation}
 
     def linux_syscall_site(self, instruction, callee, function, block, ordinal, values):
+        return self.inline_site(instruction, callee, function, block, ordinal, values)
+
+    def inline_site(self, instruction, callee, function, block, ordinal, values, *, rotate=False):
         # Independent CAPI inventory. No production recognizer, operation schema
         # classifier, source extractor or code generator is imported here.
         def bytes_(getter):
@@ -895,6 +900,8 @@ class Reader:
         attributes, constant_ranges = [], []
         names = {self.GetEnumAttributeKindForName(name.encode(), len(name)): name
                  for name in ("nounwind", "strictfp", "noundef")}
+        if rotate:
+            names[self.GetEnumAttributeKindForName(b"memory", 6)] = "memory"
         count = self.GetNumArgOperands(instruction)
         for slot in [0, *range(1, count+1), 0xffffffff]:
             number = self.GetCallSiteAttributeCount(instruction, slot)
@@ -918,12 +925,17 @@ class Reader:
         metadata = None
         try:
             for index in range(attachment_count.value):
-                if self.ValueMetadataEntriesGetKind(attachments,index) == kind:
+                key = self.ValueMetadataEntriesGetKind(attachments,index)
+                if rotate and key not in {kind, self.GetMDKindIDInContext(self.context, b"dbg", 3)}:
+                    raise InventoryMismatch("unexpected x86 rotate attachment")
+                if key == kind:
                     if metadata is not None:
                         raise InventoryMismatch("duplicate contextual srcloc attachment")
                     metadata = self.ValueMetadataEntriesGetMetadata(attachments,index)
         finally:
             if attachments: self.DisposeValueMetadataEntries(attachments)
+        if rotate and (not metadata or self.GetMetadataKind(metadata) != 4):
+            raise InventoryMismatch("x86 rotate requires srcloc MDTuple")
         node = self.MetadataAsValue(self.context,metadata) if metadata else None
         location = None
         if node:
@@ -959,6 +971,67 @@ class Reader:
                 "extension_attributes":self.extension_vectors(instruction,call=True),
                 "args":[self.operand(self.GetOperand(instruction,index),values) for index in range(count)],
                 "result_id":values[instruction],"result_type":self.shape(self.TypeOf(instruction))}
+
+    def fs_source(self, function, inst, position, values):
+        """Validate the independently printed, canonical LLVM pointer constant."""
+        text = self.printed(self.GetOperand(inst, 0))
+        match = re.fullmatch(r"ptr addrspace\(257\) inttoptr \(i64 ([1-9][0-9]*) to ptr addrspace\(257\)\)", text)
+        if (not match or self.source_target != "x86_64-unknown-linux-gnu"
+                or self.source_data_layout != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                or self.shape(self.TypeOf(inst)) != {"kind":"int","bits":64}
+                or self.GetVolatile(inst) or self.GetOrdering(inst)):
+            raise InventoryMismatch("unsupported source x86 FS read")
+        if self.source_abi_witness(function) not in (
+                None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}):
+            raise InventoryMismatch("unsupported x86 FS source ABI")
+        allowed = {self.GetMDKindIDInContext(self.context, name, len(name)) for name in (b"dbg", b"tbaa")}
+        count = c.c_size_t()
+        entries = self.InstructionGetAllMetadataOtherThanDebugLoc(inst, c.byref(count))
+        try:
+            if any(self.ValueMetadataEntriesGetKind(entries, i) not in allowed for i in range(count.value)):
+                raise InventoryMismatch("unexpected metadata on source x86 FS read")
+        finally:
+            if entries:
+                self.DisposeValueMetadataEntries(entries)
+        offset, alignment = int(match[1]), self.GetAlignment(inst)
+        if (offset >= 2**31 or offset % 8 or alignment not in (1, 2, 4, 8, 16)
+                or offset % alignment):
+            raise InventoryMismatch("unsupported source x86 FS displacement or alignment")
+        return {"profile": "x86_64_linux_fs_load64_v1", "result": values[inst],
+                "site": {"function": self.name(function), **position},
+                "instruction": position["source_instruction"], "offset": offset, "alignment": alignment}
+
+    def rotate_source(self, function, inst, position, values):
+        callee = self.GetCalledValue(inst)
+        pointer = {"kind":"pointer", "address_space":0}
+        if (self.source_target != "x86_64-unknown-linux-gnu" or self.PointerSize(self.layout) != 8
+                or self.ByteOrder(self.layout) != 1 or self.GetNumOperandBundles(inst)
+                or not self.strict_fp(function) or self.GetNumArgOperands(inst) != 1
+                or self.GetCalledFunctionType(inst) != self.GetInlineAsmFunctionType(callee)
+                or self.GetPointerAddressSpace(self.TypeOf(callee))
+                or self.source_abi_witness(function) not in (
+                    None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})):
+            raise InventoryMismatch("unsupported x86 rotate target or ABI")
+        for token in self.source_data_layout.split("-"):
+            fields = token.split(":")
+            if (re.fullmatch("p0*", fields[0]) and (fields[1] != "64" or len(fields) >= 5 and fields[4] != "64")
+                    or fields[0] == "ni" or token[:1] in "AGP" and token[1:] != "0"):
+                raise InventoryMismatch("unsupported x86 rotate pointer layout")
+        site = self.inline_site(inst, callee, self.name(function), position["block"],
+                                position["source_instruction"], values, rotate=True)
+        location = site["srcloc"]
+        if (bytes(site["assembly"]) != b"rol $$2*8+1, $0"
+                or bytes(site["constraints"]) != b"=r,0,~{dirflag},~{fpsr},~{flags}"
+                or any(site[key] for key in ("side_effects", "align_stack", "dialect", "can_unwind", "calling_convention"))
+                or site["tail_kind"] != 1 or site.get("constant_ranges")
+                or site["attributes"] != [dict(index=0xffffffff, name=k, value=0) for k in ("memory","nounwind","strictfp")]
+                or site["signature"] != dict(kind="function", params=[pointer], result=pointer, variadic=False)
+                or site["result_type"] != pointer or self.GetOperand(inst, 0) not in values
+                or not location or location["storage"] != "uniqued" or len(location["operands"]) != 1
+                or location["operands"][0]["width"] != 64):
+            raise InventoryMismatch("unsupported x86 rotate contract")
+        return dict(profile="x86_64_linux_rol17_ptr_v1", site=site["site"], input=values[self.GetOperand(inst, 0)],
+                    result=site["result_id"], srcloc=int(location["operands"][0]["bits"]))
 
     def fp_register_barrier_site(self, instruction, callee, function, block, ordinal, values):
         # Read genuine LLVM objects independently; no production shape predicate.
@@ -1081,7 +1154,12 @@ class Reader:
                         positions[instruction] = {"block": block_id, "source_instruction": ordinal}
                         if self.GetTypeKind(self.TypeOf(instruction)) != 0:
                             values[instruction] = len(values)
-                policy = self.stack_policy(function, positions)
+                rotates = {inst:self.rotate_source(function, inst, position, values)
+                           for inst, position in positions.items() if self.GetInstructionOpcode(inst) == 45
+                           and self.IsAInlineAsm(self.GetCalledValue(inst)) and self.GetTypeKind(self.TypeOf(inst)) == 12}
+                if rotates:
+                    output.setdefault("x86_pointer_rotates", []).extend(rotates.values())
+                policy = self.stack_policy(function, positions, rotates=rotates)
                 if policy:
                     output.setdefault("stack_protection", []).append(policy)
                 sites, direct_calls, references, indirect, phis, code_sites, control_calls = [], [], set(), [], [], [], []
@@ -1092,6 +1170,14 @@ class Reader:
                 for block_id, block in enumerate(blocks):
                     for ordinal, instruction in enumerate(self.sequence(self.GetFirstInstruction, self.GetNextInstruction, block)):
                         opcode = self.GetInstructionOpcode(instruction)
+                        result_type = self.TypeOf(instruction)
+                        if self.GetTypeKind(result_type) == 12 and self.GetPointerAddressSpace(result_type):
+                            raise InventoryMismatch("unsupported non-default pointer instruction result")
+                        fs_pointer = None
+                        if opcode == 27 and self.GetPointerAddressSpace(self.TypeOf(self.GetOperand(instruction, 0))) == 257:
+                            fs_pointer = self.GetOperand(instruction, 0)
+                            output.setdefault("x86_fs_reads", []).append(
+                                self.fs_source(function, instruction, positions[instruction], values))
                         vector_site = self.vector_site(instruction, values, blocks, block_id)
                         if vector_site is not None:
                             vector_sites.append(vector_site)
@@ -1137,6 +1223,11 @@ class Reader:
                         pending = [self.GetOperand(instruction, index) for index in range(self.GetNumOperands(instruction))]
                         while pending:
                             value = pending.pop()
+                            # A fixed FS load is the sole supported non-AS0 pointer operand.
+                            # Walk nested constant expressions too, before counting symbols.
+                            ty = self.TypeOf(value)
+                            if value != fs_pointer and self.GetTypeKind(ty) == 12 and self.GetPointerAddressSpace(ty):
+                                raise InventoryMismatch("unsupported non-default pointer operand")
                             if self.IsAGlobalVariable(value) or self.IsAFunction(value) or self.IsAGlobalAlias(value):
                                 references.add(self.name(value))
                             elif self.IsABlockAddress(value):
@@ -1169,7 +1260,7 @@ class Reader:
                             self.stack_policy(instruction, (), call=True)
                             output["strict_fp_required"] |= self.strict_fp(instruction, call=True)
                             callee = self.GetCalledValue(instruction)
-                            if self.IsAInlineAsm(callee):
+                            if self.IsAInlineAsm(callee) and instruction not in rotates:
                                 shape = self.shape(self.TypeOf(instruction))
                                 if shape.get("kind") == "float":
                                     fp_register_barriers.append(self.fp_register_barrier_site(instruction, callee, name, block_id, ordinal, values))
@@ -2091,6 +2182,118 @@ def check_fp_register_barrier_sites(original, translated, types):
     return proofs
 
 
+def check_fs_reads(source, module):
+    sites = source.get("x86_fs_reads", [])
+    same = lambda x, y: json.dumps(x, sort_keys=True) == json.dumps(y, sort_keys=True)
+    if not same(sites, module["provenance"].get("x86_fs_reads", [])):
+        raise InventoryMismatch("changed source x86 FS read inventory")
+    target = module["target"]
+    if sites and (target.get("triple") != "x86_64-unknown-linux-gnu"
+                  or target.get("data_layout") != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                  or not same(target.get("pointer_bits"), 64) or target.get("little_endian") is not True
+                  or any(t.get("kind") == "pointer" and not same(t.get("address_space"), 0) for t in module["types"])
+                  or any(target.get(key) is not None for key in ("abi", "tls_profile", "linux_syscall_profile"))
+                  or target.get("strict_fp_profile") not in (None, "integer_only_v1")):
+        raise InventoryMismatch("changed x86 FS read target")
+    reads = [(fn["name"], block["id"], pos, row)
+             for fn in module["functions"] for block in fn["blocks"]
+             for pos, row in enumerate(block["instructions"]) if row["operation"]["op"] == "x86_fs_load64"]
+    if len(sites) != len(reads):
+        raise InventoryMismatch("changed x86 FS read count")
+    for site, (name, block, index, row) in zip(sites, reads):
+        result = row.get("result") or {}
+        ty = result.get("ty")
+        if (not same([name, block, index, result.get("id")],
+                     [site["site"]["function"], site["site"]["block"], site["instruction"], site["result"]])
+                or type(ty) is not int or not 0 <= ty < len(module["types"])
+                or not same(module["types"][ty], {"kind": "int", "bits": 64})
+                or not same(row["operation"], {"op": "x86_fs_load64", "offset": site["offset"],
+                                               "alignment": site["alignment"]})):
+            raise InventoryMismatch("changed x86 FS read instruction")
+
+
+def check_rotate_graphs(source, module):
+    """Require each source result at the end of its exact typed six-node expansion."""
+    witnesses = module["provenance"].get("x86_pointer_rotates", [])
+    sites = source.get("x86_pointer_rotates", [])
+    if not isinstance(witnesses, list) or len(witnesses) != len(sites):
+        raise InventoryMismatch("changed x86 pointer rotate inventory")
+    if sites and (module["target"].get("strict_fp_profile") != "integer_only_v1"
+                  or module["target"].get("linux_syscall_profile") is not None):
+        raise InventoryMismatch("unsupported x86 pointer rotate profile")
+    if not sites:
+        return
+    # Check the JSON representation before using SSA keys or indexing the
+    # type table. Python aliases True/1/1.0 and accepts negative list indices.
+    def index(value, limit=1 << 64):
+        return type(value) is int and 0 <= value < limit
+
+    def default_pointer(value):
+        return value == {"kind":"pointer", "address_space":0} and type(value["address_space"]) is int
+
+    types = module["types"]
+    if not isinstance(types, list):
+        raise InventoryMismatch("invalid x86 pointer rotate type table")
+    covered = {site["site"]["function"] for site in sites}
+    inputs, positions = {}, {}
+    for function in module["functions"]:
+        name = function["name"]
+        if name not in covered:
+            continue
+        signature = function["signature"]
+        if not all(index(ty, len(types)) for ty in [*signature["params"], signature["result"]]):
+            raise InventoryMismatch("invalid x86 pointer rotate signature type index")
+
+        def record(value):
+            if (not isinstance(value, dict) or set(value) != {"id", "ty"} or not index(value["id"])
+                    or not index(value["ty"], len(types))):
+                raise InventoryMismatch("invalid x86 pointer rotate SSA value or type index")
+            key = (name, value["id"])
+            if key in inputs:
+                raise InventoryMismatch("duplicate x86 pointer rotate SSA definition")
+            inputs[key] = types[value["ty"]]
+        for param in function["params"]:
+            record(param)
+        for block in function["blocks"]:
+            if not index(block["id"]):
+                raise InventoryMismatch("invalid x86 pointer rotate block ID")
+            for position, row in enumerate(block["instructions"]):
+                if row.get("result") is not None:
+                    record(row["result"])
+                    positions[name, block["id"], row["result"]["id"]] = (block, position)
+            if block["terminator"].get("result") is not None:
+                record(block["terminator"]["result"])
+    for site, witness in zip(sites, witnesses):
+        name = site["site"]["function"]
+        value = inputs.get((name, site["input"]))
+        if not default_pointer(value):
+            raise InventoryMismatch("x86 pointer rotate input must be a default-space SSA pointer")
+        block, end = positions.get((name, site["site"]["block"], site["result"]), (None, -1))
+        if end < 5:
+            raise InventoryMismatch("missing x86 pointer rotate result")
+        start = end - 5
+        if json.dumps(witness, sort_keys=True) != json.dumps(dict(site, instruction=start), sort_keys=True):
+            raise InventoryMismatch("x86 pointer rotate source identity changed")
+        graph = block["instructions"][start:start+6]
+        results = [row.get("result") for row in graph]
+        if not all(results) or len({r["id"] for r in results}) != 6:
+            raise InventoryMismatch("invalid x86 pointer rotate definitions")
+        ids = [dict(kind="value", id=r["id"]) for r in results]
+        integer = results[0]["ty"]
+        if (any(r["ty"] != integer for r in results[:5]) or types[integer] != {"kind":"int", "bits":64}
+                or type(types[integer]["bits"]) is not int or not default_pointer(types[results[5]["ty"]])):
+            raise InventoryMismatch("x86 pointer rotate type changed")
+        expected = [
+            dict(op="cast", kind="ptr_to_int", value=dict(kind="value", id=site["input"])),
+            dict(op="freeze", value=ids[0]),
+            dict(op="binary", kind="shl", lhs=ids[1], rhs=dict(kind="int", ty=integer, bits="17"), flags=[]),
+            dict(op="binary", kind="l_shr", lhs=ids[1], rhs=dict(kind="int", ty=integer, bits="47"), flags=[]),
+            dict(op="binary", kind="or", lhs=ids[2], rhs=ids[3], flags=[]),
+            dict(op="cast", kind="int_to_ptr", value=ids[4])]
+        if json.dumps([row["operation"] for row in graph], sort_keys=True) != json.dumps(expected, sort_keys=True):
+            raise InventoryMismatch("x86 pointer rotate graph changed")
+
+
 def check_inventory(source, module):
     """Fail closed on a missing or changed source interface/static datum.
 
@@ -2101,6 +2304,8 @@ def check_inventory(source, module):
     def require(condition, message):
         if not condition:
             raise InventoryMismatch(message)
+    check_fs_reads(source, module)
+    check_rotate_graphs(source, module)
     for key in ("x86_branch_protection", "stack_protection"):
         require((key in source) == (key in module)
                 and json.dumps(source.get(key), sort_keys=True) == json.dumps(module.get(key), sort_keys=True),
@@ -2312,12 +2517,17 @@ def check_inventory(source, module):
                                 "ptr_mask", "integer_count_leading_zeros", "integer_abs", "integer_population_count", "vector_reduce_add", "constrained_float_binary"}:
                             require((block["id"], index) in consumed,
                                     f"unaccounted scalar intrinsic operation: {name}")
-                if any(site["name"].startswith("llvm.usub.sat.i")
+                if any(row["site"]["function"] == name for row in source.get("x86_pointer_rotates", [])) or any(
+                       site["name"].startswith("llvm.usub.sat.i")
                        or re.fullmatch(r"llvm\.bswap\.i(?:16|32|48|64|128)", site["name"])
                        or re.fullmatch(r"llvm\.(floor|ceil|trunc)\.f(32|64|128)", site["name"])
                        or funnel_width(site["name"]) is not None
                        for site in original["intrinsic_sites"]):
                     expected_counts = Counter(original["primitive_graph_counts"])
+                    for rotate in source.get("x86_pointer_rotates", []):
+                        if rotate["site"]["function"] == name:
+                            expected_counts.update({"cast:ptr_to_int":1, "freeze":1, "binary:shl":1,
+                                                    "binary:l_shr":1, "binary:or":1, "cast:int_to_ptr":1})
                     expected_counts.update(original["gep_offset_graph_counts"])
                     definitions = {i["result"]["id"]: i for b in translated["blocks"]
                                    for i in b["instructions"] if i.get("result")}

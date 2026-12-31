@@ -375,7 +375,7 @@ fn emit_impl(
         )
         .unwrap();
     }
-    if let Some(requirement) = super::native_platform::requirement(module)? {
+    if let Some(requirement) = super::native_platform::platform_requirement(module)? {
         // Allocated ELF note carries the mandatory external provider interface
         // even when ordinary ELF symbol resolution reports zero UND symbols.
         let payload = serde_json::to_vec(&requirement)
@@ -2841,6 +2841,12 @@ impl<'a> Emitter<'a> {
                         Target::Riscv64UnknownNone => "ra",
                     },
                 );
+            }
+            Operation::X86FsLoad64 { offset, .. } => {
+                if self.target != Target::X86_64UnknownNone {
+                    return Err(error_diagnostic("x86 FS read requires x86-64"));
+                }
+                writeln!(out, "  mov rax, qword ptr fs:[{offset}]").unwrap();
             }
             Operation::ThreadLocalAddress { global } => {
                 // All original access models are retained in IR. This direct

@@ -450,7 +450,7 @@ impl<'a> Prepared<'a> {
                                 prepared.scalar_operand(function_id, arg)?;
                             }
                         }
-                        Operation::LinuxSyscall { .. } => {
+                        Operation::LinuxSyscall { .. } | Operation::X86FsLoad64 { .. } => {
                             return Err(fail("Linux platform effects cannot execute in the scalar reference interpreter"));
                         }
                         Operation::FloatBinary { .. }
@@ -889,6 +889,8 @@ mod tests {
                 noalias_metadata_source: vec![],
                 noalias_metadata_graph_source: None,
                 debug_metadata_source: None,
+                x86_pointer_rotates: vec![],
+                x86_fs_reads: vec![],
                 refinements: vec![],
             },
         }

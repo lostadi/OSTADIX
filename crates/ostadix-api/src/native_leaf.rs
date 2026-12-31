@@ -134,7 +134,7 @@ fn audit(text: &str) -> Result<Audited> {
     // effect footprint, rather than mistaking structural IR validity for purity.
     let module =
         NativeModule::from_json(&module_bytes).map_err(|e| anyhow::anyhow!("{}", e.message))?;
-    if crate::ocore::native_platform::requirement(&module)
+    if crate::ocore::native_platform::platform_requirement(&module)
         .map_err(|e| anyhow::anyhow!(e.message))?
         .is_some()
     {

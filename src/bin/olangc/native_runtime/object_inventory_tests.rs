@@ -2903,6 +2903,43 @@ pub(super) fn linux_platform_module(arch: &str) -> NativeModule {
 }
 
 #[test]
+fn x86_fs_read_needs_reproduction_and_an_unresolved_platform_provider() {
+    let mut m = linux_platform_module("x86_64");
+    m.target.triple = "x86_64-unknown-linux-gnu".into();
+    m.target.data_layout =
+        "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128".into();
+    m.target.linux_syscall_profile = None;
+    m.functions[0].blocks[0].instructions[0].operation =
+        o_lang::ocore::native_ir::Operation::X86FsLoad64 {
+            offset: 48,
+            alignment: 16,
+        };
+    m.provenance.x86_fs_reads = serde_json::from_value(json!([{
+        "profile":"x86_64_linux_fs_load64_v1", "offset":48, "alignment":16,
+        "site":{"function":"f","block":0,"source_instruction":0},
+        "instruction":0,"result":0
+    }]))
+    .unwrap();
+    o_lang::ocore::native_verify::verify(&m).unwrap();
+    assert!(needs_object_reproduction(&m));
+    assert!(object_inventory(&[], "x86_64", &m)
+        .unwrap_err()
+        .to_string()
+        .contains("independent exact object reproduction"));
+    assert!(symbols("unit", &m)
+        .unwrap_err()
+        .to_string()
+        .contains("thread context provider"));
+    let bytes = m.to_json().unwrap();
+    assert!(
+        artifact::Artifact::build("consumer", &"a".repeat(64), &[("unit".into(), bytes)], &[])
+            .unwrap_err()
+            .to_string()
+            .contains("thread context provider")
+    );
+}
+
+#[test]
 fn linux_user_interface_note_is_required_even_with_zero_undefined_elf_symbols() {
     for (machine, arch) in [(62, "x86_64"), (183, "aarch64"), (243, "riscv64")] {
         let module = linux_platform_module(arch);

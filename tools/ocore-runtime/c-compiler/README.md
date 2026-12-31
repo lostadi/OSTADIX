@@ -379,9 +379,24 @@ Read `provider.json` for the program's versioned jump slot, the matching
 libc export and the shared `stdlib/cxa_atexit.os` build. The probe copies
 the configured build before invoking Make. It retains each target's
 compiler commands, dependencies and diagnostics. Exit 1 (`BLOCKED`)
-means a source or import rejection. Exit 2 means the probe could not
+means a source, import or recognized native verification rejection.
+Exit 2 means the probe could not
 validate its inputs or results. Exit 0 requires independent readmission
 of all three selected units.
+
+The provider needs a 64-bit read at byte offset 48 from the current
+x86-64 Linux thread's FS base. LLVM spells this as address space 257.
+O-core keeps the read ordered and records the required thread context
+in the object. The graph and kernel paths refuse an unresolved context.
+The separate register rotation uses the original pointer bits. The
+compiler tests for the FS read inspect objects without accessing a
+running thread's guard.
+
+The [later compiler check](../validation/x86-fs-read-20261231.json)
+replays the two retained x86-64 inputs. LLVM import now succeeds, then
+the native verifier rejects the protected control flow. The probe checks
+the original parser, input, diagnostic and absence of a published module
+before classifying that result as blocked.
 
 The [six recorded probes](../validation/atexit-providers-20261231.json)
 remain blocked. The x86-64 importer rejects a call in the protected

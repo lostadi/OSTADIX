@@ -1861,6 +1861,8 @@ mod tests {
                 noalias_metadata_source: vec![],
                 noalias_metadata_graph_source: None,
                 debug_metadata_source: None,
+                x86_pointer_rotates: vec![],
+                x86_fs_reads: vec![],
                 refinements: vec![],
             },
         }

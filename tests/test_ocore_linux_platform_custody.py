@@ -32,6 +32,18 @@ class LinuxPlatformCustodyTests(unittest.TestCase):
             with self.subTest(record=record),self.assertRaisesRegex(ValueError,'platform|inspected'):
                 codec.require_kernel_platform_record(record)
 
+    def test_raw_and_embedded_fs_reads_require_a_linux_thread_provider(self):
+        instruction = {"operation": {"op":"x86_fs_load64", "offset":48, "alignment":16}}
+        source = {"profile":"x86_64_linux_fs_load64_v1"}
+        module = {"format":"ocore-native-module-v1",
+                  "functions":[{"blocks":[{"instructions":[instruction]}]}]}
+        for record in (module, {"modules":[{"native_ir":json.dumps(module)}]},
+                       {"provenance":{"x86_fs_reads":[source]}}, {"x86_fs_reads":None},
+                       {"schema":"ocore.x86-fs-thread-context/v1"}, source):
+            with self.subTest(record=record), self.assertRaisesRegex(ValueError, "platform"):
+                codec.require_kernel_platform_record(record)
+        codec.require_kernel_platform_record({"provenance":{"x86_fs_reads":[]}})
+
     def test_linux_triple_alone_and_platform_free_old_components_remain_admissible(self):
         codec.require_kernel_platform_record({'target':{'triple':'aarch64-unknown-linux-musl'},'symbol_inventory':{'closed':True},'modules':[{'native_ir':json.dumps({'format':'ocore-native-module-v1','target':{'triple':'x86_64-unknown-linux-musl'}})}]})
         codec.require_kernel_platform_record({'linux_syscall_profile':None,'required_platform_interfaces':[]})

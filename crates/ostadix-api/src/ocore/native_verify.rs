@@ -2638,6 +2638,142 @@ fn verify_stack_protection(module: &NativeModule) -> Result<()> {
     Ok(())
 }
 
+/// Recheck each source witness against its exact integer expansion. Source
+/// presence and the srcloc value are checked by independent LLVM replay.
+/// Return exactly the straight-line operations eligible for the CET policy.
+/// Ordinary graph verification separately establishes SSA and operand types.
+pub(super) fn verify_x86_pointer_rotates(
+    module: &NativeModule,
+) -> Result<BTreeSet<(&str, BlockId, usize)>> {
+    let mut covered = BTreeSet::new();
+    let sites = &module.provenance.x86_pointer_rotates;
+    if sites.is_empty() {
+        return Ok(covered);
+    }
+    let context = "x86 pointer rotate";
+    if module.target.triple != "x86_64-unknown-linux-gnu"
+        || module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
+        || module.target.linux_syscall_profile.is_some()
+        || !integral_default_64_pointer_profile(module)?
+    {
+        return Err(fail(
+            context,
+            "expected integral 64-bit Linux x86 pointer profile",
+        ));
+    }
+    let mut blocks = HashMap::new();
+    let mut inputs = HashSet::new();
+    for (f, function) in module.functions.iter().enumerate() {
+        // PtrToInt itself accepts other address spaces. The register
+        // profile is defined only for integral default-space inputs.
+        let mut record = |value: &Value| {
+            if matches!(
+                module.types.get(value.ty),
+                Some(Type::Pointer { address_space: 0 })
+            ) {
+                inputs.insert((f, value.id));
+            }
+        };
+        for param in &function.params {
+            record(param);
+        }
+        for (b, block) in function.blocks.iter().enumerate() {
+            for result in block.instructions.iter().filter_map(|i| i.result.as_ref()) {
+                record(result);
+            }
+            if let Terminator::Invoke {
+                result: Some(value),
+                ..
+            } = &block.terminator
+            {
+                record(value);
+            }
+            blocks.insert((function.name.as_str(), block.id), (f, b, function, block));
+        }
+    }
+    let mut previous = None;
+    for witness in sites {
+        let X86PointerRotateProfile::Rol17 = witness.profile;
+        let site = &witness.site;
+        let Some(&(f, b, function, block)) = blocks.get(&(site.function.as_str(), site.block))
+        else {
+            return Err(fail(context, "missing source block"));
+        };
+        if let Some(abi) = &function.source_abi {
+            if abi.target_cpu.as_deref() != Some("x86-64")
+                || abi.target_features.as_deref() != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+            {
+                return Err(fail(context, "unsupported source ABI"));
+            }
+        }
+        let first = witness.instruction;
+        let key = (f, b, site.source_instruction, first);
+        if previous.is_some_and(|(pf, pb, ps, start)| {
+            (f, b) < (pf, pb)
+                || ((f, b) == (pf, pb) && (site.source_instruction <= ps || first < start + 6))
+        }) {
+            return Err(fail(
+                context,
+                "duplicate, overlapping or reordered source sites",
+            ));
+        }
+        previous = Some(key);
+        if let Some(debug) = &module.provenance.debug_metadata_source {
+            let location = debug
+                .functions
+                .get(f)
+                .and_then(|function| function.blocks.get(b))
+                .and_then(|block| block.instructions.get(site.source_instruction));
+            if !matches!(location, Some(row) if row.instruction == first && row.instruction_count == 6
+                    && row.opcode == 45 && row.intrinsic.is_none())
+            {
+                return Err(fail(context, "source instruction span changed"));
+            }
+        }
+        let Some(graph) = block
+            .instructions
+            .get(first..)
+            .and_then(|tail| tail.get(..6))
+        else {
+            return Err(fail(context, "truncated expansion"));
+        };
+        let mut results = Vec::with_capacity(6);
+        for (index, row) in graph.iter().enumerate() {
+            let Some(result) = &row.result else {
+                return Err(fail(context, "missing expansion result"));
+            };
+            if !matches!(
+                (index, module.types.get(result.ty)),
+                (0..=4, Some(Type::Int { bits: 64 }))
+                    | (5, Some(Type::Pointer { address_space: 0 }))
+            ) {
+                return Err(fail(context, "incorrect expansion type"));
+            }
+            results.push(result);
+        }
+        let shift = |index: usize, expected: BinaryOp, amount: &str| {
+            matches!(&graph[index].operation, Operation::Binary {
+                kind, lhs: Operand::Value { id }, rhs: Operand::Int { ty, bits }, flags
+            } if *kind == expected && *id == results[1].id && *ty == results[0].ty && bits == amount && flags.is_empty())
+        };
+        if !matches!(&graph[0].operation, Operation::Cast {kind:CastOp::PtrToInt,value:Operand::Value{id}} if *id == witness.input)
+            || !matches!(&graph[1].operation, Operation::Freeze {value:Operand::Value{id}} if *id == results[0].id)
+            || !shift(2, BinaryOp::Shl, "17")
+            || !shift(3, BinaryOp::LShr, "47")
+            || !matches!(&graph[4].operation, Operation::Binary {kind:BinaryOp::Or,
+                lhs:Operand::Value{id:left},rhs:Operand::Value{id:right},flags}
+                if *left == results[2].id && *right == results[3].id && flags.is_empty())
+            || !matches!(&graph[5].operation, Operation::Cast {kind:CastOp::IntToPtr,value:Operand::Value{id}} if *id == results[4].id)
+            || !inputs.contains(&(f, witness.input))
+            || results[5].id != witness.result
+        {
+            return Err(fail(context, "changed register rotation graph"));
+        }
+        covered.extend((first..first + graph.len()).map(|i| (function.name.as_str(), block.id, i)));
+    }
+    Ok(covered)
+}
+
 /// Validate a complete module before target-specific support checks/emission.
 pub fn verify(module: &NativeModule) -> Result<()> {
     super::native_module_symbols::verify(module)?;
@@ -2840,6 +2976,11 @@ pub fn verify(module: &NativeModule) -> Result<()> {
         v.function(function)?;
     }
     super::native_abi::audit_fast_float_interfaces(module)?;
+    // The x86 CET verifier already checks every rotate before granting
+    // its exact non-branching expansion an exception to the opcode list.
+    if module.x86_branch_protection.is_none() {
+        verify_x86_pointer_rotates(module)?;
+    }
     verify_strict_fp_profile(module)
 }
 
@@ -3098,6 +3239,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::ExtractValue { .. }
                     | Operation::InsertValue { .. }
                     | Operation::Alloca { .. }
+                    | Operation::X86FsLoad64 { .. }
                     | Operation::ThreadLocalAddress { .. }
                     | Operation::Gep { .. }
                     | Operation::PtrMask { .. }
@@ -4318,6 +4460,11 @@ impl<'a> Verifier<'a> {
                 .ok_or_else(|| fail(context, "instruction requires an SSA result"))
         };
         match &instruction.operation {
+            Operation::X86FsLoad64 { .. } => {
+                if !matches!(self.ty(result()?, context)?, Type::Int { bits: 64 }) {
+                    return Err(fail(context, "x86 FS read requires an i64 result"));
+                }
+            }
             Operation::LinuxSyscall {
                 number,
                 arguments,
@@ -5499,6 +5646,7 @@ pub(crate) fn instruction_operands(operation: &Operation) -> Vec<&Operand> {
         | Operation::NoAliasScopeDecl { .. }
         | Operation::AtomicFence { .. }
         | Operation::Alloca { .. }
+        | Operation::X86FsLoad64 { .. }
         | Operation::ThreadLocalAddress { .. } => {
             vec![]
         }
@@ -5975,6 +6123,109 @@ mod tests {
             "expected {text:?}, got {}",
             error.message
         );
+    }
+
+    #[test]
+    fn pointer_rotate_rechecks_tied_operand_width_shifts_target_and_source_order() {
+        let mut m = module();
+        m.target.strict_fp_profile = Some(StrictFpProfile::IntegerOnlyV1);
+        let f = &mut m.functions[0];
+        f.signature.params[0] = 3;
+        f.signature.result = 3;
+        f.params[0].ty = 3;
+        f.blocks = serde_json::from_value(json!([{"id":10, "instructions":[
+            {"result":{"id":8,"ty":2},"operation":{"op":"cast","kind":"ptr_to_int","value":{"kind":"value","id":7}}},
+            {"result":{"id":9,"ty":2},"operation":{"op":"freeze","value":{"kind":"value","id":8}}},
+            {"result":{"id":10,"ty":2},"operation":{"op":"binary","kind":"shl","lhs":{"kind":"value","id":9},"rhs":{"kind":"int","ty":2,"bits":"17"},"flags":[]}},
+            {"result":{"id":11,"ty":2},"operation":{"op":"binary","kind":"l_shr","lhs":{"kind":"value","id":9},"rhs":{"kind":"int","ty":2,"bits":"47"},"flags":[]}},
+            {"result":{"id":12,"ty":2},"operation":{"op":"binary","kind":"or","lhs":{"kind":"value","id":10},"rhs":{"kind":"value","id":11},"flags":[]}},
+            {"result":{"id":13,"ty":3},"operation":{"op":"cast","kind":"int_to_ptr","value":{"kind":"value","id":12}}}],
+            "terminator":{"op":"return","value":{"kind":"value","id":13}}}])).unwrap();
+        let witness = X86PointerRotate {
+            profile: X86PointerRotateProfile::Rol17,
+            site: LlvmMetadataSourceSite {
+                function: "choose".into(),
+                block: 10,
+                source_instruction: 0,
+            },
+            instruction: 0,
+            input: 7,
+            result: 13,
+            srcloc: 19,
+        };
+        m.provenance.x86_pointer_rotates.push(witness.clone());
+        verify(&m).unwrap();
+        let mut bad = m.clone();
+        bad.types.push(Type::Pointer { address_space: 1 });
+        bad.functions[0].signature.params[0] = 5;
+        bad.functions[0].params[0].ty = 5;
+        rejects(&bad, "changed register rotation graph");
+        let mut bad = m.clone();
+        bad.types.push(Type::Pointer { address_space: 1 });
+        let f = &mut bad.functions[0];
+        f.signature.params[0] = 2;
+        f.params[0].ty = 2;
+        let graph = &mut f.blocks[0].instructions;
+        graph.insert(
+            0,
+            serde_json::from_value(json!({"result":{"id":6,"ty":5},
+            "operation":{"op":"cast","kind":"int_to_ptr","value":{"kind":"value","id":7}}}))
+            .unwrap(),
+        );
+        graph[1].operation = Operation::Cast {
+            kind: CastOp::PtrToInt,
+            value: value(6),
+        };
+        let rotate = &mut bad.provenance.x86_pointer_rotates[0];
+        rotate.instruction = 1;
+        rotate.site.source_instruction = 1;
+        rotate.input = 6;
+        rejects(&bad, "changed register rotation graph");
+        let mut cet = m.clone();
+        cet.x86_branch_protection = Some(X86BranchProtection {
+            cf_protection_branch: 1,
+            cf_protection_return: 1,
+        });
+        verify(&cet).unwrap();
+        let mut bad = cet.clone();
+        bad.provenance.x86_pointer_rotates.clear();
+        rejects(&bad, "expected nonvolatile loads");
+        let mut bad = cet.clone();
+        bad.functions[0].blocks[0].instructions[0].operation = Operation::Freeze {
+            value: integer(2, 0),
+        };
+        rejects(&bad, "changed register rotation graph");
+        let mut bad = cet;
+        bad.functions[0].blocks[0].instructions.push(
+            serde_json::from_value(json!({"result":{"id":14,"ty":3},
+            "operation":{"op":"freeze","value":{"kind":"value","id":13}}}))
+            .unwrap(),
+        );
+        rejects(&bad, "expected nonvolatile loads");
+        let mut bad = m.clone();
+        bad.provenance.x86_pointer_rotates.push(witness);
+        rejects(&bad, "duplicate, overlapping");
+        for slot in [2, 3] {
+            let mut bad = m.clone();
+            let Operation::Binary {
+                rhs: Operand::Int { bits, .. },
+                ..
+            } = &mut bad.functions[0].blocks[0].instructions[slot].operation
+            else {
+                unreachable!()
+            };
+            *bits = "1".into();
+            rejects(&bad, "changed register rotation graph");
+        }
+        let mut bad = m.clone();
+        bad.provenance.x86_pointer_rotates[0].input = 1;
+        rejects(&bad, "changed register rotation graph");
+        let mut bad = m.clone();
+        bad.provenance.x86_pointer_rotates[0].instruction = usize::MAX;
+        rejects(&bad, "truncated expansion");
+        let mut bad = m;
+        bad.target.strict_fp_profile = None;
+        rejects(&bad, "expected integral 64-bit");
     }
 
     #[test]

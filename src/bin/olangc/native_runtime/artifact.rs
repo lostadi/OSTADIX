@@ -53,6 +53,9 @@ impl EmbeddedModule {
                 error.message
             )
         })?;
+        if module.has_x86_fs_reads() {
+            bail!("complete artifact requires a verified Linux FS thread context provider");
+        }
         if module.has_declaration_sections() {
             bail!("complete artifact requires verified provider placement for every declaration section");
         }

@@ -940,6 +940,9 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
 fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     o_lang::ocore::native_verify::verify(module)
         .context("symbol contracts require a verified owned NativeModule")?;
+    if module.has_x86_fs_reads() {
+        bail!("symbol closure requires a verified Linux FS thread context provider");
+    }
     if module.has_declaration_sections() {
         bail!("symbol closure requires verified provider placement for every declaration section");
     }
@@ -1240,6 +1243,7 @@ fn function_uses(
                     operand(on_false);
                 }
                 Operation::Trap {}
+                | Operation::X86FsLoad64 { .. }
                 | Operation::Alloca { .. }
                 | Operation::AtomicFence { .. }
                 | Operation::NoAliasScopeDecl { .. } => {}
@@ -2075,6 +2079,7 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
     module.has_nonlocal_control_effects()
+        || module.has_x86_fs_reads()
         || module.has_declaration_sections()
         || module.elf_module_symbols.is_some()
         || module.aarch64_branch_protection.is_some()
@@ -2215,7 +2220,7 @@ fn object_inventory_with_reproduction(
             stride: u64_at(offset + 56)?,
         });
     }
-    let linux_requirement = o_lang::ocore::native_platform::requirement(module)
+    let linux_requirement = o_lang::ocore::native_platform::platform_requirement(module)
         .map_err(|e| anyhow::anyhow!(e.message))?;
     let expected_platform_note = linux_requirement
         .as_ref()
@@ -3892,7 +3897,7 @@ fn lower_held_capture_with_compiler(
             // This exact-file inventory grants no provider or frame admission.
             record["nonlocal_control_requirements"] =
                 serde_json::to_value(control_inventory::collect(id, &imported_bytes)?)?;
-            if let Some(requirement) = o_lang::ocore::native_platform::requirement(&module)
+            if let Some(requirement) = o_lang::ocore::native_platform::platform_requirement(&module)
                 .map_err(|e| anyhow::anyhow!(e.message))?
             {
                 record["required_platform_interfaces"] = json!([requirement]);

@@ -1,0 +1,1014 @@
+{
+  "schema": "ostadix.x86-fs-read/v1",
+  "source_base": "58a0bb7b2d3873678c8c66b6c5e5184ac40c12d5",
+  "integration_tree_excluding_this_record": "a35a868ed068ffc648900d20c95a4e22c105c5f5",
+  "scope": "The two retained x86-64 glibc callback registration inputs pass LLVM import after the register rotation and fixed FS load changes. Native verification still rejects the protected control flow at this checkpoint. The thread context and providers remain unresolved.",
+  "commands": [
+    "OCORE_TEST_REQUIRE_ALL_ISAS=1 python3 -B -m unittest tests.test_ocore_llvm_pointer_rotate tests.test_ocore_llvm_x86_fs tests.test_ocore_linux_platform_custody",
+    "python3 -IBO tools/ocore-runtime/c-compiler/test_probe_cxa_atexit.py -v",
+    "ocorec INPUT.ll --input-kind llvm-ir --target x86_64-unknown-none --emit mir --llvm-library LLVM_LIBRARY --llvm-sha256 LLVM_SHA256 -o OUTPUT.json"
+  ],
+  "rotate": {
+    "inputs": 1159,
+    "reference_and_owned_sha256": "405d723db6fc514b0c5079227bd5f2eb68ffe0b8b06d70152f15bf948e7b611c",
+    "changed_reference_sha256": "53fd33ed2e7718748a0bc8d4c5aea654db1447c5547cea031067ae9d04137a24",
+    "test": {
+      "sha256": "6c26ba2adf4ad1930920bf74c4f6ef05ae022b3697d1e249ce69e1521b6d6aa0",
+      "bytes": 14855
+    },
+    "execution": "Native x86-64 Linux. The fixture checks the rotated bits, floating-point control and status and the direction flag. A different rotation diverges. A foreign ELF is refused."
+  },
+  "fs": {
+    "test": {
+      "sha256": "87246f0500edbc59e576aef3e8c7fe3e6b0e5386e286e2b9e6dbe45ed91b3909",
+      "bytes": 10937
+    },
+    "input": {
+      "sha256": "4a66b083bb1e98f27ddd8c114bf95a1c7ffb190be20d201fd608e758859cdf92",
+      "bytes": 377
+    },
+    "module": {
+      "sha256": "6ff05c84d9ae58f3cf329a0deaa13ab02404b03737d3097fff7a368f17a8095f",
+      "bytes": 4985
+    },
+    "object": {
+      "sha256": "4e23b3454dcd001c8ea1a0275e23df2a5844cbb15f764b14977cd8f705c80bc6",
+      "bytes": 1512
+    },
+    "byte_offsets": [
+      48,
+      56
+    ],
+    "address_space": 257,
+    "object_executed": false,
+    "provider_qualified": false
+  },
+  "checks": {
+    "focused": 37,
+    "hosted_compiler_controls": 200,
+    "provider_probe_controls_included": 9
+  },
+  "pipelines": {
+    "rotate_only": {
+      "compiler_source_tree": "bcce2cc7d8411b0b46a040977edeee32e6b1eee5",
+      "native_tests": 790,
+      "native_ignored": 3,
+      "olangc_tests": 467,
+      "olangc_ignored": 1,
+      "ocorec_tests": 17,
+      "cpython_token": {
+        "own_object": {
+          "sha256": "7dbc6e8a7d09e9dae57707cee8d3f0d671bc7467a1a9d8f8fc8b87594a6bdace",
+          "bytes": 10288
+        },
+        "original": {
+          "sha256": "41f83f84ff12d36f43ad59b3a2f92fa3f9723a65415538ce8c6490a35a0e7985",
+          "bytes": 10992
+        },
+        "output": "OCORE-CPYTHON-TOKEN digest=ca50f3d7524d5a30 byte_cases=16843008 edge_cases=12719",
+        "negative_exit_code": 11
+      },
+      "replay": {
+        "chibicc": {
+          "input": {
+            "sha256": "523fbdf08de4a293c999c98776be98c3c044ba0aeefdc834640394d8f203aa73",
+            "bytes": 49905
+          },
+          "exit_code": 1,
+          "diagnostic": "cause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__internal_atexit\", \"message\": \"unsupported pointer address space 257\"}}",
+          "stderr": {
+            "sha256": "59ef0bad583b1bff4a1712e553e37ffbe89426446746e4b7f814db98d5878af6",
+            "bytes": 299
+          },
+          "mir_published": false,
+          "stage": "import",
+          "complete_llvm_import": false
+        },
+        "chibicc-signed": {
+          "input": {
+            "sha256": "d88b5f38232f6a40fb3a378f2d550543c97aba07b6481f3ebf663cb94e037afb",
+            "bytes": 49905
+          },
+          "exit_code": 1,
+          "diagnostic": "cause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__internal_atexit\", \"message\": \"unsupported pointer address space 257\"}}",
+          "stderr": {
+            "sha256": "59ef0bad583b1bff4a1712e553e37ffbe89426446746e4b7f814db98d5878af6",
+            "bytes": 299
+          },
+          "mir_published": false,
+          "stage": "import",
+          "complete_llvm_import": false
+        }
+      },
+      "host": {
+        "isa": "x86_64",
+        "kernel": "7.0.14-38-ostadix-native",
+        "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+      },
+      "tools": {
+        "olangc": {
+          "sha256": "db7bb5a60356cc6a86fac296e6fecd6bfbd3ddf9fab493a223f3cfa71e18a75c",
+          "bytes": 83843184
+        },
+        "ocorec": {
+          "sha256": "4bfac4c0b6f6651388b064f8a64a049df382592a30fe87566837a63fec75cfec",
+          "bytes": 42642632
+        },
+        "llvm_library": {
+          "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+          "bytes": 199494192
+        },
+        "inventory_helper": {
+          "sha256": "3daade998a4754422093056424c71e591bd1e0e79d4a10b22160de23d34474c6",
+          "bytes": 179165
+        },
+        "capture_verifier": {
+          "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+          "bytes": 405487
+        },
+        "nm": {
+          "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+          "bytes": 54115048
+        },
+        "dis": {
+          "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+          "bytes": 4875816
+        },
+        "lld": {
+          "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+          "bytes": 200250304
+        },
+        "qemu_aarch64": {
+          "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+          "bytes": 7108312
+        },
+        "qemu_riscv64": {
+          "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+          "bytes": 4669656
+        },
+        "ar": {
+          "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+          "bytes": 52390304
+        },
+        "ranlib": {
+          "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+          "bytes": 52390304
+        },
+        "cc": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cc_aarch64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cc_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cxx": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cxx_aarch64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cxx_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "sysroot_manifest": {
+          "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+          "bytes": 548307
+        }
+      },
+      "inspected": 156,
+      "independently_checked_bodies": 156,
+      "green_units": 153,
+      "runs": {
+        "lua": {
+          "upstream": "https://github.com/lua/lua.git",
+          "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+          "recipe": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+          "status": "RED",
+          "exit_code": 1,
+          "report": {
+            "sha256": "b9fa4cec6c7b3c2abfd0c18a26e26acb54b3dd9fa64d4c12e4e8e5aefc4a2a98",
+            "bytes": 2559665
+          },
+          "command_count": 620,
+          "profile": {
+            "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+            "bytes": 11543
+          },
+          "targets": {
+            "riscv64-lp64d": {
+              "capture": {
+                "sha256": "05126b4ecf945f486734c36c8fe086c6e6b1b5ca882c0a7e7a574a01c8491794",
+                "bytes": 6648547
+              },
+              "lowering": {
+                "sha256": "d876de17bb185237e39d516cabae0d666179640229111afac43d4a8ff0c10443",
+                "bytes": 32462432
+              },
+              "recorded_units": 34,
+              "checked_bodies": 34,
+              "green_units": 33,
+              "source_stderr": {
+                "sha256": "e1a031fb833af4408784f14c8379f076313d7c2ad3655f05e94cc0c906b468bf",
+                "bytes": 710
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit b7036e2f060e4ec2bc63f85f116eb71c:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "all_original_units_independently_checked",
+                "ordered_olangc_object_inputs",
+                "emitted_object_symbol_inventory",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "x86_64-sysv": {
+              "capture": {
+                "sha256": "23be41c51dc7665b095c68985fd46b7853099962360442eaac1a2af7bd3a289e",
+                "bytes": 9466539
+              },
+              "lowering": {
+                "sha256": "1dd154325251a6686000765dfe83a8a45009e3c7d3f1983011b978b487cbb117",
+                "bytes": 27880258
+              },
+              "recorded_units": 34,
+              "checked_bodies": 34,
+              "green_units": 33,
+              "source_stderr": {
+                "sha256": "18bfc4ec21f35dc3b346953de920c13dbf5e046534b70c22f7120d49ab2392c2",
+                "bytes": 710
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 5ef513dc85ea41ec9738b3a495a00c8a:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "all_original_units_independently_checked",
+                "ordered_olangc_object_inputs",
+                "emitted_object_symbol_inventory",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "aarch64-aapcs64": {
+              "capture": {
+                "sha256": "547ccc30b5226f12191876995bd66a14237fb641a582865cb90c011b6059d5ba",
+                "bytes": 7579052
+              },
+              "lowering": {
+                "sha256": "e2d3e1a95ba089679c89a9f85cd5852326042d9bc0d7c9e2f6d9050d140efb8c",
+                "bytes": 28215035
+              },
+              "recorded_units": 34,
+              "checked_bodies": 34,
+              "green_units": 33,
+              "source_stderr": {
+                "sha256": "1c1bda16e57538cc14b663a63761ea12785a82eece828097af6640f36005e322",
+                "bytes": 710
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit c4fef56ef59d4ea9bfe2be33bb0ac546:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "all_original_units_independently_checked",
+                "ordered_olangc_object_inputs",
+                "emitted_object_symbol_inventory",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            }
+          },
+          "hosted": {
+            "matched_pairs": 3,
+            "checks_per_target": 8,
+            "status": "HOSTED_MATCH",
+            "comparison": {
+              "sha256": "28ef69fe105d81911c7d4987ddf94b950c5b37e576fcfee3097c7a814de339c6",
+              "bytes": 243051
+            }
+          }
+        },
+        "chibicc": {
+          "upstream": "https://github.com/rui314/chibicc.git",
+          "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+          "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+          "status": "RED",
+          "exit_code": 1,
+          "report": {
+            "sha256": "b4e2cfb00dc75e921f72e55c463abc04b06c9cabad6ea6d5773ee88a5fd352f3",
+            "bytes": 1066825
+          },
+          "command_count": 205,
+          "profile": {
+            "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+            "bytes": 4454
+          },
+          "targets": {
+            "riscv64-lp64d": {
+              "capture": {
+                "sha256": "627540b10279594242b7daabf7dca22d01d889b52eab1b7ee88e2a4e31c6ce10",
+                "bytes": 1524310
+              },
+              "lowering": {
+                "sha256": "fb50de9fcb0638eb9c5f9f45b40f2612cd9dee720956e4bffdce15bc92a00861",
+                "bytes": 17077829
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "f0bf3625efeb7a5c7761d77138b23a761f19b565ecd8bf4b66c7a598da7ff406",
+                "bytes": 506
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "x86_64-sysv": {
+              "capture": {
+                "sha256": "53525850c43a0071e5bd66068e0dd9b959754ecae4e22442d793635e9fb4ab92",
+                "bytes": 4936257
+              },
+              "lowering": {
+                "sha256": "806085b1908b3054f86a4f5c24563631f8f7e6e4c2f0c6b4f6d2da485aae1e93",
+                "bytes": 15795428
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "4f0fb7d47ef40202ad8f9f22ae15b627bf01dc5b1806af7d6d20ee348c8ecd2b",
+                "bytes": 506
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "aarch64-aapcs64": {
+              "capture": {
+                "sha256": "c40981bea488c6fd2953c15b1d0586aa6e570f23c0856a1cf3895faf1b5e3d65",
+                "bytes": 2523035
+              },
+              "lowering": {
+                "sha256": "e37423ca96bf2ede7349506eb520c6a1d95c25bbcf7150b0928a885bff46ef45",
+                "bytes": 15936542
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "7d5e470d9c91a4d6af6f06b99ebba5a79948ca77cf2318076cfce6cbfa482216",
+                "bytes": 506
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            }
+          },
+          "hosted": {
+            "cases": 450,
+            "differences": 24,
+            "differing_inputs": [
+              "test/constexpr.c",
+              "test/literal.c",
+              "test/string.c",
+              "test/unicode.c",
+              "tokenize.c",
+              "unicode.c"
+            ],
+            "status": "FAILED",
+            "comparison": {
+              "sha256": "ec332490a31ea614a0c9259da4c1435cb6f8c2abc0850bb0b920458f7015a7c1",
+              "bytes": 1393931
+            }
+          }
+        },
+        "chibicc-signed": {
+          "upstream": "https://github.com/rui314/chibicc.git",
+          "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+          "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+          "status": "RED",
+          "exit_code": 1,
+          "report": {
+            "sha256": "2956244eee29aeea07a38b63fd3eb2803551e2887973da7643831c2b957c34ca",
+            "bytes": 1080524
+          },
+          "command_count": 205,
+          "profile": {
+            "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+            "bytes": 4454
+          },
+          "targets": {
+            "riscv64-lp64d": {
+              "capture": {
+                "sha256": "4da36b46f1b1be98ae8b08b679a11edd281906436ea25e929b021cb581a8b2e1",
+                "bytes": 1533024
+              },
+              "lowering": {
+                "sha256": "e0f20c17f316d4d45b9bfbe6892f2b31a7cdbff932e8aef0aa77bc6633ab5041",
+                "bytes": 17084247
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "00baca8ac50c607d100e94b0d54e5edcfe1983cb1e67f77d3ed3d35df80a010d",
+                "bytes": 513
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "x86_64-sysv": {
+              "capture": {
+                "sha256": "6cc66f5e0a4e927860e8c69d90fb46323ce7d57c709c6cdc6aacab3e79d5676f",
+                "bytes": 4960264
+              },
+              "lowering": {
+                "sha256": "5daa6368e57284b87cd334fe87704b311b83aa256d3082dd03630a4c9066e93e",
+                "bytes": 15799194
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "7723fbc1e75795e9a140bf75e42a56bf5e21ee61077f7c7fbd593af8e0082199",
+                "bytes": 513
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "aarch64-aapcs64": {
+              "capture": {
+                "sha256": "07d828e0df281e0f28f46793951dca086396213a756e6e32d856c128599b4356",
+                "bytes": 2531359
+              },
+              "lowering": {
+                "sha256": "887dde736512a06c69ea01c911edf2d363c66b28b6a0f604ee8a16db2135020e",
+                "bytes": 15942960
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "b1d44d006457cd37564a9a3f320c303368d5a710c8df9ee56cbbf0e50f5467ad",
+                "bytes": 513
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            }
+          },
+          "hosted": {
+            "cases": 450,
+            "differences": 0,
+            "differing_inputs": [],
+            "status": "HOSTED_MATCH",
+            "comparison": {
+              "sha256": "12792a76771e69186355357a3e6f688b82f119cf17b617ef464f5235f473d9ee",
+              "bytes": 1424731
+            }
+          }
+        }
+      }
+    },
+    "rotate_and_fs_load": {
+      "compiler_source_tree": "f4815bc488cf851ada2d9c589b4823b1c6d8f61e",
+      "native_tests": 792,
+      "native_ignored": 3,
+      "olangc_tests": 468,
+      "olangc_ignored": 1,
+      "ocorec_tests": 17,
+      "cpython_token": {
+        "own_object": {
+          "sha256": "7dbc6e8a7d09e9dae57707cee8d3f0d671bc7467a1a9d8f8fc8b87594a6bdace",
+          "bytes": 10288
+        },
+        "original": {
+          "sha256": "41f83f84ff12d36f43ad59b3a2f92fa3f9723a65415538ce8c6490a35a0e7985",
+          "bytes": 10992
+        },
+        "output": "OCORE-CPYTHON-TOKEN digest=ca50f3d7524d5a30 byte_cases=16843008 edge_cases=12719",
+        "negative_exit_code": 11
+      },
+      "replay": {
+        "chibicc": {
+          "input": {
+            "sha256": "523fbdf08de4a293c999c98776be98c3c044ba0aeefdc834640394d8f203aa73",
+            "bytes": 49905
+          },
+          "exit_code": 1,
+          "diagnostic": "cause: x86-64 CET: expected scalar definitions and external data without nonlocal effects",
+          "stderr": {
+            "sha256": "5df312573a17d8aade8955f60024f9b3ff543fa0a98dd15b0e0ee0a075b69e1c",
+            "bytes": 438
+          },
+          "mir_published": false,
+          "stage": "verify",
+          "complete_llvm_import": true,
+          "metadata": {
+            "sha256": "bbefa8a5a4e8a34c063d4b2547c2e6fc90ad7ef52ccadc24f0dc2217f5b77737",
+            "bytes": 390
+          }
+        },
+        "chibicc-signed": {
+          "input": {
+            "sha256": "d88b5f38232f6a40fb3a378f2d550543c97aba07b6481f3ebf663cb94e037afb",
+            "bytes": 49905
+          },
+          "exit_code": 1,
+          "diagnostic": "cause: x86-64 CET: expected scalar definitions and external data without nonlocal effects",
+          "stderr": {
+            "sha256": "5df312573a17d8aade8955f60024f9b3ff543fa0a98dd15b0e0ee0a075b69e1c",
+            "bytes": 438
+          },
+          "mir_published": false,
+          "stage": "verify",
+          "complete_llvm_import": true,
+          "metadata": {
+            "sha256": "6b669ba44b6abb12b3c81bad4d8951fc0a856d0b0c47196a4eae3a0e72f2c8d1",
+            "bytes": 390
+          }
+        }
+      },
+      "host": {
+        "isa": "x86_64",
+        "kernel": "7.0.14-38-ostadix-native",
+        "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+      },
+      "tools": {
+        "olangc": {
+          "sha256": "a14fbea383b409755648953e9efa794a6233a2e7f2af37f4dcaeeb6328eb1c18",
+          "bytes": 84061624
+        },
+        "ocorec": {
+          "sha256": "dadb37d69fccb15bf7834bbc7210140c2b316a40a0fce4c7f2a3405ffbfc8e4a",
+          "bytes": 42797896
+        },
+        "llvm_library": {
+          "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+          "bytes": 199494192
+        },
+        "inventory_helper": {
+          "sha256": "a6b3d8bd6254b65480718318e36f62975e3c842daaca5d6871ce7949a9844e1b",
+          "bytes": 184430
+        },
+        "capture_verifier": {
+          "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+          "bytes": 405487
+        },
+        "nm": {
+          "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+          "bytes": 54115048
+        },
+        "dis": {
+          "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+          "bytes": 4875816
+        },
+        "lld": {
+          "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+          "bytes": 200250304
+        },
+        "qemu_aarch64": {
+          "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+          "bytes": 7108312
+        },
+        "qemu_riscv64": {
+          "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+          "bytes": 4669656
+        },
+        "ar": {
+          "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+          "bytes": 52390304
+        },
+        "ranlib": {
+          "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+          "bytes": 52390304
+        },
+        "cc": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cc_aarch64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cc_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cxx": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cxx_aarch64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "cxx_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "sysroot_manifest": {
+          "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+          "bytes": 548307
+        }
+      },
+      "inspected": 156,
+      "independently_checked_bodies": 156,
+      "green_units": 153,
+      "runs": {
+        "lua": {
+          "upstream": "https://github.com/lua/lua.git",
+          "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+          "recipe": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+          "status": "RED",
+          "exit_code": 1,
+          "report": {
+            "sha256": "b61136d077fedcecd1ae9ba80214e01edec6af486dc9654a46c396fbabee5621",
+            "bytes": 2553542
+          },
+          "command_count": 620,
+          "profile": {
+            "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+            "bytes": 11543
+          },
+          "targets": {
+            "riscv64-lp64d": {
+              "capture": {
+                "sha256": "d5b31b987e6973c3b765a9b4f86a364a5abbc4375178451c2028dc535719f975",
+                "bytes": 6644568
+              },
+              "lowering": {
+                "sha256": "df435cc74ac0d8ae9f59bdd758f8f2c0dfa098cc6bdcb367271efa252852180f",
+                "bytes": 32459273
+              },
+              "recorded_units": 34,
+              "checked_bodies": 34,
+              "green_units": 33,
+              "source_stderr": {
+                "sha256": "0bcf26eb9882e0c2903846280365c5dfc5ed0b34e9cbf96a2d60d5705af5e4a9",
+                "bytes": 709
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 36f81b1a8b1945b5a0b9840b66dcaba0:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "all_original_units_independently_checked",
+                "ordered_olangc_object_inputs",
+                "emitted_object_symbol_inventory",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "x86_64-sysv": {
+              "capture": {
+                "sha256": "d1b6198ddac2bcf2ff2a59442f7bad26e177e91a34d17baef535e3ee3fb7bfa3",
+                "bytes": 9460352
+              },
+              "lowering": {
+                "sha256": "8eee2f045087f888a1a544013fd52b8810c3d56adfe9d44078c90f023240a8cb",
+                "bytes": 27877099
+              },
+              "recorded_units": 34,
+              "checked_bodies": 34,
+              "green_units": 33,
+              "source_stderr": {
+                "sha256": "5e78237c942440bcec9f1051671dc1554f50dbe47bff4253482835bedd7fffe9",
+                "bytes": 709
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 20d3546b7add40de8adaf600aa559734:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "all_original_units_independently_checked",
+                "ordered_olangc_object_inputs",
+                "emitted_object_symbol_inventory",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "aarch64-aapcs64": {
+              "capture": {
+                "sha256": "252a88045f681da1a62414bf349eb935874fb3b526c3db429132acf684b1d82d",
+                "bytes": 7574992
+              },
+              "lowering": {
+                "sha256": "d4b6248f617092b005ee4683b51ccc631be1420a9c7d61e33f1b1b14e20c1b0e",
+                "bytes": 28211876
+              },
+              "recorded_units": 34,
+              "checked_bodies": 34,
+              "green_units": 33,
+              "source_stderr": {
+                "sha256": "8d0ea6a0ba0462375d6e5e7bee6c7161cd58e7a579c441cb364532bc4eb67f17",
+                "bytes": 709
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 0b3c2b5ef3544c388b68e60a4634aeae:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "all_original_units_independently_checked",
+                "ordered_olangc_object_inputs",
+                "emitted_object_symbol_inventory",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            }
+          },
+          "hosted": {
+            "matched_pairs": 3,
+            "checks_per_target": 8,
+            "status": "HOSTED_MATCH",
+            "comparison": {
+              "sha256": "2a9fa201066ab8a5bd237385b5bf5787d9dfb260e8039ff5c2920e0422c27283",
+              "bytes": 242277
+            }
+          }
+        },
+        "chibicc": {
+          "upstream": "https://github.com/rui314/chibicc.git",
+          "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+          "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+          "status": "RED",
+          "exit_code": 1,
+          "report": {
+            "sha256": "ed5c13f92e277e99c4ad4f367130bb4aeec2625b5ab3b11beb43e3bfec38f8f3",
+            "bytes": 1064507
+          },
+          "command_count": 205,
+          "profile": {
+            "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+            "bytes": 4454
+          },
+          "targets": {
+            "riscv64-lp64d": {
+              "capture": {
+                "sha256": "463562ec52a0978db0b2795fe7d9db89e7cffc25ec15475711b58f608cf4f47f",
+                "bytes": 1523590
+              },
+              "lowering": {
+                "sha256": "3ec05b4f6fca074edcbebeb0b88418205427da21569a3b37758704f48e37730b",
+                "bytes": 17077253
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "6aa7e2fa51b6f297dd1974b1f71fc660c69ac7e1d3a6c1d65dfd78015ee65928",
+                "bytes": 505
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "x86_64-sysv": {
+              "capture": {
+                "sha256": "290fd15c04df9e3308e9cd93cc736c5bdb78130086c62aebaa40485679bddf03",
+                "bytes": 4933352
+              },
+              "lowering": {
+                "sha256": "c165611f27a7449abafc155dcbfc5f367bc8f08530c554958c4389a283872f41",
+                "bytes": 15794840
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "1c61b36988978726d0fe71d9dac8c59437ba1c9a0c7c7d5e0c0c5fcef247573d",
+                "bytes": 505
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "aarch64-aapcs64": {
+              "capture": {
+                "sha256": "09431f5ec079f916d51a10e952b6dcbe28a40218a29628f679b761c3659c158d",
+                "bytes": 2518070
+              },
+              "lowering": {
+                "sha256": "7ef8caed68cbad2268133cc1d73d97c2dd4df2f8d6830aeb059a23658dac6c75",
+                "bytes": 15935966
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "3be0005df186b6e573601cb586a158787c49cb95c583599952bedea6075f1cda",
+                "bytes": 505
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            }
+          },
+          "hosted": {
+            "cases": 450,
+            "differences": 24,
+            "differing_inputs": [
+              "test/constexpr.c",
+              "test/literal.c",
+              "test/string.c",
+              "test/unicode.c",
+              "tokenize.c",
+              "unicode.c"
+            ],
+            "status": "FAILED",
+            "comparison": {
+              "sha256": "f7fbdc08b0cf7f180ccca52711efb0f85f34ff0defaaae8a038f093152bee7ec",
+              "bytes": 1389292
+            }
+          }
+        },
+        "chibicc-signed": {
+          "upstream": "https://github.com/rui314/chibicc.git",
+          "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+          "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+          "status": "RED",
+          "exit_code": 1,
+          "report": {
+            "sha256": "e97c257574ed97952d109af0f26414b8453e8eb73a3cb613da4190799418ab3a",
+            "bytes": 1078213
+          },
+          "command_count": 205,
+          "profile": {
+            "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+            "bytes": 4454
+          },
+          "targets": {
+            "riscv64-lp64d": {
+              "capture": {
+                "sha256": "f10da5d34e34bfcec8596887531792c2f3d77892a3414350bee40fdf68ee145e",
+                "bytes": 1536125
+              },
+              "lowering": {
+                "sha256": "de60c6cec323c9b9a197ade22970b1c00d8c92a1bb1fefe55da77429af2f6359",
+                "bytes": 17083671
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "1851537f5cd99763286192f2c19997122be4be8e26c2f221ecaacce4aa17f6ab",
+                "bytes": 512
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "x86_64-sysv": {
+              "capture": {
+                "sha256": "70fce9fa488fd08637958719b46130a0984cad42b7cdccd03a297597a5d9ef5a",
+                "bytes": 4957350
+              },
+              "lowering": {
+                "sha256": "0b96c751394928d4d79711ef1f64c3321bae1e71f531516a1763ffbf8c078ec3",
+                "bytes": 15798606
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "23fdfdedba24230b776ea99f1c5cc3e62e3791d8421adab98da6594e8778586d",
+                "bytes": 512
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            },
+            "aarch64-aapcs64": {
+              "capture": {
+                "sha256": "09e287e3ea2bb1c144687b114e01f7813f7baf388342ae2d6555c379cfd64792",
+                "bytes": 2530157
+              },
+              "lowering": {
+                "sha256": "4068c60c4b65e602ab79305c7439dc4b3cb56c95fcc511b410c9dac03cfeb87c",
+                "bytes": 15942384
+              },
+              "recorded_units": 9,
+              "checked_bodies": 9,
+              "green_units": 9,
+              "source_stderr": {
+                "sha256": "3a1f69f0662f56bd3991a653d644fe466190223a1554c30fcabdb19a569fb402",
+                "bytes": 512
+              },
+              "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+              "open_stages": [
+                "olangc_owned_source_pipeline",
+                "original_program_graph",
+                "original_provider_and_native_symbol_closure",
+                "complete_olangc_artifact",
+                "resources_and_reference_vs_owned_behavior",
+                "compiler_output_routing"
+              ]
+            }
+          },
+          "hosted": {
+            "cases": 450,
+            "differences": 0,
+            "differing_inputs": [],
+            "status": "HOSTED_MATCH",
+            "comparison": {
+              "sha256": "390c16ecaa058fe55d1f30830c362e05cb35891bc4e8386d5261068a5752715d",
+              "bytes": 1420092
+            }
+          }
+        }
+      }
+    }
+  },
+  "execution": "Both compilations started from the same reviewed Lua frame checkpoint. The original references ran on x86-64 Linux or under QEMU user emulation for AArch64 and RV64GC. The default and signed-char chibicc runs remain separate. These are partial imports and separate source-level diagnostics.",
+  "review": "Separate reviews checked rotate graph bindings, FS metadata and address-space restrictions, earlier ELF note handling and rejection of unresolved thread context in raw and embedded kernel inputs. Separate probes reproduced the glibc rejections. A stale cached compiler rejected the rotate metadata. Both recorded builds used new isolated target directories. The checks here cover each source operation individually. They do not verify every intervening data dependency.",
+  "provider_qualified": false,
+  "all_isa_identity_qualified": false,
+  "runtime_accepted": false,
+  "dependency_closure_complete": false,
+  "native_execution_qualified": false
+}

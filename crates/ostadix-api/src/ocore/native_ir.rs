@@ -721,7 +721,53 @@ pub struct Provenance {
     /// locations, variable expressions, or emitted debugger fidelity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debug_metadata_source: Option<LlvmDebugSource>,
+    /// Source register rotations realized by ordinary typed integer primitives.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub x86_pointer_rotates: Vec<X86PointerRotate>,
+    /// Independently replayed source sites, including cold and unused reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub x86_fs_reads: Vec<X86FsRead>,
     pub refinements: Vec<String>,
+}
+
+/// Plain LLVM i64 load from an AS257 inttoptr(i64 constant). The address
+/// is a byte displacement from the current thread's FS base, never an AS0 pointer.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum X86FsProfile {
+    #[serde(rename = "x86_64_linux_fs_load64_v1")]
+    LinuxFsLoad64V1,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct X86FsRead {
+    pub profile: X86FsProfile,
+    pub site: LlvmMetadataSourceSite,
+    pub instruction: usize,
+    pub result: ValueId,
+    pub offset: u32,
+    pub alignment: u32,
+}
+
+/// AT&T rol $$2*8+1, $0 with =r,0,~{dirflag},~{fpsr},~{flags} only.
+/// Tail C ptr(ptr), nounwind strictfp memory(none), no side effects, stack
+/// alignment, unwind, bundles or other attributes. The single i64 srcloc
+/// uses a uniqued MDTuple. No assembly is forwarded to an assembler.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum X86PointerRotateProfile {
+    #[serde(rename = "x86_64_linux_rol17_ptr_v1")]
+    Rol17,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct X86PointerRotate {
+    pub profile: X86PointerRotateProfile,
+    pub site: LlvmMetadataSourceSite,
+    pub instruction: usize,
+    pub input: ValueId,
+    pub result: ValueId,
+    pub srcloc: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1106,6 +1152,12 @@ pub enum Operand {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
+    /// Ordered read of eight little-endian bytes in the external thread context.
+    /// May fault. Do not hoist, merge, speculate, or replace with an AS0 load.
+    X86FsLoad64 {
+        offset: u32,
+        alignment: u32,
+    },
     /// Ordered opaque Linux provider effect, with raw signed-error return bits.
     /// May block, signal, create tasks or never return; never pure/speculatable.
     LinuxSyscall {
@@ -1556,6 +1608,16 @@ pub enum Terminator {
 }
 
 impl NativeModule {
+    /// Include either side so a missing witness cannot hide a platform operation.
+    pub fn has_x86_fs_reads(&self) -> bool {
+        !self.provenance.x86_fs_reads.is_empty()
+            || self.functions.iter().flat_map(|f| &f.blocks).any(|block| {
+                block.instructions.iter().any(|item| {
+                    matches!(item.operation, Operation::X86FsLoad64 { .. })
+                })
+            })
+    }
+
     /// A module set must check placement even for an unused declaration.
     pub fn has_declaration_sections(&self) -> bool {
         self.globals.iter().any(|g| g.declaration_section.is_some())

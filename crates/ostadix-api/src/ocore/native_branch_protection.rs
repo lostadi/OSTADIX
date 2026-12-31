@@ -92,6 +92,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
             "expected scalar definitions and external data without nonlocal effects",
         ));
     }
+    let rotations = super::native_verify::verify_x86_pointer_rotates(module)?;
     let functions: BTreeMap<_, _> = module
         .functions
         .iter()
@@ -132,7 +133,12 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
         if !matches!(&block.terminator, Terminator::Return { value } if value.iter().all(scalar)) {
             return Err(reject("expected an ordinary return"));
         }
-        for instruction in &block.instructions {
+        for (index, instruction) in block.instructions.iter().enumerate() {
+            // Only complete, verified register graphs. No source assembly
+            // or control flow is carried into these scalar operations.
+            if rotations.contains(&(f.name.as_str(), block.id, index)) {
+                continue;
+            }
             match &instruction.operation {
                 Operation::Load {
                     pointer,
@@ -150,7 +156,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                         .is_some_and(|decl| &decl.signature == signature) => {}
                 _ => {
                     return Err(reject(
-                        "expected nonvolatile loads and direct calls with matching signatures",
+                        "expected nonvolatile loads, verified register rotations or direct calls with matching signatures",
                     ))
                 }
             }

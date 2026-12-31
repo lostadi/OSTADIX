@@ -83,7 +83,133 @@ pub struct LinuxProviderSite {
     pub constant_number: Option<String>,
 }
 
+/// Preserve the exact syscall-only note bytes. An FS read has a separate
+/// dependency, even if the object has no undefined symbols.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum PlatformRequirement<'a> {
+    Syscall(LinuxProviderRequirement),
+    X86Fs {
+        schema: &'static str,
+        architecture: &'static str,
+        execution_environment: LinuxProviderExecution,
+        privilege: LinuxProviderPrivilege,
+        address_space: u32,
+        fs_base_alignment: u32,
+        bytes_per_read: u32,
+        sites: &'a [X86FsRead],
+        provider_qualified: bool,
+    },
+}
+
+pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
+    if !module.has_x86_fs_reads() {
+        return Ok(syscall_requirement(module)?.map(PlatformRequirement::Syscall));
+    }
+    verify_fs_reads(module)?;
+    Ok(Some(PlatformRequirement::X86Fs {
+        schema: "ocore.x86-fs-thread-context/v1",
+        architecture: "x86_64",
+        execution_environment: LinuxProviderExecution::LinuxCompatibleUserProcessV1,
+        privilege: LinuxProviderPrivilege::UserModeOnly,
+        address_space: 257,
+        fs_base_alignment: 16,
+        bytes_per_read: 8,
+        sites: &module.provenance.x86_fs_reads,
+        provider_qualified: false,
+    }))
+}
+
+fn verify_fs_reads(module: &NativeModule) -> Result<()> {
+    let target = &module.target;
+    if target.triple != "x86_64-unknown-linux-gnu"
+        || target.data_layout
+            != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+        || target.pointer_bits != 64
+        || !target.little_endian
+        || target.abi.is_some()
+        || module.types.iter().any(|ty| {
+            matches!(ty, Type::Pointer { address_space } if *address_space != 0)
+        })
+        || target.linux_syscall_profile.is_some()
+        || target.tls_profile.is_some()
+        || !matches!(
+            target.strict_fp_profile,
+            None | Some(StrictFpProfile::IntegerOnlyV1)
+        )
+    {
+        return Err(error_diagnostic(
+            "unsupported x86 FS target or mixed platform profile",
+        ));
+    }
+    let mut reads = module.provenance.x86_fs_reads.iter();
+    for (f, function) in module.functions.iter().enumerate() {
+        for (b, block) in function.blocks.iter().enumerate() {
+            for (index, item) in block.instructions.iter().enumerate() {
+                let (offset, alignment) = match item.operation {
+                    Operation::X86FsLoad64 { offset, alignment } => (offset, alignment),
+                    Operation::LinuxSyscall { .. } => {
+                        return Err(error_diagnostic("mixed x86 FS and syscall requirements"))
+                    }
+                    _ => continue,
+                };
+                let read = reads
+                    .next()
+                    .ok_or_else(|| error_diagnostic("missing x86 FS source site"))?;
+                let X86FsProfile::LinuxFsLoad64V1 = read.profile;
+                if function.source_abi.as_ref().is_some_and(|abi| {
+                    abi.target_cpu.as_deref() != Some("x86-64")
+                        || abi.target_features.as_deref()
+                            != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+                }) {
+                    return Err(error_diagnostic("unsupported x86 FS source ABI"));
+                }
+                if read.site.function != function.name
+                    || read.site.block != block.id
+                    || read.site.source_instruction != index
+                    || read.instruction != index
+                    || !matches!(item.result, Some(value) if value.id == read.result
+                        && matches!(module.types.get(value.ty), Some(Type::Int { bits: 64 })))
+                    || read.offset != offset
+                    || read.alignment != alignment
+                    || offset == 0
+                    || offset > i32::MAX as u32
+                    || offset % 8 != 0
+                    || !matches!(alignment, 1 | 2 | 4 | 8 | 16)
+                    || offset % alignment != 0
+                {
+                    return Err(error_diagnostic("invalid x86 FS fixed read or source site"));
+                }
+                if let Some(debug) = &module.provenance.debug_metadata_source {
+                    let location = debug
+                        .functions
+                        .get(f)
+                        .and_then(|function| function.blocks.get(b))
+                        .and_then(|block| block.instructions.get(index));
+                    if !matches!(location, Some(row) if row.instruction == index && row.instruction_count == 1
+                        && row.opcode == 27 && row.intrinsic.is_none())
+                    {
+                        return Err(error_diagnostic("x86 FS source instruction span changed"));
+                    }
+                }
+            }
+        }
+    }
+    if reads.next().is_some() {
+        return Err(error_diagnostic("unused x86 FS source site"));
+    }
+    Ok(())
+}
+
+/// Legacy syscall-only query. An FS dependency must never look like no provider.
 pub fn requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirement>> {
+    if module.has_x86_fs_reads() {
+        return Err(error_diagnostic("x86 FS reads require the full platform requirement query"));
+    }
+    syscall_requirement(module)
+}
+
+fn syscall_requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirement>> {
     let mut sites = Vec::new();
     for function in &module.functions {
         for block in &function.blocks {
@@ -104,6 +230,9 @@ pub fn requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirem
 }
 
 pub fn verify(module: &NativeModule) -> Result<()> {
+    if module.has_x86_fs_reads() {
+        verify_fs_reads(module)?;
+    }
     let profile = module.target.linux_syscall_profile;
     let arch = if profile.is_some() { Some(architecture(module)?) } else { None };
     if module.target.strict_fp_profile == Some(StrictFpProfile::IntegerLinuxSyscallV1)
@@ -233,6 +362,122 @@ mod tests {
             "types":[{"kind":"int","bits":64}],"globals":[],"functions":[function],
             "provenance":{"input_sha256":"0".repeat(64),"frontend":"authored-guard","frontend_version":"1","importer":"test","importer_version":"1","source_function_count":1,"source_global_count":0,"refinements":[]}
         })).unwrap()
+    }
+
+    fn fs_module() -> NativeModule {
+        let mut m = module();
+        m.target.triple = "x86_64-unknown-linux-gnu".into();
+        m.target.data_layout =
+            "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128".into();
+        m.target.strict_fp_profile = Some(StrictFpProfile::IntegerOnlyV1);
+        m.target.linux_syscall_profile = None;
+        m.functions[0].blocks[0].instructions[0].operation = Operation::X86FsLoad64 {
+            offset: 48,
+            alignment: 16,
+        };
+        m.provenance.x86_fs_reads.push(X86FsRead {
+            profile: X86FsProfile::LinuxFsLoad64V1,
+            site: LlvmMetadataSourceSite {
+                function: "raw0".into(),
+                block: 0,
+                source_instruction: 0,
+            },
+            instruction: 0,
+            result: 0,
+            offset: 48,
+            alignment: 16,
+        });
+        m
+    }
+
+    #[test]
+    fn fs_read_requires_a_thread_provider_and_never_executes_in_the_host() {
+        use crate::ocore::{native_codegen, native_interpret, native_verify, Target};
+        let m = fs_module();
+        native_verify::verify(&m).unwrap();
+        assert!(requirement(&m).is_err());
+        let note = serde_json::to_value(platform_requirement(&m).unwrap().unwrap()).unwrap();
+        assert_eq!(note["schema"], "ocore.x86-fs-thread-context/v1");
+        assert_eq!(note["address_space"], 257);
+        assert_eq!(note["sites"], json!(m.provenance.x86_fs_reads));
+        assert_eq!(note["provider_qualified"], false);
+        let syscall = module();
+        assert_eq!(
+            serde_json::to_vec(&platform_requirement(&syscall).unwrap()).unwrap(),
+            serde_json::to_vec(&requirement(&syscall).unwrap()).unwrap()
+        );
+        for &target in Target::ALL {
+            let generated = native_codegen::emit(&m, target);
+            if target == Target::X86_64UnknownNone {
+                let body = generated.unwrap();
+                assert_eq!(body.matches("mov rax, qword ptr fs:[48]").count(), 1);
+                assert!(body.contains(".note.ocore.platform"));
+            } else {
+                assert!(generated.is_err());
+            }
+        }
+        assert!(native_interpret::evaluate(&m, "raw0", &[])
+            .unwrap_err()
+            .message
+            .contains("Linux platform effects"));
+    }
+
+    #[test]
+    fn fs_read_rejects_unsupported_mixed_or_unbound_shapes() {
+        let reject = |m: NativeModule| {
+            assert!(crate::ocore::native_verify::verify(&m).is_err());
+            assert!(platform_requirement(&m).is_err());
+        };
+        let m = fs_module();
+        for (offset, alignment) in [
+            (0, 8),
+            (7, 1),
+            (8, 16),
+            (48, 0),
+            (48, 3),
+            (64, 32),
+            (1 << 31, 8),
+        ] {
+            let mut bad = m.clone();
+            let read = &mut bad.provenance.x86_fs_reads[0];
+            read.offset = offset;
+            read.alignment = alignment;
+            bad.functions[0].blocks[0].instructions[0].operation =
+                Operation::X86FsLoad64 { offset, alignment };
+            reject(bad);
+        }
+        let mut mixed = m.clone();
+        let mut syscall = module().functions[0].blocks[0].instructions[0].clone();
+        syscall.result.as_mut().unwrap().id = 1;
+        mixed.functions[0].blocks[0].instructions.push(syscall);
+        reject(mixed);
+        let variants: &[fn(&mut NativeModule)] = &[
+            |m| m.provenance.x86_fs_reads.clear(),
+            |m| {
+                m.provenance
+                    .x86_fs_reads
+                    .push(m.provenance.x86_fs_reads[0].clone())
+            },
+            |m| m.provenance.x86_fs_reads[0].offset = 64,
+            |m| m.provenance.x86_fs_reads[0].alignment = 8,
+            |m| m.provenance.x86_fs_reads[0].site.block = 1,
+            |m| m.provenance.x86_fs_reads[0].site.source_instruction = 1,
+            |m| m.provenance.x86_fs_reads[0].instruction = 1,
+            |m| m.provenance.x86_fs_reads[0].result = 1,
+            |m| m.functions[0].blocks[0].instructions.clear(),
+            |m| m.functions[0].blocks[0].instructions[0].result = None,
+            |m| m.types[0] = Type::Int { bits: 32 },
+            |m| m.types.push(Type::Pointer { address_space: 257 }),
+            |m| m.target.triple = "aarch64-unknown-linux-gnu".into(),
+            |m| m.target.triple = "x86_64-unknown-linux-musl".into(),
+            |m| m.target.data_layout.push_str("-ni:257"),
+            |m| m.target.linux_syscall_profile = Some(LinuxSyscallProfile::LinuxUserRawV1),
+        ];
+        for mutation in variants {
+            let mut bad = m.clone();
+            mutation(&mut bad);
+            reject(bad);
+        }
     }
 
     #[test]

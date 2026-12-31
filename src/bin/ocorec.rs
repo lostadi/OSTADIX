@@ -1056,7 +1056,7 @@ fn verify_native(inputs: &[PathBuf], receipt: Option<&std::path::Path>) -> anyho
             "global_count": module.globals.len(),
             "target": module.target,
         });
-        if let Some(requirement) = o_lang::ocore::native_platform::requirement(&module)? {
+        if let Some(requirement) = o_lang::ocore::native_platform::platform_requirement(&module)? {
             record["required_platform_interfaces"] = serde_json::json!([requirement]);
             record["platform_resource_closure_complete"] = serde_json::json!(false);
         }

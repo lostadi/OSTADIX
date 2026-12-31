@@ -55,7 +55,7 @@ def json_record(record: dict, resolver=checked) -> tuple[dict, bytes]:
 
 
 def require_kernel_platform_record(value) -> None:
-    """No Linux-user syscall/credential provider exists in this native monitor.
+    """No Linux-user syscall or thread-context provider exists in this native monitor.
 
     Inspect both independently bound records and embedded IR; zero ordinary
     undefined symbols cannot satisfy an external userspace execution interface.
@@ -67,7 +67,10 @@ def require_kernel_platform_record(value) -> None:
         if isinstance(item, dict):
             if (item.get("linux_syscall_profile") is not None
                     or "required_platform_interfaces" in item and (not isinstance(item["required_platform_interfaces"], list) or item["required_platform_interfaces"])
-                    or item.get("op") == "linux_syscall"):
+                    or item.get("op") in ("linux_syscall", "x86_fs_load64")
+                    or "x86_fs_reads" in item and item["x86_fs_reads"] != []
+                    or item.get("schema") == "ocore.x86-fs-thread-context/v1"
+                    or item.get("profile") == "x86_64_linux_fs_load64_v1"):
                 raise ValueError("Linux userspace platform effects cannot bind to the native kernel/monitor")
             for key_, child in item.items():
                 if key_ == "native_ir" and isinstance(child, str):
