@@ -2,14 +2,99 @@
 import argparse
 import importlib.util
 from pathlib import Path
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("jump_frames", Path(__file__).with_name("jump_frames.py"))
 jump = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(jump)
 
 
-def controls(target, lane, other):
-    unit, = [u for u in jump.read_json(lane["lowering"])["units"] if u["id"] == lane["id"]]
+def receipt_controls(coverage, lane, witness, assembly, obj, target, config, expected):
+    args = (coverage, lane, witness, assembly, obj, target, config)
+    check = jump.verify_frame_receipt
+    current = "nonlocal_frame_evidence_schema" in coverage
+    jump.fields({"result": check(*args, required=current)}, result=expected)
+    count = 0
+
+    def refused(why, *, strict=False):
+        nonlocal count
+        try:
+            check(*args, required=strict)
+        except jump.check.Unmet as exc:
+            jump.require(why in str(exc), f"wrong frame receipt refusal: {exc}")
+            count += 1
+            return
+        raise AssertionError(f"accepted invalid frame evidence: {why}")
+
+    if not current:
+        refused("missing nonlocal frame evidence schema", strict=True)
+        return count
+    unit, = [u for u in coverage["units"] if u["id"] == lane["id"]]
+    other = next(u for u in coverage["units"] if u["id"] != lane["id"])
+    receipt = unit["independent_object_reproduction"]
+    frame = unit["nonlocal_frame_evidence"]
+    missing = object()
+
+    def reject(row, key, value, why):
+        old = row.pop(key, missing)
+        try:
+            if value is not missing:
+                row[key] = value
+            refused(why)
+        finally:
+            row.pop(key, None)
+            if old is not missing:
+                row[key] = old
+
+    reject(coverage, "nonlocal_frame_evidence_schema", missing, "missing nonlocal frame evidence schema")
+    reject(coverage, "nonlocal_frame_evidence_schema", "v0", "unexpected nonlocal_frame_evidence_schema")
+    reject(unit, "nonlocal_frame_evidence", missing, "missing or crossed")
+    reject(other, "nonlocal_frame_evidence", frame, "missing or crossed")
+    reject(unit, "independent_object_reproduction", missing, "missing or crossed")
+    reject(unit, "lowered", True, "unexpected lowered")
+    reject(coverage, "runtime_complete", True, "unexpected runtime_complete")
+    reject(coverage, "module_set_complete", True, "unexpected module_set_complete")
+    reject(coverage, "native_execution_qualified", True, "unexpected native_execution_qualified")
+    reject(coverage["nonlocal_control_inventory"], "admitted", True, "unexpected admitted")
+    reject(unit["nonlocal_control_requirements"], "has_nonlocal_effects", False, "nonlocal Lua units")
+    site = frame["report"]["functions"][0]["call_sites"][0]
+    for row, key, bad in [
+            (frame, "unit_id", other["id"]), (frame, "provider_qualified", True),
+            (frame, "runtime_accepted", 0), (frame, "control_closure_complete", True),
+            (frame, "object_sha256", "0" * 64), (frame, "module_file_sha256", "0" * 64),
+            (frame, "object_bytes", len(obj) + 1), (site, "result_capture_after_resume", False),
+            (site, "continuation_sp_from_fp", 0), (frame["report"], "functions", [])]:
+        reject(row, key, bad, "unexpected nonlocal_frame_evidence")
+
+    folder = Path(receipt["evidence_directory"])
+    reject(receipt, "evidence_directory", str(folder.parent.parent / folder.name), "crossed object reproduction")
+    for key, bad in [
+            ("exact_byte_identity", False), ("status", False), ("assembler_stable", False),
+            ("assembler_sha256", "0" * 64), ("argv", receipt["argv"] + ["-fPIC"]),
+            ("assembly_map", {}), ("inputs_before", {}), ("inputs_after", {}),
+            ("reproduced_object_sha256", "0" * 64), ("native_execution_qualified", True)]:
+        reject(receipt, key, bad, "unexpected independent_object_reproduction")
+
+    # Alter reads in this process only. Do not change retained evidence.
+    with patch.object(Path, "glob", return_value=[folder / "inputs-verify-1-1.json"]):
+        refused("missing or malformed verification observations")
+    original = Path.read_bytes
+    for name, why in [
+            ("module.s", "reproduced module.s"), ("module.o", "reproduced module.o"),
+            ("module.native.json", "reproduced module.native.json"),
+            ("inputs-before.json", "wrong observations"), ("inputs-after.json", "wrong observations"),
+            (next(folder.glob("inputs-verify-*.json")).name, "wrong observations"),
+            ("invocation.json", "invocation differs"), ("receipt.json", "retained object receipt differs"),
+            ("stdout", "unexpected independent_object_reproduction"),
+            ("stderr", "unexpected independent_object_reproduction")]:
+        with patch.object(Path, "read_bytes", lambda path: b"{}" if path == folder / name else original(path)):
+            refused(why)
+    return count
+
+
+def controls(target, lane, other, config):
+    coverage = jump.read_json(lane["lowering"])
+    unit, = [u for u in coverage["units"] if u["id"] == lane["id"]]
     req = unit["nonlocal_control_requirements"]
     source = jump.read_json(lane["source_inventory"])
     witness = jump.read_json(lane["mapped.json"])
@@ -20,7 +105,7 @@ def controls(target, lane, other):
     validate = jump.validate
     args = (target, lane, req, source, witness)
     jump.fields(lane, frame=validate(*args, assembly, obj))
-    count = 0
+    count = receipt_controls(coverage, lane, witness, assembly, obj, target, config, lane["frame_evidence"])
 
     def reject(label, expected, *changes, code=assembly, artifact=obj, check_handler=None):
         nonlocal count
@@ -127,10 +212,18 @@ def main():
     jump.require(jump.pin(jump.__file__) in result["helpers"], "frame checker changed")
     report = jump.read_json(result["report"])
     targets = jump.linux.check_catalog(report, jump.read_json(report["profile"]))
+    jump.fields(result, toolchain=report["toolchain"])
+    config = jump.read_json(result["toolchain"])
     lanes = result["lanes"]
     jump.require(set(lanes) == set(targets), "missing target evidence")
+    statuses = {lane["frame_evidence"]["status"] for lane in lanes.values()}
+    jump.require(statuses == {result["frame_evidence_status"]}, "mixed frame evidence versions")
+    if result["require_frame_receipt"]:
+        jump.require(statuses == {"REPRODUCED_FRAME_MATCH"}, "unexpected legacy frame evidence")
     for name, target in targets.items():
-        controls(target, lanes[name], next(lane for key, lane in lanes.items() if key != name))
+        row, = [r for r in report["targets"] if r["id"] == name]
+        jump.fields(lanes[name], lowering=row["lowering"])
+        controls(target, lanes[name], next(lane for key, lane in lanes.items() if key != name), config)
 
 
 if __name__ == "__main__":

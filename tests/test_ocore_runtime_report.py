@@ -150,6 +150,97 @@ class ReportViewer(unittest.TestCase):
             info = viewer.summarize(self.root, True)["targets"][0]["nonlocal_control"]
             self.assertEqual(info["affected_sources"], {key: "ldo.c"} if component == "local" else {})
 
+    def save_frames(self, change=lambda coverage: None):
+        path = self.with_paths()
+        c = json.loads(path.read_bytes())
+        c.update(output_kind="obj", nonlocal_frame_evidence_schema=viewer.FRAME_SCHEMA, module_set_complete=False,
+                 native_execution_qualified=False, artifact_complete=False, runtime_complete=False, link_performed=False,
+                 unit_lowering_complete=False, lowering_complete=False, symbol_closure_complete=False,
+                 provider_admission_complete=False, dependency_closure_complete=False,
+                 native_module_dependency_closure_complete=False)
+        c["nonlocal_control_inventory"]["provider_admission_complete"] = False
+        c["nonlocal_control_inventory"]["modules"][0]["module_file_sha256"] = "a" * 64
+        closed = dict(provider_qualified=False, library_exposure_admitted=False)
+        location = dict(block=0, instruction=1)
+        source = dict(triple="x86_64-unknown-linux-gnu")
+        provider = dict(symbol="resume", function_index=1, original_definition_present=False)
+        effective = [dict(caller_function_index=0, **location)]
+        declarations = [dict(symbol="protected", function_index=0, definition_present=True),
+                        dict(symbol="resume", function_index=1, definition_present=False)]
+        req = dict(unit_id="original", module_file_sha256="a" * 64, input_sha256="b" * 64, source_target=source,
+                   has_nonlocal_effects=True, frame_or_assembly_proof_included=False, functions=declarations,
+                   rust_ovalue_boundary_qualified=False, returns_twice_provider_requirements=[
+                       dict(provider, status="unmet", effective_local_sites=effective)], **closed)
+        site = dict(callee="resume", callee_function_index=1, stack_restore_after_resume=True,
+                    result_capture_after_resume=True, **location)
+        mapping = dict(target=c["requested_target"], module_sha256="c" * 64, input_sha256="b" * 64,
+                       assembly_sha256="d" * 64, assembly_bytes=456)
+        report = dict(format="ocore-native-nonlocal-frame-v1", source_target=source, has_nonlocal_effects=True,
+                      functions=[dict(function_index=0, function="protected", call_sites=[site])],
+                      original_provider_obligations=[dict(provider, effective_sites=effective, **closed)], **mapping, **closed)
+        frame = dict(schema=viewer.FRAME_SCHEMA, report=report, object_bytes=123, object_sha256="e" * 64,
+                     unit_id="original", module_file_sha256="a" * 64, rust_ovalue_boundary_qualified=False,
+                     runtime_accepted=False, control_closure_complete=False, **closed)
+        receipt = dict(format="ocore-independent-object-reproduction-v1", target=c["requested_target"],
+                       assembly_map=dict(format="ocore-native-assembly-map-v1", **mapping), module_sha256="a" * 64,
+                       frontend_target_and_profiles=source, assembly_sha256="d" * 64, supplied_object_sha256="e" * 64,
+                       reproduced_object_sha256="e" * 64, assembler_stable=True, assembler_correctness_qualified=False,
+                       status=0, exact_byte_identity=True, input_files_match_verified_bytes=True,
+                       assembler_shared_library_closure_qualified=False, native_execution_qualified=False)
+        c["units"] = [dict(id="original", verified=True, lowered=False, input=dict(sha256="b" * 64),
+                           module=dict(sha256="a" * 64, target=source), object=dict(sha256="e" * 64, bytes=123),
+                           nonlocal_control_requirements=req, nonlocal_frame_evidence=frame,
+                           independent_object_reproduction=receipt)]
+        change(c)
+        raw = json.dumps(c).encode()
+        path.write_bytes(raw)
+        self.data["targets"][0]["lowering"].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+        self.write()
+
+    def test_frames_show_reported_object_and_open_provider_separately_from_admission(self):
+        self.save_frames()
+        view = json.loads(self.invoke(self.root, "--trace", "entry", "--json").stdout)
+        self.assertEqual(view["reported_status"], "RED")
+        frames = view["targets"][0]["nonlocal_control"]["frame_evidence"]
+        self.assertFalse(frames["control_closure_complete"])
+        record, = frames["units"]
+        self.assertEqual((record["source"], record["frame_functions"], record["resume_sites"],
+                          record["unqualified_providers"]), ("ldo.c", ["protected"], 1, ["resume"]))
+        human = self.invoke(self.root, "--details").stdout
+        self.assertIn("Reported object match (123 bytes)", human)
+        self.assertIn("Unqualified returns_twice providers  resume", human)
+        self.assertNotIn("Reported object match", self.invoke(self.root).stdout)
+        self.data["targets"][0]["units"] = []
+        self.write()
+        self.assertIn("Missing source rows", self.invoke(self.root, "--details").stdout)
+
+    def test_frames_missing_legacy_and_crossed_receipts(self):
+        def legacy(c):
+            c.pop("nonlocal_frame_evidence_schema")
+            c["units"][0].pop("nonlocal_frame_evidence")
+            c["units"][0].pop("independent_object_reproduction")
+        self.save_frames(legacy)
+        self.assertIn("No versioned nonlocal frame", self.invoke(self.root, "--trace", "entry").stdout)
+        for change in (lambda c: c.pop("nonlocal_frame_evidence_schema"),
+                       lambda c: c.update(nonlocal_frame_evidence_schema="unknown"),
+                       lambda c: c.pop("nonlocal_control_inventory"),
+                       lambda c: c.update(provider_admission_complete=True),
+                       lambda c: c.update(symbol_closure_complete=True),
+                       lambda c: c["units"][0].pop("nonlocal_frame_evidence"),
+                       lambda c: c["units"][0].pop("independent_object_reproduction"),
+                       lambda c: c["units"][0]["nonlocal_frame_evidence"].update(control_closure_complete=True),
+                       lambda c: c["units"][0]["nonlocal_frame_evidence"]["report"].update(functions=[]),
+                       lambda c: c["units"][0]["nonlocal_frame_evidence"]["report"]["functions"][0].update(function="x"),
+                       lambda c: c["units"][0]["nonlocal_control_requirements"].update(rust_ovalue_boundary_qualified=True),
+                       lambda c: c["units"][0]["nonlocal_frame_evidence"]["report"][
+                           "original_provider_obligations"][0].update(effective_sites=[]),
+                       lambda c: c["units"][0]["independent_object_reproduction"].update(status=False),
+                       lambda c: c["units"][0]["independent_object_reproduction"].update(target="other"),
+                       lambda c: c["units"][0]["independent_object_reproduction"].update(reproduced_object_sha256="f" * 64)):
+            self.save_frames(change)
+            with self.assertRaises((KeyError, ValueError)):
+                viewer.summarize(self.root, trace="entry")
+
     def test_counts_distinguish_cross_module_calls_from_candidates_inside_a_module(self):
         def add_caller(info):
             info["modules"].append({"unit": "caller", "has_nonlocal_effects": False, "call_site_count": 1,

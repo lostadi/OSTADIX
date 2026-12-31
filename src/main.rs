@@ -3,7 +3,7 @@ use rustyline::{error::ReadlineError, DefaultEditor};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
 use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -39,6 +39,7 @@ fn run_cli() -> Result<()> {
     let mut crossing_evidence = false;
     let mut morphism_contract = None;
     let mut eval_source: Option<String> = None;
+    let mut from_stdin = false;
     let mut local_workers = None;
     let mut required_source_sha256: Option<String> = None;
     let mut required_execution_intent_sha256: Option<String> = None;
@@ -54,6 +55,7 @@ fn run_cli() -> Result<()> {
                 | "--crossing-evidence"
                 | "--morphism-contract"
                 | "--eval"
+                | "--stdin"
                 | "-e"
                 | "--require-source-sha256"
                 | "--require-execution-intent-sha256"
@@ -66,6 +68,12 @@ fn run_cli() -> Result<()> {
             ),
             "--json" => json_output = true,
             "--quiet" => o_lang::process::set_quiet(true),
+            "--stdin" => {
+                if from_stdin {
+                    bail!("--stdin may be supplied only once");
+                }
+                from_stdin = true;
+            }
             "--check" => check_only = true,
             "--crossing-evidence" => {
                 crossing_evidence = true;
@@ -150,7 +158,8 @@ fn run_cli() -> Result<()> {
         (None, None) => None,
     };
     if required_execution_intent.is_some() {
-        if eval_source.is_some()
+        if from_stdin
+            || eval_source.is_some()
             || check_only
             || matches!(
                 args.front().map(String::as_str),
@@ -166,6 +175,13 @@ fn run_cli() -> Result<()> {
         }
     }
 
+    // Reserve stdin for exactly one source. Reject ambiguous requests before
+    // reading the pipe, falling through to the REPL or resolving a shim path.
+    if args.iter().any(|arg| arg == "--stdin")
+        || (from_stdin && (eval_source.is_some() || !args.is_empty()))
+    {
+        bail!("--stdin takes one complete O program without --eval, a file, or a REPL");
+    }
     // No args in an interactive terminal → REPL.
     // In non-interactive contexts, missing args is a usage error so shell tests
     // and scripts do not silently enter and exit the REPL.
@@ -174,7 +190,8 @@ fn run_cli() -> Result<()> {
             print_usage(&mut io::stdout())?;
             return Ok(());
         }
-        None if eval_source.is_none()
+        None if !from_stdin
+            && eval_source.is_none()
             && io::stdin().is_terminal()
             && io::stderr().is_terminal() =>
         {
@@ -187,7 +204,7 @@ fn run_cli() -> Result<()> {
                 morphism_contract,
             );
         }
-        None if eval_source.is_none() => {
+        None if !from_stdin && eval_source.is_none() => {
             print_usage(&mut io::stderr())?;
             bail!("missing input file (pass a .O file or use --repl)");
         }
@@ -211,6 +228,16 @@ fn run_cli() -> Result<()> {
 
     let (input_path, source) = match eval_source {
         Some(src) => ("<eval>".to_string(), src),
+        None if from_stdin => {
+            let mut source = String::new();
+            io::stdin()
+                .read_to_string(&mut source)
+                .context("expected UTF-8 O source on standard input")?;
+            if source.trim().is_empty() {
+                bail!("expected a nonempty O program on standard input");
+            }
+            ("<stdin>".to_string(), source)
+        }
         None => {
             let path = args.pop_front().unwrap();
             let text = fs::read_to_string(&path)
@@ -576,6 +603,10 @@ fn observed_graph_execution(evaluator: Option<&Evaluator>) -> serde_json::Value 
 fn print_usage(out: &mut impl Write) -> io::Result<()> {
     writeln!(out, "Usage:")?;
     writeln!(out, "  O <input.O> [backends_dir]")?;
+    writeln!(
+        out,
+        "  O [--check] --stdin                  # read one UTF-8 O program through EOF"
+    )?;
     writeln!(out, "  O --repl [backends_dir]")?;
     writeln!(
         out,

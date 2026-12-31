@@ -349,12 +349,13 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
     if mnemonic.is_empty() || mnemonic == "lock" || mnemonic.starts_with("rep") {
         return reject(b, "missing mnemonic or unsupported lock/repetition semantics");
     }
-    if matches!(operation, X86Opcode::ShiftLeft | X86Opcode::ShiftRight | X86Opcode::ShiftArithmeticRight)
-        || ["shl", "sal", "shr", "sar"].iter().any(|stem| mnemonic.starts_with(stem))
+    if matches!(operation, X86Opcode::ShiftLeft | X86Opcode::ShiftRight |
+        X86Opcode::ShiftArithmeticRight | X86Opcode::Negate)
+        || ["shl", "sal", "shr", "sar", "neg"].iter().any(|stem| mnemonic.starts_with(stem))
     {
         let expected = syntax::Opcode::X86 { operation, width: selected_width };
         if !matches!(syntax::opcode(mnemonic, Architecture::X86_64), Some((op, _, _)) if op == expected) {
-            return reject(b, "shift differs from selected opcode or width");
+            return reject(b, "shift or NEG differs from selected opcode or width");
         }
     }
     if let Some(c) = syntax::x86_set_condition(mnemonic) {
@@ -475,6 +476,22 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             let value = if n == 64 { address } else { b.cast(address, n, ExtensionKind::Truncate)? };
             let dst = place(&operands[1], n, b)?;
             write_place(dst, value, b)?;
+        }
+        Negate => {
+            let [Operand::Register(dst)] = operands else {
+                return reject(b, "NEG requires one register destination");
+            };
+            let n = width(selected_width, operands, b)?;
+            if dst.register == rsp().register {
+                return reject(b, "NEG cannot write the stack pointer");
+            }
+            // NEG has SUB's six arithmetic flags for 0 - x, including
+            // CF for nonzero x and OF exactly at the signed minimum.
+            let original = b.read_register(*dst)?;
+            let zero = b.constant(n, 0)?;
+            let result = b.binary(BinaryKind::WrappingSub, zero, original)?;
+            write_place(Place::Register(*dst), result, b)?;
+            arithmetic_flags(zero, original, result, true, None, b)?;
         }
         SignedMultiply => {
             let (lhs, rhs, dst) = match operands {

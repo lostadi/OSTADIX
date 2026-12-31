@@ -653,7 +653,13 @@ struct OperationRoutePipelineProjectionV1<'a> {
 }
 
 #[derive(Debug, Args)]
-#[command(group(clap::ArgGroup::new("plan_input").required(true).args(["target", "eval"])))]
+#[command(group(clap::ArgGroup::new("plan_input").required(true).args(["target", "eval", "stdin"])))]
+#[command(group(clap::ArgGroup::new("inline_input").args(["eval", "stdin"]).conflicts_with_all([
+    "operation_required", "parallel", "live", "route", "routes_policy", "route_decls",
+    "shim_dir", "backend_grants", "explain_schedule", "explain", "grounding", "world_id",
+    "world_epoch", "workers", "mesh_discovery_timeout_ms", "mesh_no_lan_discovery",
+    "mesh_peer_root"
+])))]
 struct PlanArgs {
     /// Require the captured input to be a marked operation project.
     #[arg(long, hide = true)]
@@ -663,13 +669,12 @@ struct PlanArgs {
     target: Option<PathBuf>,
 
     /// Preview an ordinary O expression without saving or executing it.
-    #[arg(short = 'e', long, value_name = "EXPR", conflicts_with_all = [
-        "operation_required", "parallel", "live", "route", "routes_policy", "route_decls",
-        "shim_dir", "backend_grants", "explain_schedule", "explain", "grounding", "world_id",
-        "world_epoch", "workers", "mesh_discovery_timeout_ms", "mesh_no_lan_discovery",
-        "mesh_peer_root"
-    ])]
+    #[arg(short = 'e', long, value_name = "EXPR")]
     eval: Option<String>,
+
+    /// Preview one complete UTF-8 O program from standard input through EOF.
+    #[arg(long)]
+    stdin: bool,
 
     /// Analyze useful local/project parallelism without dispatching it.
     #[arg(long, value_enum)]
@@ -6858,7 +6863,21 @@ fn planning_reason_text(reason: &PlanningReasonV1) -> Result<String> {
 }
 
 fn plan_intent(args: &PlanArgs) -> Result<i32> {
-    if let Some(source) = &args.eval {
+    let mut input = String::new();
+    if args.stdin {
+        io::stdin()
+            .read_to_string(&mut input)
+            .context("expected UTF-8 O source on standard input")?;
+        ensure!(
+            !input.trim().is_empty(),
+            "expected a nonempty O program on standard input"
+        );
+    }
+    if let Some(source) = args
+        .eval
+        .as_deref()
+        .or(args.stdin.then_some(input.as_str()))
+    {
         ensure!(
             !source.trim().is_empty(),
             "expected a nonempty O expression after --eval"
@@ -8106,6 +8125,8 @@ mod tests {
         )
         .is_err());
         assert!(Cli::try_parse_from(["o", "plan"]).is_err());
+        assert!(parse_plan(&["o", "plan", "--stdin", "--json"]).stdin);
+        assert!(Cli::try_parse_from(["o", "plan", "--stdin", "--eval", source]).is_err());
         for extra in [
             vec!["file.O"],
             vec!["--operation-required"],
@@ -8126,6 +8147,8 @@ mod tests {
         ] {
             for args in [
                 [vec!["o", "plan", "--eval", source], extra.clone()].concat(),
+                [vec!["o", "plan", "--stdin"], extra.clone()].concat(),
+                [vec!["o", "plan"], extra.clone(), vec!["--stdin"]].concat(),
                 [vec!["o", "plan"], extra, vec!["--eval", source]].concat(),
             ] {
                 assert!(Cli::try_parse_from(&args).is_err(), "{args:?}");

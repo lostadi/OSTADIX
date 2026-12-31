@@ -353,6 +353,13 @@ fn result_requires_the_actual_abi_value_and_flag_dependencies() {
 }
 
 #[test]
+fn dead_negation_is_outside_the_transfer_profile() {
+    let source = fixture(X86_64UnknownNone, Save).replace("xor %eax", "neg %rax\nxor %eax");
+    let error = input(X86_64UnknownNone, Save, &source).unwrap_err();
+    assert!(format!("{error:#}").contains("NEG outside register transfer profile"));
+}
+
+#[test]
 fn dead_shifts_are_outside_the_transfer_profile() {
     for op in ["shl $0, %rax", "sar $2, %rax", "shr %rax"] {
         let source = fixture(X86_64UnknownNone, Save).replace("xor %eax", &format!("{op}\nxor %eax"));

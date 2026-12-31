@@ -29,6 +29,13 @@ o eval &#39;python^(1 + 1)_python&#39;
 <p>Add <code>--json</code> to any of these commands for structured output.
 Use <code>o guide start</code> for the same example as a file and as an MCP call.
 Use <code>o help check</code> for file options or <code>o capabilities &quot;compile wasm&quot;</code> to search by task.</p>
+<p>To send a multiline O program from a pipeline, use <code>--stdin</code>. The CLI reads
+UTF-8 through the end of the stream. Use <code>check</code> or <code>plan</code> to inspect the
+program first. Run <code>eval</code> only with trusted input.</p>
+<pre><code class="language-sh">printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | o check --stdin
+printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | o plan --stdin --json
+printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | o eval --stdin
+</code></pre>
 <h3>Reproduce the rounding</h3>
 <p>With Python 3 and Node.js installed, save the opening example as <code>crossing.O</code> in the repository root.</p>
 <pre><code class="language-sh">O crossing.O &quot;$PWD/backends&quot;

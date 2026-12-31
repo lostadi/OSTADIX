@@ -291,6 +291,11 @@ lift has no predecessor state, whole-function ABI, relocation or call-target
 proof. The [recorded results](../validation/chibicc-assembly-20261231.json)
 keep syntax, instruction probes and original runtime acceptance separate.
 
+The [follow-up inventory](../validation/lua-reproduction-20261231.json)
+tracks x86-64 register `NEG` in both character profiles. The operation
+subtracts the original operand from zero at its declared width and updates
+the arithmetic flags. Memory forms and stack-pointer writes remain unsupported.
+
 ### Check the x86-64 stack operations
 
 The V5 machine contract represents a constant change to the stack pointer

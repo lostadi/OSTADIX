@@ -674,6 +674,122 @@ fn call_and_indirect_control_do_not_fabricate_signatures_or_replay_pc() {
         .contains("RET immediate"));
 }
 
+// Cover every byte (including AH) and the signed and unsigned boundaries of
+// each wider operand. Seed the other bits to expose alias corruption.
+fn negate_inputs(n: u16, offset: u16) -> impl Iterator<Item = u64> {
+    let sign = 1u64 << (n - 1);
+    let field = mask(n) as u64;
+    let outside = 0x9135_feed_1927_e4cd & !(field << offset);
+    (0..=255)
+        .chain([sign - 1, sign, sign + 1, field - 1, field])
+        .map(move |value| outside | (value << offset))
+}
+
+fn lifted_negation(code: &[MachineInstruction], input: u64) -> (u64, u128) {
+    let mut state = Model::initialized();
+    state.gpr(X86Gpr::Rax, u128::from(input));
+    state.flags_valid = 0;
+    state.execute(code).unwrap();
+    assert_eq!(state.flags_valid, FLAGS);
+    let result = state.registers[&PhysicalRegister::X86Gpr { name: X86Gpr::Rax }];
+    (result as u64, state.flags())
+}
+
+#[test]
+fn negate_has_zero_minus_operand_flags_and_alias_writes() {
+    for (register, bits, offset, suffix) in [
+        ("al", 8, 0, "b"),
+        ("ah", 8, 8, "b"),
+        ("ax", 16, 0, "w"),
+        ("eax", 32, 0, "l"),
+        ("rax", 64, 0, "q"),
+    ] {
+        let (_, code) = instruction_stream(&format!("neg %{register}")).unwrap();
+        assert_eq!(
+            instruction_stream(&format!("neg{suffix} %{register}"))
+                .unwrap()
+                .1,
+            code
+        );
+        for input in negate_inputs(bits, offset) {
+            let x = u128::from(input);
+            let operand = (x >> offset) & mask(bits);
+            let (result, flags) = expected_arithmetic(0, operand, bits, true);
+            let expected = if bits == 32 {
+                result
+            } else {
+                (x & !(mask(bits) << offset)) | (result << offset)
+            };
+            assert_eq!(
+                lifted_negation(&code, input),
+                (expected as u64, flags),
+                "neg %{register} with {input:#x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn negate_rejects_unsupported_operands_and_changed_opcodes() {
+    for text in [
+        "neg",
+        "neg %rax, %rdx",
+        "negl %ax",
+        "negq %al",
+        "negb %eax",
+        "negw %ah",
+        "neg %rsp",
+        "neg %esp",
+        "neg %sp",
+        "neg %spl",
+        "neg %xmm0",
+        "negq (%rax)",
+        "neg $1",
+        "lock neg %rax",
+        "negw *(%rdi)",
+    ] {
+        assert!(instruction_flow(text).is_err(), "{text}");
+    }
+    for (op, width, text) in [
+        (X86Opcode::Negate, None, "negq"),
+        (X86Opcode::Negate, Some(64), "shrq"),
+        (X86Opcode::Negate, None, "not"),
+        (X86Opcode::Push, None, "neg"),
+    ] {
+        assert!(lift(op, width, text, &[reg(X86Gpr::Rax, 64, 0)]).is_err());
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "linux", not(miri)))]
+#[test]
+fn native_negation_matches_whole_register_and_six_flags() {
+    macro_rules! check {
+        ($text:literal,$bits:literal,$offset:literal) => {{
+            let (_, code) = instruction_stream($text).unwrap();
+            for input in negate_inputs($bits,$offset) {
+                let (actual,flags):(u64,u64);
+                // SAFETY: fixed register NEG. PUSHFQ is immediately balanced
+                // by POP into the second declared register output.
+                unsafe {
+                    std::arch::asm!(
+                        $text, "pushfq", "popq %rcx",
+                        inout("rax") input => actual,
+                        out("rcx") flags,
+                        options(att_syntax),
+                    );
+                }
+                assert_eq!(lifted_negation(&code,input),(actual,u128::from(flags)&FLAGS),
+                    "{} with {input:#x}",$text);
+            }
+        }};
+    }
+    check!("negb %al", 8, 0);
+    check!("negb %ah", 8, 8);
+    check!("negw %ax", 16, 0);
+    check!("negl %eax", 32, 0);
+    check!("neg %rax", 64, 0);
+}
+
 const SHIFT_INPUTS: [u64; 10] = [
     0,
     1,

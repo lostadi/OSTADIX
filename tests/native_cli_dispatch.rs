@@ -546,6 +546,72 @@ fn ordinary_run_human_errors_include_source_graph_without_changing_json_protocol
 }
 
 #[test]
+fn piped_sources_keep_identity_and_require_explicit_evaluation() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let invoke = |args: &[&str], source: &[u8]| {
+        let mut child = Command::new(FRONT)
+            .args(args)
+            .current_dir(dir.path())
+            .env("O_LANG_EVALUATOR_BIN", env!("CARGO_BIN_EXE_O"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(source).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let source = b"python^(open('ran', 'w').write('ok'))_python\r\n";
+    let digest = o_lang::evidence::source_sha256(source);
+    for action in ["check", "plan", "eval"] {
+        let output = invoke(&[action, "--stdin", "--json"], source);
+        assert!(
+            output.status.success(),
+            "{action}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        match action {
+            "check" => assert_eq!(result["input"], "<stdin>"),
+            "plan" => assert_eq!(result["source_sha256"], digest),
+            _ => {
+                assert_eq!(result["execution_evidence"]["source_sha256"], digest);
+                assert_eq!(fs::read(dir.path().join("ran")).unwrap(), b"ok");
+            }
+        }
+        assert_eq!(dir.path().join("ran").exists(), action == "eval");
+        for bad in [&b" \n"[..], &[0xff]] {
+            assert!(!invoke(&[action, "--stdin"], bad).status.success());
+        }
+        assert!(!invoke(&[action, "--stdin", "program.O"], b"")
+            .status
+            .success());
+        assert!(!invoke(&[action, "--stdin", "--stdin"], b"")
+            .status
+            .success());
+    }
+    for command in ["check", "eval", "repl"] {
+        let mixed = invoke(&[command, "program.O", "--stdin"], b"");
+        assert!(!mixed.status.success());
+        assert!(String::from_utf8_lossy(&mixed.stderr).contains("--stdin takes one"));
+    }
+    let rejected = invoke(
+        &[
+            "eval",
+            "--stdin",
+            "--require-source-sha256",
+            "x",
+            "--require-execution-intent-sha256",
+            "y",
+        ],
+        b"",
+    );
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("accepts a .O input file only"));
+}
+
+#[test]
 fn real_evaluator_smoke_and_relocated_bundled_shims_use_typed_value_protocol() {
     let dir = tempfile::tempdir().unwrap();
     let front = dir.path().join("o");

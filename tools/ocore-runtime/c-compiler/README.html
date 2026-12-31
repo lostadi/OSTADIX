@@ -235,6 +235,10 @@ A completed inventory can retain a failed comparison. A successful isolated
 lift has no predecessor state, whole-function ABI, relocation or call-target
 proof. The <a href="../validation/chibicc-assembly-20261231.json">recorded results</a>
 keep syntax, instruction probes and original runtime acceptance separate.</p>
+<p>The <a href="../validation/lua-reproduction-20261231.json">follow-up inventory</a>
+tracks x86-64 register <code>NEG</code> in both character profiles. The operation
+subtracts the original operand from zero at its declared width and updates
+the arithmetic flags. Memory forms and stack-pointer writes remain unsupported.</p>
 <h3>Check the x86-64 stack operations</h3>
 <p>The V5 machine contract represents a constant change to the stack pointer
 separately from an ordinary register write. It requires matching depths at

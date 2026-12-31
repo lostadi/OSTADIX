@@ -7,6 +7,9 @@ complete O document directly, use ``--check``, ``--plan`` or ``--execute`` with
 a path or ``-`` for UTF-8 source on standard input.
 Use ``--cli COMMAND [ARGS...]`` for o_cli in the caller's working directory.
 Place client flags first. Every argument after COMMAND goes to that command.
+For longer runs, use ``--background --cli COMMAND [ARGS...]``. Keep the
+returned job_id and use ``--job-status ID`` or ``--job-read ID`` in the
+same session. Read both streams before deciding whether to retry.
 The ``call_tool`` function remains compatible with existing aichat wrappers.
 Use ``--compact TOOL JSON`` for a JSON envelope without an exact duplicate
 of a successful tool's structuredContent. This only changes CLI output.
@@ -751,7 +754,31 @@ def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
             raise BridgeError("--cli requires one catalog command followed by its native arguments")
         # Resolve relative inputs for this caller, even if the persistent
         # stdio session was started by another process in a different cwd.
-        return "o_cli", {"command": args.cli[0], "args": args.cli[1:], "cwd": os.getcwd()}
+        fields = {"command": args.cli[0], "args": args.cli[1:], "cwd": os.getcwd()}
+        if args.background:
+            fields["background"] = True
+        return "o_cli", fields
+
+    for ids, tool in ((args.job_status, "o_job_status"), (args.job_read, "o_job_read")):
+        if ids is None:
+            continue
+        if len(ids) != 1 or args.tool is not None or not ids[0].strip() or ids[0] != ids[0].strip():
+            raise BridgeError("provide one job ID from this session without extra arguments")
+        fields = {"job_id": ids[0]}
+        if args.stream is not None:
+            if len(args.stream) != 1:
+                raise BridgeError("provide only one --stream per read")
+            fields["stream"] = args.stream[0]
+        if args.offset is not None:
+            if len(args.offset) != 1:
+                raise BridgeError("provide only one --offset per read")
+            offset = args.offset[0]
+            if not offset.isascii() or not offset.isdecimal() or int(offset) >= (1 << 64):
+                raise BridgeError("--offset must be an unsigned 64-bit decimal byte position")
+            fields["offset"] = int(offset)
+        if args.base64:
+            fields["encoding"] = "base64"
+        return tool, fields
 
     for action in ("check", "plan", "execute"):
         inputs = getattr(args, action)
@@ -791,6 +818,16 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--cli", metavar="COMMAND",
                         help="Run a catalog command via o_cli in this directory. Put client flags first. "
                              "Everything after COMMAND goes to the command.")
+    action.add_argument("--job-status", metavar="ID", action="append",
+                        help="Inspect an existing job in this session without resubmitting it.")
+    action.add_argument("--job-read", metavar="ID", action="append",
+                        help="Read one output page. Follow next_offset until both complete and eof are true.")
+    parser.add_argument("--background", action="store_true",
+                        help="Place before --cli to start a job and return its ID.")
+    parser.add_argument("--stream", action="append", choices=("stdout", "stderr"),
+                        help="Stream for --job-read (default stdout).")
+    parser.add_argument("--offset", action="append", help="Byte position for --job-read (default 0).")
+    parser.add_argument("--base64", action="store_true", help="Request lossless bytes with --job-read.")
     parser.add_argument("--compact", action="store_true",
                         help="Print tool results as JSON. Omit a sole plain text block only when it exactly repeats successful structuredContent.")
     parser.add_argument("--timeout", type=float, help="Explicit transport deadline in seconds; 0 disables it. Execution tools default to no deadline.")
@@ -811,6 +848,10 @@ def main(argv: list[str] | None = None) -> int:
             raw, tail = raw[:end], raw[end:]
             break
     arguments = parser.parse_args(raw)
+    if arguments.background and arguments.cli is None:
+        parser.error("--background requires --cli COMMAND")
+    if arguments.job_read is None and (arguments.stream is not None or arguments.offset is not None or arguments.base64):
+        parser.error("--stream, --offset and --base64 require --job-read ID")
     if arguments.cli is not None:
         arguments.cli = [arguments.cli, *tail]
     if arguments.compact and (arguments.list_tools or arguments.status or arguments.stop or arguments.serve):
@@ -836,8 +877,10 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.list_tools:
             print(json.dumps(_result(request("tools/list", timeout=_tool_timeout({}, arguments.timeout), config=config)), ensure_ascii=False))
             return 0
-        if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute, arguments.cli)):
-            parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, --list-tools, --status, or --stop")
+        if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute,
+                                                          arguments.cli, arguments.job_read, arguments.job_status)):
+            parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, "
+                         "--job-status ID, --job-read ID, --list-tools, --status, or --stop")
         tool, value = _tool_call(arguments)
         timeout = _tool_timeout(value, arguments.timeout, tool)
         show_progress = _is_execution_tool(tool, value) and (

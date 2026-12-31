@@ -161,7 +161,8 @@ readelf, the matching glibc development headers and QEMU user mode for the
 two cross targets. Use new output directories for each attempt.
 
 ```sh
-python3 -IB "$D/lua/jump_frames.py" --report "$REPORT" --output "$RUN/frames"
+python3 -IB "$D/lua/jump_frames.py" --require-frame-receipt \
+  --report "$REPORT" --output "$RUN/frames"
 python3 -IB "$D/lua/test_jump_frames.py" --frames "$RUN/frames/frames.json"
 python3 -IB "$D/lua/jump_providers.py" --comparison "$RUN/hosted/comparison.json" \
   --output "$RUN/providers"
@@ -173,6 +174,21 @@ locations, fixed stack layout, continuation, volatile status and the handler
 chain through `lua_State.errorJmp`. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.
+
+For a current object build, also require `REPRODUCED_FRAME_MATCH`. For each
+affected unit, `olangc` checks the selected MIR file, reproduces the object
+and binds the frame report to the verified assembly map. The separate
+checker compares those records with the retained inputs, outputs and fresh
+remap. Older results without these records can still be inspected by omitting
+`--require-frame-receipt`. Their status is `LEGACY_DIAGNOSTIC_ONLY`.
+
+Use `o runtime-report "$REPORT" --trace lua_pcallk` for a saved summary,
+including pending providers. In MCP use `o_cli` with
+`{"command":"runtime-report","args":["REPORT","--trace","lua_pcallk","--json"]}`
+and replace `REPORT` with the actual path. Look for
+`targets[].nonlocal_control.frame_evidence`. This view does not replay
+the compiler. The [measured frames](../validation/lua-reproduction-20261231.json)
+leave control closure, library exposure and Rust/OValue entry open.
 
 `HOSTED_OBSERVED` records the versioned libc bindings for the protected Lua
 call in each original and relinked diagnostic, plus a separate C probe. The

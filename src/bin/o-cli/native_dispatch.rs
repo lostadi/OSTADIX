@@ -428,6 +428,7 @@ fn inspect_installation(mode: &str, arguments: &[OsString]) -> Result<()> {
 const CHECK_HELP: &str = "Check syntax without running the program.
 
 Usage: o check [--json] FILE.O
+       o check [--json] --stdin
        o check [--json] --eval EXPR
        o check FILE.oc
 
@@ -440,6 +441,7 @@ Use 'o plan hello.O' to preview the execution plan or 'o run hello.O' to run it.
 const EVAL_HELP: &str = "Evaluate one inline O expression. Quote it as one shell argument.
 
 Usage: o eval EXPR [--json]
+       o eval --stdin [--json]    # Read one trusted UTF-8 O program through EOF
        o e EXPR [--json]
 
   o eval 'python^(1 + 1)_python'    # Expect 2
@@ -570,6 +572,9 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
             delegate("olangc", "O_LANG_OLANGC_BIN", &args)
         }
         "e" | "eval" if tail.is_empty() => bail!("missing O expression\n\n{EVAL_HELP}"),
+        "e" | "eval" if tail[0] == "--stdin" => {
+            delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", tail)
+        }
         "e" | "eval" => delegate(
             "ostadix-evaluator",
             "O_LANG_EVALUATOR_BIN",
@@ -588,7 +593,7 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
             // Inline source may itself end in .oc.
             let core = tail
                 .iter()
-                .take_while(|arg| *arg != "--eval" && *arg != "-e")
+                .take_while(|arg| *arg != "--eval" && *arg != "-e" && *arg != "--stdin")
                 .any(|arg| Path::new(arg).extension() == Some(OsStr::new("oc")));
             delegate(
                 if core { "ocorec" } else { "ostadix-evaluator" },

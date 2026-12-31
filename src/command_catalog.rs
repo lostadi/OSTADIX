@@ -463,6 +463,12 @@ For a file, save python^(1 + 1)_python as hello.O, then use these commands.
   o plan hello.O     # Inspect its static plan
   o run hello.O      # Execute it
 
+For a pipeline, send a complete UTF-8 program through EOF.
+  printf '%s\n' 'python^(1 + 1)_python' | o check --stdin
+  printf '%s\n' 'python^(1 + 1)_python' | o plan --stdin --json
+  printf '%s\n' 'python^(1 + 1)_python' | o eval --stdin
+Only eval executes the piped program. The local MCP client accepts the same input with --check -, --plan - or --execute -.
+
 In MCP, call o_execute with one of these argument objects at a time.
   {"action":"check","source":"python^(1 + 1)_python"}
   {"action":"plan","source":"python^(1 + 1)_python"}

@@ -60,6 +60,8 @@ mod tls_inventory;
 
 #[path = "native_runtime/control_inventory.rs"]
 mod control_inventory;
+#[path = "native_runtime/nonlocal_frame.rs"]
+mod nonlocal_frame;
 
 #[cfg(test)]
 #[path = "native_runtime/exception_tests.rs"]
@@ -2057,7 +2059,8 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 }
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
-    module.elf_module_symbols.is_some()
+    module.has_nonlocal_control_effects()
+        || module.elf_module_symbols.is_some()
         || module.aarch64_branch_protection.is_some()
         || module.globals.iter().any(|global| {
             global
@@ -3859,10 +3862,20 @@ fn lower_held_capture_with_compiler(
                     .as_mut()
                     .context("source action lineage disappeared")?
                     .checked_object_inventory(&record["object_inventory"])?;
-                if let Some(reproduction) = reproduction {
+                if let Some(reproduction) = &reproduction {
                     record["independent_object_reproduction"] = reproduction.receipt().clone();
                 }
                 record["object"] = json!({"path":object,"sha256":digest(&object_bytes),"bytes":object_bytes.len()});
+                if module.has_nonlocal_control_effects() {
+                    record["nonlocal_frame_evidence"] = nonlocal_frame::collect(
+                        &directory,
+                        &record,
+                        object_target(arch)?,
+                        reproduction
+                            .as_ref()
+                            .context("nonlocal frame requires exact object reproduction")?,
+                    )?;
+                }
             }
             collected_symbols.extend(symbols(
                 &artifact::module_identity(string(&capture, "name")?, id),
@@ -4158,6 +4171,12 @@ fn lower_held_capture_with_compiler(
     ]);
     if let Some(inventory) = diagnostic {
         receipt.insert("nonlocal_control_inventory".into(), inventory);
+        if output_kind == "obj" {
+            receipt.insert(
+                "nonlocal_frame_evidence_schema".into(),
+                json!(nonlocal_frame::SCHEMA),
+            );
+        }
     }
     if let Some(route) = routing {
         match route {

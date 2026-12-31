@@ -48,6 +48,16 @@ Add `--json` to any of these commands for structured output.
 Use `o guide start` for the same example as a file and as an MCP call.
 Use `o help check` for file options or `o capabilities "compile wasm"` to search by task.
 
+To send a multiline O program from a pipeline, use `--stdin`. The CLI reads
+UTF-8 through the end of the stream. Use `check` or `plan` to inspect the
+program first. Run `eval` only with trusted input.
+
+```sh
+printf '%s\n' 'python^(1 + 1)_python' | o check --stdin
+printf '%s\n' 'python^(1 + 1)_python' | o plan --stdin --json
+printf '%s\n' 'python^(1 + 1)_python' | o eval --stdin
+```
+
 ### Reproduce the rounding
 
 With Python 3 and Node.js installed, save the opening example as `crossing.O` in the repository root.

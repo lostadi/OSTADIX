@@ -612,8 +612,31 @@ ostadix-mcp-client --compact --cli runtime-report RUN --trace lua_pcallk --json
 
 Replace `RUN` with a saved Lua acceptance run. Read the JSON in
 `structuredContent.stdout.text` after checking the exit status and
-`stdout.complete`. For a background job, PTY, custom environment or standard
-input, use the regular `o_cli` JSON form.
+`stdout.complete`. For a PTY, custom environment or standard input, use the
+regular `o_cli` JSON form.
+
+### Follow a background job
+
+Put `--background` before `--cli`. Copy `structuredContent.job_id` into
+`JOB` and keep using the same local bridge until you finish reading both
+streams. The initial response records the submission. Check the final
+state and exit code to learn whether the command succeeded.
+
+```sh
+ostadix-mcp-client --compact --background --cli o guide compiler
+JOB='replace-with-returned-job-id'
+ostadix-mcp-client --compact --job-status "$JOB"
+ostadix-mcp-client --compact --job-read "$JOB"
+ostadix-mcp-client --compact --job-read "$JOB" --stream stderr
+```
+
+These shortcuts call `o_cli`, `o_job_status` and `o_job_read`. Each read
+returns one page. Pass its `next_offset` to `--offset` on the next call for
+that stream. Stop when both `complete` and `eof` are true. Use `--base64` for
+lossless bytes, including UTF-8 split across pages. If you lose the initial
+response, use `ostadix-mcp-client --compact o_job_list` to check the current
+session before considering another submission. Stopping the bridge ends the
+local session.
 
 The client rejects repeated JSON keys, nonfinite numbers, integer literals
 outside the server's signed 64-bit or unsigned 64-bit range, and requests

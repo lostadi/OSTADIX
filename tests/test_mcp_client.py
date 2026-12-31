@@ -314,6 +314,27 @@ class PersistentBridgeTests(unittest.TestCase):
                 self.assertEqual(call["pid"], previous)
             previous = call["pid"]
 
+    def test_job_shortcuts_keep_session_and_forward_only_requested_fields(self):
+        origin = self.root / "job directory"
+        origin.mkdir()
+        native = ["guide", "compiler", "--background", "--stream", "stderr"]
+        calls = [
+            (["--background", "--cli", "o", *native], "o_cli",
+             dict(command="o", args=native, cwd=str(origin), background=True)),
+            (["--job-status", "job-a"], "o_job_status", dict(job_id="job-a")),
+            (["--job-read", "job-a"], "o_job_read", dict(job_id="job-a")),
+            (["--job-read", "job-a", "--stream", "stderr", "--offset", "132", "--base64"],
+             "o_job_read", dict(job_id="job-a", stream="stderr", offset=132, encoding="base64")),
+        ]
+        processes = set()
+        for args, name, expected in calls:
+            result = self.invoke_client("--compact", *args, cwd=origin)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            call = json.loads(result.stdout)["structuredContent"]
+            self.assertEqual((call["name"], call["args"]), (name, expected))
+            processes.add(call["pid"])
+        self.assertEqual(len(processes), 1)
+
     def test_piped_json_keeps_tool_contract_for_large_arguments(self):
         data = {"payload": "O" * (256 * 1024), "optional": None, "nested": {"value": None}}
         result = self.invoke_client("echo", "-", data=json.dumps(data).encode())
@@ -329,6 +350,18 @@ class PersistentBridgeTests(unittest.TestCase):
             (["--cli", "--stop"], b""),
             (["--execute", "a.O", "--cli", "o"], b""),
             (["o_cli", "--cli", "o"], b""),
+            (["--background", "--execute", "-"], b"trusted"),
+            (["--job-status", " ", "--offset", "0"], b""),
+            (["--job-status", "job-a", "unexpected"], b""),
+            (["--job-read", ""], b""),
+            (["--job-read", "job-a", "--job-read", "job-b"], b""),
+            (["--job-read", "job-a", "--offset", "-1"], b""),
+            (["--job-read", "job-a", "--offset", "-1", "--offset", "0"], b""),
+            (["--job-read", "job-a", "--offset", "1_0"], b""),
+            (["--job-read", "job-a", "--stream", "stderr", "--stream", "stdout"], b""),
+            (["--job-read", "job-a", "--offset", str(1 << 64)], b""),
+            (["--job-read", "job-a", "--stream", "other"], b""),
+            (["--base64", "--cli", "o"], b""),
             (["o_execute", '{"action":"check","action":"execute"}'], b""),
             (["o_cli", '{"timeout_secs":1e309}'], b""),
             (["o_cli", '{"timeout_secs":' + "9" * 401 + "}"], b""),

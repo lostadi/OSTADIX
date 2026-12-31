@@ -159,12 +159,137 @@ def exposure_details(info, modules, names, affected, trace):
     return summary
 
 
+FRAME_SCHEMA = "ocore-native-nonlocal-frame-evidence-v1"
+
+
+def frame_details(coverage, target, affected, names):
+    """Summarize saved receipt fields only. The frame oracle replays the files."""
+    units = rows(coverage.get("units", []), "id")
+    owners = {u["id"] for u in units if "nonlocal_frame_evidence" in u}
+    local = {u["id"]: json.dumps([coverage["name"], u["id"]], separators=(",", ":"), ensure_ascii=False)
+             for u in units}
+    if "nonlocal_frame_evidence_schema" not in coverage:
+        if owners or any(local[u["id"]] in affected and "independent_object_reproduction" in u for u in units):
+            raise ValueError("missing nonlocal frame evidence schema")
+        return {"available": False, "reason": "No versioned nonlocal frame receipts recorded"}
+
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent nonlocal frame or object reproduction receipt")
+
+    def same_hash(first, *others):
+        check(isinstance(first, str) and re.fullmatch("[0-9a-f]{64}", first) and all(h == first for h in others))
+
+    info = coverage["nonlocal_control_inventory"]
+    check(coverage["nonlocal_frame_evidence_schema"] == FRAME_SCHEMA and coverage["output_kind"] == "obj"
+          and owners and {local[u] for u in owners} == affected
+          and type(info["provider_admission_complete"]) is bool
+          and coverage["provider_admission_complete"] is info["provider_admission_complete"]
+          and all(coverage[k] is False for k in (
+              "native_execution_qualified", "artifact_complete", "runtime_complete", "module_set_complete",
+              "link_performed", "unit_lowering_complete", "lowering_complete", "symbol_closure_complete",
+              "dependency_closure_complete", "native_module_dependency_closure_complete")))
+    modules = {m["unit"]: m for m in info["modules"]}
+    effective = {u: [] for u in affected}
+    for c in info["calls"]:
+        if c["unit"] in affected and c.get("same_module_effective_returns_twice") is True:
+            site = c["site"]
+            effective[c["unit"]].append((site["caller_function_index"], site["block"], site["instruction"], c["symbol"]))
+    recorded = {u["id"]: u for u in target["units"]}
+    if owners - recorded.keys():
+        return {"available": False, "reason": "Missing source rows for saved nonlocal frame evidence"}
+    summaries = []
+    for unit in units:
+        uid = unit["id"]
+        if uid not in owners:
+            check(unit.get("nonlocal_control_requirements", {}).get("has_nonlocal_effects") is not True)
+            continue
+        frame, obj = unit["nonlocal_frame_evidence"], unit["object"]
+        report, receipt = frame["report"], unit["independent_object_reproduction"]
+        mapping, req = receipt["assembly_map"], unit["nonlocal_control_requirements"]
+        check(unit["verified"] is True and unit["lowered"] is False and recorded[uid]["status"] == "RED"
+              and frame["schema"] == FRAME_SCHEMA and frame["unit_id"] == req["unit_id"] == uid
+              and report["format"] == "ocore-native-nonlocal-frame-v1"
+              and receipt["format"] == "ocore-independent-object-reproduction-v1"
+              and mapping["format"] == "ocore-native-assembly-map-v1"
+              and report["target"] == receipt["target"] == mapping["target"] == target["requested_target"]
+              and req["source_target"] == report["source_target"] == unit["module"]["target"]
+              == receipt["frontend_target_and_profiles"]
+              and req["has_nonlocal_effects"] is report["has_nonlocal_effects"] is True
+              and req["rust_ovalue_boundary_qualified"] is req["frame_or_assembly_proof_included"] is False
+              and type(receipt["status"]) is int and receipt["status"] == 0
+              and all(receipt[k] is True for k in ("assembler_stable", "input_files_match_verified_bytes",
+                                                    "exact_byte_identity"))
+              and all(receipt[k] is False for k in ("native_execution_qualified", "assembler_correctness_qualified",
+                                                     "assembler_shared_library_closure_qualified"))
+              and all(frame[k] is False for k in ("control_closure_complete", "runtime_accepted",
+                                                   "rust_ovalue_boundary_qualified")))
+        same_hash(frame["module_file_sha256"], unit["module"]["sha256"], req["module_file_sha256"],
+                  modules[local[uid]]["module_file_sha256"], receipt["module_sha256"])
+        same_hash(report["input_sha256"], unit["input"]["sha256"], mapping["input_sha256"], req["input_sha256"])
+        same_hash(report["module_sha256"], mapping["module_sha256"])
+        same_hash(report["assembly_sha256"], mapping["assembly_sha256"], receipt["assembly_sha256"])
+        same_hash(frame["object_sha256"], obj["sha256"], receipt["supplied_object_sha256"],
+                  receipt["reproduced_object_sha256"])
+        for a, b in ((frame["object_bytes"], obj["bytes"]), (report["assembly_bytes"], mapping["assembly_bytes"])):
+            check(type(a) is type(b) is int and a == b > 0)
+        providers = rows(report["original_provider_obligations"], "symbol")
+        required = rows(req["returns_twice_provider_requirements"], "symbol")
+        check(providers and [p["symbol"] for p in providers] == [p["symbol"] for p in required]
+              and all(p["provider_qualified"] is p["library_exposure_admitted"] is False
+                      for p in [frame, report, req, *providers]))
+        declarations = {f["symbol"]: f for f in rows(req["functions"], "symbol")}
+        check(all(type(f["function_index"]) is int and f["function_index"] == i
+                  for i, f in enumerate(declarations.values())))
+        obligations, expected = [], []
+        for p, r in zip(providers, required):
+            decl = declarations[p["symbol"]]
+            check(type(p["function_index"]) is type(r["function_index"]) is int
+                  and p["function_index"] == r["function_index"] == decl["function_index"]
+                  and type(p["original_definition_present"]) is bool
+                  and p["original_definition_present"] is r["original_definition_present"] is decl["definition_present"]
+                  and r["status"] == "unmet")
+            for output, entries in ((obligations, p["effective_sites"]), (expected, r["effective_local_sites"])):
+                check(isinstance(entries, list))
+                output.extend((s["caller_function_index"], s["block"], s["instruction"], p["symbol"]) for s in entries)
+        functions = rows(report["functions"], "function")
+        sites = []
+        for fn in functions:
+            decl = declarations[fn["function"]]
+            check(type(fn["function_index"]) is int and fn["function_index"] == decl["function_index"]
+                  and decl["definition_present"] is True and isinstance(fn["call_sites"], list)
+                  and (fn["call_sites"] or decl["raw_declaration_effects"]["returns_twice"] is True))
+            for site in fn["call_sites"]:
+                check(site["result_capture_after_resume"] is site["stack_restore_after_resume"] is True
+                      and type(site["callee_function_index"]) is int
+                      and site["callee_function_index"] == declarations[site["callee"]]["function_index"])
+                sites.append((fn["function_index"], site["block"], site["instruction"], site["callee"]))
+        calls = effective[local[uid]]
+        check(all(type(i) is int and i >= 0 for site in sites + expected + obligations + calls for i in site[:3])
+              and len(set(sites)) == len(sites)
+              and Counter(sites) == Counter(expected) == Counter(obligations) == Counter(calls))
+        summaries.append({"id": uid, "source": names.get(uid), "reported_exact_byte_identity": True,
+                          "object_sha256": obj["sha256"], "object_bytes": obj["bytes"],
+                          "assembly_sha256": report["assembly_sha256"],
+                          "frame_functions": [fn["function"] for fn in functions], "resume_sites": len(sites),
+                          "unqualified_providers": [p["symbol"] for p in providers]})
+    return {"available": True, "schema": FRAME_SCHEMA, "units": summaries, "control_closure_complete": False,
+            "library_exposure_admitted": False, "rust_ovalue_boundary_qualified": False}
+
+
 def control_details(directory, target, names, trace=None):
     """Extract reported counts, never approval, from a matching lowering receipt."""
     coverage = local_product(directory, target, "lowering", "lowered/coverage.json")
     if coverage is None:
         return {"available": False, "reason": "Missing, unreadable or changed local lowering report"}
-    if not isinstance(coverage, dict) or "nonlocal_control_inventory" not in coverage:
+    if not isinstance(coverage, dict):
+        raise ValueError("invalid local lowering report")
+    if "nonlocal_control_inventory" not in coverage:
+        units = coverage.get("units", [])
+        if ("nonlocal_frame_evidence_schema" in coverage or any("nonlocal_frame_evidence" in u for u in units)):
+            raise ValueError("nonlocal frame evidence without control inventory")
+        if any(u.get("nonlocal_control_requirements", {}).get("has_nonlocal_effects") for u in units):
+            return {"available": False, "reason": "No nonlocal control inventory or frame receipts recorded"}
         return None
     if (coverage.get("schema") != "ocore-runtime-lowering-v1" or not target.get("requested_target")
             or coverage.get("requested_target") != target["requested_target"]
@@ -234,6 +359,9 @@ def control_details(directory, target, names, trace=None):
                "relevant_calls": len(relevant), "incoming_candidates": inbound,
                "calls_without_candidate": missing, "symbols_without_candidate": sorted(symbols)}
 
+    if (coverage.get("output_kind") == "obj" or "nonlocal_frame_evidence_schema" in coverage
+            or any("nonlocal_frame_evidence" in u for u in coverage.get("units", []))):
+        summary["frame_evidence"] = frame_details(coverage, target, affected, names)
     if "exposure" in info:
         summary["exposure"] = exposure_details(info, counts_by_unit, sources, affected, trace)
     return summary
@@ -331,8 +459,9 @@ def summarize(path, details=False, trace=None):
             "independently_checked_bodies": checked,
             "open_units": failures, "stages": stages(target["stages"], details),
         })
-        if inspect and target.get("lowering"):
-            controls = control_details(path.parent, target, names, trace)
+        if inspect:
+            controls = (control_details(path.parent, target, names, trace) if target.get("lowering")
+                        else {"available": False, "reason": "No lowering report recorded"})
             if controls is not None:
                 result["targets"][-1]["nonlocal_control"] = controls
         if trace is not None and "exposure" not in result["targets"][-1].get("nonlocal_control", {}):
@@ -379,6 +508,18 @@ def render(report, details=False):
             name = unit["source"] or unit["id"]
             print(f"  {display(name)}  {display(unit['diagnostic'] or 'No diagnostic recorded yet')}")
         controls = target.get("nonlocal_control")
+        if controls and not controls["available"]:
+            print("  " + display(controls["reason"]))
+        frames = (controls or {}).get("frame_evidence")
+        if frames and frames["available"]:
+            for unit in frames["units"]:
+                name = display(unit["source"] or unit["id"])
+                providers = ", ".join(map(display, unit["unqualified_providers"]))
+                print(f"  {name}  Reported object match ({unit['object_bytes']} bytes), "
+                      f"frames {len(unit['frame_functions'])}, resume sites {unit['resume_sites']}")
+                print(f"    Unqualified returns_twice providers  {providers}. Library and Rust/OValue entry remain open.")
+        elif frames:
+            print("  " + display(frames["reason"]))
         exposure = (controls or {}).get("exposure")
         if exposure:
             print(f"  Candidate paths to nonlocal control from {exposure['functions']} functions in "
@@ -407,8 +548,6 @@ def render(report, details=False):
                     source = controls["affected_sources"].get(unit)
                     label = f"{display(source)}  " if source else ""
                     print(f"    Affected unit {label}{display(unit)}")
-            elif controls:
-                print("  " + display(controls["reason"]))
             opened(target["stages"])
         else:
             for stage in target["stages"]:

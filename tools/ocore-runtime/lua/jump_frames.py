@@ -8,6 +8,8 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
+import shutil
 from pathlib import Path
 import sys
 
@@ -311,6 +313,120 @@ def validate(target, lane, requirements, original, witness, assembly, obj):
                 required_context=provider["required_context"], unmet=UNMET, **GATES)
 
 
+FRAME_SCHEMA = "ocore-native-nonlocal-frame-evidence-v1"
+
+
+def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *, required):
+    """Join the recorded olangc result with the independent ocorec remap.
+
+    The verified Lua profile has just one affected object (ldo.c). Reproduce
+    the exact expected fields from the selected files and toolchain. Never
+    dispatch a saved command or use a recorded input path as authority.
+    """
+    fields(coverage, schema="ocore-runtime-lowering-v1", output_kind="obj", requested_target=target["target"])
+    rows = coverage["units"]
+    affected = [u["id"] for u in rows if u["nonlocal_control_requirements"]["has_nonlocal_effects"] is True]
+    owners = [u["id"] for u in rows if "nonlocal_frame_evidence" in u]
+    require(affected == [lane["id"]], "unexpected nonlocal Lua units")
+    unit, = [u for u in rows if u["id"] == lane["id"]]
+    fields(unit, verified=True, lowered=False, object=lane["object"])
+    if "nonlocal_frame_evidence_schema" not in coverage:
+        require(not required and not owners and "independent_object_reproduction" not in unit,
+                "missing nonlocal frame evidence schema")
+        return dict(status="LEGACY_DIAGNOSTIC_ONLY", schema=None, **GATES)
+    fields(coverage, nonlocal_frame_evidence_schema=FRAME_SCHEMA, provider_admission_complete=False,
+           unit_lowering_complete=False, lowering_complete=False, symbol_closure_complete=False,
+           dependency_closure_complete=False, native_module_dependency_closure_complete=False,
+           module_set_complete=False, artifact_complete=False, link_performed=False,
+           runtime_complete=False, native_execution_qualified=False)
+    inventory = coverage["nonlocal_control_inventory"]
+    fields(inventory, source_inventory_complete=True, provider_admission_complete=False,
+           provider_qualified=False, control_closure_complete=False, admitted=False)
+    fields(inventory["exposure"], complete=False, admitted=False)
+    require(owners == affected and "independent_object_reproduction" in unit,
+            "missing or crossed nonlocal frame evidence")
+
+    raw = witness["native_module_json"].encode()
+    module = check.unique_json(raw)
+    module_sha, obj_sha = digest(raw), digest(obj)
+    fields(unit["input"], sha256=module["provenance"]["input_sha256"])
+    base = Path(lane["object"]["path"]).parent
+    fields(lane["object"], path=str(base / "module.o"), bytes=len(obj), sha256=obj_sha)
+    fields(lane["claimed_module"], path=str(base / "module.native-ir.json"), bytes=len(raw), sha256=module_sha)
+    fields(unit["module"], path=lane["claimed_module"]["path"], sha256=module_sha,
+           provenance=module["provenance"], target=target["native_target"])
+    frame = dict(schema=FRAME_SCHEMA, unit_id=lane["id"], module_file_sha256=module_sha,
+                 object_sha256=obj_sha, object_bytes=len(obj), report=witness["nonlocal_control"],
+                 rust_ovalue_boundary_qualified=False, control_closure_complete=False,
+                 runtime_accepted=False, **GATES)
+    fields(unit, nonlocal_frame_evidence=frame)
+
+    receipt = unit["independent_object_reproduction"]
+    folder = Path(receipt["evidence_directory"])
+    require(folder.parent == base / "object-reproduction"
+            and re.fullmatch(r"attempt-[0-9]+-[0-9]+-[0-9]+", folder.name)
+            and folder.resolve(strict=True) == folder, "crossed object reproduction directory")
+
+    def retained(name):
+        path = folder / name
+        require(path.is_file() and path.resolve(strict=True) == path, f"missing or redirected {name}")
+        return path.read_bytes()
+
+    def observed(name, expected):
+        require(retained(name) == expected, f"reproduced {name} differs")
+        sha = digest(expected)
+        return dict(path=str(folder / name), expected_sha256=sha, observed_sha256=sha,
+                    expected_bytes=len(expected), observed_bytes=len(expected), read_error=None,
+                    exact_match=True, retained_mismatch=None)
+
+    snapshot = dict(module=observed("module.native.json", raw), assembly=observed("module.s", assembly))
+    require(retained("module.o") == obj, "reproduced module.o differs")
+    # Both object inventory and frame collection re-verify the inputs.
+    verifies = list(folder.glob("inputs-verify-*"))
+    serial = int(folder.name.rsplit("-", 1)[1])
+    sequences = {int(m[1]) for path in verifies
+                 if (m := re.fullmatch(r"inputs-verify-[0-9]+-([0-9]+)\.json", path.name))}
+    require(len(sequences) == len(verifies) >= 2 and min(sequences) > serial,
+            "missing or malformed verification observations")
+    for name in ["inputs-before.json", "inputs-after.json", *(p.name for p in verifies)]:
+        require(check.exact_json(check.unique_json(retained(name))) == check.exact_json(snapshot),
+                f"wrong observations in {name}")
+
+    env = dict(linux.hosted.ENV, **config["environment"])
+    clang = shutil.which("clang", path=env["PATH"])
+    compiler = config["tools"][target["frontend_tools"]["--native-runtime-cc"]]
+    require(clang and str(Path(clang).resolve(strict=True)) == compiler["path"], "wrong selected assembler")
+    abi = ["-march=rv64gc", "-mabi=lp64d"] if target["id"] == "riscv64-lp64d" else []
+    asm, output = str(folder / "module.s"), str(folder / "module.o")
+    argv = [clang, "-target", target["target"] + "-elf", "-ffreestanding", "-fno-stack-protector",
+            "-c", "-x", "assembler", *abi, asm, "-o", output]
+    environment = {k: {"Unix": list(env[k].encode())} if k in env else None for k in ("PATH", "LD_LIBRARY_PATH")}
+    common = dict(module_sha256=module_sha, target=target["target"], frontend_target_and_profiles=module["target"],
+                  semantics=module["semantics"], assembly_sha256=digest(assembly), supplied_object_sha256=obj_sha,
+                  assembler_selection_policy="ocore-driver-which-clang-v1", assembler_invoked=clang,
+                  assembler_resolved=compiler["path"], assembler_sha256=compiler["sha256"], argv=argv,
+                  cwd=str(Path(lane["lowering"]["path"]).parents[2]), evidence_directory=str(folder),
+                  inputs_before=snapshot, **environment,
+                  input_file_guard_scope="full-byte observations; no sealed-file or TOCTOU protection")
+    invocation = dict(common, format="ocore-independent-object-invocation-v1",
+                      module_path=snapshot["module"]["path"], assembly_path=asm, object_path=output)
+    require(check.exact_json(check.unique_json(retained("invocation.json"))) == check.exact_json(invocation),
+            "object reproduction invocation differs")
+    expected = dict(common, format="ocore-independent-object-reproduction-v1", assembly_map=witness["assembly"],
+                    status=0, assembler_stable=True, stdout_sha256=digest(retained("stdout")),
+                    stderr_sha256=digest(retained("stderr")), reproduced_object_sha256=obj_sha,
+                    exact_byte_identity=True, inputs_after=snapshot, input_files_match_verified_bytes=True,
+                    assembler_correctness_qualified=False, assembler_shared_library_closure_qualified=False,
+                    native_execution_qualified=False)
+    fields(unit, independent_object_reproduction=expected)
+    payload = retained("receipt.json")
+    require(check.exact_json(check.unique_json(payload)) == check.exact_json(expected),
+            "retained object receipt differs")
+    return dict(status="REPRODUCED_FRAME_MATCH", schema=FRAME_SCHEMA,
+                frame_sha256=digest(check.exact_json(frame)), receipt_sha256=digest(payload),
+                verification_observations=len(verifies), **GATES)
+
+
 def run_lane(result, out, report, config, target):
     name = target["id"]
     directory = out / name
@@ -318,7 +434,8 @@ def run_lane(result, out, report, config, target):
     inputs = lua.inputs(result["report"], target, config["tools"])
     obj, = [o["object"] for o in inputs["objects"] if o["source"] == "ldo.c"]
     row, = [r for r in report["targets"] if r["id"] == name]
-    unit, = [u for u in read_json(row["lowering"])["units"] if u["object"] == obj]
+    coverage = read_json(row["lowering"])
+    unit, = [u for u in coverage["units"] if u["object"] == obj]
     ev, = [e for e in row["units"] if e["id"] == unit["id"]]
     require(unit["verified"] is True and unit["lowered"] is False and ev["body_independently_checked"] is True
             and {"_setjmp", "_longjmp"} <= set(unit["object_inventory"]["undefined_symbols"]),
@@ -345,8 +462,11 @@ def run_lane(result, out, report, config, target):
     args = ["--map-assembly", "mapped.s", "--map-artifact", "mapped.o"]
     run("verify", ["--verify-native-map", "mapped.json", *args])
     witness = read_json(lane["mapped.json"])
+    assembly, artifact = data(lane["mapped.s"]), data(lane["mapped.o"])
     lane["frame"] = validate(target, lane, unit["nonlocal_control_requirements"], read_json(ev["source_inventory"]),
-                             witness, data(lane["mapped.s"]), data(lane["mapped.o"]))
+                             witness, assembly, artifact)
+    lane["frame_evidence"] = verify_frame_receipt(coverage, lane, witness, assembly, artifact, target, config,
+                                                   required=result["require_frame_receipt"])
     witness["nonlocal_control"]["functions"][0]["call_sites"][0]["result_capture_after_resume"] = False
     (directory / "bad.json").write_text(json.dumps(witness))
     lane["bad.json"] = pin(directory / "bad.json")
@@ -388,21 +508,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--require-frame-receipt", action="store_true",
+                        help="require verified olangc object and frame evidence on every target, refusing legacy runs")
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True)
-    result = dict(schema=SCHEMA, status="FAILED", report=pin(args.report), commands=[], lanes={}, failures=[],
+    result = dict(require_frame_receipt=args.require_frame_receipt, schema=SCHEMA, status="FAILED", report=pin(args.report), commands=[], lanes={}, failures=[],
                   runtime_accepted=False, native_execution_qualified=False, all_isa_identity_qualified=False,
                   provider_closure=False, unwind_qualified=False, cross_module_control_admitted=False,
                   rust_ovalue_boundary_qualified=False, unmet=UNMET, **GATES)
     try:
         compare(result, out)
         if not result["failures"]:
+            states = {lane["frame_evidence"]["status"] for lane in result["lanes"].values()}
+            require(len(states) == 1, "mixed or missing frame evidence versions")
+            result["frame_evidence_status"] = states.pop()
             result["status"] = "FRAMES_MATCH"
     except Exception as error:
         result["failures"].append(f"{type(error).__name__}: {error}")
     (out / "frames.json").write_text(json.dumps(result, indent=2) + "\n")
-    print(json.dumps({"status": result["status"], "failures": result["failures"]}))
+    print(json.dumps({"status": result["status"], "failures": result["failures"],
+                      "frame_evidence_status": result.get("frame_evidence_status")}))
     return int(result["status"] != "FRAMES_MATCH")
 
 

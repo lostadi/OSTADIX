@@ -1,0 +1,674 @@
+{
+  "schema": "ostadix.lua-frame-and-compiler-observations/v1",
+  "date": "2026-12-31",
+  "source_base": "2a864d534e96cbe1d3bbd143801a2d81b85d8e7c",
+  "scope": "Current olangc Lua nonlocal frame reproduction and independent remap. Includes all retained chibicc x86-64 AT&T assembly streams. Each instruction starts a fresh isolated state. Machine-body controls and the native arithmetic oracle are separate tests. Original provider closure, linked compiler-output routing, program execution and cross-ISA identity remain unmet.",
+  "source_sha256": {
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs": "77dc9d606c6fb8ed865b8e396fc5d681a4723aaf6a1b861b2978726530f12daa",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64.rs": "702eccace77a068e530861f88e2622cc8b70bd2b43ea547fb11b4e60953798a3",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64_tests.rs": "f9c4732f6cbb8b5c7e67d907fb5ae6458a001ae45000af485ab19dfd82c632bf",
+    "crates/ostadix-api/src/ocore/native_machine_transfer.rs": "fc02dd86254a67677b91d8d014a4c20e71385c80971bc8f2ebe6c34f9031ca3c",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_tests.rs": "687e12ba83001d01328cffcfe485b96533945babc5912effa377f2a4253f3f39",
+    "scripts/ostadix_mcp_client.py": "19f5e761a1256f3234ce6dbd5f9ecb4c29f56b7b72a73c3763c68f63ad055174",
+    "src/bin/o-cli.rs": "408e90488e147968977198904bf81d610f64e222710483b329cec66fd7fa94ef",
+    "src/bin/o-cli/native_dispatch.rs": "d92dbf0c528368c7167c0ebc9afb4cf1a5c81965a1faf3a686dfa1994a5bde72",
+    "src/bin/olangc/native_runtime.rs": "9dbb245c76c6bcbac69725767e866504c71269d97cb444934f0ea8868bb89580",
+    "src/bin/olangc/native_runtime/nonlocal_frame.rs": "24902d334711dbd9a3c4aa633157df7cc0297eadef1d9ad5ff63b7036c3e27fd",
+    "src/command_catalog.rs": "7651756403f4f31a41e325e7ffec82c9b0ada69b8a7e5d76d66a776cb6aca87c",
+    "src/main.rs": "d0c31fb1f389037ddfbd1669ab9eff12245c2ce40185fcbedcca61b6070a0a40",
+    "tests/native_cli_dispatch.rs": "740d055b3bb719ebc6a3773bf275c53060e53548ef2690e6b548af51954429e6",
+    "tests/test_mcp_client.py": "96bdde60d148758aa80cd82e85b69b1de02d486c017ac9c9f9c59ec713e36b47",
+    "tests/test_ocore_runtime_report.py": "d1ea6a498e197f0c898cff8d92c56d6f598f0078def088fcf2ed98179d368040",
+    "tools/ocore-runtime/acceptance/runtime_report.py": "da6405c8887e21e5f15231a0e873180901874a5948bda82311b86713b02dfdce",
+    "tools/ocore-runtime/lua/jump_frames.py": "b62751e50c8e530f7a822b05de8e5d59b232a8580b789959abd8db6ba285992b",
+    "tools/ocore-runtime/lua/test_jump_frames.py": "c16161bb1f58d239ab6479a6c0416d9c13a305a4247aa3445a1c465793f68ac1"
+  },
+  "runtime_accepted": false,
+  "compiler_output_routed_through_ocore": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false,
+  "generated_unit_admitted": false,
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tools": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "python": "3.14.4",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot",
+    "sha256": {
+      "olangc": "cb8c669f89880e83fa66499f9733221b1ae6cfdfd42800217c05998b74399c24",
+      "ocorec": "d073dc067cc31df659b19708e155e1deb0fa8f218b14a51df171029fcf0ff4be",
+      "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "inventory_helper": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+      "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+    }
+  },
+  "compiler_profiles": {
+    "target-default": {
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "report_sha256": "504532f9b6469d16e7fa3ea600d5752f3cc7b8cbde950d4ddd4b9f9f6d6c7ad1",
+      "reported_status": "RED",
+      "targets": 3,
+      "independently_verified_units_per_target": 9,
+      "green_units_per_target": 9,
+      "comparison_sha256": "0ad1a1bb48a0038428d097a86b755c613d7bb6d54f6d67ff617d44759db1b5db",
+      "toolchain_manifest_sha256": "feef57f88bd370a5359627d8d429b6cee5316ae920e3d45cf546bd5818d4543d",
+      "comparison_status": "FAILED",
+      "same_target_matches": 150,
+      "comparisons": 450,
+      "differences": 24,
+      "differing_pairs": [
+        {
+          "left": [
+            "x86_64-sysv",
+            "diagnostic"
+          ],
+          "right": [
+            "aarch64-aapcs64",
+            "diagnostic"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "diagnostic"
+          ],
+          "right": [
+            "riscv64-lp64d",
+            "diagnostic"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "reference"
+          ],
+          "right": [
+            "aarch64-aapcs64",
+            "reference"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "reference"
+          ],
+          "right": [
+            "riscv64-lp64d",
+            "reference"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        }
+      ],
+      "failures": [
+        "raw output differences retained in comparisons"
+      ],
+      "generated_target": "x86_64-sysv",
+      "inventory": {
+        "status": "INVENTORIED",
+        "sha256": "d166311a72ce445ada0bb3ee13880dde433323bc6819c97d4648db9ec4b6d2a6",
+        "reader_sha256": "c1594362eee9939f434750052e308a0e2afcdc0ac6108cbe6364b4258673380a",
+        "producer_commands": 317,
+        "cases_per_route": 50,
+        "recorded": 300,
+        "syntax_complete_files": 0,
+        "compiler_hosts": {
+          "riscv64-lp64d": {
+            "execution": "qemu-user",
+            "files": 100,
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 5262,
+              "instruction_syntax_unavailable": 5142,
+              "isolated_lift_rejected": 24818,
+              "isolated_lift_supported": 232184
+            },
+            "controls_rejected": 9,
+            "ledger_sha256": "c9d24fb9bc31568c58e929c87637b480021fe6f5b1efc0ca8d2625cb6e2ebd91",
+            "ordered_source_inventories_sha256": "cef3d0b35fed19f9386a37f6180c2fca1b2e8ae18df9d058198c3e9a65e40318"
+          },
+          "x86_64-sysv": {
+            "execution": "native",
+            "files": 100,
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 5262,
+              "instruction_syntax_unavailable": 5142,
+              "isolated_lift_rejected": 24818,
+              "isolated_lift_supported": 232184
+            },
+            "controls_rejected": 9,
+            "ledger_sha256": "a28d200dd10f1ab0ca87b2130bca9c778a06738f288c179a36781dc3dc6e6331",
+            "ordered_source_inventories_sha256": "5e3aa75ccad3eef3f757c3e06969e9acb87a89fba478969d9bb9189762e7281f"
+          },
+          "aarch64-aapcs64": {
+            "execution": "qemu-user",
+            "files": 100,
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 5262,
+              "instruction_syntax_unavailable": 5142,
+              "isolated_lift_rejected": 24818,
+              "isolated_lift_supported": 232184
+            },
+            "controls_rejected": 9,
+            "ledger_sha256": "9968ba6232d4ec040a811cf8c0061818eeae46360db67507e6a097348e1f376b",
+            "ordered_source_inventories_sha256": "83d5f255b5570cf7dc72bab351365c3523b59f89e99f861647643156dfeff9a9"
+          }
+        },
+        "largest_unresolved_groups": [
+          {
+            "token": "lea",
+            "reason": "symbol/current-location/relocation expression requires an authenticated address binding",
+            "sites": 29844
+          },
+          {
+            "token": "call",
+            "reason": "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding",
+            "sites": 25086
+          },
+          {
+            "token": "mov",
+            "reason": "symbol/current-location/relocation expression requires an authenticated address binding",
+            "sites": 15330
+          },
+          {
+            "token": "rep",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 6930
+          },
+          {
+            "token": "movsd",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 4566
+          },
+          {
+            "token": "mov",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "sites": 2598
+          },
+          {
+            "token": "movq",
+            "reason": "x86 scalar operand is not a GPR; PC/vector/flag operands require another semantic path",
+            "sites": 906
+          },
+          {
+            "token": "cvtsi2sdl",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 420
+          },
+          {
+            "token": "idiv",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 360
+          },
+          {
+            "token": ".comm",
+            "reason": "directive has no supported typed syntax variant",
+            "sites": 336
+          }
+        ],
+        "all_issue_groups": 66
+      },
+      "same_assembly_rechecked": 300,
+      "new_register_lifts": {
+        "neg": 804
+      },
+      "prior_inventory_sha256": "1f685d2562bfa6b8b2390a2e75fe9525e949920a0a84e167607d1f77bd3389fe"
+    },
+    "signed": {
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "report_sha256": "eee4c7648214f715581f123d1021856e0e9d19aa4d52d9fe844dcdc40d92c7d8",
+      "reported_status": "RED",
+      "targets": 3,
+      "independently_verified_units_per_target": 9,
+      "green_units_per_target": 9,
+      "comparison_sha256": "35b29efbb5927ec81515a86b87551ffaab2dd4fdafa0c6fbfbd7c6222181ddb2",
+      "toolchain_manifest_sha256": "295e075584ae189e236f022562410ec366397cc3f5db3dd9f6848ad0456091a0",
+      "comparison_status": "HOSTED_MATCH",
+      "same_target_matches": 150,
+      "comparisons": 450,
+      "differences": 0,
+      "differing_pairs": [],
+      "failures": [],
+      "generated_target": "x86_64-sysv",
+      "inventory": {
+        "status": "INVENTORIED",
+        "sha256": "9e65cc8244e1cc1b39d6316c5318c5840f517d17d8b09dbbd681e6a2324ee0eb",
+        "reader_sha256": "c1594362eee9939f434750052e308a0e2afcdc0ac6108cbe6364b4258673380a",
+        "producer_commands": 317,
+        "cases_per_route": 50,
+        "recorded": 300,
+        "syntax_complete_files": 0,
+        "compiler_hosts": {
+          "riscv64-lp64d": {
+            "execution": "qemu-user",
+            "files": 100,
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 5262,
+              "instruction_syntax_unavailable": 5142,
+              "isolated_lift_rejected": 24818,
+              "isolated_lift_supported": 232184
+            },
+            "controls_rejected": 9,
+            "ledger_sha256": "767dda5ce1ede2ad98514a76b98579c141cb6e2917b5e93d697374defbb0fc41",
+            "ordered_source_inventories_sha256": "d2f719acc3731be532953350acd703352eaf6ae76bb83f617b8d4dab0b6adfea"
+          },
+          "x86_64-sysv": {
+            "execution": "native",
+            "files": 100,
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 5262,
+              "instruction_syntax_unavailable": 5142,
+              "isolated_lift_rejected": 24818,
+              "isolated_lift_supported": 232184
+            },
+            "controls_rejected": 9,
+            "ledger_sha256": "d7280a81918f4fd2c34d729f165a2dd4d1f3b5cc007b893db6d40bfeb725cab3",
+            "ordered_source_inventories_sha256": "753323e968136316f750ddc782c727f8b0f9922f3b473771a5295bb7206f7296"
+          },
+          "aarch64-aapcs64": {
+            "execution": "qemu-user",
+            "files": 100,
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 5262,
+              "instruction_syntax_unavailable": 5142,
+              "isolated_lift_rejected": 24818,
+              "isolated_lift_supported": 232184
+            },
+            "controls_rejected": 9,
+            "ledger_sha256": "b8aed52dd2eb18b7e7cfd24a317f91bb4159ad0fba42f0aefb392f8deade19d9",
+            "ordered_source_inventories_sha256": "43a27d4f3f6880f65791de031d09aa9d49c244cc8805177cae128b8d83b66578"
+          }
+        },
+        "largest_unresolved_groups": [
+          {
+            "token": "lea",
+            "reason": "symbol/current-location/relocation expression requires an authenticated address binding",
+            "sites": 29844
+          },
+          {
+            "token": "call",
+            "reason": "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding",
+            "sites": 25086
+          },
+          {
+            "token": "mov",
+            "reason": "symbol/current-location/relocation expression requires an authenticated address binding",
+            "sites": 15330
+          },
+          {
+            "token": "rep",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 6930
+          },
+          {
+            "token": "movsd",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 4566
+          },
+          {
+            "token": "mov",
+            "reason": "SP/PC/zero writes require separate state realization",
+            "sites": 2598
+          },
+          {
+            "token": "movq",
+            "reason": "x86 scalar operand is not a GPR; PC/vector/flag operands require another semantic path",
+            "sites": 906
+          },
+          {
+            "token": "cvtsi2sdl",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 420
+          },
+          {
+            "token": "idiv",
+            "reason": "instruction has no supported typed syntax variant",
+            "sites": 360
+          },
+          {
+            "token": ".comm",
+            "reason": "directive has no supported typed syntax variant",
+            "sites": 336
+          }
+        ],
+        "all_issue_groups": 66
+      },
+      "same_assembly_rechecked": 300,
+      "new_register_lifts": {
+        "neg": 804
+      },
+      "prior_inventory_sha256": "a1295492b7602add9d465ed7c4a17dad7880c46dff40281be8ea9f101994a31d"
+    }
+  },
+  "separate_native_comparison": {
+    "status": "HOSTED_MATCH",
+    "failures": [],
+    "comparison_sha256": "2ddab28c3e9e33dcfc99c475a405173dcaba8f3057900ee9947797cc3e85bff0",
+    "matching_elf_files": 83,
+    "stdout_sha256": [
+      "5d8ff55d0238c4f4ca46d236edd5fa3c2ecafbac045a92c6cff0127a2fe58f69",
+      "5d8ff55d0238c4f4ca46d236edd5fa3c2ecafbac045a92c6cff0127a2fe58f69"
+    ],
+    "all_traces_qualified": false
+  },
+  "native_x86_64_stack_probe": {
+    "status": "STACK_ORACLE_MATCH",
+    "sha256": "ef11eb261aca691d58a6ed05df47a392d96bf200521f143b4f40dd2b11c0e158",
+    "local_environment": "native Linux, GNU binutils 2.46, fixed static x86-64 ELF",
+    "cases": 1650,
+    "instruction_forms": 35,
+    "negative_controls": 12,
+    "replay": "Rust test evaluator compared lifted operations against all pinned rows, including the near return target, stack memory, registers and arithmetic flags.",
+    "tools_sha256": {
+      "x86_64-linux-gnu-as": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+      "x86_64-linux-gnu-ld.bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+      "x86_64-linux-gnu-objdump": "3df41b6f5929f1f3ae1d932ef6bffbde1333451808263bdccf2d6c43a14d5bd5",
+      "probe": "d6db1807e4d2af0a3910ab3977c76bbe8dcbdc0b6c5b5da64ab2f65e3ea6ac13"
+    },
+    "files_sha256": {
+      "as-version.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "as-version.stdout": "638a82783cb7b4b0f262f4c10683c5f7d43d7083f79e51991a47ecd68bf68e78",
+      "assemble.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "assemble.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "disassembly.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "disassembly.stdout": "25735b4aebe04cdedbc081179f64f9878b511206650aa25c8a766784c2c3a125",
+      "hardware.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hardware.stdout": "939605a4ae10dccf0f5e5c0442406dc0fee11a6241f1a1aa31017501d6379259",
+      "inputs.json": "120563314b977577a684e0fbdbfa02e026b34fa7d3ee527a2bdb6124adbbea5d",
+      "ld-version.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "ld-version.stdout": "90619b44f5e33d31b24e5eaefa374736e4db86d56a01e8b1f6ceb0b4c2cab821",
+      "link.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "link.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "objdump-version.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "objdump-version.stdout": "9e64f2a24ea3a3c22b070d14eb2dcbe381044179b53c84323c1b7f00c3b13282",
+      "probe": "d6db1807e4d2af0a3910ab3977c76bbe8dcbdc0b6c5b5da64ab2f65e3ea6ac13",
+      "probe.o": "98c1e59522bd324f544f76a52a30f4e2f4e1553b00deed587d98de05ffe7b211",
+      "probe.s": "ae5e86c85ddff280bfe342c4b19f7e6f4f4f298a44237d6cfcc3f0f6472aeff8"
+    }
+  },
+  "lua": {
+    "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+    "report_sha256": "6bab821200ca5c0e430f80539101ad7d7426abb5085861d74df15a7a54350fc2",
+    "reported_status": "RED",
+    "targets": 3,
+    "independently_verified_units_per_target": 34,
+    "green_units_per_target": 33,
+    "hosted": {
+      "status": "HOSTED_MATCH",
+      "sha256": "b15bfc3f1640771ed18063c88ee1f4c018bb8a85e912566e4e5b08cbf014cb7a"
+    },
+    "vectors": {
+      "status": "FIXTURE_MATCH",
+      "sha256": "e273d631030641a81978426218452f737bfbe013f6e6bf2600de60616ed98beb"
+    },
+    "frames": {
+      "status": "FRAMES_MATCH",
+      "sha256": "1cbe3ee6576d375e99cd9302a597d113c88b5baacef415d1e0522f48f53e0e42",
+      "frame_evidence_status": "REPRODUCED_FRAME_MATCH",
+      "targets": {
+        "riscv64-lp64d": {
+          "fixed_frame_bytes": 480,
+          "object_bytes": 51712,
+          "save": "_setjmp",
+          "restore": "_longjmp",
+          "remaining_failure": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted",
+          "evidence": {
+            "status": "REPRODUCED_FRAME_MATCH",
+            "schema": "ocore-native-nonlocal-frame-evidence-v1",
+            "frame_sha256": "dbe605382deb9f1432d3f39f1f21ef355feecba56142c595cdc70608ef959575",
+            "receipt_sha256": "864b311c5cf1c9ab0ba10505cdf57b7b231257ee8dd8d46f4abe060095b56c6f",
+            "verification_observations": 2,
+            "provider_qualified": false,
+            "library_exposure_admitted": false
+          },
+          "controls_rejected": 78,
+          "sha256": {
+            "source": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+            "object": "d3b10e49647682bb1849a04ba89c35666b9e5b9f22734eaadf3b6253ab3fd768",
+            "claimed_module": "70bbbd4abe73015968e3f35fd8ff36ad4964b7af02ae0a38929f1c857104e165",
+            "mapped.s": "06a715372e9d3a964f5ff17d4459bddbdf704b0a1e0c8c50e5c2cb947949516d",
+            "mapped.o": "d3b10e49647682bb1849a04ba89c35666b9e5b9f22734eaadf3b6253ab3fd768",
+            "original_llvm": "bd2895d71fc2507420d80e7da7159db0f71d571bc3391d09d25ca27eccd044e1",
+            "lowering": "16e292ddb0e296f90a4cb056f9bc8bf70a0fbc38d61b432e13627cb9a3985c7e"
+          }
+        },
+        "x86_64-sysv": {
+          "fixed_frame_bytes": 336,
+          "object_bytes": 63480,
+          "save": "_setjmp",
+          "restore": "_longjmp",
+          "remaining_failure": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted",
+          "evidence": {
+            "status": "REPRODUCED_FRAME_MATCH",
+            "schema": "ocore-native-nonlocal-frame-evidence-v1",
+            "frame_sha256": "947a57a5d072132433aad183508de9fb2eb588d36aa5151a2a20bec9a0488b10",
+            "receipt_sha256": "4f964b023c6de0f51a4a5167a544101ed35cbad1086f134b1c5315b2f40a3955",
+            "verification_observations": 2,
+            "provider_qualified": false,
+            "library_exposure_admitted": false
+          },
+          "controls_rejected": 78,
+          "sha256": {
+            "source": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+            "object": "c4d7de4143dabcc6830ef83da21c4832b4ed0dcb7794b28b3a08604e2f536eae",
+            "claimed_module": "4fee63362ffe9cc6559cccc7fbfc530b00f44864115cd4e70500a5c1aaf30013",
+            "mapped.s": "8ccda34a73ddebc54886846dfda846268fde16744a336d1850764e957404306e",
+            "mapped.o": "c4d7de4143dabcc6830ef83da21c4832b4ed0dcb7794b28b3a08604e2f536eae",
+            "original_llvm": "236fe25c3995e7f3b5eba7258559f9c67effba5d261624921dfd73048f46a81d",
+            "lowering": "df0b13f04b21e4f4f9fa7c1a03b00ac1ff49078bd4e467772d1c137171a9edde"
+          }
+        },
+        "aarch64-aapcs64": {
+          "fixed_frame_bytes": 448,
+          "object_bytes": 61168,
+          "save": "_setjmp",
+          "restore": "_longjmp",
+          "remaining_failure": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted",
+          "evidence": {
+            "status": "REPRODUCED_FRAME_MATCH",
+            "schema": "ocore-native-nonlocal-frame-evidence-v1",
+            "frame_sha256": "52dd81db4fec74c61477aaa362462beb1e730ec415a79dd3b85188495c29b3c1",
+            "receipt_sha256": "4058d39508e71507200a24e9ed78c40c3b0691d3044cd576b217b71b95e419c2",
+            "verification_observations": 2,
+            "provider_qualified": false,
+            "library_exposure_admitted": false
+          },
+          "controls_rejected": 78,
+          "sha256": {
+            "source": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+            "object": "08a2e289f92cb50eb7ab80412f734ba083d7db981375d505d509dd81ba34b7d9",
+            "claimed_module": "cff03b6cbc64b5da6ba35ed1ce6da97f56a5842fb24c4e3c7ed14ba20209b94c",
+            "mapped.s": "2845167ea0c7706b26b10f9d6dfad53bd2a6644acf6211a78424f6cb8fd9852a",
+            "mapped.o": "08a2e289f92cb50eb7ab80412f734ba083d7db981375d505d509dd81ba34b7d9",
+            "original_llvm": "ad88c42d26cc30a18f5c2c83cbfc19ae21ce929b2c77bb62f5d0840715bf02a8",
+            "lowering": "ee86dc23393437b875533ba9d7bd946bbb0ae0837b364fd6273c1caa21012085"
+          }
+        }
+      }
+    },
+    "providers": {
+      "status": "HOSTED_OBSERVED",
+      "sha256": "959fe522bf5a182ca29e07ae4b0afa46cdd53eeb5c9d8aa11f8b30d79f2f235c"
+    },
+    "host_source_candidates": {
+      "status": "HOST_SOURCE_CANDIDATES",
+      "sha256": "4fcc5508b5cfe246d5efd5cf1b3370f85d08863899f58d085fc322f716db26a5"
+    },
+    "cross_source_candidates": {
+      "status": "SOURCES_MAPPED",
+      "sha256": "8328320bfce00b968080939e72032be1508d17dffae3644871acb2a7a33fbbc3"
+    },
+    "control_inventory": {
+      "status": "DIAGNOSTIC_MATCH",
+      "sha256": "74cd22e899c438f9184dedc45fe394524876ee1104746ec144659153415b75a6"
+    },
+    "affected_source": "ldo.c",
+    "controls_rejected": 158,
+    "hosted_cases_per_target": 8,
+    "scope": "All 34 bodies reported per target. External glibc dependencies. The compiler refuses returns_twice symbol closure.",
+    "provider_qualified": false,
+    "library_exposure_admitted": false,
+    "runtime_accepted": false,
+    "unwind_qualified": false,
+    "provider_closure": false,
+    "cross_module_control_admitted": false,
+    "rust_ovalue_boundary_qualified": false,
+    "all_isa_identity_qualified": false,
+    "native_execution_qualified": false
+  },
+  "musl_transfer_regressions": {
+    "callers": {
+      "status": "CALLER_MATCH",
+      "sha256": "7328030e5fb87884c41e78e7b6ec3800034e20d82f0d1fbaa0e2a33681bb1ed9"
+    },
+    "selection": {
+      "status": "SELECTION_MATCH",
+      "sha256": "2e6ce472a7a14d54fe80efbbdfff4cc9f2ab2bc36a52783b177b3ca1000fd196"
+    },
+    "compiler_controls": {
+      "status": "CONTROLS_MATCH",
+      "sha256": "2f19930c3a7a65a90f04314e11a780515be5ccba89f2dc1e1fbd888a390b480d"
+    }
+  },
+  "sha256_of_compiler_build_inputs_differing_from_formatted_source": {
+    "src/bin/olangc/native_runtime.rs": "00df7eda2156a01a78d2ec0db717b1c339cbcae08f4d9898ffcd3276c4c950a6"
+  },
+  "provenance": "Built and inventoried in an isolated worktree. The olangc parent received rustfmt line wrapping after the inventories. The separate CLI and MCP changes were tested on the integration checkout.",
+  "review": [
+    "Independent replay inspected all three lowering receipts against the selected MIR, retained input observations, assembly and object files. Only ldo.c supplies a frame record. No call target or provider was admitted.",
+    "Independent negative controls included crossed outer admission flags and duplicate observations. The strict checker rejected 261 mutations. Legacy inventories were refused in strict mode on each target.",
+    "Independent register NEG probes covered 1305 native observations on Linux x86-64. The six 100-file inventories retain all prior unsupported sites except register NEG.",
+    "The initial isolated run lacked both pinned source checkouts. Source identity failed on every target before import. A fresh output directory was used after restoring the pinned checkouts."
+  ],
+  "preflight_missing_checkouts": {
+    "lua": {
+      "report_sha256": "3fd8839c630b6272a018db84ba60b6d44c6cfc7d2c670dee1ce5a16bed595802",
+      "status": "RED",
+      "failure_stage": "pinned_source_and_recipe_identity",
+      "error_type": "FileNotFoundError"
+    },
+    "default": {
+      "report_sha256": "10a75ad2e701f118c510dd1182f6ba61a593502b08452d6fcd243bb233b8b398",
+      "status": "RED",
+      "failure_stage": "pinned_source_and_recipe_identity",
+      "error_type": "FileNotFoundError"
+    },
+    "signed": {
+      "report_sha256": "8e2fc20683ca58838c1c895c73d2d5b948a2ccc370a9cc748038db4d562369f4",
+      "status": "RED",
+      "failure_stage": "pinned_source_and_recipe_identity",
+      "error_type": "FileNotFoundError"
+    }
+  }
+}
