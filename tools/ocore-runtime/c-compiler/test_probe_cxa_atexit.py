@@ -113,7 +113,7 @@ class ProviderInputTests(unittest.TestCase):
             artifact("import-metadata.json", json.dumps(dict(receipt, **changes)))
             child = dict(status=status, stderr=artifact("stderr", stderr), stdout=artifact("stdout", stdout))
             runner = SimpleNamespace(directory=self.root, lane=self.lane, tools=tools, command=lambda *_: child)
-            probe.admit(runner, dict(import_profiles=[], target=target))
+            probe.admit(runner, dict(import_profiles={}, native_target=dict(atomic_profile=None), target=target))
 
         admit()
         self.assertEqual(self.lane["blocked"], dict(stage="verify", status=1, stderr=probe.pin(self.stderr),
@@ -158,6 +158,109 @@ class ProviderInputTests(unittest.TestCase):
                                        (argv, fields + fields[2:], False)):
                 with self.subTest(args=args, files=files, clang=clang), self.assertRaises(ValueError):
                     probe.action("test", roots, mirror, args, files, dep, clang)
+
+    def test_atomic_profile_is_explicit_and_provider_only(self):
+        spec = dict(target=probe.X86, import_profiles={}, native_target=dict(atomic_profile=None))
+        unprofiled = probe.provider_target(spec, None)
+        selected = probe.provider_target(spec, "coherent-ram-v1")
+        self.assertEqual(selected["import_profiles"], {"--atomic-profile": "coherent-ram-v1"})
+        self.assertEqual(selected["native_target"]["atomic_profile"], "coherent_ram_v1")
+        self.assertIsNone(unprofiled["native_target"]["atomic_profile"])
+        self.assertEqual(spec, dict(target=probe.X86, import_profiles={}, native_target=dict(atomic_profile=None)))
+        for unit, profile in ((spec, "coherent_ram_v1"), (spec, "auto"), (selected, None),
+                              (dict(spec, target="aarch64-unknown-none"), probe.ATOMIC_PROFILE),
+                              (dict(spec, native_target=selected["native_target"]), None)):
+            with self.subTest(unit=unit, profile=profile), self.assertRaises(ValueError):
+                probe.provider_target(unit, profile)
+
+    def test_omitted_profile_requires_exact_failed_emission(self):
+        unit = self.root / "fresh-original.native-ir.json"
+        obj = self.root / "diagnostic.o"
+        unit.write_text("{}")
+        compiler = str(self.root / "ocorec")
+        target = dict(target=probe.X86, import_profiles={}, native_target=dict(atomic_profile=None))
+        args = ["--", compiler, str(unit), "--input-kind", "native-ir", "--emit", "obj",
+                "--target", probe.X86, "-o", str(obj)]
+        evidence = dict(module=probe.pin(unit))
+
+        def attempt(text=probe.ATOMIC_REJECTION, *, selected=target, **changes):
+            self.stderr = self.root / "emit-fresh.stderr"
+            self.stderr.write_text(text)
+            stdout = self.root / "emit-fresh.stdout"
+            stdout.touch()
+            row = dict(argv=args, status=1, exit_code=1, stderr=probe.pin(self.stderr), stdout=probe.pin(stdout))
+            self.lane = dict(commands=[dict(row, **changes)])
+            runner = SimpleNamespace(directory=self.root, lane=self.lane, tools=dict(ocorec=dict(path=compiler)))
+            with patch.object(probe, "provider_proof", return_value=evidence):
+                probe.omitted_atomic_profile(runner, selected)
+
+        attempt()
+        self.assertEqual(self.lane["blocked"]["stage"], "emit")
+        self.assertEqual(self.lane["before_rejected_emission"], evidence)
+        self.assertNotIn("readmission", self.lane)
+        for changes in (dict(text=probe.CET_REJECTION), dict(text=probe.ATOMIC_REJECTION + "panic\n"),
+                        dict(selected=probe.provider_target(target, probe.ATOMIC_PROFILE)),
+                        dict(status=-11), dict(exit_code=True), dict(argv=args[:-1])):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                attempt(**changes)
+            self.assertNotIn("blocked", self.lane)
+        obj.write_bytes(b"stale")
+        with self.assertRaises(ValueError):
+            attempt()
+
+    def test_readmission_binds_profile_to_fresh_import_and_verification(self):
+        def save(name, data):
+            path = self.root / name
+            path.write_text(json.dumps(data))
+            return probe.pin(path)
+
+        spec = dict(target=probe.X86, import_profiles={}, native_target=dict(atomic_profile=None))
+        selected = probe.provider_target(spec, probe.ATOMIC_PROFILE)
+        native = selected["native_target"]
+        compiler, lib = save("ocorec", {}), save("library", {})
+        llvm = save("input.ll", {})
+        claimed = save("module.native-ir.json", dict(target=native))
+        fresh = save("fresh-original.native-ir.json", dict(target=native))
+        canonical = save("claimed-canonical.native-ir.json", dict(target=native))
+        metadata = save("fresh-original.llvm-metadata-diagnostics.json", {})
+        raw = dict(metadata, validated=True)
+        for name in ("original.json", "preservation.json"):
+            save(name, {})
+        args = ["--", compiler["path"], llvm["path"], "--input-kind", "llvm-ir", "--emit", "mir",
+                "--target", probe.X86, "--llvm-library", lib["path"], "--llvm-sha256", lib["sha256"],
+                "-o", fresh["path"], "--atomic-profile", probe.ATOMIC_PROFILE,
+                "--llvm-metadata-diagnostics", str(self.root / "fresh-original.llvm-metadata-diagnostics.json")]
+
+        def attempt(argv=args, verification=native, **changes):
+            imported = dict(argv=argv, exit_code=0)
+            verified = dict(format="ocore-native-verification-v1", verifier="ocore-native-v1",
+                            scope="structural_ir_verification", verified=True, target=native,
+                            module_sha256=claimed["sha256"])
+            proof = dict(schema="ocore-original-unit-body-readmission-v1",
+                         original_inputs=[llvm], compiler=compiler, parser=lib, fresh_import_command=imported,
+                         same_typed_module=True, runtime_accepted=False, claimed_module=claimed, fresh_module=fresh,
+                         claimed_typed_canonical=canonical, metadata_diagnostics=raw,
+                         metadata_diagnostic_receipt=save("diag.json", dict(diagnostics=raw)),
+                         claimed_verification=save("verified.json", verified))
+            save("readmission.json", dict(proof, **changes))
+            save("verification.json", dict(verified, target=verification, module_sha256=fresh["sha256"]))
+            lane = dict(commands=[imported, {}, {}], claimed_module=claimed, clang=dict(original_llvm=llvm),
+                        metadata=metadata)
+            runner = SimpleNamespace(directory=self.root, lane=lane, tools=dict(ocorec=compiler, llvm_library=lib),
+                                     reader=SimpleNamespace(read=lambda _: {}),
+                                     inventory=SimpleNamespace(check_inventory=lambda *_: {}))
+            return probe.provider_proof(runner, selected)
+
+        self.assertEqual(attempt()["module"], fresh)
+        for changes in (dict(argv=args[:-4] + args[-2:]), dict(verification=spec["native_target"]),
+                        dict(runtime_accepted=True), dict(same_typed_module=1), dict(fresh_module=claimed),
+                        dict(claimed_typed_canonical=claimed), dict(metadata_diagnostics=dict(raw, validated=False)),
+                        dict(original_inputs=[]), dict(compiler=lib), dict(parser=compiler), dict(schema="wrong")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                attempt(**changes)
+        save("preservation.json", dict(executable_semantics_qualified=True))
+        with self.assertRaisesRegex(ValueError, "source comparison"):
+            attempt()
 
     def test_changed_held_provider_files(self):
         original, mirror = self.root / "original", self.root / "copy"

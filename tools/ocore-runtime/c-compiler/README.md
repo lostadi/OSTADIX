@@ -310,8 +310,10 @@ verifier also excludes aggregate result storage, typed storage arguments
 and calls outside the supported fixed C ABI. Functions needing a guard
 and mandatory stack protection remain unsupported.
 
-On x86-64 Linux the restricted straight-line profile requires both CET
-flags together. O-core emits `endbr64` at every function entry and records
+On x86-64 Linux the direct control-flow profile requires both CET flags
+together. It covers fixed C calls, branches, joins and returns. An alias
+must name the same protected entry and cover the same bytes as its owner.
+Indirect transfers and nonlocal returns remain unsupported in this profile. O-core emits `endbr64` at every function entry and records
 IBT and shadow-stack compatibility in the GNU property note. Runtime
 enforcement depends on the linked program, loader, operating system and CPU.
 
@@ -397,6 +399,32 @@ replays the two retained x86-64 inputs. LLVM import now succeeds, then
 the native verifier rejects the protected control flow. The probe checks
 the original parser, input, diagnostic and absence of a published module
 before classifying that result as blocked.
+
+### Check the provider with coherent RAM
+
+The next [direct control-flow check](../validation/x86-cet-direct-20261231.json)
+uses the same original source with both CET flags. The default check
+reaches object emission on x86-64 and stops there because the lock
+needs an explicit memory profile. For a diagnostic object under the
+ordinary coherent RAM assumption, use a separate output directory.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/probe_cxa_atexit.py \
+  --imports "$RUN/atexit-import/imports.json" \
+  --atomic-profile coherent-ram-v1 --output "$RUN/atexit-coherent"
+```
+
+The option applies only to the x86-64 provider. It is unsuitable for
+device memory. The checker verifies the supplied module and a fresh
+import against the original LLVM, checks the exact requested profile
+and retains the diagnostic object. Inspect
+`lanes["x86_64-sysv"].readmission` in `provider.json`. The original
+AArch64 and RV64GC builds remain blocked in Clang, so the command
+still exits 1. The x86-64 object requires a Linux thread context,
+private lock operations, an assertion handler, allocation and exit
+state. No callback was registered or invoked by this check.
+
+### Earlier results
 
 The [six recorded probes](../validation/atexit-providers-20261231.json)
 remain blocked. The x86-64 importer rejects a call in the protected

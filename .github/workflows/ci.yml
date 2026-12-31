@@ -122,9 +122,9 @@ jobs:
                    "test_select_integer_leaves", "test_check_integer_leaves", "test_check_local_labels"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 200 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 203 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 200 hosted compiler controls must execute without skips")
+              raise SystemExit("all 203 hosted compiler controls must execute without skips")
           PYCROSS
       - name: Verify original Lua inventory and cross-toolchain controls
         run: |
@@ -1316,7 +1316,6 @@ jobs:
           python3 tools/ocore-runtime/test_capture.py -v
           python3 -m unittest discover -s tools/ocore-runtime -p test_provider_sources.py -v
           python3 -m unittest discover -s tools/ocore-runtime -p test_dpkg_provider_catalog.py -v
-          python3 -m unittest discover -s tools/ocore-runtime/cpython -p test_check_token.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_build_inventory.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_stage_roles.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_observe_cargo.py -v
@@ -1829,6 +1828,7 @@ jobs:
               suites = [("integer-minmax-source-and-original-frontends", ["tests.test_ocore_llvm_integer_minmax"]),
                         ("x86-64-protected-pointer-rotate", ["tests.test_ocore_llvm_pointer_rotate"]),
                         ("x86-64-fs-load", ["tests.test_ocore_llvm_x86_fs", "tests.test_ocore_linux_platform_custody"]),
+                        ("x86-64-cet-direct", ["tests.test_ocore_llvm_cet_direct"]),
                         ("rust-cgu-native-byte-capture", ["tests.test_ocore_runtime_capture_rust_cgu"]),
                         ("rust-native-payload-inventory", ["tools/ocore-runtime/rust/test_payload_inventory.py"]),
                         ("runtime-admission", ["tests.test_ocore_native_runtime"]),

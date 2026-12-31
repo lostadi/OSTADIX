@@ -150,21 +150,46 @@ fn property(
     Ok(())
 }
 
-fn x86_entries(
+pub(super) fn x86_entries(
     bytes: &[u8],
     module: &NativeModule,
     sections: &[Section],
     symbols: &BTreeMap<usize, Vec<ObjectSymbol>>,
 ) -> Result<Vec<Value>> {
-    let mut required: BTreeSet<_> = module
-        .functions
-        .iter()
-        .filter(|f| f.entry.is_some())
-        .map(|f| f.name.as_str())
-        .collect();
+    let mut functions = BTreeMap::new();
+    let mut required = BTreeMap::new();
+    for f in module.functions.iter().filter(|f| f.entry.is_some()) {
+        let name = f.name.as_str();
+        let binding = match f.linkage.as_str() {
+            "external" => 1,
+            "internal" | "private" => 0,
+            _ => bail!("unsupported x86 CET function linkage"),
+        };
+        if functions.insert(name, f).is_some() {
+            bail!("duplicate x86 CET function");
+        }
+        required.insert(name, (name, binding, visibility_bits(f.visibility)));
+    }
     if required.is_empty() {
         bail!("paired x86 CET requires defined functions");
     }
+    for alias in &module.aliases {
+        let owner = functions
+            .get(alias.aliasee.as_str())
+            .context("missing x86 CET alias owner")?;
+        if alias.linkage != "external"
+            || !matches!(module.types.get(alias.ty), Some(Type::Function { signature }) if *signature == owner.signature)
+            || required
+                .insert(
+                    alias.name.as_str(),
+                    (owner.name.as_str(), 1, visibility_bits(alias.visibility)),
+                )
+                .is_some()
+        {
+            bail!("invalid or duplicate x86 CET function alias");
+        }
+    }
+    let mut seen = BTreeMap::new();
     let mut entries = Vec::new();
     let mut ranges = Vec::new();
     // The ordinary definition pass checks binding, visibility and extent. Also
@@ -183,7 +208,13 @@ fn x86_entries(
             .value
             .checked_add(s.size)
             .context("x86 CET function extent overflow")?;
-        if !required.remove(s.name.as_str())
+        let &(owner, binding, visibility) = required
+            .get(s.name.as_str())
+            .context("unexpected x86 CET function")?;
+        if seen
+            .insert(s.name.as_str(), (s.section, s.value, end))
+            .is_some()
+            || (s.binding, s.visibility) != (binding, visibility)
             || section.kind != 1
             || section.flags != 6
             || s.size < 4
@@ -196,8 +227,13 @@ fn x86_entries(
                 s.name
             );
         }
-        ranges.push((s.section, s.value, end));
-        entries.push(json!({"function":s.name,"entry":"endbr64","section":s.section,"section_offset":s.value}));
+        let mut row = json!({"function":s.name,"entry":"endbr64","section":s.section,"section_offset":s.value});
+        if owner == s.name {
+            ranges.push((s.section, s.value, end));
+        } else {
+            row["aliasee"] = json!(owner);
+        }
+        entries.push(row);
     }
     ranges.sort_unstable();
     if ranges
@@ -206,8 +242,13 @@ fn x86_entries(
     {
         bail!("overlapping x86 CET function definitions");
     }
-    if !required.is_empty() {
-        bail!("missing x86 CET function entry");
+    // Alias rows may precede the owner in the ELF table. Only matching
+    // names, sections and full extents may share the same landing pad.
+    for (name, (owner, _, _)) in required {
+        let range = seen.get(name).context("missing x86 CET function entry")?;
+        if seen.get(owner) != Some(range) {
+            bail!("x86 CET alias extent differs from its owner");
+        }
     }
     Ok(entries)
 }

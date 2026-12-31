@@ -16,6 +16,16 @@ BODY = f"""define i64 @two() {{
   ret i64 %sum
 }}
 """
+ROTATE = """define ptr @mix(ptr %other, ptr %input) strictfp {
+  %bits = ptrtoint ptr %input to i64
+  %guard = LOAD
+  %mixed = xor i64 %guard, %bits
+  %pointer = inttoptr i64 %mixed to ptr
+  %rot = tail call ptr asm "rol $$2*8+1, $0", "=r,0,~{dirflag},~{fpsr},~{flags}"(ptr %pointer) nounwind strictfp memory(none), !srcloc !0
+  ret ptr %rot
+}
+!0 = !{i64 2149275673}
+""".replace("LOAD", LOAD)
 
 
 class X86FsTests(unittest.TestCase):
@@ -31,6 +41,52 @@ class X86FsTests(unittest.TestCase):
     def candidate(self, path, **kwargs):
         return baseline.importer.import_module(
             path, library_path=self.library, expected_sha256=self.library_sha256, **kwargs)
+
+    def test_direct_fs_to_rotate_edges_are_bound_only_when_present(self):
+        swapped = ROTATE.replace(f"%bits = ptrtoint ptr %input to i64\n  %guard = {LOAD}",
+                                 f"%guard = {LOAD}\n  %bits = ptrtoint ptr %input to i64")
+        for body in (ROTATE, swapped.replace("%guard, %bits", "%bits, %guard")):
+            source = self.write(body, layout=LAYOUT)
+            for path in (source, self.bitcode(source)):
+                original, module = self.reader.read(path), self.candidate(path)
+                link, = original["x86_fs_rotate_inputs"]
+                self.assertEqual(link["parameter"], 1)
+                self.assertEqual(link["prefix"], [2, 3, 4, 5])
+                self.assertEqual(link["load"], 3 if body == ROTATE else 2)
+                self.assertFalse(check_inventory(original, module)["provider_resolution_complete"])
+                for change in ("argument", "formal-order", "xor-left", "xor-right", "xor-order",
+                               "flags", "cast", "result-id", "operand-type"):
+                    bad = copy.deepcopy(module)
+                    fn = bad["functions"][0]
+                    rows = fn["blocks"][0]["instructions"]
+                    xor = rows[2]["operation"]
+                    if change == "argument":
+                        rows[0 if body == ROTATE else 1]["operation"]["value"]["id"] = 0
+                    elif change == "formal-order":
+                        fn["params"].reverse()
+                    elif change == "xor-left":
+                        xor["lhs"] = xor["rhs"]
+                    elif change == "xor-right":
+                        xor["rhs"] = xor["lhs"]
+                    elif change == "xor-order":
+                        xor["lhs"], xor["rhs"] = xor["rhs"], xor["lhs"]
+                    elif change == "flags":
+                        xor["flags"] = ["nuw"]
+                    elif change == "cast":
+                        rows[3]["operation"]["value"]["id"] = 2
+                    elif change == "result-id":
+                        rows[2]["result"]["id"] = 77
+                    else:
+                        xor["lhs"]["id"] = float(xor["lhs"]["id"])
+                    with self.subTest(path=path.suffix, change=change), self.assertRaisesRegex(
+                            InventoryMismatch, "x86 FS rotate"):
+                        check_inventory(original, bad)
+
+        # Both sites are valid independently when the rotate takes a different input.
+        path = self.write(ROTATE.replace("(ptr %pointer)", "(ptr %other)"), layout=LAYOUT)
+        original = self.reader.read(path)
+        self.assertNotIn("x86_fs_rotate_inputs", original)
+        check_inventory(original, self.candidate(path))
 
     def test_every_read_has_an_ordered_source_site_and_no_as0_conversion(self):
         source = self.write(BODY, layout=LAYOUT)

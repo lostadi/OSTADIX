@@ -1033,6 +1033,30 @@ class Reader:
         return dict(profile="x86_64_linux_rol17_ptr_v1", site=site["site"], input=values[self.GetOperand(inst, 0)],
                     result=site["result_id"], srcloc=int(location["operands"][0]["bits"]))
 
+    def fs_rotate_inputs(self, positions, rotates, params, values):
+        """Recognize only a direct same-block XOR of an FS read and a pointer formal."""
+        ordered = list(positions)
+        for index, rotate in enumerate(ordered):
+            if rotate not in rotates or positions[rotate]["source_instruction"] < 4:
+                continue
+            prefix = ordered[index - 4:index]
+            cast, load, mix, pointer = prefix
+            if self.GetInstructionOpcode(cast) == 27:
+                cast, load = load, cast
+            if [self.GetInstructionOpcode(i) for i in (cast, load, mix, pointer)] != [39, 27, 25, 40]:
+                continue
+            formal = self.GetOperand(cast, 0)
+            operands = [self.GetOperand(mix, i) for i in (0, 1)]
+            if (formal not in params or self.GetTypeKind(self.TypeOf(formal)) != 12
+                    or self.GetPointerAddressSpace(self.TypeOf(formal)) != 0
+                    or self.GetPointerAddressSpace(self.TypeOf(self.GetOperand(load, 0))) != 257
+                    or set(operands) != {cast, load} or self.GetOperand(pointer, 0) != mix
+                    or self.GetOperand(rotate, 0) != pointer):
+                continue
+            yield dict(function=rotates[rotate]["site"]["function"], result=values[rotate],
+                       parameter=values[formal], load=values[load], prefix=[values[i] for i in prefix],
+                       operands=[values[i] for i in operands])
+
     def fp_register_barrier_site(self, instruction, callee, function, block, ordinal, values):
         # Read genuine LLVM objects independently; no production shape predicate.
         number = c.c_size_t()
@@ -1159,6 +1183,8 @@ class Reader:
                            and self.IsAInlineAsm(self.GetCalledValue(inst)) and self.GetTypeKind(self.TypeOf(inst)) == 12}
                 if rotates:
                     output.setdefault("x86_pointer_rotates", []).extend(rotates.values())
+                    for link in self.fs_rotate_inputs(positions, rotates, params, values):
+                        output.setdefault("x86_fs_rotate_inputs", []).append(link)
                 policy = self.stack_policy(function, positions, rotates=rotates)
                 if policy:
                     output.setdefault("stack_protection", []).append(policy)
@@ -2235,7 +2261,8 @@ def check_rotate_graphs(source, module):
     if not isinstance(types, list):
         raise InventoryMismatch("invalid x86 pointer rotate type table")
     covered = {site["site"]["function"] for site in sites}
-    inputs, positions = {}, {}
+    inputs, positions, parameters = {}, {}, {}
+    links = {(row["function"], row["result"]): row for row in source.get("x86_fs_rotate_inputs", [])}
     for function in module["functions"]:
         name = function["name"]
         if name not in covered:
@@ -2254,6 +2281,7 @@ def check_rotate_graphs(source, module):
             inputs[key] = types[value["ty"]]
         for param in function["params"]:
             record(param)
+        parameters[name] = [param["id"] for param in function["params"]]
         for block in function["blocks"]:
             if not index(block["id"]):
                 raise InventoryMismatch("invalid x86 pointer rotate block ID")
@@ -2292,6 +2320,27 @@ def check_rotate_graphs(source, module):
             dict(op="cast", kind="int_to_ptr", value=ids[4])]
         if json.dumps([row["operation"] for row in graph], sort_keys=True) != json.dumps(expected, sort_keys=True):
             raise InventoryMismatch("x86 pointer rotate graph changed")
+        link = links.get((name, site["result"]))
+        if link:
+            # check_fs_reads binds the load itself. Preserve its position and
+            # every intervening SSA edge up to the verified register input.
+            parameter = link["parameter"]
+            if (parameter >= len(parameters[name]) or parameters[name][parameter] != parameter
+                    or not default_pointer(inputs[name, parameter]) or start < 4):
+                raise InventoryMismatch("x86 FS rotate pointer parameter changed")
+            incoming = block["instructions"][start - 4:start]
+            if [row.get("result") and row["result"]["id"] for row in incoming] != link["prefix"]:
+                raise InventoryMismatch("x86 FS rotate input definitions changed")
+            load = link["prefix"].index(link["load"])
+            lhs, rhs = link["operands"]
+            before = [dict(op="cast", kind="ptr_to_int", value=dict(kind="value", id=parameter)),
+                      dict(op="binary", kind="xor", lhs=dict(kind="value", id=lhs), rhs=dict(kind="value", id=rhs), flags=[]),
+                      dict(op="cast", kind="int_to_ptr", value=dict(kind="value", id=link["prefix"][2]))]
+            operations = [row["operation"] for i, row in enumerate(incoming) if i != load]
+            if (incoming[load]["operation"]["op"] != "x86_fs_load64"
+                    or any(row["result"]["ty"] != integer for row in incoming[:3])
+                    or json.dumps(operations, sort_keys=True) != json.dumps(before, sort_keys=True)):
+                raise InventoryMismatch("x86 FS rotate input edges changed")
 
 
 def check_inventory(source, module):

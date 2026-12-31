@@ -43,6 +43,33 @@ fn x86_symbol(name: &str) -> bool {
         return false;
     }
     let lower = name.to_ascii_lowercase();
+    // The generated native runtime omits the standalone assembly parser.
+    // Mirror its Intel keywords and reject numbered register spellings, too.
+    const RESERVED: [&str; 58] = [
+        "axl", "bxl", "cxl", "dxl", "ip", "eip", "rip", "eiz", "riz", "cs", "ds", "es", "fs", "gs",
+        "ss", "ssp", "st", "flags", "eflags", "rflags", "dirflag", "mxcsr", "fpcr", "fpsr",
+        "tmmcfg", "byte", "word", "dword", "fword", "qword", "tbyte", "xword", "oword", "mmword",
+        "xmmword", "ymmword", "zmmword", "long", "float", "double", "offset", "short", "near",
+        "far", "flat", "and", "or", "not", "xor", "mod", "shl", "shr", "eq", "ne", "lt", "le",
+        "gt", "ge",
+    ];
+    if RESERVED.contains(&lower.as_str())
+        || [
+            "al", "ah", "bl", "bh", "cl", "ch", "dl", "dh", "spl", "bpl", "sil", "dil",
+        ]
+        .contains(&lower.as_str())
+        || [
+            "xmm", "ymm", "zmm", "mm", "st", "k", "cr", "dr", "db", "bnd", "tmm", "fp",
+        ]
+        .iter()
+        .any(|prefix| {
+            lower
+                .strip_prefix(prefix)
+                .is_some_and(|value| value.parse::<u32>().is_ok())
+        })
+    {
+        return false;
+    }
     let base = lower.strip_prefix(['r', 'e']).unwrap_or(&lower);
     !matches!(
         base,
@@ -50,6 +77,28 @@ fn x86_symbol(name: &str) -> bool {
     ) && !lower
         .strip_prefix('r')
         .is_some_and(|s| s.trim_end_matches(['w', 'd', 'b']).parse::<u32>().is_ok())
+}
+
+// A leading dot is reserved for Clang string constants. Other private
+// objects may have a plain identifier followed by nonempty components.
+// This excludes section symbols, the location counter and local code labels.
+fn private_data_label(name: &str) -> bool {
+    if name.len() > 1024 {
+        return false;
+    }
+    if let Some(suffix) = name.strip_prefix(".str") {
+        return suffix.is_empty()
+            || suffix.strip_prefix('.').is_some_and(|index| {
+                !index.is_empty() && index.bytes().all(|c| c.is_ascii_digit())
+            });
+    }
+    let Some((first, rest)) = name.split_once('.') else {
+        return false;
+    };
+    x86_symbol(first)
+        && rest.split('.').all(|part| {
+            !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        })
 }
 
 fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
@@ -67,37 +116,76 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
             "expected paired IBT and SHSTK on x86-64 Linux GNU LP64",
         ));
     }
-    // Cross-function transfers use direct CALL and ordinary hardware RET.
-    // Nonlocal resumes, EH and indirect edges need separate landing and
-    // shadow-stack restoration evidence.
-    if module.has_nonlocal_control_effects()
-        || module.elf_module_symbols.is_some()
-        || !module.comdats.is_empty()
-        || !module.aliases.is_empty()
-        || !module.functions.iter().any(|f| f.entry.is_some())
-        || module.types.iter().any(|ty| {
-            !matches!(
-                ty,
-                Type::Void | Type::Pointer { address_space: 0 } | Type::Int { bits: 1..=64 }
-            )
-        })
-        || module.globals.iter().any(|g| {
-            g.thread_local
-                || g.initializer.is_some()
-                || g.linkage != "external"
-                || !x86_symbol(&g.name)
-        })
-    {
-        return Err(reject(
-            "expected scalar definitions and external data without nonlocal effects",
-        ));
-    }
-    let rotations = super::native_verify::verify_x86_pointer_rotates(module)?;
+    // Cross-function transfers must still use direct CALL and ordinary
+    // hardware RET. Internal branch destinations never escape as values.
+    // Aggregate storage is distinct from the fixed scalar call boundary.
+    let scalar_type = |ty: TypeId| {
+        matches!(
+            module.types.get(ty),
+            Some(Type::Pointer { address_space: 0 } | Type::Int { bits: 1..=64 })
+        )
+    };
     let functions: BTreeMap<_, _> = module
         .functions
         .iter()
         .map(|f| (f.name.as_str(), f))
         .collect();
+    let data: BTreeSet<_> = module.globals.iter().map(|g| g.name.as_str()).collect();
+    if module.has_nonlocal_control_effects()
+        || !module.comdats.is_empty()
+        || !module.functions.iter().any(|f| f.entry.is_some())
+        || module.types.iter().any(|ty| {
+            !matches!(
+                ty,
+                Type::Void
+                    | Type::Pointer { address_space: 0 }
+                    | Type::Int { bits: 1..=64 }
+                    | Type::Struct { .. }
+                    | Type::Array { .. }
+                    | Type::Function { .. }
+            )
+        })
+        || module.globals.iter().any(|g| {
+            let private_label =
+                g.linkage == "private" && g.initializer.is_some() && private_data_label(&g.name);
+            g.thread_local
+                || !matches!(g.linkage.as_str(), "external" | "internal" | "private")
+                || (!x86_symbol(&g.name) && !private_label)
+                || g.initializer.iter().flat_map(|i| &i.relocations).any(|r| {
+                    r.block.is_some()
+                        || r.relative_to.is_some()
+                        || !data.contains(r.symbol.as_str())
+                })
+        })
+        || module.aliases.iter().any(|alias| {
+            !x86_symbol(&alias.name)
+                || alias.linkage != "external"
+                || !functions.get(alias.aliasee.as_str()).is_some_and(|f| {
+                    f.entry.is_some()
+                        && matches!(module.types.get(alias.ty),
+                        Some(Type::Function {signature}) if *signature == f.signature)
+                })
+        })
+    {
+        return Err(reject("expected fixed definitions, data storage and direct entry aliases without nonlocal effects"));
+    }
+    // Only the existing typed, disjoint undefined-symbol assignments can
+    // accompany the code. They cannot introduce a new internal entry point.
+    if let Some(program) = &module.elf_module_symbols {
+        super::native_module_symbols::verify(module)?;
+        for statement in &program.statements {
+            let valid = match &statement.operation {
+                ElfModuleSymbolOperation::Assign { alias, target } => {
+                    x86_symbol(alias) && x86_symbol(target)
+                }
+                ElfModuleSymbolOperation::Hidden { symbol } => x86_symbol(symbol),
+            };
+            if !valid {
+                return Err(reject("expected ordinary ELF symbol names"));
+            }
+        }
+    }
+    let rotations = super::native_verify::verify_x86_pointer_rotates(module)?;
     let scalar = |op: &Operand| {
         matches!(
             op,
@@ -117,6 +205,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
             || f.managed_method.is_some()
             || !f.call_target_constraints.is_empty()
             || sig.abi != "c"
+            || !sig.params.iter().copied().all(scalar_type)
+            || !(scalar_type(sig.result)
+                || matches!(module.types.get(sig.result), Some(Type::Void)))
             || sig.variadic
             || sig.return_storage.is_some()
         {
@@ -127,37 +218,87 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
         if f.entry.is_none() {
             continue;
         }
-        let [block] = f.blocks.as_slice() else {
-            return Err(reject("expected one straight-line block per definition"));
-        };
-        if !matches!(&block.terminator, Terminator::Return { value } if value.iter().all(scalar)) {
-            return Err(reject("expected an ordinary return"));
-        }
-        for (index, instruction) in block.instructions.iter().enumerate() {
-            // Only complete, verified register graphs. No source assembly
-            // or control flow is carried into these scalar operations.
-            if rotations.contains(&(f.name.as_str(), block.id, index)) {
-                continue;
+        for block in &f.blocks {
+            if !matches!(
+                block.terminator,
+                Terminator::Jump { .. }
+                    | Terminator::Branch { .. }
+                    | Terminator::Return { .. }
+                    | Terminator::Unreachable
+            ) || !super::native_verify::terminator_operands(&block.terminator)
+                .into_iter()
+                .all(scalar)
+            {
+                return Err(reject("expected direct branches and ordinary returns"));
             }
-            match &instruction.operation {
-                Operation::Load {
-                    pointer,
-                    volatile: false,
-                    ..
-                } if scalar(pointer) => {}
-                Operation::Call {
-                    callee: Operand::Symbol { name, .. },
-                    signature,
-                    args,
-                    ..
-                } if args.iter().all(scalar)
-                    && functions
-                        .get(name.as_str())
-                        .is_some_and(|decl| &decl.signature == signature) => {}
-                _ => {
+            for (index, instruction) in block.instructions.iter().enumerate() {
+                if rotations.contains(&(f.name.as_str(), block.id, index)) {
+                    continue;
+                }
+                let op = &instruction.operation;
+                // General SSA verification handles arity, types and dominance.
+                // PHI inputs live on incoming edges and need a separate walk.
+                if !super::native_verify::instruction_operands(op)
+                    .into_iter()
+                    .all(scalar)
+                    || instruction.result.as_ref().is_some_and(|result| {
+                        !scalar_type(result.ty)
+                            && !matches!(op, Operation::AtomicCompareExchange { .. })
+                    })
+                {
                     return Err(reject(
-                        "expected nonvolatile loads, verified register rotations or direct calls with matching signatures",
-                    ))
+                        "expected integer, pointer or compare-exchange values",
+                    ));
+                }
+                let direct = match op {
+                    Operation::Phi { incoming } => incoming.iter().all(|edge| scalar(&edge.value)),
+                    Operation::Load {
+                        volatile: false, ..
+                    }
+                    | Operation::Store {
+                        volatile: false, ..
+                    }
+                    | Operation::Gep { .. }
+                    | Operation::ICmp { .. }
+                    | Operation::ExtractValue { .. }
+                    | Operation::X86FsLoad64 { .. }
+                    | Operation::AtomicCompareExchange {
+                        volatile: false, ..
+                    }
+                    | Operation::AtomicRmw {
+                        volatile: false, ..
+                    } => true,
+                    Operation::Binary { kind, .. } => matches!(
+                        kind,
+                        BinaryOp::Add
+                            | BinaryOp::Sub
+                            | BinaryOp::Mul
+                            | BinaryOp::And
+                            | BinaryOp::Or
+                            | BinaryOp::Xor
+                            | BinaryOp::Shl
+                            | BinaryOp::LShr
+                            | BinaryOp::AShr
+                    ),
+                    Operation::Cast { kind, .. } => matches!(
+                        kind,
+                        CastOp::Trunc
+                            | CastOp::ZExt
+                            | CastOp::SExt
+                            | CastOp::IntToPtr
+                            | CastOp::PtrToInt
+                    ),
+                    Operation::Call {
+                        callee: Operand::Symbol { name, .. },
+                        signature,
+                        ..
+                    } => functions
+                        .get(name.as_str())
+                        .is_some_and(|decl| &decl.signature == signature),
+                    _ => false,
+                };
+                if !direct {
+                    return Err(reject("expected direct integer operations or direct calls with matching signatures"));
                 }
             }
         }
@@ -381,6 +522,75 @@ mod tests {
         });
         m.functions[0].linkage = "internal".into();
         m
+    }
+
+    #[test]
+    fn x86_cet_rejects_ambiguous_symbols_and_reserved_sections() {
+        for name in [
+            "sSp", "Flags", "cx", "BPL", "DB0", "k4", "tmm0", "Fp3", "offset", "byte", "AND", "Shr",
+        ] {
+            assert!(!x86_symbol(name), "{name}");
+            let mut module = x86_fixture();
+            module.functions[0].name = name.into();
+            assert!(verify(&module).is_err(), "{name}");
+        }
+        for label in [
+            ".",
+            ".text",
+            ".str.",
+            ".str.1.2",
+            ".strtab",
+            ".note.gnu.property",
+            ".L1",
+            ".0",
+            "a..b",
+            "rcx.slot",
+        ] {
+            assert!(!private_data_label(label), "{label}");
+        }
+        for label in [
+            ".str",
+            ".str.42",
+            "__PRETTY_FUNCTION__.source_leaf",
+            "message.2",
+        ] {
+            assert!(private_data_label(label), "{label}");
+        }
+    }
+
+    #[test]
+    fn x86_cet_verifies_all_direct_edges_and_phi_inputs() {
+        let mut module = x86_fixture();
+        module.types.push(Type::Int { bits: 1 });
+        module.functions[0].blocks=serde_json::from_value(json!([
+            {"id":0,"instructions":[],"terminator":{"op":"branch","condition":{"kind":"int","ty":2,"bits":"1"},"on_true":1,"on_false":2}},
+            {"id":1,"instructions":[],"terminator":{"op":"jump","target":2}},
+            {"id":2,"instructions":[{"result":{"id":0,"ty":0},"operation":{"op":"phi","incoming":[
+                {"block":0,"value":{"kind":"int","ty":0,"bits":"20"}},
+                {"block":1,"value":{"kind":"int","ty":0,"bits":"42"}}]}}],
+                "terminator":{"op":"return","value":{"kind":"value","id":0}}}
+        ])).unwrap();
+        native_verify::verify(&module).unwrap();
+        let assembly = native_codegen::emit(&module, Target::X86_64UnknownNone).unwrap();
+        assert_eq!(assembly.matches("  endbr64\n").count(), 2);
+        let mut bad = module.clone();
+        bad.functions[0].blocks[1].terminator = Terminator::IndirectBranch {
+            address: Operand::Null { ty: 1 },
+            destinations: vec![2],
+        };
+        assert!(verify(&bad).is_err());
+        let Operation::Phi { incoming } =
+            &mut module.functions[0].blocks[2].instructions[0].operation
+        else {
+            unreachable!()
+        };
+        incoming[0].value = Operand::BlockAddress {
+            ty: 1,
+            function: "source_leaf".into(),
+            block: 1,
+            addend: 0,
+        };
+        assert!(verify(&module).is_err());
     }
 
     #[test]

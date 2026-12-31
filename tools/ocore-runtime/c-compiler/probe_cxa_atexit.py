@@ -4,7 +4,9 @@
 Requires import_atexit.py inputs, GNU readelf and the original build tools.
 Copy each configured build before running the shared cxa_atexit.os Make rule.
 No source changes, fallback options, target execution or final link. A blocked
-frontend, import or native verification returns 1. Broken evidence or tools return 2.
+frontend, import, native verification or missing atomic profile returns 1.
+Broken evidence or tools return 2. The optional coherent RAM contract
+applies only to diagnostic emission of the x86-64 provider.
 """
 import argparse
 import importlib.util
@@ -40,10 +42,10 @@ VERSIONS = {"x86_64": ("GLIBC_2.2.5", "R_X86_64_JUMP_SLOT", 7),
             "aarch64": ("GLIBC_2.17", "R_AARCH64_JUMP_SLOT", 1026),
             "riscv64": ("GLIBC_2.27", "R_RISCV_JUMP_SLOT", 5)}
 # The CLI has no structured native verification error channel. Recognize
-# only this reviewed diagnostic. Unknown failures require investigation.
-CET_REJECTION = """error: ocorec failed
+# only reviewed diagnostics. Unknown failures require investigation.
+NATIVE_REJECTION = """error: ocorec failed
 phase: native compilation
-cause: x86-64 CET: expected scalar definitions and external data without nonlocal effects
+cause: {cause}
 
   --> <native-module>
   This compiler failure has no source span.
@@ -54,6 +56,12 @@ O-core pipeline: source -> AST -> typed HIR -> SSA MIR -> target assembly/object
 next: check the selected target, assembler, and output path reported in the cause.
 
 """
+CET_REJECTION = NATIVE_REJECTION.format(
+    cause="x86-64 CET: expected scalar definitions and external data without nonlocal effects")
+ATOMIC_REJECTION = NATIVE_REJECTION.format(
+    cause="atomic lowering requires the explicit coherent_ram_v1 execution profile; it does not cover device memory")
+ATOMIC_PROFILE = "coherent-ram-v1"
+X86 = "x86_64-unknown-none"
 
 
 def candidates(records):
@@ -205,9 +213,10 @@ def rejection(lane, stage, row):
         require(errors and all(re.fullmatch(r".+:[1-9]\d*:[1-9]\d*: error: .+", line) for line in errors),
                 "missing source diagnostic or broken Clang driver")
         first = errors[0]
-    elif stage == "verify":
-        require(stderr == CET_REJECTION.encode() and not checked(row["stdout"]).read_bytes(),
-                "unrecognized native verification failure")
+    elif stage in ("verify", "emit"):
+        expected = CET_REJECTION if stage == "verify" else ATOMIC_REJECTION
+        require(stderr == expected.encode() and not checked(row["stdout"]).read_bytes(),
+                "unrecognized native " + stage + " failure")
         first = lines[2]
     else:
         prefix = "cause: LLVM import failed: child exit status: 1; "
@@ -256,15 +265,98 @@ def clang(runner, spec, config, capture, roots, mirror, argv):
             "unstable Clang capture")
 
 
-def admit(runner, spec):
+def provider_target(spec, atomic_profile):
+    require(spec["import_profiles"] == {} and spec["native_target"].get("atomic_profile") is None,
+            "unexpected consumer profile")
+    target = dict(spec, native_target=dict(spec["native_target"], strict_fp_profile="integer_only_v1"))
+    if atomic_profile is not None:
+        require(atomic_profile == ATOMIC_PROFILE and spec["target"] == X86, "unsupported provider atomic profile")
+        target["import_profiles"] = {"--atomic-profile": atomic_profile}
+        target["native_target"]["atomic_profile"] = "coherent_ram_v1"
+    return target
+
+
+def provider_proof(runner, target):
+    """Bind both import stages to one input and one requested execution profile."""
+    d, lane = runner.directory, runner.lane
+    fresh = pin(d / "fresh-original.native-ir.json")
+    proof = pin(d / "readmission.json")
+    verification = pin(d / "verification.json")
+    admission, module = read(proof), read(fresh)
+    llvm, lib = lane["clang"]["original_llvm"], runner.tools["llvm_library"]
+    imported = admission["fresh_import_command"]
+    flags = [arg for option in target["import_profiles"].items() for arg in option]
+    argv = [runner.tools["ocorec"]["path"], llvm["path"], "--input-kind", "llvm-ir", "--emit", "mir",
+            "--target", target["target"], "--llvm-library", lib["path"], "--llvm-sha256", lib["sha256"],
+            "-o", fresh["path"], *flags, "--llvm-metadata-diagnostics", str(d / "fresh-original.llvm-metadata-diagnostics.json")]
+    require(admission["schema"] == "ocore-original-unit-body-readmission-v1"
+            and exact(imported) == exact(lane["commands"][-3]) and exact(imported["exit_code"]) == exact(0)
+            and imported["argv"][imported["argv"].index("--") + 1:] == argv
+            and admission["same_typed_module"] is True and admission["runtime_accepted"] is False
+            and admission["original_inputs"] == [llvm] and admission["claimed_module"] == lane["claimed_module"]
+            and admission["fresh_module"] == fresh and admission["compiler"] == runner.tools["ocorec"]
+            and admission["parser"] == lib and exact(module["target"]) == exact(target["native_target"]),
+            "unbound provider verification or profile")
+    canonical = admission["claimed_typed_canonical"]
+    require(canonical == pin(d / "claimed-canonical.native-ir.json")
+            and exact(read(canonical)) == exact(module) == exact(read(lane["claimed_module"])),
+            "claimed and reimported provider modules differ")
+    for evidence, unit in ((verification, fresh), (admission["claimed_verification"], lane["claimed_module"])):
+        receipt = read(evidence)
+        require(receipt["format"] == "ocore-native-verification-v1" and receipt["verifier"] == "ocore-native-v1"
+                and receipt["scope"] == "structural_ir_verification" and receipt["verified"] is True
+                and receipt["module_sha256"] == unit["sha256"] and exact(receipt["target"]) == exact(module["target"]),
+                "unbound provider verifier receipt")
+    raw = admission["metadata_diagnostics"]
+    diagnostics = read(admission["metadata_diagnostic_receipt"])
+    require(raw["validated"] is True and exact(diagnostics["diagnostics"]) == exact(raw)
+            and pin(d / "fresh-original.llvm-metadata-diagnostics.json") ==
+                {k: raw[k] for k in ("path", "bytes", "sha256")}
+            and raw["sha256"] == lane["metadata"]["sha256"], "crossed provider metadata")
+    # Recheck the independent source inventory after the last writable
+    # compiler operation, including when emission failed before returning.
+    source, preservation = pin(d / "original.json"), pin(d / "preservation.json")
+    original = runner.reader.read(checked(llvm))
+    require(exact(original) == exact(read(source))
+            and exact(runner.inventory.check_inventory(original, module)) == exact(read(preservation)),
+            "changed provider source comparison")
+    return dict(original_ir_readmission=proof, module=fresh, verification=verification,
+                source_inventory=source, preservation=preservation,
+                metadata_diagnostic_receipt=admission["metadata_diagnostic_receipt"],
+                claimed_verification=admission["claimed_verification"])
+
+
+def omitted_atomic_profile(runner, target):
+    """Keep the original failed emission. Never retry with different assumptions."""
+    d, lane = runner.directory, runner.lane
+    obj = d / "diagnostic.o"
+    evidence = provider_proof(runner, target)
+    row = lane["commands"][-1]
+    compiler = runner.tools["ocorec"]
+    args = [compiler["path"], evidence["module"]["path"], "--input-kind", "native-ir", "--emit", "obj",
+            "--target", X86, "-o", str(obj)]
+    require(target["target"] == X86 and not target["import_profiles"]
+            and target["native_target"].get("atomic_profile") is None
+            and row["argv"][row["argv"].index("--") + 1:] == args
+            and row["stderr"] == pin(d / "emit-fresh.stderr")
+            and exact(row["exit_code"]) == exact(1) and not obj.exists() and not obj.is_symlink(),
+            "unexpected atomic emission failure")
+    require(rejection(lane, "emit", row), "missing atomic-profile rejection")
+    lane["before_rejected_emission"] = evidence
+
+
+def admit(runner, spec, atomic_profile=None):
     d, lane = runner.directory, runner.lane
     llvm = checked(lane["clang"]["original_llvm"])
     lib = runner.tools["llvm_library"]
     mir, metadata = d / "module.native-ir.json", d / "import-metadata.json"
-    require(not spec["import_profiles"], "unsupported provider profile")
+    target = provider_target(spec, atomic_profile)
+    lane["provider_import_profiles"] = target["import_profiles"]
     args = [checked(runner.tools["ocorec"]), llvm, "--input-kind", "llvm-ir", "--emit", "mir",
             "--target", spec["target"], "--llvm-library", checked(lib), "--llvm-sha256", lib["sha256"],
             "-o", mir, "--llvm-metadata-diagnostics", metadata]
+    for option, value in target["import_profiles"].items():
+        args += [option, value]
     child = runner.command(args, d, "import-provider")
     lane["metadata"] = pin(metadata)
     receipt = read(lane["metadata"])
@@ -280,17 +372,28 @@ def admit(runner, spec):
             and (complete or child["status"] != 0), "crossed provider diagnostics")
     if child["status"] != 0:
         require(not mir.exists() and not mir.is_symlink(), "failed import left an unexpected module")
-        require(not complete or spec["target"] == "x86_64-unknown-none", "unexpected native verifier target")
+        require(not complete or spec["target"] == X86, "unexpected native verifier target")
     if rejection(lane, "verify" if complete else "import", child):
         return
     lane["claimed_module"] = pin(mir)
-    target = dict(spec, native_target=dict(spec["native_target"], strict_fp_profile="integer_only_v1"))
-    result = lane["readmission"] = check.Runner.readmit_unit(runner, lane["clang"], lane["claimed_module"], target, d)
-    require(result["status"] == "GREEN" and result["original_inputs"] == [lane["clang"]["original_llvm"]],
+    require(exact(read(lane["claimed_module"])["target"]) == exact(target["native_target"]),
+            "claimed provider profile differs")
+    try:
+        result = check.Runner.readmit_unit(runner, lane["clang"], lane["claimed_module"], target, d)
+    except check.Unmet as exc:
+        if atomic_profile is not None or str(exc) != "fresh owned diagnostic object emission failed":
+            raise
+        omitted_atomic_profile(runner, target)
+        return
+    require(spec["target"] != X86 or atomic_profile == ATOMIC_PROFILE, "unprofiled provider emission")
+    require(result["status"] == "GREEN" and result["original_inputs"] == [lane["clang"]["original_llvm"]]
+            and result["complete_olangc_artifact"] is False and result["claimed_module"] == lane["claimed_module"]
+            and all(result[key] == value for key, value in provider_proof(runner, target).items()),
             "provider unit readmission failed")
+    lane["readmission"] = result
 
 
-def probe(lane, directory, imports, root, obj, base, config, spec, checker, inventory, capture):
+def probe(lane, directory, imports, root, obj, base, config, spec, checker, inventory, capture, atomic_profile):
     key = spec["id"]
     _, arch, _ = linux.ROUTES[key]
     consumer = directory / "consumer"
@@ -316,7 +419,7 @@ def probe(lane, directory, imports, root, obj, base, config, spec, checker, inve
         lane["private_build"] = glibc.tree_identity(mirror)
         clang(runner, spec, config, capture, roots, mirror, argv)
         if "blocked" not in lane:
-            admit(runner, spec)
+            admit(runner, spec, atomic_profile if arch == "x86_64" else None)
         require(glibc.tree_identity(mirror) == lane["private_build"], "configured copy changed during capture")
     finally:
         lane["build_after"] = glibc.tree_identity(original)
@@ -330,6 +433,15 @@ def recheck(lane, original, mirror):
     for key in ("metadata", "claimed_module"):
         if key in lane:
             checked(lane[key])
+    if result := lane.get("readmission", lane.get("before_rejected_emission")):
+        for key in ("module", "verification", "claimed_verification", "original_ir_readmission",
+                    "metadata_diagnostic_receipt", "source_inventory", "preservation"):
+            checked(result[key])
+        proof = read(result["original_ir_readmission"])
+        checked(proof["claimed_typed_canonical"])
+        checked({k: proof["metadata_diagnostics"][k] for k in ("path", "bytes", "sha256")})
+        if "readmission" in lane:
+            checked(result["fresh_owned_diagnostic_object"])
     obj = lane["gcc"]["object"]
     checked({k: obj[k] for k in ("path", "sha256", "bytes")})
     for stage in ("gcc", "clang"):
@@ -355,7 +467,8 @@ def observe(out, directory):
         try:
             d = directory / key
             d.mkdir()
-            probe(lane, d, imports, root, obj, base, config, spec, checker, inventory, capture)
+            probe(lane, d, imports, root, obj, base, config, spec, checker, inventory, capture,
+                  out["x86_64_provider_atomic_profile"])
         except Exception as exc:
             out["failures"].append(f"{key}: {type(exc).__name__}: {exc}")
     imp.inputs(obj, base)
@@ -383,6 +496,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--imports", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--atomic-profile", choices=[ATOMIC_PROFILE],
+                        help="select coherent RAM only for x86-64 provider diagnostics, never device memory")
     args = parser.parse_args()
     directory = args.output.resolve()
     if directory.is_relative_to(args.imports.resolve().parent):
@@ -395,6 +510,7 @@ def main():
                scope="Static version requirements and exports in the captured program and its reached DSOs. "
                      "Separate original-source shared-provider compilation. No final libc rebuild, loader "
                      "resolution, linkage or execution.",
+               x86_64_provider_atomic_profile=args.atomic_profile,
                runtime_accepted=False, native_execution_qualified=False, dependency_closure_complete=False,
                source_provider_ownership_complete=False, compiler_semantics_qualified=False,
                linked_provider_identity_verified=False)

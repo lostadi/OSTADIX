@@ -6189,7 +6189,7 @@ mod tests {
         verify(&cet).unwrap();
         let mut bad = cet.clone();
         bad.provenance.x86_pointer_rotates.clear();
-        rejects(&bad, "expected nonvolatile loads");
+        rejects(&bad, "x86-64 CET: expected direct integer operations");
         let mut bad = cet.clone();
         bad.functions[0].blocks[0].instructions[0].operation = Operation::Freeze {
             value: integer(2, 0),
@@ -6201,7 +6201,7 @@ mod tests {
             "operation":{"op":"freeze","value":{"kind":"value","id":13}}}))
             .unwrap(),
         );
-        rejects(&bad, "expected nonvolatile loads");
+        rejects(&bad, "x86-64 CET: expected direct integer operations");
         let mut bad = m.clone();
         bad.provenance.x86_pointer_rotates.push(witness);
         rejects(&bad, "duplicate, overlapping");

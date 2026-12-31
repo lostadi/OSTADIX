@@ -85,6 +85,80 @@ fn x86_branch_properties_require_the_original_contract_and_exact_reproduction() 
     );
 }
 
+#[test]
+fn x86_cet_only_shares_the_exact_typed_aliasee_entry() {
+    let mut source = module();
+    source.types.push(Type::Function {
+        signature: source.functions[0].signature.clone(),
+    });
+    source.aliases.push(Alias {
+        name: "twin".into(),
+        ty: 2,
+        aliasee: "f".into(),
+        linkage: "external".into(),
+        visibility: Visibility::Hidden,
+    });
+    let code = b"\xf3\x0f\x1e\xfa\xc3\xf3\x0f\x1e\xfa\xc3";
+    let text = || Section {
+        kind: 1,
+        flags: 6,
+        offset: 0,
+        size: 10,
+        link: 0,
+        info: 0,
+        alignment: 1,
+        stride: 0,
+    };
+    let entries = || {
+        ["twin", "f"]
+            .map(|name| ObjectSymbol {
+                name: name.into(),
+                kind: 2,
+                binding: 1,
+                visibility: if name == "twin" { 2 } else { 0 },
+                section: 1,
+                value: 0,
+                size: 5,
+            })
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let check = |m: &NativeModule, rows| {
+        branch_protection_inventory::x86_entries(
+            code,
+            m,
+            &[text(), text(), text()],
+            &BTreeMap::from([(3, rows)]),
+        )
+    };
+    let rows = check(&source, entries()).unwrap();
+    assert_eq!(rows[0]["aliasee"], "f");
+    assert_eq!(rows[1]["function"], "f");
+    let reject = |change: fn(&mut ObjectSymbol)| {
+        let mut rows = entries();
+        change(&mut rows[0]);
+        assert!(check(&source, rows).is_err());
+    };
+    reject(|s| s.binding = 0);
+    reject(|s| s.visibility = 0);
+    reject(|s| s.value = 5);
+    reject(|s| s.size = 0);
+    reject(|s| s.size = 4);
+    reject(|s| s.section = 2);
+    reject(|s| s.kind = 1);
+    let mut duplicate = entries();
+    duplicate.push(entries().remove(0));
+    assert!(check(&source, duplicate).is_err());
+    let mut missing = entries();
+    missing.remove(0);
+    assert!(check(&source, missing).is_err());
+    source.aliases[0].ty = 1;
+    assert!(check(&source, entries()).is_err());
+    source.aliases[0].ty = 2;
+    source.aliases[0].aliasee = "twin".into();
+    assert!(check(&source, entries()).is_err());
+}
+
 struct TlsFixture {
     elf: Elf,
     module: NativeModule,
