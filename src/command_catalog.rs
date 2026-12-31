@@ -363,6 +363,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"parse only"
         }),
         json!({
+            "id":"language-tags","summary":"List registered language tags and aliases when a block parses as literal text.",
+            "guide_topic":"start","human":"o tags",
+            "mcp":{"tool":"o_cli","arguments":{"command":"O","args":["--tags","--json"]}},
+            "effect":"syntax inventory only"
+        }),
+        json!({
             "id":"plan-inline", "summary":"Preview the static plan of an inline O expression.",
             "guide_topic":"start", "human":format!("o plan --eval '{START_SOURCE}'"),
             "mcp":{"tool":"o_execute","arguments":{"source":START_SOURCE,"action":"plan"}},
@@ -527,6 +533,11 @@ const START_GUIDE: &str = r#"Your first O program
 Check the syntax and preview the plan without executing the program.
   o check --eval 'python^(1 + 1)_python'
   o plan --eval 'python^(1 + 1)_python'
+
+If the whole expression parses as literal text, check the spelling at both ends.
+  o tags
+  ostadix-mcp-client --compact --cli O --tags --json
+These list the evaluator's syntax. Use o doctor to check your installation.
 
 Run it with the Python backend installed. Expect the number 2.
   o eval 'python^(1 + 1)_python'

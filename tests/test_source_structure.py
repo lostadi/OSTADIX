@@ -81,6 +81,91 @@ class SourceStructureTests(unittest.TestCase):
         self.assertTrue(mixed["top_level_literal_text"])
         self.assertEqual(mixed["languages"], ["python"])
 
+    def test_literal_tag_pair_warns_only_during_check_and_keeps_parse_success(self):
+        def invoke(*args, stdin=None):
+            return subprocess.run([str(BINARY), *args], cwd=ROOT, input=stdin, capture_output=True,
+                                  text=True, timeout=15, check=True)
+
+        with tempfile.TemporaryDirectory(prefix="literal-tag-") as directory:
+            path = Path(directory) / "sample.O"
+            source = "  pyhton^(private_body)_pyhton\n"
+            path.write_text("#!/usr/bin/env O\n" + source, encoding="utf-8")
+            for args, stdin in ((["--eval", source], None), (["--stdin"], source), ([str(path)], None)):
+                with self.subTest(args=args):
+                    human = invoke("--check", *args, stdin=stdin)
+                    self.assertEqual(human.stdout, "ok\n")
+                    self.assertIn("literal text", human.stderr)
+                    self.assertIn("o tags", human.stderr)
+                    self.assertNotIn("private_body", human.stderr)
+                    checked = invoke("--check", "--json", *args, stdin=stdin)
+                    self.assertEqual(checked.stderr, "")
+                    self.assertNotIn("private_body", checked.stdout)
+                    report = json.loads(checked.stdout)
+                    self.assertTrue(report["ok"])
+                    self.assertEqual(report["stage"], "parse")
+                    warning = report["source_structure"]["literal_tag_warning"]
+                    self.assertEqual(human.stderr, "warning: " + warning["message"] + "\n")
+        help_text = invoke("--help").stdout
+        self.assertIn("--tags", help_text)
+        literal = "pyhton^(1 + 1)_pyhton"
+        ran = invoke("--eval", literal)
+        self.assertEqual(ran.stdout, literal)
+        self.assertEqual(ran.stderr, "")
+
+    def test_registered_tag_inventory_matches_parser(self):
+        text = subprocess.check_output([str(BINARY), "--tags"], cwd=ROOT, text=True)
+        self.assertIn("Registered language tags and aliases", text)
+        inventory = json.loads(subprocess.check_output([str(BINARY), "--tags", "--json"], cwd=ROOT))
+        self.assertIs(inventory["syntax_only"], True)
+        self.assertEqual(inventory["schema"], "ostadix.language-tags/v1")
+        records = inventory["tags"]
+        self.assertIn("py", next(r["aliases"] for r in records if r["name"] == "python"))
+        seen = set()
+        for row in records:
+            for tag in [row["name"], *row["aliases"]]:
+                with self.subTest(tag=tag):
+                    self.assertNotIn(tag, seen)
+                    seen.add(tag)
+                    self.assertIn(tag, text.replace(",", " ").split())
+                    self.assertNotIn("literal_tag_warning", self.describe(f"{tag}^(1)_{tag}"))
+
+    def test_checks_never_open_a_repl_or_use_check_as_a_shim_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / "test.O"
+            program.write_text("unexpected_output", encoding="utf-8")
+            for args in [("--check", "--repl"), ("--check", "--json", "-i"), ("--repl", "--check"),
+                         (str(program), "--check"), ("--check",)]:
+                with self.subTest(args=args):
+                    result = subprocess.run([str(BINARY), *args], cwd=ROOT, input="unexpected_output\n:q\n",
+                                            text=True, timeout=5, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("--check", result.stderr)
+                    self.assertNotIn("unexpected_output", result.stderr)
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a pseudo-terminal")
+    def test_missing_check_input_on_terminal_is_an_error(self):
+        master, slave = os.openpty()
+        try:
+            result = subprocess.run([str(BINARY), "--check", "--json"], cwd=ROOT, stdin=slave,
+                                    stdout=subprocess.PIPE, stderr=slave, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def test_literal_tag_pair_excludes_prose_escapes_and_real_operations(self):
+        with tempfile.TemporaryDirectory(prefix="tag-check-") as directory:
+            marker = Path(directory) / "must-not-exist"
+            nested = f"python^(open({str(marker)!r}, 'w').write('effect'))_python"
+            for source in ["ordinary text", "Example: pyhton^(1)_pyhton", "pyhton^(1)_other",
+                           r"\python^(1)_python", "py^(1)_py", "quote^(pyhton^(1)_pyhton)_quote",
+                           "pyhton^($input)_pyhton", f"pyhton^({nested})_pyhton"]:
+                with self.subTest(source=source):
+                    self.assertNotIn("literal_tag_warning", self.describe(source))
+            self.assertFalse(marker.exists())
+
     def test_quoted_program_does_not_require_its_future_bindings(self):
         structure = self.describe("quote^(python^(__oval_result__ = $future)_python)_quote")
         self.assertEqual(structure["required_initial_bindings"], [])

@@ -119,7 +119,8 @@ Save python^(1 + 1)_python as hello.O. Check it, preview its plan, then run it.
   o plan hello.O
   o run hello.O
 
-Use 'o help start' or 'o guide start' for a walkthrough. Try 'o help check' for file options.";
+List language tags with 'o tags'. Use 'o help start' or 'o guide start' for a walkthrough.
+Try 'o help check' for file options.";
 
 #[derive(Debug, Parser)]
 #[command(

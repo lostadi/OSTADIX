@@ -275,6 +275,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assert_dispatch(("repl",), ["--repl"])
 
     def test_check_and_eval_forward_the_original_arguments(self) -> None:
+        self.assert_dispatch(("tags",), ["--tags"])
+        self.assert_dispatch(("tags", "--json"), ["--tags", "--json"])
         self.assert_dispatch(("check", "--json", "a b.O"), ["--check", "--json", "a b.O"])
         missing = str(self.fake.with_name("missing"))
         self.assert_dispatch(

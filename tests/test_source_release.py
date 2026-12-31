@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -588,6 +589,16 @@ class RootReleaseMetadataValidationTests(unittest.TestCase):
 
 
 class WorkspaceFacadeReleaseValidationTests(unittest.TestCase):
+    def test_evaluator_file_modules_are_allowed_and_required(self) -> None:
+        source = (PROJECT_ROOT / "src/main.rs").read_text(encoding="utf-8")
+        modules = {f"src/{name}.rs" for name in re.findall(r"^mod (\w+);", source, re.MULTILINE)}
+        self.assertIn("src/cli_source_structure.rs", modules)
+        for path in modules:
+            with self.subTest(path=path):
+                self.assertTrue(release.is_allowed_release_path(path))
+                self.assertIn(path, release.REQUIRED_RELEASE_PATHS)
+        self.assertFalse(release.is_allowed_release_path("src/unrelated.rs"))
+
     @staticmethod
     def fixture_files() -> dict[str, bytes]:
         files = {path: b"fixture\n" for path in release.OSTADIX_API_RELEASE_PATHS}
@@ -1937,6 +1948,8 @@ class SourceReleaseTests(unittest.TestCase):
             "crates/ostadix-api/src/ir.rs": "// fixture canonical backend catalog projection\n",
             "src/lib.rs": FIXTURE_ROOT_LIB_SOURCE,
             "src/main.rs": "fn main() {}\n",
+            "src/cli_source_structure.rs": "// evaluator check fixture\n",
+            "src/run_signals.rs": "// evaluator signal fixture\n",
             "scripts/install_native_binaries.py": "// release surface fixture\n",
             "scripts/check_language_sources.py": "// release surface fixture\n",
             "scripts/render_docs.py": "// release surface fixture\n",
@@ -2727,6 +2740,8 @@ class SourceReleaseTests(unittest.TestCase):
                 "crates/ostadix-api/src/ir.rs",
                 "src/lib.rs",
                 "src/main.rs",
+                "src/cli_source_structure.rs",
+                "src/run_signals.rs",
                 "scripts/install_native_binaries.py",
                 "scripts/check_language_sources.py",
                 "scripts/render_docs.py",

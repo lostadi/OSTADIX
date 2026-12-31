@@ -32,6 +32,15 @@ fn run_cli() -> Result<()> {
     if print_version_if_requested(&args)? {
         return Ok(());
     }
+    if args.front().is_some_and(|arg| arg == "--tags") {
+        args.pop_front();
+        let json = match args.make_contiguous() {
+            [] => false,
+            [flag] if flag == "--json" => true,
+            _ => bail!("usage: O --tags [--json]"),
+        };
+        return print_tags(&mut io::stdout(), json);
+    }
     let backends = registered_backends();
     let mut backend_grants = Vec::new();
     let mut json_output = false;
@@ -182,6 +191,17 @@ fn run_cli() -> Result<()> {
     {
         bail!("--stdin takes one complete O program without --eval, a file, or a REPL");
     }
+    // A misplaced flag must never become a shim directory for execution.
+    // An expression supplied to --eval has already been consumed as data.
+    if args.iter().any(|arg| arg == "--check") {
+        bail!("place --check before the input, for example O --check hello.O");
+    }
+    if check_only && matches!(args.front().map(String::as_str), Some("--repl" | "-i")) {
+        bail!("--check cannot enter the REPL. Use --check --stdin to parse a program.");
+    }
+    if check_only && args.is_empty() && !from_stdin && eval_source.is_none() {
+        bail!("missing input file for --check. Supply a file, --eval EXPR or --stdin.");
+    }
     // No args in an interactive terminal → REPL.
     // In non-interactive contexts, missing args is a usage error so shell tests
     // and scripts do not silently enter and exit the REPL.
@@ -273,13 +293,21 @@ fn run_cli() -> Result<()> {
     };
 
     if check_only {
+        let warning = cli_source_structure::literal_tag_warning(executable_source, &nodes);
         if json_output {
+            let mut structure = cli_source_structure::describe(&nodes);
+            if let Some(message) = warning {
+                structure["literal_tag_warning"] = serde_json::json!({"message": message});
+            }
             println!(
                 "{}",
                 serde_json::json!({ "ok": true, "stage": "parse", "input": input_path,
-                    "source_structure": cli_source_structure::describe(&nodes) })
+                    "source_structure": structure })
             );
         } else {
+            if let Some(message) = warning {
+                o_lang::cli_diagnostics::show_notice(&format!("warning: {message}\n"));
+            }
             println!("ok");
         }
         return Ok(());
@@ -600,6 +628,37 @@ fn observed_graph_execution(evaluator: Option<&Evaluator>) -> serde_json::Value 
     serde_json::json!({"schema":"ostadix.native-execution-evidence/v1","trace":trace,"admission":admission,"native_leaves":leaves})
 }
 
+fn print_tags(out: &mut impl Write, json: bool) -> Result<()> {
+    let specs = o_lang::ir::BackendRegistry::global().canonical_specs();
+    if json {
+        let tags = specs
+            .iter()
+            .map(|spec| serde_json::json!({"name":spec.name,"aliases":spec.aliases}))
+            .collect::<Vec<_>>();
+        let report = serde_json::json!({"schema":"ostadix.language-tags/v1",
+            "syntax_only":true, "tags":tags});
+        writeln!(out, "{report}")?;
+    } else {
+        writeln!(out, "Registered language tags and aliases")?;
+        writeln!(
+            out,
+            "Use the same tag at both ends, as in python^(1 + 1)_python.\n"
+        )?;
+        for spec in specs {
+            if spec.aliases.is_empty() {
+                writeln!(out, "  {}", spec.name)?;
+            } else {
+                writeln!(out, "  {:<17} {}", spec.name, spec.aliases.join(", "))?;
+            }
+        }
+        writeln!(
+            out,
+            "\nThis lists syntax only. Use o doctor to inspect the installation."
+        )?;
+    }
+    Ok(())
+}
+
 fn print_usage(out: &mut impl Write) -> io::Result<()> {
     writeln!(out, "Usage:")?;
     writeln!(out, "  O <input.O> [backends_dir]")?;
@@ -648,6 +707,11 @@ fn print_usage(out: &mut impl Write) -> io::Result<()> {
     writeln!(out, "  O --help")?;
     writeln!(out, "  O --version | O version")?;
     writeln!(out, "  O version --json")?;
+    writeln!(out)?;
+    writeln!(
+        out,
+        "  O --tags [--json]                  # list registered language tags and aliases"
+    )?;
     writeln!(out)?;
     writeln!(out, "Runs a .O file or starts the interactive REPL.")?;
     writeln!(

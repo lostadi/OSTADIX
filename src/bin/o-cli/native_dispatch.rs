@@ -436,6 +436,7 @@ Usage: o check [--json] FILE.O
   o check --json hello.O                   # Report the result as JSON
   o check module.oc                        # Parse an O-core module with ocorec
 
+If a block parses as literal text, use 'o tags' to check its language tag.
 Use 'o plan hello.O' to preview the execution plan or 'o run hello.O' to run it.";
 
 const EVAL_HELP: &str = "Evaluate one inline O expression. Quote it as one shell argument.
@@ -498,6 +499,7 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
     if matches!(tail, [flag] if flag == "--help" || flag == "-h") {
         let help = match command {
             "check" => Some(CHECK_HELP),
+            "tags" => Some("Usage: o tags [--json]\nList syntax tags and aliases recognized by the evaluator without running a program."),
             "e" | "eval" => Some(EVAL_HELP),
             "repl" => Some(REPL_HELP),
             "root" => Some("Usage: o root\nPrint the configured OSTADIX source checkout."),
@@ -524,6 +526,12 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
             bail!("usage: o help {command}")
         }
         "runtime-check" | "runtime-report" => run_catalog_command(command, tail),
+        "tags" => {
+            if !tail.is_empty() && !matches!(tail, [flag] if flag == "--json") {
+                bail!("usage: o tags [--json]");
+            }
+            delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", &prepend(&["--tags"], tail))
+        }
         "root" => {
             if !tail.is_empty() {
                 bail!("usage: o root");

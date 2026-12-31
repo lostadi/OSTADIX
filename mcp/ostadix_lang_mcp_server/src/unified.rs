@@ -460,6 +460,19 @@ fn add_execution_guidance(value: &mut Value) {
             value["follow_up"] = json!([{"tool":"o_job_status","arguments":{"job_id":id}}]);
         }
     } else if value["action"] == "check" {
+        // The evaluator knows which language tags its own parser recognizes.
+        // Never infer a typo from an empty or missing language inventory.
+        if completed(value) && value["result"]["ok"] == true && value["result"]["stage"] == "parse"
+        {
+            if let Some(message) =
+                value["result"]["source_structure"]["literal_tag_warning"]["message"].as_str()
+            {
+                value["literal_tag_warning"] = json!({
+                    "message":message,
+                    "tag_help":{"tool":"o_cli","arguments":{"command":"O","args":["--tags","--json"]}}
+                });
+            }
+        }
         // A successful O parse may still contain diagnostics from a backend.
         // Preserve native success and all original diagnostics, including
         // unavailable checks. Never infer readiness from an empty list.
@@ -1175,6 +1188,42 @@ mod tests {
                 state == "invalid"
             );
         }
+    }
+
+    #[test]
+    fn literal_tag_guidance_requires_a_native_parse_warning() {
+        let mut native = json!({"stage":"parse","ok":true,"source_structure":{
+            "languages":[], "top_level_literal_text":true
+        }});
+        let project = |action: &str, result: &Value| {
+            let mut response = json!({"action":action,"state":"completed","exit_code":0,
+                                      "result":result});
+            add_execution_guidance(&mut response);
+            assert_eq!(&response["result"], result);
+            assert!(response.get("follow_up").is_none());
+            response
+        };
+        assert!(project("check", &native)
+            .get("literal_tag_warning")
+            .is_none());
+        native["source_structure"]["literal_tag_warning"] = json!({"message":"literal text"});
+        let check = project("check", &native);
+        let warning = &check["literal_tag_warning"];
+        assert_eq!(warning["message"], "literal text");
+        assert_eq!(warning["tag_help"]["tool"], "o_cli");
+        let help: CliArgs =
+            serde_json::from_value(warning["tag_help"]["arguments"].clone()).unwrap();
+        assert_eq!(help.command, "O");
+        assert_eq!(help.args, ["--tags", "--json"]);
+        for action in ["execute", "plan", "compile"] {
+            assert!(project(action, &native)
+                .get("literal_tag_warning")
+                .is_none());
+        }
+        native["ok"] = json!(false);
+        assert!(project("check", &native)
+            .get("literal_tag_warning")
+            .is_none());
     }
 
     #[test]

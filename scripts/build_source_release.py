@@ -600,6 +600,13 @@ OSTADIX_API_ROOT_MODULE_PATHS = {
 # Public engine APIs introduced after the historical o-lang compatibility
 # facade need not expand that facade's reexports. They remain release inputs.
 OSTADIX_API_ENGINE_ONLY_PUBLIC_MODULES = frozenset({"native_leaf"})
+# These file modules belong to the evaluator binary. The compatibility
+# library and the separately published runtime have different source sets.
+EVALUATOR_MODULE_PATHS = frozenset({
+    "src/cli_source_structure.rs",
+    "src/run_signals.rs",
+})
+
 # Both front doors compile the shared catalog, and operation dispatch depends
 # on the managed-job and complete-program helpers. Keep this source closure in
 # release validation as well as the generally allowed mcp/docs directories.
@@ -607,6 +614,7 @@ HUMAN_LLM_INTERFACE_RELEASE_PATHS = frozenset(
     {
         "build.rs",
         "src/command_catalog.rs",
+        *EVALUATOR_MODULE_PATHS,
         f"{OSTADIX_API_SOURCE_ROOT}/runtime_provenance.rs",
         "scripts/capture_build_identity.rs",
         "mcp/ostadix_lang_mcp_server/build.rs",
@@ -1761,8 +1769,7 @@ def is_allowed_release_path(path: str) -> bool:
             "src/lib.rs",
             "src/main.rs",
             "src/command_catalog.rs",
-            # Shared native frontend helper embedded by olangc's generated main.
-            "src/run_signals.rs",
+            *EVALUATOR_MODULE_PATHS,
             *CLI_MODULE_PATHS.values(),
         }
         or path.startswith("src/bin/")

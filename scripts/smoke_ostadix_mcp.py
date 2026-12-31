@@ -464,6 +464,23 @@ def _run_agent_surface_smoke(
     check = call(example["tool"], example["arguments"])
     if check.get("exit_code") != 0 or check.get("result", {}).get("ok") is not True:
         raise SmokeError(f"first-program check failed: {check}")
+    if "literal_tag_warning" in check:
+        raise SmokeError("a registered tag triggered a literal-only warning")
+    literal = call("o_execute", {"action": "check", "source": "pyhton^(1 + 1)_pyhton"})
+    warning = literal.get("literal_tag_warning", {})
+    native = literal.get("result", {}).get("source_structure", {})
+    hint = warning.get("tag_help")
+    if (literal.get("exit_code") != 0 or not warning.get("message")
+            or warning["message"] != native.get("literal_tag_warning", {}).get("message")
+            or not hint or hint != recipes.get("language-tags", {}).get("mcp")):
+        raise SmokeError("literal-only O source did not expose the evaluator warning and tag recipe")
+    tags_job = call(hint["tool"], hint["arguments"])
+    human_tags = call("o_cli", {"command": "o", "args": ["tags", "--json"]})
+    tags = json.loads(read_all(tags_job["job_id"], "stdout"))
+    if (tags != json.loads(read_all(human_tags["job_id"], "stdout"))
+            or tags.get("syntax_only") is not True
+            or not any(r["name"] == "python" and "py" in r["aliases"] for r in tags["tags"])):
+        raise SmokeError("CLI and MCP must expose the evaluator's registered tags and aliases")
     page = call("o_job_read", {"job_id": check["job_id"], "limit_bytes": 3, "encoding": "base64"})
     expected = {"job_id": check["job_id"], "stream": "stdout", "offset": 3, "limit": 3, "encoding": "base64"}
     if page.get("follow_up") != [{"tool": "o_job_read", "arguments": expected}]:

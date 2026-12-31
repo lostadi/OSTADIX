@@ -5,6 +5,22 @@ use o_lang::ir::{OIrProgram, PlanEdgeKind, PlanNodeKind};
 use o_lang::parser::ONode;
 use std::collections::BTreeSet;
 
+/// A misspelled pair of language tags can be a valid literal document.
+/// Check the original spelling so escaped examples stay quiet. Only the
+/// parser can say that the whole document is text (no nested operations).
+pub fn literal_tag_warning(source: &str, nodes: &[ONode]) -> Option<&'static str> {
+    let (tag, rest) = source.trim().split_once("^(")?;
+    if !tag.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        || !tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        || !rest.strip_suffix(tag)?.ends_with(")_")
+        || nodes.is_empty()
+        || !nodes.iter().all(|node| matches!(node, ONode::RawText(_)))
+    {
+        return None;
+    }
+    Some("The entire document parsed as literal text. If you intended a language block, use `o tags` to check the spelling.")
+}
+
 pub fn describe(nodes: &[ONode]) -> serde_json::Value {
     let program = OIrProgram::lower(nodes);
     let plan = program.plan();
