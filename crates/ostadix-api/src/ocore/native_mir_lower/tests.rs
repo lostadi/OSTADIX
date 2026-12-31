@@ -2713,6 +2713,7 @@ fn refusal_cases() -> Vec<(&'static str, NativeModule, Vec<&'static str>)> {
         constant: false,
         thread_local: false,
         tls_model: None,
+        declaration_section: None,
         initializer: None,
     });
     module.provenance.source_global_count = 1;
@@ -3190,6 +3191,7 @@ fn refusal_cases() -> Vec<(&'static str, NativeModule, Vec<&'static str>)> {
         constant: false,
         thread_local: true,
         tls_model: Some(TlsModel::LocalExec),
+        declaration_section: None,
         initializer: None,
     });
     module.provenance.source_global_count = 1;
@@ -3762,6 +3764,7 @@ fn refusals_are_complete_and_sorted_by_function_block_instruction_and_code() {
             constant: false,
             thread_local: false,
             tls_model: None,
+            declaration_section: None,
             initializer: None,
         });
         module.provenance.source_global_count = 1;

@@ -2091,6 +2091,7 @@ mod tests {
             constant: false,
             thread_local: false,
             tls_model: None,
+            declaration_section: None,
             initializer: Some(Initializer {
                 bytes: vec![0],
                 relocations: vec![],

@@ -53,6 +53,9 @@ impl EmbeddedModule {
                 error.message
             )
         })?;
+        if module.has_declaration_sections() {
+            bail!("complete artifact requires verified provider placement for every declaration section");
+        }
         if module.has_nonlocal_control_effects() {
             bail!("returns_twice module-set admission requires verified nonlocal control/provider contracts; complete artifact is not admitted");
         }
@@ -1431,6 +1434,32 @@ mod tests {
             value["functions"][0]["control_effects"] = json!({"returns_twice":true});
         }
         serde_json::to_vec(&value).unwrap()
+    }
+
+    #[test]
+    fn cold_declaration_section_cannot_enter_symbol_closure_or_a_complete_artifact() {
+        let mut value: Value = serde_json::from_slice(&module("consumer", true)).unwrap();
+        value["target"]["triple"] = json!("x86_64-unknown-linux-gnu");
+        value["types"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind":"int","bits":64}));
+        value["globals"] = json!([{"name":"slot","ty":1,"linkage":"external","alignment":8,
+            "constant":false,"thread_local":false,"initializer":null,"declaration_section":".data.rel.ro"}]);
+        value["provenance"]["source_global_count"] = json!(1);
+        let bytes = serde_json::to_vec(&value).unwrap();
+        let parsed = NativeModule::from_json(&bytes).unwrap();
+        assert!(parsed.has_declaration_sections());
+        assert!(symbols("unit", &parsed)
+            .unwrap_err()
+            .to_string()
+            .contains("provider placement"));
+        assert!(
+            Artifact::build("consumer", &"a".repeat(64), &[("unit".into(), bytes)], &[])
+                .unwrap_err()
+                .to_string()
+                .contains("provider placement")
+        );
     }
 
     #[test]

@@ -816,6 +816,14 @@ pub enum Visibility {
     Protected,
 }
 
+/// Source placement obligation on the eventual provider. An undefined
+/// ELF reference neither allocates this storage nor proves its placement.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum DeclarationSection {
+    #[serde(rename = ".data.rel.ro")]
+    DataRelRo,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Global {
@@ -831,6 +839,8 @@ pub struct Global {
     pub thread_local: bool,
     #[serde(default)]
     pub tls_model: Option<TlsModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declaration_section: Option<DeclarationSection>,
     /// None denotes an external declaration, not an empty definition.
     pub initializer: Option<Initializer>,
 }
@@ -1546,6 +1556,11 @@ pub enum Terminator {
 }
 
 impl NativeModule {
+    /// A module set must check placement even for an unused declaration.
+    pub fn has_declaration_sections(&self) -> bool {
+        self.globals.iter().any(|g| g.declaration_section.is_some())
+    }
+
     /// Conservative whole-module gate, including cold/unused declarations.
     pub fn has_nonlocal_control_effects(&self) -> bool {
         self.functions.iter().any(|function| {

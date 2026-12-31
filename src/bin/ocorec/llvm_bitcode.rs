@@ -233,6 +233,8 @@ pub(super) struct Audit<'a> {
     comdat_contracts: Vec<Comdat<'a>>,
     global_comdat_ids: Vec<u64>,
     function_comdat_ids: Vec<u64>,
+    section_names: Vec<String>,
+    global_section_ids: Vec<u64>,
     triple: Option<String>,
     data_layout: Option<String>,
     global_alignments: Vec<u64>,
@@ -337,7 +339,7 @@ impl<'a> Audit<'a> {
             values: v,
             blob,
         } = record;
-        if !matches!(code, 1 | 2 | 3 | 7 | 8 | 9 | 12 | 14) {
+        if !matches!(code, 1 | 2 | 3 | 5 | 7 | 8 | 9 | 12 | 14) {
             return Ok(());
         }
         if blob.is_some() {
@@ -370,6 +372,16 @@ impl<'a> Audit<'a> {
                 return Err(
                     bits.error("global/function/alias/COMDAT record precedes module version")
                 )
+            }
+            5 => {
+                // LLVMGetSection only exposes a NUL-terminated string. Keep
+                // the complete name once and retain each one-based reference.
+                if v.is_empty() || v.iter().any(|&c| !(1..128).contains(&c)) {
+                    return Err(bits.error("empty, non-ASCII or embedded NUL in section name"));
+                }
+                self.section_names
+                    .push(v.iter().map(|&c| c as u8 as char).collect());
+                return Ok(());
             }
             12 => {
                 if v.len() != 3 {
@@ -414,6 +426,10 @@ impl<'a> Audit<'a> {
                     v.len()
                 )));
             }
+            if v[7] > self.section_names.len() as u64 {
+                return Err(bits.error("invalid GLOBALVAR section ID"));
+            }
+            self.global_section_ids.push(v[7]);
             (
                 "global",
                 &mut self.global_count,

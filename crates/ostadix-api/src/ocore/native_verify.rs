@@ -3256,6 +3256,24 @@ impl<'a> Verifier<'a> {
         linkage(&global.linkage, global.initializer.is_some(), &context)?;
         visibility(&global.linkage, global.visibility, &context)?;
         alignment(global.alignment, true, &context)?;
+        if let Some(DeclarationSection::DataRelRo) = global.declaration_section {
+            let triple: Vec<_> = self.module.target.triple.split('-').collect();
+            if !matches!(triple.as_slice(),
+                ["x86_64" | "aarch64" | "riscv64", vendor, "linux", "gnu" | "musl"] if !vendor.is_empty())
+                || self.module.target.pointer_bits != 64
+                || !self.module.target.little_endian
+                || global.linkage != "external"
+                || global.initializer.is_some()
+                || global.thread_local
+                || global.comdat.is_some()
+                || layout.is_none()
+            {
+                return Err(fail(
+                    &context,
+                    "declaration section requires a sized external non-TLS Linux ELF declaration without COMDAT",
+                ));
+            }
+        }
         if global.thread_local {
             if global.linkage == "extern_weak" {
                 return Err(fail(
@@ -6066,12 +6084,39 @@ mod tests {
             constant: false,
             thread_local: false,
             tls_model: None,
+            declaration_section: None,
             initializer: Some(Initializer {
                 bytes: vec![0; 8],
                 relocations: vec![],
             }),
         });
         module.provenance.source_global_count += 1;
+    }
+
+    #[test]
+    fn relro_declaration_preserves_provider_obligation_without_defining_storage() {
+        let mut m = module();
+        global(&mut m);
+        m.globals[0].declaration_section = Some(DeclarationSection::DataRelRo);
+        rejects(&m, "declaration section requires");
+        m.globals[0].initializer = None;
+        verify(&m).unwrap();
+        let bytes = m.to_json().unwrap();
+        let roundtrip = NativeModule::from_json(&bytes).unwrap();
+        assert!(roundtrip.has_declaration_sections());
+        let mut value = serde_json::to_value(&roundtrip).unwrap();
+        assert_eq!(value["globals"][0]["declaration_section"], ".data.rel.ro");
+        value["globals"][0]["declaration_section"] = json!(".data");
+        assert!(NativeModule::from_json(&serde_json::to_vec(&value).unwrap()).is_err());
+        let mut bad = m.clone();
+        bad.globals[0].linkage = "extern_weak".into();
+        rejects(&bad, "declaration section requires");
+        let mut bad = m.clone();
+        bad.target.triple = "x86_64-unknown-none".into();
+        rejects(&bad, "declaration section requires");
+        let mut bad = m;
+        bad.globals[0].thread_local = true;
+        assert!(verify(&bad).is_err());
     }
 
     // Lane type 5, input <2 x lane> 6, output <4 x lane> 7. Use a scalar
@@ -6376,6 +6421,7 @@ mod tests {
             constant: false,
             thread_local: false,
             tls_model: None,
+            declaration_section: None,
             initializer: None,
         });
         m.provenance.source_global_count += 1;
@@ -6520,6 +6566,7 @@ mod tests {
             constant: false,
             thread_local: false,
             tls_model: None,
+            declaration_section: None,
             initializer: Some(Initializer {
                 bytes: vec![],
                 relocations: vec![],
@@ -7887,6 +7934,7 @@ mod tests {
             constant: true,
             thread_local: false,
             tls_model: None,
+            declaration_section: None,
             initializer: Some(Initializer {
                 bytes: vec![0; 16],
                 relocations: vec![

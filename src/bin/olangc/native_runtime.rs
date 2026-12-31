@@ -940,6 +940,9 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
 fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     o_lang::ocore::native_verify::verify(module)
         .context("symbol contracts require a verified owned NativeModule")?;
+    if module.has_declaration_sections() {
+        bail!("symbol closure requires verified provider placement for every declaration section");
+    }
     let module_symbols = o_lang::ocore::native_module_symbols::verify(module)
         .map_err(|e| anyhow::anyhow!(e.message))?;
     let mut result = Vec::new();
@@ -2072,6 +2075,7 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
     module.has_nonlocal_control_effects()
+        || module.has_declaration_sections()
         || module.elf_module_symbols.is_some()
         || module.aarch64_branch_protection.is_some()
         || module.x86_branch_protection.is_some()

@@ -113,6 +113,9 @@ class Reader:
             "GetEnumAttributeKindForName": (U, [c.c_char_p, Z]),
             "GetLinkage": (c.c_int, [P]), "GetVisibility": (c.c_int, [P]),
             "GetThreadLocalMode": (c.c_int, [P]),
+            "GetSection": (c.c_char_p, [P]), "GetComdat": (P, [P]), "TypeIsSized": (c.c_int, [P]),
+            "GetDLLStorageClass": (c.c_int, [P]), "IsExternallyInitialized": (c.c_int, [P]),
+            "PointerSize": (U, [P]), "ByteOrder": (c.c_int, [P]), "ABIAlignmentOfType": (U, [P, P]),
             "GetAlignment": (U, [P]), "IsGlobalConstant": (c.c_int, [P]),
             "IsThreadLocal": (c.c_int, [P]), "GetOperand": (P, [P, U]),
             "GetNumOperands": (c.c_int, [P]), "GetConstOpcode": (U, [P]),
@@ -1064,6 +1067,8 @@ class Reader:
                 output["x86_branch_protection"] = cet
             for function in self.sequence(self.GetFirstFunction, self.GetNextFunction, module):
                 name = self.name(function)
+                if self.GetSection(function) is not None:
+                    raise InventoryMismatch("unsupported source function section")
                 output["strict_fp_required"] |= self.strict_fp(function)
                 uses = Counter()
                 params = (c.c_void_p * self.CountParams(function))()
@@ -1271,12 +1276,39 @@ class Reader:
                 if self.GetTypeKind(ty) == 10 and self.IsOpaqueStruct(ty):
                     group = opaque_groups.setdefault(ty, {"name": self.shape(ty)["name"], "globals": []})
                     group["globals"].append(self.name(global_))
+                section = self.GetSection(global_)
+                if section is not None:
+                    # LLVM22 returns NULL for absence. An empty C string may
+                    # instead be an embedded NUL prefix. Also check the full
+                    # escaped spelling against hidden suffixes.
+                    if (section != b".data.rel.ro" or initial or self.GetLinkage(global_)
+                            or self.GetComdat(global_) or self.IsThreadLocal(global_) or self.GetDLLStorageClass(global_)
+                            or self.IsExternallyInitialized(global_) or self.GetPointerAddressSpace(self.TypeOf(global_))
+                            or self.PointerSize(self.layout) != 8 or self.ByteOrder(self.layout) != 1
+                            or not re.fullmatch(r"(?:x86_64|aarch64|riscv64)-[^-]+-linux-(?:gnu|musl)", self.source_target)
+                            or not self.TypeIsSized(ty)):
+                        raise InventoryMismatch("unsupported source global section")
+                    # Quotes inside LLVM identifiers are escaped. Reject any
+                    # extra placement, metadata or attribute following the tag.
+                    suffix = self.printed(global_).partition(', section "')[2]
+                    match = re.fullmatch(r'\.data\.rel\.ro"(?:, align ([0-9]+))?', suffix)
+                    if not match:
+                        raise InventoryMismatch("unsupported source global section suffix")
+                    # LLVMGetAlignment truncates 2^32 to zero. The importer
+                    # materializes ABI alignment only if the source omits it.
+                    explicit = int(match[1] or "0")
+                    if (explicit & 0xffffffff) != self.GetAlignment(global_):
+                        raise InventoryMismatch("source global section alignment mismatch")
                 encoded, refinements = self.initializer(initial, ty) if initial else (None, [])
                 output["globals"][self.name(global_)] = {"type": self.shape(ty), "initializer": encoded,
                     "address_space": self.GetPointerAddressSpace(self.TypeOf(global_)),
                     "constant": bool(self.IsGlobalConstant(global_)), "thread_local": bool(self.IsThreadLocal(global_)),
                     "tls_model": {0: None, 1: "general_dynamic", 2: "local_dynamic", 3: "initial_exec", 4: "local_exec"}.get(self.GetThreadLocalMode(global_), "unsupported"),
                     "initializer_refinements": refinements, **self.contract(global_)}
+                if section:
+                    output["globals"][self.name(global_)].update(
+                        declaration_section=section.decode("ascii"),
+                        alignment=explicit or self.ABIAlignmentOfType(self.layout, ty))
             output["opaque_global_types"] = sorted(
                 ({"name": group["name"], "globals": sorted(group["globals"])} for group in opaque_groups.values()),
                 key=lambda group: (group["name"] or "", group["globals"]))
@@ -2357,6 +2389,8 @@ def check_inventory(source, module):
                             "source_identity_partition": source["opaque_global_types"],
                             "address_space": original["address_space"], "alignment": original["alignment"],
                             "storage_layout": None, "sized_provider_required": True})
+                    require(translated.get("declaration_section") == original.get("declaration_section"),
+                            f"global declaration section changed: {name}")
                     require(translated["alignment"] == original["alignment"], f"global alignment changed: {name}")
                     require(translated["constant"] == original["constant"] and translated["thread_local"] == original["thread_local"] and translated.get("tls_model") == original["tls_model"], f"global storage contract changed: {name}")
                     initializer = translated["initializer"]

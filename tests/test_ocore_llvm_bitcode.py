@@ -122,6 +122,28 @@ class BitstreamAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(BitcodeFailure, message):
             audit_bitcode(data)
 
+    def test_ordered_section_ids_and_exact_names(self):
+        def fixture(names, index):
+            stream = _Stream()
+            patch = stream.begin(8)
+            stream.record(1, [2])
+            for section in names:
+                stream.record(5, section)
+            for extended, ident in [(False, index), (True, 0), (True, index)]:
+                record = _global(extended)
+                record[7] = ident
+                stream.record(7, record)
+            stream.end(patch)
+            return stream.data()
+
+        names = (b".data", b".data.rel.ro")
+        result = audit_bitcode(fixture(names, 2))
+        self.assertEqual(result["section_names"], [".data", ".data.rel.ro"])
+        self.assertEqual(result["global_section_ids"], [2, 0, 2])
+        self.reject(fixture(names, 3), "section ID")
+        for bad in (b"", b".data.rel.ro\0truncated", b"\0", b"\xff"):
+            self.reject(fixture([bad], 1), "section name")
+
     def test_empty_module_and_complete_inventory(self):
         self.assertEqual(audit_bitcode(_module()),
                          {"version": 2, "module_count": 1, "global_count": 0,
@@ -131,6 +153,7 @@ class BitstreamAuditTests(unittest.TestCase):
                           "alias_count": 0, "alias_contracts": [],
                           "comdat_count": 0, "comdat_contracts": [],
                           "global_comdat_ids": [], "function_comdat_ids": [],
+                          "section_names": [], "global_section_ids": [],
                           "function_debug_record_codes": []})
         glob, function = _global(True), _function()
         glob[15], function[17] = 1, 1

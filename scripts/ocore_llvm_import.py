@@ -716,6 +716,7 @@ class Importer:
         self.target_abi = None
         self.metadata_checked = False
         self.symbol_alignments = {}
+        self.global_sections = []
         self.alias_contracts = {}
         self.comdats = []
         self.symbol_comdats = {}
@@ -2382,7 +2383,7 @@ class Importer:
         visibility = self.VISIBILITY.get(a.GetVisibility(value))
         if visibility is None:
             self.reject("unsupported symbol visibility")
-        if a.GetDLLStorageClass(value) or a.GetSection(value):
+        if a.GetDLLStorageClass(value) or (a.IsAFunction(value) and a.GetSection(value)):
             self.reject("unsupported DLL storage or explicit section")
         if value not in self.symbol_comdats:
             self.reject("symbol COMDAT membership requires the verified LLVM bitcode contract audit")
@@ -4015,7 +4016,9 @@ class Importer:
                 self.reject("ELF module assignment LHS collides with an original LLVM symbol")
             self.classify_metadata_personalities(source_functions)
             globals_ = []
-            for value in source_globals:
+            if len(source_globals) != len(self.global_sections):
+                self.reject("global section inventory differs from verified bitcode")
+            for value, section in zip(source_globals, self.global_sections):
                 self.symbol = a.name(value)
                 if not self.symbol or self.symbol.startswith("llvm."):
                     self.reject("unnamed/special global (constructors, retention, annotations) is unsupported")
@@ -4051,6 +4054,15 @@ class Importer:
                                  "comdat": comdat,
                                  "alignment": alignment if opaque else (alignment or a.ABIAlignmentOfType(self.layout, llvm_type)),
                                   "constant": bool(a.IsGlobalConstant(value)), "thread_local": thread_local, "initializer": init}
+                if (a.GetSection(value) or b"") != (section or "").encode("ascii"):
+                    self.reject("LLVM C API and verified bitcode global sections disagree")
+                if section is not None:
+                    if (section != ".data.rel.ro" or initializer or linkage != "external" or opaque
+                            or thread_local or comdat is not None
+                            or not re.fullmatch(r"(?:x86_64|aarch64|riscv64)-[^-]+-linux-(?:gnu|musl)", triple)):
+                        self.reject("unsupported explicit section on global")
+                    global_["declaration_section"] = section
+                    self.refinements.add(f"{self.symbol}: external declaration requires provider section {section}; the reference allocates no storage and final placement remains unverified")
                 if tls_model is not None:
                     global_["tls_model"] = tls_model
                     self.refinements.add(f"{self.symbol}: retained TLS storage and original access model {tls_model} (LLVM mode {mode}); original type, template initializer, alignment, linkage, visibility and COMDAT retained; own local-exec realization requires complete executable-local nonpreemptive bindings and genuine TLS image/thread-pointer lifecycle providers; no relaxation, interposition or provider closure inferred")
@@ -4575,6 +4587,7 @@ def import_module(path, library_path=None, *, expected_sha256=PINNED_SHA256,
             if (original_audit["function_count"] != audit["function_count"] + len(normalized)
                     or any(original_audit[key] != audit[key] for key in
                            ("dso_local_count", "global_count", "global_alignments", "global_comdat_ids",
+                            "section_names", "global_section_ids",
                             "alias_count", "comdat_count", "comdat_contracts", "function_debug_record_codes"))
                     or any([value for index, value in enumerate(original_audit[key])
                             if index not in removed_indices] != audit[key]
@@ -4594,6 +4607,8 @@ def import_module(path, library_path=None, *, expected_sha256=PINNED_SHA256,
         if len(aliases) != audit["alias_count"] or len(aliases) != len(audit["alias_contracts"]):
             raise ImportFailure("LLVM bitcode alias audit and C API inventories disagree", "bitcode-audit")
         importer.alias_contracts.update(zip(aliases, audit["alias_contracts"]))
+        importer.global_sections = [audit["section_names"][index - 1] if index else None
+                                    for index in audit["global_section_ids"]]
         importer.bind_comdats(audit)
         importer.bind_atomic_sync_scopes(audit)
         importer.bind_debug_records(audit)

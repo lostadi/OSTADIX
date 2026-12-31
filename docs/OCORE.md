@@ -1156,6 +1156,21 @@ unsupported surviving callsite or intrinsic unwind requests reject the whole
 unit. The importer records the original input digest and the pinned parser's
 normalized attribute values.
 
+On x86-64, AArch64 and RV64 Linux, the importer preserves an external
+global declaration's `.data.rel.ro` requirement in `declaration_section`.
+The importer checks the name and its per-global section ID against the
+verified bitcode. The independent inventory checks which declaration
+carries it. A definition, a thread-local global or an unsupported section
+still rejects the unit. An undefined reference alone cannot show where a
+provider places its storage. Until provider placement is verified, `olangc`
+refuses symbol closure and complete artifacts even for an unused declaration.
+
+An AArch64 glibc `cxa_atexit.c` diagnostic built with `-fno-inline` now keeps
+this requirement on `__pointer_chk_guard`. The changed flag limits the
+diagnostic to import and verification. The original build still fails in
+the frontend. The [validation record](../tools/ocore-runtime/validation/declaration-sections-20261231.json)
+keeps these results separate from the whole-program checks.
+
 Local constant tables may retain 32-bit relative initializers with explicit
 target symbols and signed addends. Their base is the containing private or
 internal non-TLS global; targets may be ordinary globals, functions or direct

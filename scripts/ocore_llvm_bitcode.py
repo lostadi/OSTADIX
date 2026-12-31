@@ -224,7 +224,7 @@ def _sync_scope_record(bits, code, values, blob, names):
 
 
 def _module_record(bits, code, values, blob, result):
-    if code not in (1, 2, 3, 7, 8, 9, 12, 14):
+    if code not in (1, 2, 3, 5, 7, 8, 9, 12, 14):
         return
     if blob:
         bits.fail("unexpected blob in audited module record")
@@ -243,6 +243,13 @@ def _module_record(bits, code, values, blob, result):
         return
     if result["version"] != 2:
         bits.fail("global/function/alias/COMDAT record precedes module version")
+    if code == 5:
+        # LLVMGetSection exposes only a NUL-terminated string. Require full
+        # fresh-writer bytes and bind each GLOBALVAR to its one-based ID.
+        if not values or any(not 0 < value < 128 for value in values):
+            bits.fail("empty, non-ASCII or embedded NUL in section name")
+        result["section_names"].append(bytes(values).decode("ascii"))
+        return
     if code == 12:
         # BitcodeWriter.cpp:1427-1434 uses SmallVector<unsigned> and emits
         # only the groups discovered through GlobalObject membership.
@@ -300,6 +307,10 @@ def _module_record(bits, code, values, blob, result):
     if code == 7:
         if len(values) not in (8, 20):
             bits.fail(f"unexpected GLOBALVAR record layout ({len(values)} fields)")
+        section = values[7]
+        if section > len(result["section_names"]):
+            bits.fail("invalid GLOBALVAR section ID")
+        result["global_section_ids"].append(section)
         result["global_count"] += 1
         result["global_alignments"].append(
             _alignment(bits, values[6], f"global #{result['global_count']}"))
@@ -369,6 +380,7 @@ def audit_bitcode(data: bytes) -> dict:
               "alias_count": 0, "alias_contracts": [],
               "comdat_count": 0, "comdat_contracts": [],
               "global_comdat_ids": [], "function_comdat_ids": [],
+              "section_names": [], "global_section_ids": [],
               "triple": None, "data_layout": None,
               "global_alignments": [], "function_alignments": [],
               "function_debug_record_codes": []}
