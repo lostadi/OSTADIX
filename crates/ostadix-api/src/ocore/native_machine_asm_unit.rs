@@ -10,7 +10,7 @@ use super::common::Target;
 use super::native_machine_asm_reader as asm;
 use super::native_machine_ir::*;
 use super::native_machine_lift::{integer_expression, BlockLifter, LiftFlow, LiftIds};
-use super::native_machine_lift_dispatch::lift_instruction;
+use super::native_machine_lift_dispatch::{frame_restore, lift_body_instruction};
 use super::native_machine_unit as unit;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -1668,7 +1668,7 @@ fn build_body(
                 &mut ids,
                 &mut instructions,
             );
-            let lowered = lift_instruction(parsed, index, &mut b);
+            let lowered = lift_body_instruction(parsed, index, &mut b);
             match lowered {
                 Err(e) => {
                     issues.push(error(Some(p.required.id), e.reason));
@@ -1805,10 +1805,34 @@ fn build_body(
     if !issues.is_empty() {
         return Err(issues);
     }
+    let framed = blocks.iter().flat_map(|b| &b.instructions)
+        .any(|i| matches!(i.operation, MachineOperation::RestoreX86Frame { .. }));
+    if framed {
+        // Select a contiguous instruction/label sequence starting at the
+        // original function definition. Only unit-owned .loc declarations
+        // can intervene. Their complete typed effects and source order are
+        // reconstructed at the whole-unit boundary, never dropped as gaps.
+        let range = inv.items.first().zip(inv.items.last()).and_then(|(first,last)| {
+            parsed.records.get(*parsed_by_id.get(&first.id)?..=*parsed_by_id.get(&last.id)?)
+        });
+        let contiguous = range.is_some_and(|records| {
+            let executable = records.iter().filter(|r| !matches!(r.syntax,
+                asm::Syntax::Directive(asm::Directive::Location { .. })));
+            matches!(records.first().map(|r| &r.syntax),
+                Some(asm::Syntax::Label(asm::Label::Named(name))) if name == &inv.symbol)
+                && executable.map(|r| r.required.id).eq(required.record_ids.iter().copied())
+                && inv.items.iter().map(|i| i.id).eq(required.record_ids.iter().copied())
+        });
+        if !contiguous {
+            return Err(vec![error(None, "fixed frame requires contiguous records from its entry label".into())]);
+        }
+    }
     let contract = MachineBodyContract {
         format: if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
             MachineControl::DirectTailTransfer { .. })) {
             DIRECT_TAIL_CONTROL_FORMAT
+        } else if framed {
+            FRAME_CONTROL_FORMAT
         } else if blocks.iter().flat_map(|block| &block.instructions)
             .any(|i| matches!(i.operation, MachineOperation::X86RipAddress { .. })) {
             RIP_CONTROL_FORMAT
@@ -1840,46 +1864,51 @@ fn build_body(
     })
 }
 
-/// Recheck the complete V6 lift, even for deserialized MachineUnit inputs.
+/// Recheck the complete V6/V7 lift, even for deserialized MachineUnit inputs.
 /// The consumed unit floor supplies every selector, including nonmonotonic
 /// record IDs. No successful instruction or body chooses its own membership.
-pub(super) fn verify_x86_rip_references(
+pub(super) fn verify_x86_source(
     candidate: &unit::MachineUnit,
     floor: &unit::SelectedUnitInventory,
     configured: &[u8],
     target: Target,
 ) -> Check<Vec<unit::X86RipReference>> {
-    let v6 = candidate
-        .bodies
-        .iter()
-        .any(|body| body.contract.format == RIP_CONTROL_FORMAT);
+    let replay = candidate.bodies.iter().any(|body| matches!(
+        body.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT
+    ));
     let has_rip = |text: &[u8]| text.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rip"));
-    if !v6 && (floor.profile.architecture != Architecture::X86_64 || !has_rip(configured)) {
+    if !replay && (floor.profile.architecture != Architecture::X86_64
+        || (!has_rip(configured) && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rbp")))) {
         return Ok(Vec::new());
     }
-    // Scan the configured statements, not candidate opcodes. A forged V5
-    // downgrade cannot hide a source reference by replacing it with a constant.
+    // A forged downgrade cannot hide a selected reference or frame restore
+    // by substituting a constant or balanced stack adjustment.
     let statements =
         asm::statements(configured, Architecture::X86_64).map_err(|e| e.to_string())?;
-    if !v6
-        && !statements.iter().any(|(_, text)| {
-            asm::kind(text) == asm::SyntaxKind::Instruction && has_rip(text.as_bytes())
-        })
-    {
+    let mut rip = false;
+    let mut frame = false;
+    for (_, text) in &statements {
+        if asm::kind(text) == asm::SyntaxKind::Instruction {
+            rip |= has_rip(text.as_bytes());
+            frame |= frame_restore(text);
+        }
+    }
+    if !replay && !rip && !frame {
         return Ok(Vec::new());
     }
     require(
         floor.profile.architecture == Architecture::X86_64
-            && candidate.format == unit::UNIT_FORMAT_V2
+            && (candidate.format == unit::UNIT_FORMAT_V2
+                || (!rip && candidate.format == unit::UNIT_FORMAT))
             && statements.len() == floor.required.records.len(),
-        "x86 RIP references require complete V2 configured records",
+        "x86 RIP references require complete V2 configured records; frames require V1 or V2",
     )?;
     let mut records = Vec::with_capacity(statements.len());
     for ((span, text), row) in statements.into_iter().zip(&floor.required.records) {
         let kind = asm::kind(&text);
         require(
             span == row.span && unit_kind(kind) == Some(row.kind),
-            "x86 RIP configured statement differs from selected unit record",
+            "x86 configured statement differs from selected unit record",
         )?;
         records.push(asm::RequiredRecord {
             id: row.id,
@@ -1906,7 +1935,7 @@ pub(super) fn verify_x86_rip_references(
         .map_err(|e| e.to_string())?;
     require(
         parsed.syntax_supported,
-        "unsupported syntax in x86 RIP unit",
+        "unsupported syntax in x86 unit",
     )?;
     let owners: BTreeMap<_, _> = floor
         .bodies
@@ -1916,7 +1945,7 @@ pub(super) fn verify_x86_rip_references(
     let (references, issues) = instruction_reference_rows(&parsed, &owners);
     require(
         issues.is_empty(),
-        "x86 RIP source reference resolution failed",
+        "x86 source reference resolution failed",
     )?;
     let mut declarations = Declarations::new(floor)?;
     let mut by_id = BTreeMap::new();
@@ -1931,16 +1960,16 @@ pub(super) fn verify_x86_rip_references(
     }
     require(
         declarations.finish()? == floor.required,
-        "x86 RIP declarations differ from configured source",
+        "x86 declarations differ from configured source",
     )?;
 
-    // Only a fresh lift can enter the V6 structural guard. Equality covers the
+    // Only a fresh lift can enter the V6/V7 structural guard. Equality covers the
     // whole SSA/state chain, including the separate GOT load, destination write,
     // control flow, and any later uses of the address or loaded value.
     let bodies: BTreeMap<_, _> = candidate.bodies.iter().map(|b| (b.id, b)).collect();
     let mut addresses = BTreeMap::new();
     for required in &floor.bodies {
-        let body = bodies.get(&required.id).ok_or("missing x86 RIP body")?;
+        let body = bodies.get(&required.id).ok_or("missing x86 body")?;
         let rebuilt = build_body(
             &parsed,
             required,
@@ -1949,10 +1978,10 @@ pub(super) fn verify_x86_rip_references(
             &[],
             &by_id,
         )
-        .map_err(|errors| format!("x86 RIP body reconstruction failed: {errors:?}"))?;
+        .map_err(|errors| format!("x86 body reconstruction failed: {errors:?}"))?;
         require(
             &rebuilt == *body,
-            "x86 RIP body differs from configured lift",
+            "x86 body differs from configured lift",
         )?;
         for op in rebuilt.contract.blocks.iter().flat_map(|b| &b.instructions) {
             if let MachineOperation::X86RipAddress { kind, symbol } = &op.operation {
@@ -2020,8 +2049,9 @@ pub(super) fn verify_x86_rip_references(
         });
     }
     require(
-        v6 && !rows.is_empty() && addresses.is_empty(),
-        "missing or extra x86 RIP binding",
+        replay && rip != rows.is_empty() && addresses.is_empty()
+            && frame == candidate.bodies.iter().any(|body| body.contract.format == FRAME_CONTROL_FORMAT),
+        "missing or extra x86 RIP binding or frame restoration",
     )?;
     Ok(rows)
 }

@@ -230,6 +230,39 @@ unreachable in a particular execution. The
 <a href="../validation/assembly-objects-20261231.json">follow-up results</a> retain
 missing source data, PLT destinations, indirect transfers, resume addresses
 and system interfaces. Provider closure remains open.</p>
+<h3>Rebuild the observed AArch64 helpers and jump routines</h3>
+<p>Use a trusted x86-64 Linux build host and the retained Noble source,
+debug, sysroot and dependency records above. These checks run upstream
+configure and make rules. Install Python 3.11 or newer, GCC, binutils,
+GNU make, bison, dpkg tools, the Ubuntu archive keyring and bubblewrap
+with user namespaces. Use simple absolute paths without spaces and new
+output directories. The first run downloads the pinned packages. For
+offline use, supply <code>--cache DIR</code> to each command with that step&#39;s pinned
+archives already present.</p>
+<pre><code class="language-sh">python3 -IBO &quot;$D/lua/jump_lse.py&quot; \
+  --dependencies &quot;$RUN/jump-dependencies/dependencies.json&quot; \
+  --objdump &quot;$LLVM_ROOT/bin/llvm-objdump&quot; --output &quot;$RUN/lse&quot;
+python3 -IBO &quot;$D/lua/jump_glibc.py&quot; \
+  --dependencies &quot;$RUN/jump-dependencies/dependencies.json&quot; \
+  --objdump &quot;$LLVM_ROOT/bin/llvm-objdump&quot; --sdk &quot;$RUN/lse/sdk&quot; \
+  --output &quot;$RUN/setjmp&quot;
+</code></pre>
+<p>Inspect <code>lse.json</code> in the first directory. The checker replays the
+AArch64 graph, configures the original GCC 13 libgcc fragment and
+rebuilds all 125 atomic members and the initializer. It records the raw
+comparison before removing debug information and <code>.comment</code> for a second
+comparison. It checks four helper bodies and the initializer against the
+linked library. This fragment uses upstream source without the full
+distribution patch series.</p>
+<p>Inspect <code>setjmp.json</code> in the second directory. The checker builds glibc&#39;s
+<code>setjmp/subdir_lib</code> with the retained source, SDK and sysroot mounted
+read-only and networking disabled during configure and make. It records
+both static and shared compile actions for all seven units, retains the
+shared assembly and checks the relocated shared text against libc.
+Two compatibility units have empty text. The
+<a href="../validation/fixed-frames-20261231.json">observations</a> cover these
+specific bytes. The full package build, loader and pointer-guard behavior,
+O-core ownership and cross-ISA execution remain open.</p>
 <h2>One compiler invocation</h2>
 <p>The compiler can own the original source build, capture, independent re-admission
 and attempted O-core lowering from the recipe directly:</p>

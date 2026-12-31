@@ -53,7 +53,7 @@ fn candidate(arch: Architecture, steps: &[Step]) -> Result<String> {
         match step {
             Step::Primitive(i) => match &i.operation {
                 X86RipAddress { .. } => bail!("symbolic address outside register transfer profile"),
-                AdjustStack { .. } => bail!("unsupported stack effect in nonlocal transfer"),
+                AdjustStack { .. } | RestoreX86Frame { .. } => bail!("unsupported stack effect in nonlocal transfer"),
                 ReadRegister { view } => regs.push(reg_name(*view)?),
                 WriteRegister { view, .. } => writes.push(reg_name(*view)?),
                 Load { .. } => loads += 1,

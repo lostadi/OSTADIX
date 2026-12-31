@@ -141,6 +141,12 @@ impl Model {
                     }
                     Some(address.into())
                 }
+                MachineOperation::RestoreX86Frame { value } => {
+                    let (bits, address) = self.value(*value)?;
+                    assert_eq!(bits, 64);
+                    self.gpr(X86Gpr::Rsp, address);
+                    None
+                }
                 MachineOperation::AdjustStack { bytes } => {
                     let address = (self.register(rsp())? as u64).wrapping_add_signed(*bytes);
                     self.gpr(X86Gpr::Rsp, u128::from(address));
@@ -2010,4 +2016,54 @@ fn replay_pinned_x86_stack_observations() {
     assert_eq!(counts.remove("ret"), Some(18));
     assert_eq!(counts.len(), 34);
     assert!(counts.values().all(|&n| n == 48));
+}
+#[test]
+fn fixed_frame_lift_restores_original_rbp_sp_and_return_word() {
+    use super::super::native_machine_asm_unit::tests::frame_fixture;
+    use super::super::native_machine_ir::MachineControl;
+    use X86Gpr::*;
+    for restore in ["mov %rbp,%rsp", "movq %RbP, %RSP"] {
+        assert!(instruction_flow(restore).is_err());
+        let f = frame_fixture(&[
+            "push %rbp",
+            "mov %rsp,%rbp",
+            "sub $16,%rsp",
+            "mov %rdi,-8(%rbp)",
+            "push %rdi",
+            "pop %rax",
+            "mov 8(%rsp),%rax",
+            restore,
+            "pop %rbp",
+            "ret",
+        ]);
+        let built = f.construct().unwrap();
+        let block = &built.unit.bodies[0].contract.blocks[0];
+        let MachineControl::ReturnTo { target, .. } = block.terminator.control else {
+            panic!("expected return")
+        };
+        for (entry, bp, argument, word) in [
+            (0x108u64, 0x1000, 1, 0x2000u64),
+            (0x808, u64::MAX, 0x87654321abcdef01, 0x4d50),
+        ] {
+            let mut model = Model::initialized();
+            for (reg, value) in [(Rsp, entry), (Rbp, bp), (Rdi, argument)] {
+                model.gpr(reg, u128::from(value));
+            }
+            for (i, byte) in word.to_le_bytes().into_iter().enumerate() {
+                model.memory.insert(entry + i as u64, byte);
+            }
+            model.execute(&block.instructions).unwrap();
+            for (reg, value) in [(Rsp, entry + 8), (Rbp, bp), (Rax, argument)] {
+                assert_eq!(
+                    model.registers[&PhysicalRegister::X86Gpr { name: reg }],
+                    u128::from(value)
+                );
+            }
+            assert_eq!(model.value(target).unwrap(), (64, u128::from(word)));
+            assert_eq!(
+                model.flags(),
+                expected_arithmetic(u128::from(entry - 8), 16, 64, true).1
+            );
+        }
+    }
 }

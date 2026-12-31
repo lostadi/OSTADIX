@@ -6,6 +6,28 @@ use super::native_machine_ir::Architecture;
 use super::native_machine_lift::{BlockLifter,LiftError,LiftFlow};
 
 pub fn lift_instruction(parsed:&ParsedAssembly,index:usize,b:&mut BlockLifter<'_>) -> Result<LiftFlow,LiftError> {
+    lift(parsed, index, b, false)
+}
+
+// An isolated instruction probe cannot authorize a write to the stack pointer.
+pub(super) fn lift_body_instruction(
+    parsed: &ParsedAssembly, index: usize, b: &mut BlockLifter<'_>,
+) -> Result<LiftFlow, LiftError> {
+    lift(parsed, index, b, true)
+}
+
+pub(super) fn frame_restore(text: &str) -> bool {
+    text.split_once(char::is_whitespace).is_some_and(|(op, args)| {
+        (op.eq_ignore_ascii_case("mov") || op.eq_ignore_ascii_case("movq"))
+            && args.split_once(',').is_some_and(|(src, dst)| {
+                src.trim().eq_ignore_ascii_case("%rbp") && dst.trim().eq_ignore_ascii_case("%rsp")
+            })
+    })
+}
+
+fn lift(
+    parsed: &ParsedAssembly, index: usize, b: &mut BlockLifter<'_>, whole: bool,
+) -> Result<LiftFlow, LiftError> {
     if parsed.profile!=*b.profile() {
         return Err(b.fail("semantic builder differs from selected assembly profile"));
     }
@@ -25,6 +47,13 @@ pub fn lift_instruction(parsed:&ParsedAssembly,index:usize,b:&mut BlockLifter<'_
     // same flags behavior merely because the syntax opcode shares a family.
     match (b.profile().architecture,*opcode) {
         (Architecture::X86_64,Opcode::X86 {operation,width}) => {
+            if whole && frame_restore(text) {
+                if !super::native_machine_asm_reader::matches_x86_instruction(text, &record.syntax) {
+                    return Err(b.fail("frame restore differs from selected syntax"));
+                }
+                b.restore_x86_frame()?;
+                return Ok(LiftFlow::Continue);
+            }
             if super::native_machine_lift_x86_64::lift_rip_symbol(text, &record.syntax, b)? {
                 return Ok(LiftFlow::Continue);
             }

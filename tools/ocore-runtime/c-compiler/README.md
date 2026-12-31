@@ -380,6 +380,50 @@ Check for `STACK_ORACLE_MATCH` and one passing Rust replay. A missing tool,
 unsupported host, changed input, omitted observation or mismatch leaves this
 check unmet. This run gives no hardware evidence for another ISA.
 
+### Find functions that use a fixed stack frame
+
+Run both profile checks against the same saved CC1 assembly inventory.
+Keep the inventory, its comparison, all original assembly and the matching
+source checkout together. Use a fresh output directory for each run.
+
+```sh
+cargo +1.97.1 build --locked -p ostadix-api --example ocore_cc1_frames
+python3 -IBO tools/ocore-runtime/c-compiler/probe_frames.py \
+  --inventory "$RUN/objects" --example target/debug/examples/ocore_cc1_frames \
+  --output "$RUN/function-frames"
+o runtime-report "$RUN/function-frames" --frames --details
+o runtime-report "$RUN/function-frames" --frames --source codegen.c --function getTypeId
+```
+
+The filters use exact names. They keep the original comparison result.
+For agents, call `o_cli` with `command` set to `runtime-report` and
+`args` set to `["FRAME_DIR","--frames","--function","getTypeId","--json"]`.
+Replace `FRAME_DIR` with the saved directory. The reader checks all
+colocated request and result logs, including unselected functions.
+It never opens the assembly or runs a recorded command.
+
+Read `frames.json` for the original comparison verdict and both counts.
+Each compiler host has a `records.jsonl` with source offsets, byte digests
+and both results for every function. A range starts at the binding before
+the CC1 section, type and label. It ends just before the next function or
+at the end of the file. The probe retains every `.loc` within that range.
+Earlier file declarations and data stay in the original inventory.
+
+The V7 structural check follows the saved RBP, aligned static allocation,
+temporary stack depth and bounded stores across control flow. It requires
+an RSP restore from that frame, an RBP pop and a near return. It rejects
+clobbered frame pointers, conflicting join depths, unknown write addresses
+and stores over the saved frame pointer or return address. A symbolic
+address still needs a separate relocation check and realization.
+
+Both probes use a diagnostic SysV entry with RSP, RBP, the six integer
+argument registers and PC initialized. They request RSP, RBP and RAX at
+an ordinary return. The broad profile also requires thread-pointer and
+floating-point environment support. The integer profile only probes
+user-register state. Its successes cannot satisfy the broad profile.
+No original function ABI, whole-file import, native execution or compiler
+output routing follows from these [measurements](../validation/fixed-frames-20261231.json).
+
 ## Execute a C program through O-core
 
 The opt-in language gate uses the same unchanged C fixture for a Clang

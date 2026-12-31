@@ -742,3 +742,103 @@ class AssemblyViewer(unittest.TestCase):
             self.assertEqual(rejected.returncode, 2)
             self.assertNotIn("Traceback", rejected.stderr)
             self.assertEqual(rejected.stdout, "")
+
+
+class FrameViewer(unittest.TestCase):
+    @staticmethod
+    def pin(name, data):
+        return dict(path="/unavailable/" + name, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.lane = self.root / "native"
+        self.lane.mkdir()
+        self.rows = []
+        self.data = dict(schema="ostadix.chibicc-cc1-frames/v1", status="FRAME_PROBES_RECORDED",
+                         failures=[], comparison_status="FAILED", plain_char_profile="target-default",
+                         comparison_differences=1, expected=4, recorded=4, case_order=["a.c", "b.c"],
+                         comparisons=[dict(left=["native", "reference"], right=["native", "diagnostic"],
+                                           cases=2, differences={"b.c": ["assembly"]})],
+                         example=self.pin("probe", b"probe"), **dict.fromkeys(viewer.FRAME_GATES, False))
+        for kind in ("reference", "diagnostic"):
+            for case in self.data["case_order"]:
+                unit = f"native/{kind}/{case}.s"
+                source = (case if case == "a.c" else unit).encode() * 10
+                identity = dict(bytes=10, sha256="a" * 64)
+                event = dict(unit=unit, assembly=self.pin(unit, source), configuration=identity, event=identity)
+                function = dict(name=case[0], start=5, end=len(source), sha256=hashlib.sha256(source[5:]).hexdigest(),
+                                broad=dict(stage="rejected", reason="syntax",
+                                           detail=[dict(reason="unsupported instruction", record=1,
+                                                        kind="UnsupportedInstruction")]),
+                                integer=dict(stage="constructed", format="ocore-machine-body-contract-v7",
+                                             records=9, locations=1, unresolved=0, digest=identity))
+                self.rows.append(dict(input=event, result=dict(functions=[function], unit_admitted=False,
+                                      compiler_output_routed_through_ocore=False, runtime_accepted=False)))
+        counts = dict(functions=4, broad_rejected=4, integer_constructed=4)
+        self.command = dict(exit=0, stderr=self.pin("stderr", b""), argv=["/unavailable/probe", "--stdin-jsonl"])
+        (self.lane / "stderr").write_bytes(b"")
+        self.data.update(counts=counts, lanes=dict(native=dict(counts=counts.copy(), command=self.command,
+                                                               requested=4, recorded=4)))
+        self.write()
+
+    def write(self):
+        for key, name in (("stdin", "requests.jsonl"), ("stdout", "records.jsonl")):
+            data = b"".join(json.dumps(row if key == "stdout" else row["input"]).encode() + b"\n"
+                            for row in self.rows)
+            self.command[key] = self.pin(name, data)
+            (self.lane / name).write_bytes(data)
+        (self.root / "frames.json").write_text(json.dumps(self.data))
+
+    def test_frame_filter_preserves_whole_comparison_and_both_profiles(self):
+        result = subprocess.run([sys.executable, "-IB", str(VIEWER), str(self.root), "--frames", "--source",
+                                 "a.c", "--function", "a", "--json"], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        value = json.loads(result.stdout)
+        self.assertEqual(value, viewer.inspect_frames(self.root / "frames.json", "a.c", "a"))
+        self.assertEqual(value["counts"]["functions"], 2)
+        self.assertEqual(value["counts"]["integer_constructed"], 2)
+        self.assertEqual(value["counts"]["broad_rejected"], 2)
+        self.assertEqual(value["comparison_status"], "FAILED")
+        self.assertFalse(value["runtime_accepted"])
+        self.assertFalse(value["independently_verified"])
+        with self.assertRaises(ValueError):
+            viewer.inspect_frames(self.root, "a.c", "b")
+
+    def test_frame_filter_cannot_hide_invalid_observations(self):
+        result = self.rows[-1]["result"]
+        fn = result["functions"][0]
+        for obj, key, bad in [(fn, "end", 6), (fn, "start", True), (fn, "broad", fn["integer"]),
+                              (fn["broad"], "detail", []), (fn["integer"], "unresolved", -1),
+                              (result, "unit_admitted", True), (self.data, "comparison_differences", 0),
+                              (self.command, "exit", False), (self.data["counts"], "functions", 3)]:
+            with self.subTest(key=key):
+                old, obj[key] = obj[key], bad
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_frames, self.root, "a.c")
+                obj[key] = old
+
+    def test_frame_ledger_cannot_redirect_or_change_saved_inputs(self):
+        metadata = self.root / "frames.json"
+        original = metadata.rename(self.root / "moved")
+        metadata.symlink_to(original)
+        self.assertRaises(ValueError, viewer.inspect_frames, self.root)
+        metadata.unlink()
+        original.rename(metadata)
+        (self.lane / "stderr").write_bytes(b"fatal\n")
+        self.assertRaises(ValueError, viewer.inspect_frames, self.root)
+        (self.lane / "stderr").write_bytes(b"")
+        ledger = self.lane / "records.jsonl"
+        original = ledger.rename(self.root / "external")
+        ledger.symlink_to(original)
+        self.assertRaises(ValueError, viewer.inspect_frames, self.root)
+        ledger.unlink()
+        original.rename(ledger)
+        (self.lane / "requests.jsonl").write_bytes(b"{}\n")
+        self.assertRaises(ValueError, viewer.inspect_frames, self.root)
+
+    def test_frame_duplicate_source_requires_same_observations(self):
+        self.rows[2]["result"]["functions"][0]["integer"]["locations"] = 2
+        self.write()
+        self.assertRaises(ValueError, viewer.inspect_frames, self.root)

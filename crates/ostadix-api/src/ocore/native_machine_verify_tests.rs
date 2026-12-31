@@ -49,6 +49,51 @@
         }
     }
     #[test]
+    fn declared_flags_are_not_a_generic_source_register() {
+        for (target, storage, allowed) in [
+            (Target::X86_64UnknownNone, register(PhysicalRegister::X86Flags, 64), cfg_flag_view(0)),
+            (Target::Aarch64UnknownNone, register(PhysicalRegister::Aarch64Nzcv, 4),
+                register(PhysicalRegister::Aarch64Nzcv, 4)),
+        ] {
+            let (mut body, mut inventory) = fixture(target);
+            body.interface.entry.initialized.push(storage);
+            inventory.interface = body.interface.clone();
+            let block = &mut body.blocks[0];
+            block.instructions[0].result = Some(Scalar { id: 0, bits: allowed.bits });
+            block.instructions[0].operation = MachineOperation::ReadFlags { view: allowed };
+            block.instructions[1].state_in = 3;
+            block.instructions[1].operation = MachineOperation::WriteRegister {
+                view: register(registers(target).1, 64),
+                value: 1,
+                mode: WriteMode::WholeStorage,
+            };
+            block.instructions.insert(1, MachineInstruction {
+                source_item: 2,
+                state_in: 1,
+                state_out: 3,
+                result: Some(Scalar { id: 1, bits: 64 }),
+                operation: MachineOperation::Cast { kind: ExtensionKind::ZeroExtend, value: 0 },
+            });
+            verify(&body, &inventory, target).unwrap();
+            // A declared flags bank cannot turn privileged, reserved or
+            // control bits into a general-purpose data operand.
+            body.blocks[0].instructions[0].result = Some(Scalar { id: 0, bits: storage.bits });
+            if target == Target::X86_64UnknownNone {
+                body.blocks[0].instructions.remove(1);
+                body.blocks[0].instructions[1].state_in = 1;
+                body.blocks[0].instructions[1].operation = MachineOperation::WriteRegister {
+                    view: register(registers(target).1, 64),
+                    value: 0,
+                    mode: WriteMode::WholeStorage,
+                };
+                body.blocks[0].instructions[0].operation = MachineOperation::ReadFlags { view: storage };
+                rejected(&body, &inventory, target, "noncanonical arithmetic-flag view");
+            }
+            body.blocks[0].instructions[0].operation = MachineOperation::ReadRegister { view: storage };
+            rejected(&body, &inventory, target, "flags require an arithmetic view");
+        }
+    }
+    #[test]
     fn x86_high_byte_alias_is_not_available_on_rsi() {
         let (mut b,i)=fixture(Target::X86_64UnknownNone);let bad=RegisterView{register:PhysicalRegister::X86Gpr{name:Gpr::Rsi},low_bit:8,bits:8};
         b.blocks[0].instructions[0].operation=MachineOperation::ReadRegister{view:bad};assert_eq!(bad.low_bit,8);

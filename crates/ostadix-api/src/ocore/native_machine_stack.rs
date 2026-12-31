@@ -1,7 +1,8 @@
-// Structural V5 stack checks after ordinary SSA, entry and edge verification.
+// Structural V5–V7 stack checks after ordinary SSA, entry and edge verification.
 // The relative depth is a mathematical displacement, never an assertion of
 // mapped stack capacity, trusted return contents or unwind/fault equivalence.
 use super::super::native_machine_ir::{
+    BinaryKind, FRAME_CONTROL_FORMAT, MachineInstruction, WriteMode,
     Architecture, CfiPolicy, Edge, ExitInterface, MachineBlock, MachineBodyContract,
     MachineControl, MachineOperation, MemoryInterface, PhysicalRegister, RegisterView,
     ReturnMechanism, Scalar, X86Gpr as Gpr,
@@ -38,6 +39,215 @@ fn check_return(block: &MachineBlock, target: usize, sp: RegisterView) -> Result
     )
 }
 
+// V7 is only checked on a fresh lift. A unique entry capture dominates
+// every reachable access. A frame cannot be re-established on a backedge:
+// the entry expects displacement zero, all interior edges are below -8.
+struct FixedFrame {
+    depth: i64,
+    prologue: usize,
+}
+
+fn rbp() -> RegisterView {
+    RegisterView {
+        register: PhysicalRegister::X86Gpr { name: Gpr::Rbp },
+        low_bit: 0,
+        bits: 64,
+    }
+}
+
+fn read(i: &MachineInstruction, view: RegisterView, id: usize) -> bool {
+    i.result == Some(Scalar { id, bits: 64 })
+        && i.operation == MachineOperation::ReadRegister { view }
+}
+
+impl FixedFrame {
+    fn entry(block: &MachineBlock, sp: RegisterView) -> Result<Self> {
+        use MachineOperation::*;
+        let mut groups = block
+            .instructions
+            .chunk_by(|a, b| a.source_item == b.source_item);
+        let (Some([saved, old, eight, new, store, push]), Some([base, capture]), Some(allocation)) =
+            (groups.next(), groups.next(), groups.next())
+        else {
+            return Err(fail(
+                "fixed frame requires entry push, RBP capture and allocation",
+            ));
+        };
+        // PUSH RBP, then the full-width register capture. Testing only the
+        // depth would accept PUSH of a different register, or an RBP alias.
+        let saved_ok = matches!(store.operation, Store {address, value, alignment: 1}
+            if read(saved,rbp(),value)
+                && new.result.is_some_and(|s| s.id == address)
+                && matches!(new.operation, Binary {kind:BinaryKind::WrappingSub,lhs,rhs}
+                    if read(old,sp,lhs) && eight.result.is_some_and(|s| s.id == rhs)
+                        && matches!(&eight.operation, Constant {little_endian}
+                            if little_endian.as_slice() == 8u64.to_le_bytes())));
+        require(
+            saved_ok
+                && push.operation == AdjustStack { bytes: -8 }
+                && matches!(capture.operation, WriteRegister {view,value,mode:WriteMode::WholeStorage}
+                if view == rbp() && read(base,sp,value)),
+            "fixed frame needs saved RBP and exact RSP capture",
+        )?;
+        let [size, current, sub, adjustment, ..] = allocation else {
+            return Err(fail("missing static frame allocation"));
+        };
+        let AdjustStack { bytes } = adjustment.operation else {
+            return Err(fail("missing static frame adjustment"));
+        };
+        let size_bytes = bytes
+            .checked_neg()
+            .filter(|n| (0..=i64::from(i32::MAX)).contains(n) && n % 16 == 0)
+            .ok_or_else(|| fail("fixed frame needs an aligned nonnegative signed imm32 size"))?;
+        let depth = bytes
+            .checked_sub(8)
+            .ok_or_else(|| fail("frame displacement overflow"))?;
+        require(
+            matches!(sub.operation,Binary {kind:BinaryKind::WrappingSub,lhs,rhs}
+                if read(current,sp,lhs) && size.result.is_some_and(|s| s.id == rhs)
+                    && matches!(&size.operation,Constant {little_endian}
+                        if little_endian.as_slice() == size_bytes.to_le_bytes())),
+            "fixed frame requires a nonnegative 16-byte aligned static subtraction",
+        )?;
+        Ok(Self {
+            depth,
+            prologue: 8 + allocation.len(),
+        })
+    }
+
+    fn check_block(
+        &self,
+        block: &MachineBlock,
+        entry: bool,
+        mut offset: i64,
+        sp: RegisterView,
+    ) -> Result<i64> {
+        use MachineOperation::*;
+        let mut body = block.instructions.as_slice();
+        if entry {
+            body = &body[self.prologue..];
+            offset = self.depth;
+        }
+        let returns = matches!(block.terminator.control, MachineControl::ReturnTo { .. });
+        if returns {
+            // check_return has already checked the final three operations.
+            let [prefix @ .., base, restore, address, load, pop, write, _, _, _] = body else {
+                return Err(fail("missing contiguous fixed frame epilogue"));
+            };
+            require(
+                base.source_item == restore.source_item
+                    && matches!(restore.operation, RestoreX86Frame { value } if read(base,rbp(),value))
+                    && [load, pop, write]
+                        .iter()
+                        .all(|i| i.source_item == address.source_item)
+                    && matches!(load.operation, Load {address: id, alignment:1} if read(address,sp,id))
+                    && pop.operation == AdjustStack { bytes: 8 }
+                    && matches!(write.operation, WriteRegister {view,value,mode:WriteMode::WholeStorage}
+                    if view == rbp() && load.result == Some(Scalar{id:value,bits:64})),
+                "fixed frame must restore RSP and pop RBP before each near return",
+            )?;
+            body = prefix;
+        }
+        let mut values = BTreeMap::<usize, (u16, Option<Address>)>::new();
+        for (i, ins) in body.iter().enumerate() {
+            match ins.operation {
+                WriteRegister { view, .. } | InvalidateRegister { view }
+                    if view.register == rbp().register =>
+                {
+                    return Err(fail("live frame RBP or alias clobber"))
+                }
+                RestoreX86Frame { .. } => {
+                    return Err(fail("frame restore outside return sequence"))
+                }
+                AdjustStack { bytes } => {
+                    offset = offset
+                        .checked_add(bytes)
+                        .ok_or_else(|| fail("stack displacement overflow"))?;
+                    require(
+                        offset <= self.depth && offset % 8 == 0,
+                        "fixed frame extent or stack word alignment lost",
+                    )?;
+                }
+                Store { address, value, .. } => {
+                    // Only a PUSH can write below the current RSP. Its next
+                    // operation commits the same stack delta at the same site.
+                    let push = body.get(i + 1).is_some_and(|next| {
+                        next.source_item == ins.source_item
+                            && next.operation == AdjustStack { bytes: -8 }
+                    });
+                    let lower = offset
+                        .checked_sub(if push { 8 } else { 0 })
+                        .ok_or_else(|| fail("frame store displacement overflow"))?;
+                    let Some((_, Some(Address::Stack(start)))) = values.get(&address).copied()
+                    else {
+                        return Err(fail("unresolved fixed frame store address"));
+                    };
+                    let &(width, _) = values
+                        .get(&value)
+                        .ok_or_else(|| fail("missing frame store value"))?;
+                    require(
+                        lower <= start
+                            && start
+                                .checked_add(i64::from(width) / 8)
+                                .is_some_and(|end| end <= -8),
+                        "store outside live frame or overlapping saved RBP or return address",
+                    )?;
+                }
+                _ => {}
+            }
+            if let Some(result) = ins.result {
+                let address = frame_address(&ins.operation, sp, offset, &values);
+                values.insert(result.id, (result.bits, address));
+            }
+        }
+        if returns {
+            require(
+                offset == self.depth,
+                "unbalanced temporaries before frame restoration",
+            )?;
+            // MOV RBP,RSP selects entry-8. POP RBP restores entry RSP.
+            return Ok(0);
+        }
+        Ok(offset)
+    }
+}
+
+// Only one unscaled frame register plus displacement or PUSH. Scaled, indirect,
+// derived or wrapping stores need stronger provenance and remain rejected.
+#[derive(Clone, Copy)]
+enum Address {
+    Stack(i64),
+    Constant(i64),
+}
+
+fn frame_address(
+    op: &MachineOperation,
+    sp: RegisterView,
+    offset: i64,
+    values: &BTreeMap<usize, (u16, Option<Address>)>,
+) -> Option<Address> {
+    use Address::*;
+    match op {
+        MachineOperation::ReadRegister { view } if *view == sp => Some(Stack(offset)),
+        MachineOperation::ReadRegister { view } if *view == rbp() => Some(Stack(-8)),
+        MachineOperation::Constant { little_endian } => Some(Constant(i64::from_le_bytes(
+            little_endian.as_slice().try_into().ok()?,
+        ))),
+        MachineOperation::Binary { kind, lhs, rhs } => {
+            match (kind, values.get(lhs)?.1?, values.get(rhs)?.1?) {
+                (BinaryKind::WrappingAdd, Constant(n), Stack(base)) => {
+                    base.checked_add(n).map(Stack)
+                }
+                (BinaryKind::WrappingSub, Stack(base), Constant(8)) => {
+                    base.checked_sub(8).map(Stack)
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn verify(
     body: &MachineBodyContract,
     blocks: &BTreeMap<usize, &MachineBlock>,
@@ -54,6 +264,8 @@ pub(super) fn verify(
         low_bit: 0,
         bits: 64,
     };
+    let fixed = (body.format == FRAME_CONTROL_FORMAT)
+        .then(|| FixedFrame::entry(blocks[&body.entry], sp)).transpose()?;
     let mut offsets = BTreeMap::from([(body.entry, 0i64)]);
     let mut pending = vec![body.entry];
     let mut returns = BTreeSet::new();
@@ -81,12 +293,15 @@ pub(super) fn verify(
             MachineControl::Branch { .. } | MachineControl::Jump { .. } => &block.instructions[..],
             _ => return Err(fail("unsupported V5 terminal")),
         };
-        for instruction in frame {
-            if let MachineOperation::AdjustStack { bytes } = instruction.operation {
-                offset = offset
-                    .checked_add(bytes)
-                    .ok_or_else(|| fail("stack displacement overflow"))?;
-                require(offset <= 0, "stack displacement above entry before return")?;
+        if let Some(fixed) = &fixed {
+            offset = fixed.check_block(block, id == body.entry, offset, sp)?;
+        } else {
+            for instruction in frame {
+                if let MachineOperation::AdjustStack { bytes } = instruction.operation {
+                    offset = offset.checked_add(bytes)
+                        .ok_or_else(|| fail("stack displacement overflow"))?;
+                    require(offset <= 0, "stack displacement above entry before return")?;
+                }
             }
         }
         let mut edge = |edge: &Edge| -> Result<()> {

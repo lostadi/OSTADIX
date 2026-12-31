@@ -1300,8 +1300,8 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
-        // Only the source replay below may check V6, never the standalone verifier.
-        if b.contract.format != RIP_CONTROL_FORMAT {
+        // Only the source replay below may check V6/V7, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1337,7 +1337,7 @@ pub fn verify_unit(
         d.external_obligations == floor.required.external_obligations,
         "required unresolved dependency membership differs",
     )?;
-    let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_x86_rip_references(
+    let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_x86_source(
         unit, &floor, configured_assembly, target,
     ).map_err(UnitError)?;
     Ok(UnitReport {

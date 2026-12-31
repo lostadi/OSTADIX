@@ -908,12 +908,228 @@ def render_assembly(report, details):
         print(f"  {len(issues)-5} more groups. Use --details for all groups or --source FILE for one input.")
 
 
+FRAME_GATES = ("unit_admitted", "generated_program_lowered", "runtime_accepted",
+               "native_execution_qualified", "compiler_output_routed_through_ocore", "all_isa_identity_qualified")
+FRAME_COUNTS = ("functions", "broad_rejected", "broad_constructed", "integer_rejected", "integer_constructed")
+
+
+def frame_require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def frame_number(n):
+    frame_require(type(n) is int and n >= 0, "invalid frame count or offset")
+    return n
+
+
+def frame_rows(directory, name, pin):
+    # Never consult a producer path, including when a saved run has moved.
+    path = directory / name
+    frame_require(path.resolve(strict=True) == path and path.is_file(), "expected a local frame ledger")
+    raw = path.read_bytes()
+    frame_require(saved_object_pin(pin) and raw.endswith(b"\n") and len(raw) == frame_number(pin["bytes"])
+                  and hashlib.sha256(raw).hexdigest() == pin["sha256"], "changed or incomplete frame ledger")
+    return raw.splitlines()
+
+
+FRAME_SYNTAX_KINDS = ("UnsupportedInstruction", "UnsupportedDirective", "UnexpandedMacroOrConditional",
+                      "UnsupportedPreprocessor", "Operand", "DuplicateLabel", "UnresolvedNumericLabel",
+                      "UndeclaredStateFeature")
+FRAME_ISSUE_STAGES = {
+    "declarations": ("source-observation", "instruction-reference", "declarations"),
+    "construction": ("input", "reader", "join", "instruction-reference", "declarations", "body",
+                     "tail_selection", "unit"),
+}
+
+
+def check_frame_rejection(row, records=None):
+    """Only the live probe can bound record IDs from the original assembly."""
+    reason, issues = row.get("reason"), row.get("detail")
+    frame_require(row.get("stage") == "rejected" and set(row) == {"stage", "reason", "detail"}
+                  and reason in ("syntax", *FRAME_ISSUE_STAGES) and isinstance(issues, list) and issues,
+                  "missing frame rejection evidence")
+    for issue in issues:
+        frame_require(isinstance(issue, dict) and isinstance(issue.get("reason"), str)
+                      and issue["reason"].strip(), "missing frame issue reason")
+        record = issue.get("record")
+        frame_require((reason != "syntax" and record is None)
+                      or (type(record) is int and record >= 0 and (records is None or record < records)),
+                      "invalid frame issue record")
+        if reason == "syntax":
+            frame_require(set(issue) == {"record", "kind", "reason"} and issue["kind"] in FRAME_SYNTAX_KINDS,
+                          "invalid frame syntax problem")
+        else:
+            frame_require(set(issue) == {"record", "body", "stage", "reason"}
+                          and issue["stage"] in FRAME_ISSUE_STAGES[reason]
+                          and (issue["body"] is None or type(issue["body"]) is int and issue["body"] == 0),
+                          "invalid frame construction issue")
+
+
+def frame_hash(value):
+    return re.fullmatch("[0-9a-f]{64}", value) and value != hashlib.sha256(b"").hexdigest()
+
+
+def frame_stage(profile, result, size):
+    if result["stage"] == "rejected":
+        check_frame_rejection(result, size)
+        return result["reason"]
+    frame_require(profile == "integer" and result["stage"] == "constructed"
+                  and set(result) == {"stage", "format", "records", "locations", "unresolved", "digest"}
+                  and result["format"] == "ocore-machine-body-contract-v7"
+                  and 5 <= frame_number(result["records"]) <= size
+                  and result["records"] > frame_number(result["locations"]) + frame_number(result["unresolved"])
+                  and set(result["digest"]) == {"bytes", "sha256"} and frame_number(result["digest"]["bytes"]) > 0
+                  and frame_hash(result["digest"]["sha256"]), "invalid frame construction")
+    return "constructed"
+
+
+def frame_counts(counts, expected):
+    frame_require(set(counts) <= set(FRAME_COUNTS)
+                  and all(frame_number(counts.get(k, 0)) == expected[k] for k in FRAME_COUNTS),
+                  "inconsistent frame totals")
+
+
+def inspect_frames(path, source=None, function=None):
+    """Summarize saved observations. Never inspect external assembly or run the probe."""
+    if path.is_dir():
+        path = path / "frames.json"
+    frame_require(not path.is_symlink(), "redirected frame report")
+    path = path.resolve(strict=True)
+    frame_require(path.is_file(), "expected a regular frame report")
+    raw = path.read_bytes()
+    report = load(raw)
+    differences = frame_number(report["comparison_differences"])
+    frame_require(report["schema"] == "ostadix.chibicc-cc1-frames/v1" and report["status"] == "FRAME_PROBES_RECORDED"
+                  and report["failures"] == [] and all(report[k] is False for k in FRAME_GATES)
+                  and report["plain_char_profile"] in ("target-default", "signed")
+                  and report["comparison_status"] == ("FAILED" if differences else "HOSTED_MATCH"),
+                  "incomplete or contradictory CC1 frame observations")
+    available = report["case_order"]
+    frame_require(isinstance(available, list) and available and all(isinstance(case, str) and case for case in available)
+                  and len(set(available)) == len(available) and isinstance(report["comparisons"], list)
+                  and sum(len(pair["differences"]) for pair in report["comparisons"]) == differences,
+                  "inconsistent frame comparison roster")
+    total, selected, stages = Counter(), Counter(), Counter()
+    files = 0
+    digests = {}
+    seen = {}
+    ranges = {}
+    samples = {}
+    for lane, info in report["lanes"].items():
+        frame_require(re.fullmatch("[A-Za-z0-9_-]+", lane), "invalid frame host")
+        folder = path.parent / lane
+        command = info["command"]
+        requests = frame_rows(folder, "requests.jsonl", command["stdin"])
+        responses = frame_rows(folder, "records.jsonl", command["stdout"])
+        errors = folder / "stderr"
+        frame_require(errors.resolve(strict=True) == errors and errors.is_file() and errors.stat().st_size == 0,
+                      "missing, redirected or nonempty frame stderr")
+        frame_require(saved_object_pin(report["example"])
+                      and command["argv"] == [report["example"]["path"], "--stdin-jsonl"]
+                      and frame_number(command["exit"]) == 0 and saved_object_pin(command["stderr"], empty=True)
+                      and frame_number(info["requested"]) == frame_number(info["recorded"]) == len(requests)
+                      and len(requests) > 0 and len(requests) % 2 == 0, "incomplete frame command")
+        counts = Counter()
+        cases = []
+        for index, (request, response) in enumerate(zip(requests, responses, strict=True)):
+            event, row = load(request), load(response)
+            result = row["result"]
+            kind = "reference" if index < len(requests) // 2 else "diagnostic"
+            prefix = f"{lane}/{kind}/"
+            unit = event["unit"]
+            assembly = event["assembly"]
+            frame_require(set(event) == {"unit", "assembly", "configuration", "event"}
+                          and unit.startswith(prefix) and unit.endswith(".s") and saved_object_pin(assembly)
+                          and all(set(event[k]) == {"bytes", "sha256"} and frame_number(event[k]["bytes"]) > 0
+                                  and frame_hash(event[k]["sha256"]) for k in ("configuration", "event"))
+                          and set(row) == {"input", "result"}
+                          and json.dumps(row["input"], sort_keys=True, allow_nan=False) == json.dumps(event, sort_keys=True)
+                          and set(result) == {"functions", "unit_admitted", "compiler_output_routed_through_ocore", "runtime_accepted"}
+                          and all(result[k] is False for k in result.keys() - {"functions"})
+                          and isinstance(result["functions"], list), "invalid frame input or outcome")
+            case = unit[len(prefix):-2]
+            cases.append(case)
+            digests[(lane, kind), case] = (assembly["bytes"], assembly["sha256"])
+            files += 1
+            previous = None
+            signature = []
+            for item in rows(result["functions"], "name"):
+                name = item["name"]
+                start, end = frame_number(item["start"]), frame_number(item["end"])
+                frame_require(set(item) == {"name", "start", "end", "sha256", "broad", "integer"}
+                              and re.fullmatch(r"[a-zA-Z0-9_]+", name) and start < end <= assembly["bytes"]
+                              and (previous is None or previous == start) and frame_hash(item["sha256"]),
+                              "invalid or noncontiguous function range")
+                previous = end
+                include = source in (None, case) and function in (None, name)
+                counts["functions"] += 1
+                selected["functions"] += int(include)
+                signature.append((name, start, end, item["sha256"]))
+                for profile in ("broad", "integer"):
+                    value = item[profile]
+                    outcome = frame_stage(profile, value, end - start)
+                    key = profile + ("_constructed" if outcome == "constructed" else "_rejected")
+                    counts[key] += 1
+                    if include:
+                        selected[key] += 1
+                        stage = profile + "_" + outcome
+                        stages[stage] += 1
+                        samples.setdefault(stage, dict(unit=unit, name=name, start=start, end=end,
+                                                      first_issue=value["detail"][0] if outcome != "constructed" else None))
+                    # Unit digests bind a particular frontend event. Compare only observations.
+                    signature.append({k: v for k, v in value.items() if k != "digest"})
+                outcome_hash = hashlib.sha256(json.dumps(signature[-2:], sort_keys=True, allow_nan=False).encode()).digest()
+                observation = (name, end - start, outcome_hash)
+                frame_require(ranges.setdefault(item["sha256"], observation) == observation,
+                              "conflicting observations for identical function bytes")
+            frame_require(previous in (None, assembly["bytes"]), "truncated function range")
+            witness = (assembly["bytes"], hashlib.sha256(json.dumps(signature, sort_keys=True, allow_nan=False).encode()).digest())
+            frame_require(seen.setdefault(assembly["sha256"], witness) == witness, "conflicting observations for identical assembly")
+        half = len(requests) // 2
+        frame_require(cases[:half] == cases[half:] == available, "inconsistent frame source roster")
+        frame_counts(info["counts"], counts)
+        total.update(counts)
+    frame_counts(report["counts"], total)
+    assembly_comparisons(report, digests)
+    frame_require(files == frame_number(report["expected"]) == frame_number(report["recorded"]) > 0
+                  and total["functions"] > 0, "empty or incomplete frame inventory")
+    frame_require((source is None or source in available) and (function is None or selected["functions"]),
+                  "unknown frame source or function")
+    return dict(schema="ostadix.frame-report/v1", inspection_only=True, independently_verified=False,
+                report_sha256=hashlib.sha256(raw).hexdigest(), comparison_status=report["comparison_status"],
+                comparison_differences=differences, plain_char_profile=report["plain_char_profile"],
+                source=source, function=function, all_files=files, all_functions=total["functions"],
+                counts={k: selected[k] for k in FRAME_COUNTS}, stages=stages, first=samples,
+                available_sources=available, **dict.fromkeys(FRAME_GATES, False))
+
+
+def render_frames(report, details):
+    counts = report["counts"]
+    print(f"Saved x86-64 function ranges   {report['plain_char_profile']} char profile")
+    print(f"Original comparison   {report['comparison_status']}   {report['comparison_differences']} differences")
+    print(f"Selected {counts['functions']} of {report['all_functions']} occurrences across {report['all_files']} assembly files")
+    for profile in ("broad", "integer"):
+        print(f"  {profile:8}   {counts[profile + '_constructed']} constructed   {counts[profile + '_rejected']} rejected")
+    print("Structural observations only. Whole-file lowering and native execution remain unverified.")
+    if details:
+        for stage, sample in sorted(report["first"].items()):
+            print(f"  {stage} ({report['stages'][stage]})   {display(sample['unit'])}   "
+                  f"{display(sample['name'])}   bytes [{sample['start']}, {sample['end']})")
+            if sample["first_issue"]:
+                print("    " + display(sample["first_issue"]["reason"]))
+        print("Available sources   " + ", ".join(map(display, report["available_sources"])))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path, help="saved report or output directory")
-    parser.add_argument("--assembly", action="store_true",
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--frames", action="store_true", help="inspect a CC1 function probe directory or frames.json")
+    inputs.add_argument("--assembly", action="store_true",
                         help="read a generated chibicc inventory directory or inventory.json")
-    parser.add_argument("--source", metavar="FILE", help="show only this original C input with --assembly")
+    parser.add_argument("--source", metavar="FILE", help="filter --assembly or --frames by exact C source name")
+    parser.add_argument("--function", metavar="NAME", help="filter --frames by exact function name")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
     parser.add_argument("--details", action="store_true", help="include stage diagnostics, nonlocal control counts or all assembly issue groups")
     parser.add_argument("--trace", metavar="SYMBOL",
@@ -921,15 +1137,20 @@ def main():
     args = parser.parse_args()
     if args.trace == "":
         parser.error("--trace needs a nonempty function name")
-    if args.assembly and args.trace is not None:
+    if (args.assembly or args.frames) and args.trace is not None:
         parser.error("--trace needs a runtime-check report")
-    if args.source is not None and not args.assembly:
-        parser.error("--source requires --assembly")
+    if args.function is not None and not args.frames:
+        parser.error("--function requires --frames")
+    if args.source is not None and not (args.assembly or args.frames):
+        parser.error("--source requires --assembly or --frames")
     try:
-        result = (inspect_assembly(args.run, args.source) if args.assembly
+        result = (inspect_frames(args.run, args.source, args.function) if args.frames
+                  else inspect_assembly(args.run, args.source) if args.assembly
                   else summarize(args.run, args.details, args.trace))
         if args.json:
             print(json.dumps(result, allow_nan=False))
+        elif args.frames:
+            render_frames(result, args.details)
         elif args.assembly:
             render_assembly(result, args.details)
         else:

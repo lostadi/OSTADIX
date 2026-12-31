@@ -285,6 +285,45 @@ unreachable in a particular execution. The
 missing source data, PLT destinations, indirect transfers, resume addresses
 and system interfaces. Provider closure remains open.
 
+### Rebuild the observed AArch64 helpers and jump routines
+
+Use a trusted x86-64 Linux build host and the retained Noble source,
+debug, sysroot and dependency records above. These checks run upstream
+configure and make rules. Install Python 3.11 or newer, GCC, binutils,
+GNU make, bison, dpkg tools, the Ubuntu archive keyring and bubblewrap
+with user namespaces. Use simple absolute paths without spaces and new
+output directories. The first run downloads the pinned packages. For
+offline use, supply `--cache DIR` to each command with that step's pinned
+archives already present.
+
+```sh
+python3 -IBO "$D/lua/jump_lse.py" \
+  --dependencies "$RUN/jump-dependencies/dependencies.json" \
+  --objdump "$LLVM_ROOT/bin/llvm-objdump" --output "$RUN/lse"
+python3 -IBO "$D/lua/jump_glibc.py" \
+  --dependencies "$RUN/jump-dependencies/dependencies.json" \
+  --objdump "$LLVM_ROOT/bin/llvm-objdump" --sdk "$RUN/lse/sdk" \
+  --output "$RUN/setjmp"
+```
+
+Inspect `lse.json` in the first directory. The checker replays the
+AArch64 graph, configures the original GCC 13 libgcc fragment and
+rebuilds all 125 atomic members and the initializer. It records the raw
+comparison before removing debug information and `.comment` for a second
+comparison. It checks four helper bodies and the initializer against the
+linked library. This fragment uses upstream source without the full
+distribution patch series.
+
+Inspect `setjmp.json` in the second directory. The checker builds glibc's
+`setjmp/subdir_lib` with the retained source, SDK and sysroot mounted
+read-only and networking disabled during configure and make. It records
+both static and shared compile actions for all seven units, retains the
+shared assembly and checks the relocated shared text against libc.
+Two compatibility units have empty text. The
+[observations](../validation/fixed-frames-20261231.json) cover these
+specific bytes. The full package build, loader and pointer-guard behavior,
+O-core ownership and cross-ISA execution remain open.
+
 ## One compiler invocation
 
 The compiler can own the original source build, capture, independent re-admission

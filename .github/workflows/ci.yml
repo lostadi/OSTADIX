@@ -102,10 +102,10 @@ jobs:
                    "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs",
                    "tests.test_ocore_runtime_report"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-          if suite.countTestCases() != 147:
-              raise SystemExit("all 147 acceptance, ISA catalog and provider-group controls are required")
+          if suite.countTestCases() != 151:
+              raise SystemExit("all 151 acceptance, ISA catalog and provider-group controls are required")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun != 147 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun != 151 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
       - name: Verify cross-build inventory, linker, sysroot and comparison controls
@@ -116,12 +116,12 @@ jobs:
           sys.path.insert(0, "tools/ocore-runtime/c-compiler")
           names = ["tests.test_ocore_cross_build", "tests.test_ocore_object_routing",
                    "test_build_inventory", "test_compare_linux",
-                   "test_hosted_inputs", "test_prepare_linux_tools", "test_inventory_generated"]
+                   "test_hosted_inputs", "test_prepare_linux_tools", "test_inventory_generated", "test_probe_frames"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 94 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 100 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 94 hosted compiler controls must execute without skips")
+              raise SystemExit("all 100 hosted compiler controls must execute without skips")
           PYCROSS
       - name: Verify original Lua inventory and cross-toolchain controls
         run: |
@@ -129,9 +129,9 @@ jobs:
           import unittest
           suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/lua", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 49 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 62 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 49 Lua inventory and jump provider controls must execute without skips")
+              raise SystemExit("all 62 Lua inventory and jump provider controls must execute without skips")
           PYLUA
 
   ocore-constrained-fp:
@@ -1291,6 +1291,8 @@ jobs:
         run: |
           cargo test --locked --package ostadix-api --lib ocore::native_
           cargo test --locked --package ostadix-api --example ocore_jump_transfers
+          cargo test --locked --package ostadix-api --example ocore_cc1_inventory
+          cargo test --locked --package ostadix-api --example ocore_cc1_frames
           cargo test --locked --bin olangc native_runtime::
           python3 tools/omerge/test_ocore_zlib_gate.py
           python3 -m unittest -v tests.test_ocore_llvm_bitcode tests.test_ocore_llvm_import tests.test_ocore_llvm_switch_import tests.test_ocore_llvm_alignment tests.test_ocore_llvm_aliases tests.test_ocore_llvm_comdats tests.test_ocore_llvm_memory_import tests.test_ocore_llvm_pointer_attributes tests.test_ocore_llvm_additional_attributes tests.test_ocore_llvm_symbol_offsets tests.test_ocore_llvm_trap tests.test_ocore_llvm_sret tests.test_ocore_llvm_allocsize tests.test_ocore_llvm_aggregates tests.test_ocore_llvm_aggregate_abi tests.test_ocore_llvm_integer_overflow tests.test_ocore_llvm_uwtable_declarations tests.test_ocore_llvm_noalias_scope_decl tests.test_ocore_llvm_atomics_import tests.test_ocore_llvm_branch_protection tests.test_ocore_llvm_debug_assignment tests.test_ocore_llvm_module_symbols tests.test_ocore_llvm_pointer_constants tests.test_ocore_llvm_pointer_operands tests.test_ocore_llvm_optimizer_promises tests.test_ocore_native_weak.WeakSourceApiTests tests.test_ocore_native_alias.AliasSourceApiTests tests.test_ocore_native_comdat.ComdatSourceApiTests tests.test_ocore_native_import_backend tests.test_ocore_java_inventory tests.test_ocore_foreign_frontends tests.test_ocore_cpython_token

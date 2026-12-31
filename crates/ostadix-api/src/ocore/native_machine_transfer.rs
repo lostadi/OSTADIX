@@ -371,7 +371,7 @@ fn lift(parsed: &ParsedAssembly, role: TransferRole) -> Result<Vec<Step>> {
                 "symbolic address outside register transfer profile at {id}"
             );
             ensure!(
-                !matches!(op.operation, MachineOperation::AdjustStack { .. }),
+                !matches!(op.operation, MachineOperation::AdjustStack { .. } | MachineOperation::RestoreX86Frame { .. }),
                 "ordinary stack adjustment inside nonlocal transfer at {id}"
             );
             ensure!(

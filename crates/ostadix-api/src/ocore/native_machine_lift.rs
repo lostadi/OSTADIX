@@ -216,6 +216,17 @@ impl<'a> BlockLifter<'a> {
         self.emit(MachineOperation::AdjustStack { bytes }, None).map(|_| ())
     }
 
+    /// Restricted to selected whole-body lifts. Only the reconstructed
+    /// frame verifier can validate this operation and its reaching RBP.
+    pub(super) fn restore_x86_frame(&mut self) -> Result<(), LiftError> {
+        let value = self.read_register(RegisterView {
+            register: PhysicalRegister::X86Gpr { name: X86Gpr::Rbp },
+            low_bit: 0,
+            bits: 64,
+        })?;
+        self.emit(MachineOperation::RestoreX86Frame { value: value.id }, None).map(|_| ())
+    }
+
     pub fn write_register(
         &mut self,
         register: RegisterView,

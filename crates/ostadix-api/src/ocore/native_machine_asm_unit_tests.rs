@@ -229,7 +229,7 @@ pub(crate) fn fixture_for(body_lines: &[&str], target: Target) -> Fixture {
     }
 }
 impl Fixture {
-    fn construct(&self) -> Result<ConstructedUnit, Box<ConstructionFailure>> {
+    pub(crate) fn construct(&self) -> Result<ConstructedUnit, Box<ConstructionFailure>> {
         self.with(&[BodyFloor {
             body: 0,
             inventory_json: &self.body_raw,
@@ -786,4 +786,330 @@ fn x86_rip_local_storage_stays_unresolved_and_tls_or_aliases_are_refused() {
             errors.issues
         );
     }
+}
+
+pub(crate) fn frame_fixture(lines: &[&str]) -> Fixture {
+    let mut fixture = fixture_for(lines, Target::X86_64UnknownNone);
+    let mut inv: SelectedInstructionInventory = serde_json::from_slice(&fixture.body_raw).unwrap();
+    let bp = RegisterView {
+        register: PhysicalRegister::X86Gpr { name: X86Gpr::Rbp },
+        low_bit: 0,
+        bits: 64,
+    };
+    inv.interface.entry.initialized.push(bp);
+    // An exposed value, not a readonly preservation claim.
+    inv.interface.exits[0].outputs.push(bp);
+    fixture.body_raw = serde_json::to_vec(&inv).unwrap();
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&fixture.unit_raw).unwrap();
+    floor.bodies[0].inventory = artifact(&fixture.body_raw);
+    fixture.unit_raw = serde_json::to_vec(&floor).unwrap();
+    fixture.whole.inventory = artifact(&fixture.unit_raw);
+    fixture
+}
+
+fn fixed_frame(extra: &[&str]) -> Fixture {
+    let mut lines = vec![
+        "push %rbp",
+        "mov %rsp,%rbp",
+        "sub $16,%rsp",
+        "mov %rdi,%rax",
+    ];
+    lines.extend_from_slice(extra);
+    lines.extend(["mov %rbp,%rsp", "pop %rbp", "ret"]);
+    frame_fixture(&lines)
+}
+
+#[test]
+fn x86_fixed_frame_uses_a_checked_saved_base_at_every_return() {
+    for extra in [
+        &["mov %rdi,-8(%rbp)", "mov %rdi,(%rsp)", "mov -8(%rbp),%rax"][..],
+        &["push %rax", "push %rsp", "pop %rax", "pop %rax"],
+        &[
+            "1:",
+            "sub $8,%rsp",
+            "add $8,%rsp",
+            "test %rax,%rax",
+            "jne 1b",
+        ],
+        &["test %rdi,%rdi", "je 1f", "push %rdi", "pop %rax", "1:"],
+        &[
+            "test %rdi,%rdi",
+            "je 1f",
+            "movq %rbp,%rsp",
+            "popq %rbp",
+            "retq",
+            "1:",
+        ],
+    ] {
+        let f = fixed_frame(extra);
+        let built = f
+            .construct()
+            .unwrap_or_else(|e| panic!("{:?}: {:?}", extra, e.issues));
+        let body = &built.unit.bodies[0].contract;
+        assert_eq!(body.format, FRAME_CONTROL_FORMAT);
+        let count = body
+            .blocks
+            .iter()
+            .flat_map(|b| &b.instructions)
+            .filter(|i| matches!(i.operation, MachineOperation::RestoreX86Frame { .. }))
+            .count();
+        assert_eq!(
+            count,
+            body.blocks
+                .iter()
+                .filter(|b| matches!(b.terminator.control, MachineControl::ReturnTo { .. }))
+                .count()
+        );
+        assert!(!built.report.ordinary_native_admission && !built.report.provider_qualified);
+        assert!(
+            !built.report.native_realization_verified
+                && !built.report.instruction_semantics_verified
+        );
+    }
+    frame_fixture(&[
+        "pushq %rbp",
+        "movq %rsp,%rbp",
+        "subq $0,%rsp",
+        "mov %rdi,%rax",
+        "movq %rbp,%rsp",
+        "popq %rbp",
+        "retq",
+    ])
+    .construct()
+    .unwrap();
+}
+
+#[test]
+fn x86_fixed_frame_rejects_clobbers_aliases_lost_alignment_and_unresolved_stores() {
+    for instruction in [
+        "mov %rdi,%rbp",
+        "mov %rsp,%rbp",
+        "mov %edi,%ebp",
+        "mov %di,%bp",
+        "mov %dil,%bpl",
+        "lea -8(%rbp),%rbp",
+        "neg %ebp",
+        "sete %bpl",
+        "pop %rbp",
+        "mov %edi,%esp",
+        "mov %di,%sp",
+        "mov %dil,%spl",
+        "mov %rdi,%rsp",
+        "mov %rbp,%rsp",
+        "sub %rdi,%rsp",
+        "and $-16,%rsp",
+        "add $8,%rsp",
+        "sub $1,%rsp",
+        "push %rax",
+        "mov %rdi,-7(%rbp)",
+        "mov %rdi,-24(%rbp)",
+        "mov %rdi,(%rbp)",
+        "mov %rdi,8(%rbp)",
+        "mov %rdi,9(%rsp)",
+        "mov %rdi,-1(%rsp)",
+        "mov %di,-1(%rbp)",
+        "mov %dil,(%rbp)",
+        "mov %dil,8(%rbp)",
+        "mov %rdi,(%rax)",
+        "mov %rdi,-8(%rbp,%rax)",
+        "mov %rdi,0xfffffff8(%rbp)",
+        "mov %rsp,%rsp",
+        "movl %ebp,%ebp",
+        "mov %rdi,8(%rsp,%rbp,8)",
+    ] {
+        assert!(
+            fixed_frame(&[instruction]).construct().is_err(),
+            "{instruction}"
+        );
+    }
+    let good = [
+        "push %rbp",
+        "mov %rsp,%rbp",
+        "sub $16,%rsp",
+        "mov %rdi,%rax",
+        "mov %rbp,%rsp",
+        "pop %rbp",
+        "ret",
+    ];
+    for (index, instruction) in [
+        (0, "push %rdi"),
+        (0, "pushw %bp"),
+        (1, "mov %rdi,%rbp"),
+        (1, "mov %esp,%ebp"),
+        (2, "sub $8,%rsp"),
+        (2, "sub $-16,%rsp"),
+        (2, "sub $2147483648,%rsp"),
+        (2, "sub $-9223372036854775808,%rsp"),
+        (2, "sub $9223372036854775808,%rsp"),
+        (2, "add $-16,%rsp"),
+        (4, "mov %ebp,%esp"),
+        (4, "mov %rbp,%sp"),
+        (4, "mov\u{a0}%rbp,%rsp"),
+        (5, "pop %rdi"),
+        (6, "ret $8"),
+    ] {
+        let mut changed = good;
+        changed[index] = instruction;
+        assert!(
+            frame_fixture(&changed).construct().is_err(),
+            "{instruction}"
+        );
+    }
+    // A full RBP entry is required for the original push.
+    assert!(fixture_for(&good, Target::X86_64UnknownNone)
+        .construct()
+        .is_err());
+    for extra in [
+        &["test %rdi,%rdi", "je 1f", "push %rdi", "1:"][..],
+        &["1:", "push %rdi", "test %rax,%rax", "jne 1b", "pop %rdi"],
+        &["test %rdi,%rdi", "je f"],
+        &["test %rdi,%rdi", "je 1f", "mov %di,%bp", "1:"],
+        &[
+            "test %rdi,%rdi",
+            "je 1f",
+            "add $16,%rsp",
+            "pop %rbp",
+            "ret",
+            "1:",
+        ],
+        &["push %rax", "pop %rbp"],
+        &["mov %rbp,%rsp", "1:"],
+    ] {
+        assert!(fixed_frame(extra).construct().is_err(), "{extra:?}");
+    }
+}
+
+#[test]
+fn x86_fixed_frame_source_replay_rejects_downgrade_and_redirection() {
+    use super::super::native_machine_verify::verify;
+    // Mixed-case register spelling is accepted by the AT&T reader.
+    let f = frame_fixture(&[
+        "push %RBP",
+        "mov %RSP,%RBP",
+        "sub $16,%rsp",
+        "mov %rdi,%rax",
+        "movq %RBP,%RSP",
+        "pop %RBP",
+        "ret",
+    ]);
+    let target = Target::X86_64UnknownNone;
+    let candidate = f.construct().unwrap().unit;
+    let inv = serde_json::from_slice(&f.body_raw).unwrap();
+    assert!(verify(&candidate.bodies[0].contract, &inv, target).is_err());
+    let check =
+        |unit: &unit::MachineUnit| unit::verify_unit(unit, &f.whole, &f.unit_raw, &f.raw, target);
+    let mut changed = candidate.clone();
+    let body = &mut changed.bodies[0].contract;
+    let code = &mut body.blocks[0].instructions;
+    let at = code
+        .iter()
+        .position(|i| matches!(i.operation, MachineOperation::RestoreX86Frame { .. }))
+        .unwrap();
+    code[at].operation = MachineOperation::RestoreX86Frame {
+        value: code[0].result.unwrap().id,
+    };
+    assert!(check(&changed).is_err());
+    let body = &mut changed.bodies[0].contract;
+    body.blocks[0].instructions[at].operation = MachineOperation::AdjustStack { bytes: 16 };
+    body.format = STACK_CONTROL_FORMAT.into();
+    // Balanced adjustment is valid V5 in isolation; the original frame
+    // instruction must still be present at the selected whole-unit boundary.
+    verify(body, &inv, target).unwrap();
+    assert!(check(&changed)
+        .unwrap_err()
+        .0
+        .contains("differs from configured lift"));
+}
+
+#[test]
+fn x86_fixed_frame_retains_rip_binding_obligations() {
+    let mut f = fixed_frame(&["leaq f(%rip),%rax"]);
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    floor.format = unit::UNIT_INVENTORY_FORMAT_V2.into();
+    floor.required.records[8].effects.insert(
+        0,
+        unit::RecordEffect::InstructionReference {
+            symbol: 0,
+            operand: 0,
+            atom: 0,
+        },
+    );
+    f.unit_raw = serde_json::to_vec(&floor).unwrap();
+    f.whole.inventory = artifact(&f.unit_raw);
+    let built = f.construct().unwrap();
+    assert_eq!(built.unit.bodies[0].contract.format, FRAME_CONTROL_FORMAT);
+    assert_eq!(built.report.unresolved_x86_rip_references[0].record, 8);
+    assert!(!built.report.target_relocation_realization_verified);
+}
+
+#[test]
+fn x86_fixed_frame_preserves_unit_locations_and_rejects_gaps() {
+    let location = unit::RecordEffect::Location {
+        file: 1,
+        line: 13,
+        column: None,
+    };
+    let with_directive = |text: &str, effect: unit::RecordEffect| {
+        let mut f = frame_fixture(&[
+            "push %rbp",
+            "mov %rsp,%rbp",
+            "sub $16,%rsp",
+            text,
+            "mov %rdi,%rax",
+            "jmp .L.end",
+            ".L.end:",
+            "mov %rbp,%rsp",
+            "pop %rbp",
+            "ret",
+        ]);
+        let mut syntax: asm::SyntaxInventory = serde_json::from_slice(&f.syntax_raw).unwrap();
+        syntax.records[7].kind = asm::SyntaxKind::Debug;
+        f.syntax_raw = serde_json::to_vec(&syntax).unwrap();
+        f.syntax.inventory = artifact(&f.syntax_raw);
+        let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+        inv.items.retain(|i| i.id != 7);
+        f.body_raw = serde_json::to_vec(&inv).unwrap();
+        let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+        floor.required.records[7].kind = unit::UnitRecordKind::Debug;
+        floor.required.records[7].effects = vec![effect];
+        floor.bodies[0].inventory = artifact(&f.body_raw);
+        floor.bodies[0].record_ids.retain(|&id| id != 7);
+        f.unit_raw = serde_json::to_vec(&floor).unwrap();
+        f.whole.inventory = artifact(&f.unit_raw);
+        f
+    };
+    let mut f = with_directive(".loc 1 13", location.clone());
+    let built = f.construct().unwrap();
+    assert_eq!(
+        built.unit.declarations.records[7].effects,
+        vec![location.clone()]
+    );
+    assert!(built.records[7].represented && built.records[7].body.is_none());
+    for other in [
+        ".loc 1 14",
+        ".loc 1 13 0",
+        ".loc 1 13 is_stmt 1",
+        ".loc 1 13 +1",
+    ] {
+        assert!(
+            with_directive(other, location.clone()).construct().is_err(),
+            "{other}"
+        );
+    }
+    let file = unit::RecordEffect::File {
+        number: Some(2),
+        path: b"another.s".to_vec(),
+    };
+    let error = with_directive(".file 2 \"another.s\"", file)
+        .construct()
+        .unwrap_err();
+    assert!(error.issues.iter().any(|e| e.reason.contains("contiguous")));
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    floor.bodies[0].record_ids.swap(0, 2);
+    f.unit_raw = serde_json::to_vec(&floor).unwrap();
+    f.whole.inventory = artifact(&f.unit_raw);
+    assert!(f.construct().is_err());
+    assert!(fixed_frame(&[".L.a:", "mov %rdi,%rax", ".L.a:"])
+        .construct()
+        .is_err());
 }
