@@ -92,7 +92,7 @@ REPORT="$RUN/acceptance/report.json"
 o runtime-report "$REPORT" --details
 ostadix-mcp-client --compact --cli runtime-report "$REPORT" --details --json
 python3 -IB -O "$D/lua/test_nonlocal_inventory.py" \
-  --require-arguments --report "$REPORT" --output "$RUN/nonlocal-check"
+  --require-transfers --report "$REPORT" --output "$RUN/nonlocal-check"
 ```
 
 The first two commands inspect the same saved report. The JSON result has
@@ -121,11 +121,37 @@ but fails this check.
 `forwarded_parameter` identifies an unchanged pointer formal by position.
 `local_function_index` identifies a function literal in the calling module.
 A null entry means the analysis could not identify either origin.
-For historical results, `--require-callbacks` allows bindings without this
-field. Omit both flags to read reports that predate callback bindings.
+For historical results, `--require-arguments` allows origins without a transfer
+inventory. `--require-callbacks` also allows bindings without origins. Omit
+all three requirements to read reports that predate callback bindings.
 The checker validates the origins whenever the field is present. A binding records
 possible values. It cannot show which code ran, prove that the saved frame
 is still live, or resolve the external jump providers.
+
+### Follow the Lua state through direct calls
+
+When at least one protected callback binds, `olangc` records
+`nonlocal_callback_bindings.pointer_transfers` across the supplied modules.
+Each entry identifies an unmodified pointer parameter of the caller, the
+instruction that passes it and the receiving parameter. Positions start at
+zero. A direct edge requires a matching fixed C call, declaration and
+definition, including the target ABI transport. The caller, declaration
+and receiver must agree on the recorded CPU and ordered feature string.
+This comparison cannot establish which features the running CPU supports.
+
+Read `targets[].callbacks.pointer_transfers` in
+`$RUN/nonlocal-check/validation.json`. The checker reconstructs every
+eligible transfer in module, call and argument order from the pinned Lua
+inputs. A missing edge fails even if no shortest path uses it.
+`paths` contains one shortest sequence of direct calls from each possible
+callback to the first entry into `luaD_throw` with the same state pointer.
+`excluded` records calls encountered during that search where the state
+was absent, transformed or passed through an unsupported interface.
+
+These are possible connections in the code. The search stops before
+the thrower's fallback for a missing handler. It cannot establish that
+the paths execute, identify a live handler or authorize a nonlocal return.
+Loaded pointers, aliases and indirect calls need separate evidence.
 
 The [measured inventory](../validation/nonlocal-inventory-20261231.json)
 contains 116 calls from `ldo.c` and 72 calls from other modules to candidate

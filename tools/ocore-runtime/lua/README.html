@@ -77,7 +77,7 @@ implemented targets. Unsupported profiles and missing targets fail.</p>
 o runtime-report &quot;$REPORT&quot; --details
 ostadix-mcp-client --compact --cli runtime-report &quot;$REPORT&quot; --details --json
 python3 -IB -O &quot;$D/lua/test_nonlocal_inventory.py&quot; \
-  --require-arguments --report &quot;$REPORT&quot; --output &quot;$RUN/nonlocal-check&quot;
+  --require-transfers --report &quot;$REPORT&quot; --output &quot;$RUN/nonlocal-check&quot;
 </code></pre>
 <p>The first two commands inspect the same saved report. The JSON result has
 one <code>nonlocal_control.callbacks.sites</code> list per target with a recorded
@@ -102,11 +102,33 @@ but fails this check.</p>
 <code>forwarded_parameter</code> identifies an unchanged pointer formal by position.
 <code>local_function_index</code> identifies a function literal in the calling module.
 A null entry means the analysis could not identify either origin.
-For historical results, <code>--require-callbacks</code> allows bindings without this
-field. Omit both flags to read reports that predate callback bindings.
+For historical results, <code>--require-arguments</code> allows origins without a transfer
+inventory. <code>--require-callbacks</code> also allows bindings without origins. Omit
+all three requirements to read reports that predate callback bindings.
 The checker validates the origins whenever the field is present. A binding records
 possible values. It cannot show which code ran, prove that the saved frame
 is still live, or resolve the external jump providers.</p>
+<h3>Follow the Lua state through direct calls</h3>
+<p>When at least one protected callback binds, <code>olangc</code> records
+<code>nonlocal_callback_bindings.pointer_transfers</code> across the supplied modules.
+Each entry identifies an unmodified pointer parameter of the caller, the
+instruction that passes it and the receiving parameter. Positions start at
+zero. A direct edge requires a matching fixed C call, declaration and
+definition, including the target ABI transport. The caller, declaration
+and receiver must agree on the recorded CPU and ordered feature string.
+This comparison cannot establish which features the running CPU supports.</p>
+<p>Read <code>targets[].callbacks.pointer_transfers</code> in
+<code>$RUN/nonlocal-check/validation.json</code>. The checker reconstructs every
+eligible transfer in module, call and argument order from the pinned Lua
+inputs. A missing edge fails even if no shortest path uses it.
+<code>paths</code> contains one shortest sequence of direct calls from each possible
+callback to the first entry into <code>luaD_throw</code> with the same state pointer.
+<code>excluded</code> records calls encountered during that search where the state
+was absent, transformed or passed through an unsupported interface.</p>
+<p>These are possible connections in the code. The search stops before
+the thrower&#39;s fallback for a missing handler. It cannot establish that
+the paths execute, identify a live handler or authorize a nonlocal return.
+Loaded pointers, aliases and indirect calls need separate evidence.</p>
 <p>The <a href="../validation/nonlocal-inventory-20261231.json">measured inventory</a>
 contains 116 calls from <code>ldo.c</code> and 72 calls from other modules to candidate
 definitions in <code>ldo.c</code> on each ISA. Among these 188 calls, 8 are indirect

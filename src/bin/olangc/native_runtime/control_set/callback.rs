@@ -43,7 +43,37 @@ pub(super) struct Facts {
     addressed: BTreeSet<String>,
     constrained: BTreeSet<String>,
     entries: BTreeMap<usize, String>,
+    transfers: BTreeMap<usize, TransferAbi>,
     calls: BTreeMap<(usize, usize, usize), Site>,
+}
+
+#[derive(PartialEq, Eq)]
+struct TransferAbi {
+    contract: String,
+    source: String,
+}
+
+// Require identical explicit subtarget evidence across the entire direct
+// edge. The planner checks the module's target C ABI separately. Do not
+// normalize the ordered feature list or infer a CPU from a target triple.
+fn transfer_source(f: &Function) -> Option<String> {
+    let witness = f.source_abi.as_ref()?;
+    let token = |text: &str| {
+        !text.is_empty()
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    };
+    if !token(witness.target_cpu.as_deref()?)
+        || !witness
+            .target_features
+            .as_deref()?
+            .split(',')
+            .all(|feature| feature.strip_prefix(['+', '-']).is_some_and(token))
+    {
+        return None;
+    }
+    Some(digest(&serde_json::to_vec(witness).ok()?))
 }
 
 // Bind both source types and the actual target's physical transport. Local
@@ -98,27 +128,23 @@ impl Facts {
                 }
             }
         }
-        facts
-            .addressed
-            .extend(module.aliases.iter().map(|a| a.aliasee.clone()));
+        let mut aliased = module
+            .aliases
+            .iter()
+            .map(|a| a.aliasee.as_str())
+            .collect::<BTreeSet<_>>();
         if let Some(program) = &module.elf_module_symbols {
             for stmt in &program.statements {
                 if let ElfModuleSymbolOperation::Assign { target, .. } = &stmt.operation {
-                    facts.addressed.insert(target.clone());
+                    aliased.insert(target.as_str());
                 }
             }
         }
+        facts
+            .addressed
+            .extend(aliased.iter().map(|name| (*name).to_owned()));
         for (i, f) in module.functions.iter().enumerate() {
-            let local = locals.contains_key(f.name.as_str());
-            let hidden = f.linkage == "external" && f.visibility == Visibility::Hidden;
-            if (hidden || (local && facts.addressed.contains(&f.name)))
-                && f.comdat.is_none()
-                && !f.control_effects.returns_twice
-            {
-                if let Some(key) = contract(module, f, None) {
-                    facts.entries.insert(i, key);
-                }
-            }
+            facts.collect_entry(module, i, aliased.contains(f.name.as_str()));
             // Only exact, unmodified SSA parameters may forward a value. A
             // load, cast, phi, offset, alias or unknown literal stops the proof.
             let parameter = |op: &Operand| match op {
@@ -181,6 +207,46 @@ impl Facts {
         facts
     }
 
+    fn collect_entry(&mut self, module: &NativeModule, i: usize, aliased: bool) {
+        let f = &module.functions[i];
+        let local = matches!(f.linkage.as_str(), "internal" | "private") && f.entry.is_some();
+        let hidden = f.linkage == "external" && f.visibility == Visibility::Hidden;
+        if !(hidden || local) || f.comdat.is_some() || f.control_effects.returns_twice {
+            return;
+        }
+        // Transfer-only entries include ordinary private direct callees.
+        // Keep the existing callback eligibility test independent of them.
+        let bindable = hidden || self.addressed.contains(&f.name);
+        let source = if !aliased
+            && f.call_target_constraints.is_empty()
+            && f.params
+                .iter()
+                .any(|p| matches!(module.types[p.ty], Type::Pointer { address_space: 0 }))
+        {
+            transfer_source(f)
+        } else {
+            None
+        };
+        if !bindable && source.is_none() {
+            return;
+        }
+        let Some(key) = contract(module, f, None) else {
+            return;
+        };
+        if let Some(source) = source {
+            self.transfers.insert(
+                i,
+                TransferAbi {
+                    contract: key.clone(),
+                    source,
+                },
+            );
+        }
+        if bindable {
+            self.entries.insert(i, key);
+        }
+    }
+
     fn at(&self, site: &SiteIdentity) -> Result<&Site> {
         let instruction = site
             .instruction
@@ -201,6 +267,52 @@ impl Scope<'_> {
     fn identity(&self, (u, f): Node) -> Value {
         let unit = &self.units[u];
         json!({"unit":unit.id,"module_file_sha256":unit.sha256,"function_index":f,"symbol":unit.functions[f].name})
+    }
+
+    fn pointer_transfers(&self) -> Vec<Value> {
+        // Incoming groups by symbol. Restore the supplied module and MIR
+        // call order, including calls outside the affected functions.
+        let mut direct = self
+            .incoming
+            .values()
+            .flatten()
+            .filter_map(|&(u, i, dest)| Some((u, i, dest?)))
+            .collect::<Vec<_>>();
+        direct.sort_unstable();
+        let mut rows = Vec::new();
+        for (u, i, dest) in direct {
+            let unit = &self.units[u];
+            let call = &unit.calls[i];
+            let Callee::DirectFunction { function_index, .. } = &call.callee else {
+                continue;
+            };
+            let caller = call.site.caller_function_index;
+            let (Some(sender), Some(declaration), Some(receiver), Ok(site)) = (
+                unit.callback.transfers.get(&caller),
+                unit.callback.transfers.get(function_index),
+                self.units[dest.0].callback.transfers.get(&dest.1),
+                unit.callback.at(&call.site),
+            ) else {
+                continue;
+            };
+            if call.effective
+                || sender.source != declaration.source
+                || declaration != receiver
+                || site.contract != receiver.contract
+            {
+                continue;
+            }
+            // Verified call operands have the signature's parameter types.
+            // Only an exact AS0 pointer formal is an Argument::Parameter.
+            for (to, arg) in site.arguments.iter().enumerate() {
+                if let Argument::Parameter(from) = arg {
+                    rows.push(json!({"caller":self.identity((u,caller)), "site":call.site,
+                        "receiver":self.identity(dest), "from_parameter":from,
+                        "to_parameter":to, "contract_sha256":site.contract}));
+                }
+            }
+        }
+        rows
     }
 
     fn receiver(&self, (u, f): Node) -> Result<&str> {
@@ -373,8 +485,13 @@ pub(super) fn bindings(
         }
     }
     let inventory = units.iter().map(|u| (&u.id, &u.sha256)).collect::<Vec<_>>();
-    json!({"schema":"ocore-native-nonlocal-callback-bindings-v1",
-       "scope":"Indirect calls in functions with an effective returns_twice call, over the supplied verified MIR only. Syntactic callback values do not prove dynamic reachability, external callers, provider behavior or live frame safety.",
+    let transfers = sites.iter().any(|site| site["binding"].is_object());
+    let mut result = json!({"schema":"ocore-native-nonlocal-callback-bindings-v1",
+       "scope":"Indirect calls in functions with an effective returns_twice call, over the supplied verified MIR only. Pointer transfers, when present, describe direct unchanged operands across this set. Omitted transfers remain unknown. Syntactic evidence does not prove dynamic reachability, external callers, provider behavior or live frame safety.",
        "supplied_modules_intact":stable,"ordered_module_identities_sha256":digest(&serde_json::to_vec(&inventory).expect("string pairs")),
-       "sites":sites,"admitted":false,"provider_qualified":false,"control_closure_complete":false})
+       "sites":sites,"admitted":false,"provider_qualified":false,"control_closure_complete":false});
+    if transfers {
+        result["pointer_transfers"] = Value::Array(scope.pointer_transfers());
+    }
+    result
 }

@@ -5,10 +5,11 @@ the ordinary candidate relationships in this Lua profile, then mutates the
 diagnostic to test rejection. It makes no provider or control-flow proof.
 """
 import argparse
-from collections import defaultdict
+from collections import defaultdict, deque
 from hashlib import sha256
 import json
 import math
+import re
 from pathlib import Path
 
 
@@ -129,7 +130,8 @@ def verified_inputs(original, row, checked, arch, capture):
     module = decode(content)
     fields(row["module"], path=checked["claimed_module"]["path"],
            sha256=checked["module"]["sha256"], target=module["target"])
-    fields(module["target"], triple=source["target_triple"], data_layout=source["data_layout"])
+    fields(module["target"], triple=source["target_triple"], data_layout=source["data_layout"],
+           little_endian=True, pointer_bits=64, abi="lp64d" if arch == "riscv64" else None)
     fields(module["provenance"], input_sha256=source["source"]["sha256"])
     fields(contract["verification"], path=row["verification_receipt"],
            sha256=row["verification_sha256"])
@@ -359,6 +361,218 @@ def callback_arguments(params, args):
     return origins
 
 
+def transfer_digest(lane, sig):
+    """Independent fixed scalar C transport in these Lua captures, including the seventh SysV argument."""
+    gp, fp = {
+        "x86_64-sysv": ("rdi rsi rdx rcx r8 r9", "xmm"),
+        "aarch64-aapcs64": ("x0 x1 x2 x3 x4 x5 x6 x7", "d"),
+        "riscv64-lp64d": ("a0 a1 a2 a3 a4 a5 a6 a7", "fa"),
+    }[lane]
+    gp = gp.split()
+    registers, floats, stack = 0, 0, 0
+    fields(sig, abi="c", variadic=False, return_storage=None)
+
+    def part(i, ty, attrs):
+        nonlocal registers, floats, stack
+        require(ty in (dict(kind="pointer", address_space=0), dict(kind="float", bits=64),
+                       *(dict(kind="int", bits=n) for n in (8, 32, 64)))
+                and attrs in ([], ["signext"], ["zeroext"]), "unsupported Lua transfer type or attributes")
+        bits = ty.get("bits", 64)
+        floating = ty["kind"] == "float"
+        if floating:
+            require(floats < 8 or i is None, "unsupported Lua FP spill")
+            location = {"Register": fp + str(0 if i is None else floats)}
+            floats += 1
+        elif i is None:
+            location = {"Register": "rax" if lane == "x86_64-sysv" else gp[0]}
+        elif registers < len(gp):
+            location = {"Register": gp[registers]}
+            registers += 1
+        else:
+            location = {"Stack": {"offset": stack}}
+            stack += 8
+        width = 64 if lane == "riscv64-lp64d" else max(bits, 32)
+        if lane == "x86_64-sysv" and i is None:
+            width = bits
+        ext = "None" if width == bits else {"signext": "Sign", "zeroext": "Zero"}.get(next(iter(attrs), ""), "Any")
+        return {"param": i, "leaf": 0, "ty": ty, "offset": 0, "location": location, "extension": ext,
+                "location_bits": width, "class": "Float" if floating else "General", "value_bits": bits,
+                "bit_offset": 0, "nan_box": False}
+
+    args = [part(i, ty, sig["param_attributes"][i]) for i, ty in enumerate(sig["params"])]
+    results = [] if sig["result"] == {"kind": "void"} else [part(None, sig["result"], sig["result_attributes"])]
+    return callback_digest([sig, dict(args=args, results=results, storage=None, stack_bytes=(stack + 15) // 16 * 16,
+                                      stack_alignment=16, variadic=None)])
+
+
+class TransferCheck:
+    """Project verified MIR in module order, then resolve direct calls without consulting the transfer rows."""
+
+    def __init__(self, lane):
+        self.lane = lane
+        self.exports, self.definitions, self.calls = {}, {}, []
+
+    @staticmethod
+    def subtarget(fn):
+        """Original ordered source spelling only. This does not validate CPU capabilities."""
+        witness = fn.get("source_abi")
+        if not isinstance(witness, dict):
+            return None
+        cpu, features = witness.get("target_cpu"), witness.get("target_features")
+        token = r"[A-Za-z0-9_.-]+"
+        if (isinstance(cpu, str) and re.fullmatch(token, cpu) and isinstance(features, str)
+                and re.fullmatch(rf"[-+]{token}(?:,[-+]{token})*", features)):
+            return cpu, features
+        return None
+
+    @staticmethod
+    def eligible(fn):
+        return (not effect(fn) and not any(fn.get(k) for k in ("intrinsic", "exception_handling", "managed_method",
+                                                              "call_target_constraints", "comdat"))
+                and fn["signature"]["abi"] == "c" and not fn["signature"]["variadic"]
+                and (fn["linkage"] in ("internal", "private")
+                     or fn["linkage"] == "external" and fn["visibility"] == "hidden"))
+
+    def collect(self, unit, digest, module):
+        functions, types = module["functions"], module["types"]
+        keys = {f["name"]: (unit, i) for i, f in enumerate(functions)}
+        subtargets = [self.subtarget(f) for f in functions]
+        for i, f in enumerate(functions):
+            if f["entry"] is None:
+                continue
+            caller = (unit, i)
+            if f["linkage"] == "external":
+                require(f["name"] not in self.exports, "ambiguous transfer provider")
+                self.exports[f["name"]] = caller
+            identity = dict(unit=unit, module_file_sha256=digest, function_index=i, symbol=f["name"])
+            self.definitions[caller] = (identity, signature(types, f["signature"]), self.eligible(f), subtargets[i])
+            params = {packed(dict(kind="value", id=p["id"])): k for k, p in enumerate(f["params"])
+                      if types[p["ty"]] == dict(kind="pointer", address_space=0)}
+            for block in f["blocks"]:
+                for j, ins in enumerate(block["instructions"]):
+                    op = ins["operation"]
+                    if op["op"] != "call":
+                        continue
+                    site = dict(caller_function_index=i, block=block["id"], instruction=j, kind="call")
+                    name = op["callee"].get("name")
+                    declaration = functions[keys[name][1]] if name is not None else None
+                    source = {a: params[packed(arg)] for a, arg in enumerate(op["args"]) if packed(arg) in params}
+                    contract = signature(types, op["signature"])
+                    key, reason = None, None
+                    if declaration is None:
+                        reason = "indirect"
+                    elif not self.eligible(f) or not self.eligible(declaration) or effect(op):
+                        reason = "unsupported_caller_or_declaration"
+                    elif not subtargets[i] or subtargets[i] != subtargets[keys[name][1]]:
+                        reason = "missing_or_mismatched_subtarget"
+                    elif packed(signature(types, declaration["signature"])) != packed(contract):
+                        reason = "incompatible_call"
+                    elif declaration["entry"] is not None:
+                        key = keys[name]
+                    elif declaration["linkage"] != "external":
+                        reason = "unresolved_local"
+                    self.calls.append((caller, site, name, source, contract, key, reason))
+
+    def candidates(self):
+        transfers, exclusions = [], defaultdict(list)
+        for caller, site, name, source, sig, local, reason in self.calls:
+            receiver = self.definitions.get(local or self.exports.get(name))
+            if not reason and (not receiver or not receiver[2] or packed(receiver[1]) != packed(sig)):
+                reason = "missing_or_incompatible_body"
+            if not reason and self.definitions[caller][3] != receiver[3]:
+                reason = "missing_or_mismatched_subtarget"
+            for to, origin in source.items():
+                node = (*caller, origin)
+                if reason:
+                    exclusions[node].append(dict(site=site, argument=to, symbol=name, reason=reason))
+                    continue
+                same(sig["params"][to], dict(kind="pointer", address_space=0), "transfer type")
+                row = dict(caller=self.definitions[caller][0], site=site, receiver=receiver[0],
+                           from_parameter=origin, to_parameter=to, contract_sha256=transfer_digest(self.lane, sig))
+                transfers.append(row)
+        return transfers, exclusions
+
+    def check(self, rows, targets, arguments, rejected):
+        def node(identity, p):
+            return identity["unit"], identity["function_index"], p
+
+        candidates, exclusions = self.candidates()
+        require(len({packed(row) for row in candidates}) == len(candidates), "ambiguous transfer rows")
+        edges = defaultdict(list)
+        for i, row in enumerate(candidates):
+            edges[node(row["caller"], row["from_parameter"])].append((i, node(row["receiver"], row["to_parameter"])))
+        sink = (*self.exports["luaD_throw"], 0)
+        state, = [i for i, origin in enumerate(arguments) if origin == dict(forwarded_parameter=0)]
+        paths, required, visited = [], set(), set()
+        for target in targets:
+            root = node(target, state)
+            queue, prev = deque([root]), {root: None}
+            while queue:
+                caller = queue.popleft()
+                if caller == sink:
+                    continue  # Stop before the null-handler fallback in luaD_throw.
+                for i, dest in edges[caller]:
+                    if dest not in prev:
+                        prev[dest] = (caller, i)
+                        queue.append(dest)
+            require(sink in prev and root != sink, "no direct pointer witness for " + target["symbol"])
+            visited.update(prev)
+            dest, hops = sink, []
+            while dest != root:
+                dest, i = prev[dest]
+                required.add(i)
+                hops.append(candidates[i])
+            paths.append(dict(target=target, hops=hops[::-1]))
+
+        label = "invalid or missing Lua pointer transfer"
+
+        # Require the complete inventory, including edges outside the paths.
+        # Compare typed JSON so a Boolean cannot stand for a parameter index.
+        expected = packed(candidates)
+
+        def check(given):
+            require(isinstance(given, list) and packed(given) == expected, label)
+
+        check(rows)
+        receipt = {"rows": rows}
+        anchor = min(required)
+        valid = rows[anchor]
+        unrelated = next((i for i in range(len(rows)) if i not in required), None)
+        for name, changed in (
+            ("lost witness", rows[:anchor] + rows[anchor+1:]),
+            ("repeated edge", rows + [valid]),
+            ("reordered edges", rows[::-1]),
+            ("wrong formal", dict(valid, from_parameter=False)),
+            ("wrong argument", dict(valid, to_parameter=valid["to_parameter"] + 1)),
+            ("wrong receiver", dict(valid, receiver=valid["caller"])),
+            ("wrong instruction", dict(valid, site=dict(valid["site"], instruction=-1))),
+            ("wrong ABI", dict(valid, contract_sha256="0" * 64)),
+        ):
+            if isinstance(changed, dict):
+                changed = rows[:anchor] + [changed] + rows[anchor+1:]
+            mutate(rejected, "transfer " + name, receipt, "rows", changed, lambda: check(receipt["rows"]), label)
+        if unrelated is not None:
+            mutate(rejected, "transfer lost unrelated edge", receipt, "rows",
+                   rows[:unrelated] + rows[unrelated+1:], lambda: check(receipt["rows"]), label)
+        # If the same formal never appears as an actual, no transfer is derived.
+        # Retain these sites even when some other pointer parameter was forwarded.
+        visited.discard(sink)
+        by_caller = defaultdict(set)
+        for u, i, p in visited:
+            by_caller[u, i].add(p)
+        for caller, site, name, source, *_ in self.calls:
+            for p in by_caller.get(caller, set()).difference(source.values()):
+                exclusions[(*caller, p)].append(dict(site=site, argument=None, symbol=name,
+                                                       reason="no_exact_state_operand"))
+        blocked = [dict(caller=self.definitions[(u, i)][0], parameter=p, **row)
+                   for u, i, p in sorted(visited) for row in exclusions[(u, i, p)]]
+        result = dict(scope="All eligible direct pointer transfers with one shortest path per callback to luaD_throw. "
+                            "No inference through transformed operands, indirect calls or handler lifetimes.",
+                      reported=len(rows), candidates=len(candidates), witness_edges=len(required),
+                      paths=paths, excluded=blocked, admitted=False, control_closure_complete=False)
+        return result, candidates
+
+
 class CallbackCheck:
     """Reconstruct the pinned Lua paths from the imported operands, independently of the resolver."""
 
@@ -385,7 +599,8 @@ class CallbackCheck:
             elif isinstance(value, str):
                 require(value not in (cls.RAW, cls.FORWARD), "exposed callback receiver")
 
-    def __init__(self, lane):
+    def __init__(self, lane, transfers=False):
+        self.transfers = TransferCheck(lane) if transfers else None
         self.abi = {n: callback_abi(lane, n) for n in (2, 3, 5)}
         self.modules = []
         self.receivers = {}
@@ -395,6 +610,8 @@ class CallbackCheck:
 
     def collect(self, unit, digest, module):
         self.check_references(module)
+        if self.transfers is not None:
+            self.transfers.collect(unit, digest, module)
         self.modules.append([unit, digest])
         functions, types = module["functions"], module["types"]
         indices = {fn["name"]: i for i, fn in enumerate(functions)}
@@ -459,7 +676,7 @@ class CallbackCheck:
         site, params, call = self.sites[0]
         actual = observed["sites"][0]["binding"]
         require(isinstance(actual, dict), "missing callback binding")
-        if require_arguments or "argument_origins" in actual:
+        if require_arguments or self.transfers is not None or "argument_origins" in actual:
             require("argument_origins" in actual, "missing callback argument origins")
             binding["argument_origins"] = callback_arguments(params, call["args"])
         site = dict(caller=self.receivers[self.RAW], site=site, binding=binding, failure=None)
@@ -467,6 +684,10 @@ class CallbackCheck:
                         supplied_modules_intact=True, ordered_module_identities_sha256=callback_digest(self.modules),
                         sites=[site], admitted=False, provider_qualified=False, control_closure_complete=False)
         require(isinstance(expected["scope"], str) and expected["scope"], "missing callback scope")
+        if self.transfers is not None:
+            require("pointer_transfers" in observed, "missing pointer transfers")
+            transfers, expected["pointer_transfers"] = self.transfers.check(
+                observed["pointer_transfers"], targets, binding["argument_origins"], rejected)
         label = "callback diagnostic differs from verified MIR"
 
         def check():
@@ -487,6 +708,8 @@ class CallbackCheck:
             mutate(rejected, name, record, key, new, check, label)
         result = dict(edges=len(edges), targets=len(targets), parameter=1, forwarded=1,
                       contract_sha256=binding["contract_sha256"], admitted=False)
+        if self.transfers is not None:
+            result["pointer_transfers"] = transfers
         if "argument_origins" in binding:
             origins = binding["argument_origins"]
             result["argument_origins"] = origins
@@ -513,6 +736,11 @@ def reconstruct(lane, captured, lowering, bad, callbacks=None):
                                                  lane["capture"])
             info, defined, sites = inspect_unit(unit, row, module, originals)
             if callbacks is not None:
+                if callbacks.transfers is not None:
+                    for f, record in zip(module["functions"], row["nonlocal_control_requirements"]["functions"]):
+                        witness = f.get("source_abi")
+                        fields(originals[f["name"]], source_abi=witness)
+                        fields(record, source_abi=witness)
                 callbacks.collect(unit, info["module_file_sha256"], module)
         except Exception as exc:
             raise ValueError(f"{unit} {type(exc).__name__} {exc}") from exc
@@ -568,7 +796,7 @@ def reconstruct(lane, captured, lowering, bad, callbacks=None):
                 admitted=False, provider_qualified=False, control_closure_complete=False), alternatives
 
 
-def check_lane(lane, require_callbacks=False, require_arguments=False):
+def check_lane(lane, require_callbacks=False, require_arguments=False, require_transfers=False):
     arch = LANES[lane["id"]][1]
     fields(lane, status="RED", requested_target=arch + "-unknown-none")
     captured, lowering = read(lane["capture"]), read(lane["lowering"])
@@ -590,9 +818,10 @@ def check_lane(lane, require_callbacks=False, require_arguments=False):
                lowering_unit_ids=captured["lowering_unit_ids"])
     rejected = []
     key = "nonlocal_callback_bindings"
-    if require_callbacks or require_arguments:
+    if require_callbacks or require_arguments or require_transfers:
         require(key in lowering, "missing callback evidence")
-    callbacks = CallbackCheck(lane["id"]) if key in lowering else None
+    transfers = require_transfers or "pointer_transfers" in lowering.get(key, {})
+    callbacks = CallbackCheck(lane["id"], transfers) if key in lowering else None
     expected, alternatives = reconstruct(lane, captured, lowering, rejected, callbacks)
     observed = lowering.get("nonlocal_control_inventory")
     require(isinstance(observed, dict), "missing nonlocal control inventory")
@@ -749,7 +978,7 @@ def matrix_controls(report, rejected):
         raise ValueError("duplicate JSON key accepted")
 
 
-def validate(path, require_callbacks=False, require_arguments=False):
+def validate(path, require_callbacks=False, require_arguments=False, require_transfers=False):
     failures, lanes, rejected = [], [], []
     result = dict(schema="ostadix.lua-nonlocal-diagnostic-check/v1",
                   checker=pin(Path(__file__).resolve(), Path(__file__).read_bytes()),
@@ -780,7 +1009,7 @@ def validate(path, require_callbacks=False, require_arguments=False):
         if not isinstance(label, str):
             label = f"targets[{i}]"
         try:
-            row = check_lane(lane, require_callbacks, require_arguments)
+            row = check_lane(lane, require_callbacks, require_arguments, require_transfers)
         except Exception as exc:
             failure(label, exc)
             lanes.append(dict(id=label, status="FAILED", failure=failures[-1]))
@@ -803,9 +1032,11 @@ def main():
     parser.add_argument("--require-callbacks", action="store_true", help="reject historical inventories without callback evidence")
     parser.add_argument("--require-arguments", action="store_true",
                         help="require callback evidence and ordered state and userdata origins (implies --require-callbacks)")
+    parser.add_argument("--require-transfers", action="store_true",
+                        help="check all eligible transfers and a state-pointer path from every callback (implies --require-arguments)")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    result = validate(args.report, args.require_callbacks, args.require_arguments)
+    result = validate(args.report, args.require_callbacks, args.require_arguments, args.require_transfers)
     (args.output / "validation.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     passed = sum(lane["status"] == "DIAGNOSTIC_MATCH" for lane in result["targets"])
     print(f"{result['status']} {passed} lanes matched, {result['controls_rejected']} controls rejected")

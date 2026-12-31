@@ -760,6 +760,7 @@ mod tests {
 
     fn reject_callback(modules: &[Value], stable: bool) {
         let report = callback_check(modules, stable);
+        assert!(report.get("pointer_transfers").is_none());
         let result = &report["sites"][0];
         assert!(result["binding"].is_null(), "{result}");
         assert!(result["failure"].is_string());
@@ -769,6 +770,8 @@ mod tests {
     fn callback_values_bind_all_sites_and_keep_local_names_distinct() {
         let modules = callback_modules();
         let report = callback_check(&modules, true);
+        // These older inputs carry no per-function subtarget evidence.
+        assert_eq!(report["pointer_transfers"], json!([]));
         let site = &report["sites"][0];
         assert_eq!(site["failure"], Value::Null, "{site}");
         assert_eq!(site["site"]["instruction"], 1);
@@ -872,6 +875,136 @@ mod tests {
             "{report}"
         );
         assert_eq!(binding["targets"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn pointer_transfers_require_exact_direct_operands_and_matching_abis() {
+        let mut modules = callback_modules();
+        // These additional functions have no path to the protected call.
+        // Check both a local definition and a hidden cross-unit declaration.
+        let abi = json!({"target_cpu":"x86-64",
+                         "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"});
+        let signature = json!({"params":[1,0,1],"result":0,"abi":"c","variadic":false,
+                               "param_attributes":[[],[],[]]});
+        let body = json!({"name":"z_hidden","linkage":"external","visibility":"hidden",
+            "signature":signature, "source_abi":abi,
+            "params":[{"id":7,"ty":1},{"id":0,"ty":0},{"id":5,"ty":1}],
+            "entry":0,"blocks":[{"id":0,"instructions":[],
+                "terminator":{"op":"return","value":{"kind":"int","ty":0,"bits":"17"}}}]});
+        let mut declaration = body.clone();
+        declaration["blocks"] = json!([]);
+        declaration["entry"] = Value::Null;
+        let mut local = body.clone();
+        local["name"] = json!("a_local");
+        local["linkage"] = json!("internal");
+        local["visibility"] = json!("default");
+        let mut caller = local.clone();
+        caller["name"] = json!("send");
+        caller["linkage"] = json!("private");
+        // Reverse lexical order and pass pointers in different slots. The
+        // intervening integer and a literal null are never pointer transfers.
+        let call = |name: &str, id: usize, first: Value| {
+            json!({"result":{"id":id,"ty":0},
+            "operation":{"op":"call","callee":{"kind":"symbol","ty":1,"name":name},
+                "signature":signature,"args":[first,{"kind":"value","id":0},{"kind":"value","id":7}]}})
+        };
+        caller["blocks"][0]["instructions"] = json!([
+            call("z_hidden", 1, json!({"kind":"value","id":5})),
+            call("a_local", 2, json!({"kind":"null","ty":1}))
+        ]);
+        let mut sender = modules[3].clone();
+        sender["functions"] = json!([caller, declaration, local]);
+        let mut remote = sender.clone();
+        remote["functions"] = json!([body]);
+        remote["provenance"]["source_function_count"] = json!(1);
+        modules.extend([sender.clone(), remote, sender]);
+        let report = callback_check(&modules, true);
+        let rows = report["pointer_transfers"].as_array().unwrap();
+        assert_eq!(rows.len(), 6);
+        let identity = |unit: usize, index: usize| {
+            json!({
+            "unit":artifact::module_identity("engine", &format!("src-{unit}")),
+            "module_file_sha256":digest(&serde_json::to_vec(&modules[unit]).unwrap()),
+            "function_index":index,"symbol":modules[unit]["functions"][index]["name"]})
+        };
+        for (u, group) in [4, 6].into_iter().zip(rows.chunks_exact(3)) {
+            // Independently computed System V (ptr, i64, ptr) -> i64 plan.
+            let expected = |instruction, receiver: Value, from, to| {
+                json!({
+                "caller":identity(u,0),"receiver":receiver,
+                "site":{"caller_function_index":0,"block":0,"instruction":instruction,"kind":"call"},
+                "from_parameter":from,"to_parameter":to,
+                "contract_sha256":"6c23ebed5a1cf32e721fe05d8f7329b7e370889e9647a24a42f3f387806cb5bc"})
+            };
+            assert_eq!(
+                group,
+                [
+                    expected(0, identity(5, 0), 2, 0),
+                    expected(0, identity(5, 0), 0, 2),
+                    expected(1, identity(u, 2), 0, 2),
+                ]
+            );
+        }
+        reject_callback(&modules, false);
+        for (u, f, key, replacement, remaining) in [
+            (4, 0, "source_abi", Value::Null, 3),
+            (4, 1, "source_abi", json!({"target_cpu":"x86-64"}), 4),
+            (
+                5,
+                0,
+                "source_abi",
+                json!({"target_cpu":"x86-64","target_features":"+sse2"}),
+                2,
+            ),
+            (5, 0, "visibility", json!("default"), 2),
+            (5, 0, "control_effects", json!({"returns_twice":true}), 2),
+            (
+                4,
+                0,
+                "call_target_constraints",
+                json!([{
+                    "site":{"function":"send","block":0,"instruction":0,"instruction_count":1,"source_instruction":0},
+                    "callees":["z_hidden"]
+                }]),
+                3,
+            ),
+        ] {
+            let mut changed = modules.clone();
+            changed[u]["functions"][f][key] = replacement;
+            let result = callback_check(&changed, true);
+            assert!(result["sites"][0]["binding"].is_object());
+            assert_eq!(
+                result["pointer_transfers"].as_array().unwrap().len(),
+                remaining,
+                "{u}/{f} {key}"
+            );
+        }
+        let count = |changed: &[Value]| {
+            let result = callback_check(changed, true);
+            assert!(result["sites"][0]["binding"].is_object());
+            result["pointer_transfers"].as_array().unwrap().len()
+        };
+        let mut mismatch = modules.clone();
+        mismatch[5]["functions"][0]["signature"]["params"][1] = json!(1);
+        mismatch[5]["functions"][0]["params"][1]["ty"] = json!(1);
+        assert_eq!(count(&mismatch), 2);
+        let mut alias = modules.clone();
+        alias[5]["types"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind":"function","signature":signature}));
+        alias[5]["aliases"] =
+            json!([{"name":"alternate","ty":2,"aliasee":"z_hidden","linkage":"external"}]);
+        alias[5]["provenance"]["source_alias_count"] = json!(1);
+        assert_eq!(count(&alias), 2);
+        // A pointer resulting from freeze is no longer the original SSA parameter.
+        let mut transformed = modules;
+        let ops = transformed[4]["functions"][0]["blocks"][0]["instructions"]
+            .as_array_mut()
+            .unwrap();
+        ops[0]["operation"]["args"][0]["id"] = json!(9);
+        ops.insert(0, json!({"result":{"id":9,"ty":1},"operation":{"op":"freeze","value":{"kind":"value","id":5}}}));
+        assert_eq!(count(&transformed), 5);
     }
 
     #[test]

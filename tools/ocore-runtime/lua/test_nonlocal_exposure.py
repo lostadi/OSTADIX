@@ -51,6 +51,71 @@ class CallbackReferences(unittest.TestCase):
                 check(module)
 
 
+class PointerTransfers(unittest.TestCase):
+    def test_fixed_scalar_transport_matches_callback_controls(self):
+        for lane in inventory.LANES:
+            for arity in (2, 3, 5):
+                sig, digest = inventory.callback_abi(lane, arity)
+                self.assertEqual(inventory.transfer_digest(lane, sig), digest)
+
+    def test_cross_module_witness_and_unrelated_edges_are_both_required(self):
+        types = [dict(kind="pointer", address_space=0), dict(kind="void")]
+        sig = dict(abi="c", params=[0], result=1, variadic=False, return_storage=None,
+                   param_attributes=[[]], result_attributes=[])
+
+        abi = dict(target_cpu="x86-64", target_features="+sse,+sse2")
+
+        def function(name, targets=(), defined=True):
+            calls = [dict(operation=dict(op="call", callee=dict(kind="symbol", name=t),
+                                         signature=sig, args=[dict(kind="value", id=8)])) for t in targets]
+            return dict(name=name, entry=4 if defined else None, params=[dict(id=8, ty=0)],
+                        linkage="external", visibility="hidden", signature=sig, source_abi=abi,
+                        blocks=[dict(id=4, instructions=calls)] if defined else [])
+
+        check = inventory.TransferCheck("x86_64-sysv")
+        a = [function("root", ["via"]), function("via", defined=False), function("other", ["via"])]
+        b = [function("via", ["luaD_throw"]), function("luaD_throw")]
+        # Both the root and sink have an indirect call. The path search
+        # stops at the sink, so only the root's call belongs to its exclusions.
+        for f in (a[0], b[1]):
+            f["blocks"][0]["instructions"].append(dict(operation=dict(
+                op="call", callee=dict(kind="value", id=9), signature=sig, args=[dict(kind="value", id=8)])))
+        check.collect("a", "a" * 64, dict(types=types, functions=a))
+        check.collect("b", "b" * 64, dict(types=types, functions=b))
+        first, optional, last = check.candidates()[0]
+        args = ([first["caller"]], [dict(forwarded_parameter=0)], [])
+        required = [first, last]
+        complete = [first, optional, last]
+        result, rows = check.check(complete, *args)
+        self.assertEqual((rows, result["paths"][0]["hops"]), (complete, required))
+        self.assertEqual((result["candidates"], result["reported"]), (3, 3))
+        self.assertEqual([(row["caller"]["symbol"], row["reason"]) for row in result["excluded"]],
+                         [("root", "indirect")])
+        self.assertEqual(len(args[2]), 9)
+        for wrong in (required, [optional, last], [first, optional], [last, first], [first, first, last],
+                      [dict(first, from_parameter=False), last]):
+            with self.subTest(rows=wrong), self.assertRaisesRegex(ValueError, "invalid or missing"):
+                check.check(wrong, *args)
+        # The same C signature and physical registers cannot excuse missing
+        # or reordered source evidence on any participant in the direct edge.
+        for f, replacement in ((a[0], None), (a[1], dict(abi, target_features="+sse2,+sse")),
+                               (b[0], dict(abi, target_cpu="generic"))):
+            f["source_abi"] = replacement
+            changed = inventory.TransferCheck("x86_64-sysv")
+            changed.collect("a", "a" * 64, dict(types=types, functions=a))
+            changed.collect("b", "b" * 64, dict(types=types, functions=b))
+            self.assertNotIn(first, changed.candidates()[0])
+            with self.assertRaisesRegex(ValueError, "no direct pointer witness"):
+                changed.check(required, *args)
+            f["source_abi"] = abi
+        # An unresolved local must never be satisfied by the external spelling.
+        a[1]["linkage"] = "internal"
+        local = inventory.TransferCheck("x86_64-sysv")
+        local.collect("a", "a" * 64, dict(types=types, functions=a))
+        local.collect("b", "b" * 64, dict(types=types, functions=b))
+        self.assertEqual(local.candidates()[0], [last])
+
+
 class DirectExposure(unittest.TestCase):
     def test_unused_declaration_and_definition_precedence(self):
         provider = ("m", 0, True, {"abi": "c"}, "external")
