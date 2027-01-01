@@ -341,6 +341,57 @@ fn configured_source_duplicate_floor_is_not_another_body_owner() {
         .any(|i| i.body == Some(0) && i.reason == "duplicate supplied body floor"));
 }
 #[test]
+fn configured_section_names_do_not_supply_missing_types_or_admit_inline_storage() {
+    let f = fixture(&[
+        r#".pushsection ".note.gnu.property","a""#,
+        ".long (0x1 | 0x2)",
+        ".popsection",
+        r#".section ".tdata","a",@progbits"#,
+        r#".section ".text","a",@progbits"#,
+        "ret",
+    ]);
+    let target = Target::Riscv64UnknownNone;
+    let syntax = asm::inventory::select_identity_mapped_source(
+        &f.raw, &f.raw, 0, &f.syntax.source, &f.syntax.profile, target,
+    ).unwrap().read(target).unwrap();
+    assert!(syntax.syntax_supported, "{:?}", syntax.problems);
+    let mut selected: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    selected.required.sections.push(unit::UnitSection {
+        id: 1,
+        name: ".note.gnu.property".into(),
+        kind: unit::SectionKind::Note,
+        flags: b"a".to_vec(),
+        alignment: 8,
+        byte_size: Some(4),
+    });
+    let mut declarations = Declarations::new(&selected).unwrap();
+    for i in [4, 7] {
+        assert!(declarations.record(&syntax.records[i], None, &[]).unwrap_err()
+            .contains("requires verified effective attributes"));
+    }
+    assert!(declarations.record(&syntax.records[8], None, &[]).unwrap_err()
+        .contains("incompatible built-in section attributes"));
+    assert!(declarations.sections.is_empty() && declarations.stack.is_empty());
+    assert!(declarations.select(".text", None, Some(asm::SectionType::Nobits)).is_err());
+    assert!(declarations.select(".text", Some(&b"ax".to_vec()), Some(asm::SectionType::Progbits)).is_ok());
+    let asm::Syntax::Directive(asm::Directive::Section {
+        name: Some(name), flags, section_type, ..
+    }) = &syntax.records[4].syntax else {
+        panic!("expected a section selector");
+    };
+    assert!(declarations.select(name, flags.as_ref(), *section_type).unwrap_err()
+        .contains("requires explicit flags and section type"));
+    let field = &syntax.records[5];
+    let asm::Syntax::Directive(asm::Directive::Integers { element_bytes, values }) = &field.syntax else {
+        panic!("expected a data field");
+    };
+    assert_eq!(*element_bytes, 4);
+    assert!(matches!(declarations.decode_storage(&values[0], *element_bytes).unwrap(),
+        Storage::Value(unit::InitializerValue::Bytes { value }) if value == [3, 0, 0, 0]));
+    assert!(cfi(field).unwrap_err().contains("inline body data"));
+}
+
+#[test]
 fn configured_source_inline_data_retains_the_unsupported_record() {
     let f = fixture(&[".word 1", "ret"]);
     let e = f.construct().unwrap_err();

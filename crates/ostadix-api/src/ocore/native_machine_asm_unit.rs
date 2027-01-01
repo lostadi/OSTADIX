@@ -752,6 +752,15 @@ impl Declarations {
             asm::SectionType::Nobits => unit::SectionKind::NoBits,
             asm::SectionType::Note => unit::SectionKind::Note,
         });
+        // GNU as can warn and ignore attempts to change the built-in
+        // attributes even on the first explicit section selection. Do not
+        // record the ignored flags or type as the effective declaration.
+        if matches!(name, ".text" | ".data" | ".bss") {
+            require(
+                flags.is_none_or(|f| *f == default.0) && converted.is_none_or(|k| k == default.1),
+                "incompatible built-in section attributes",
+            )?;
+        }
         if let Some(s) = self.sections.get(&id) {
             require(
                 flags.is_none_or(|f| *f == s.flags) && converted.is_none_or(|k| k == s.kind),
@@ -1007,10 +1016,18 @@ impl Declarations {
                     asm::Directive::Section {
                         kind,
                         name,
+                        quoted_name,
                         flags,
                         section_type,
                         subsection,
                     } => {
+                        // GNU as can supply attributes even when the source
+                        // specifies flags and a type, e.g. for .tdata. Only
+                        // the three built-ins have checked defaults here.
+                        require(
+                            !*quoted_name || matches!(name.as_deref(), Some(".text" | ".data" | ".bss")),
+                            "quoted section requires verified effective attributes",
+                        )?;
                         require(
                             subsection.is_none_or(|n| n == 0),
                             "subsection reordering is not implemented",

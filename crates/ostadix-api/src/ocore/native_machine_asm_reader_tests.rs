@@ -293,6 +293,80 @@
     }
 
     #[test]
+    fn simple_quoted_gnu_sections_keep_spans_flags_and_explicit_types() {
+        for arch in [Architecture::X86_64, Architecture::Aarch64, Architecture::Rv64] {
+            for (quoted, plain) in [
+                (r#".pushsection ".note.gnu.property", "a""#, r#".pushsection .note.gnu.property, "a""#),
+                (r#".section ".data.entry-2","aw",@progbits"#, r#".section .data.entry-2,"aw",@progbits"#),
+                (r#".section ".text.entry","ax",%progbits"#, r#".section .text.entry,"ax",%progbits"#),
+            ] {
+                let parsed = read(quoted, arch, &[(quoted, SyntaxKind::Section)]);
+                assert!(parsed.syntax_supported, "{quoted}: {:?}", parsed.problems);
+                let record = &parsed.records[0];
+                assert_eq!(record.required.span, span(0, quoted.len()));
+                let mut expected = parse(plain, SyntaxKind::Section, arch).unwrap();
+                let Syntax::Directive(Directive::Section { quoted_name, .. }) = &mut expected else {
+                    panic!("expected named section");
+                };
+                assert!(!*quoted_name);
+                *quoted_name = true;
+                assert_eq!(record.syntax, expected);
+                if quoted.starts_with(".pushsection") {
+                    assert!(matches!(&record.syntax, Syntax::Directive(Directive::Section {
+                        kind: SectionKind::Push, name: Some(s), quoted_name: true, flags: Some(f), section_type: None,
+                        subsection: None,
+                    }) if s == ".note.gnu.property" && f == b"a"));
+                }
+                assert!(!parsed.machine_body_admitted && !parsed.instruction_semantics_lifted);
+            }
+        }
+    }
+
+    #[test]
+    fn quoted_section_names_never_strip_extra_operands_or_escapes() {
+        for args in [
+            r#""""#, r#""9name""#, r#""a b""#, r#""a""b""#, r#""a\x62""#, r#""a,b""#,
+            r#""a","z""#, r#""a","aG",@progbits,group"#, r#""a","a",@@note"#,
+            r#""a","a",note"#, r#""a","a",@%progbits"#, r#""a"+1"#,
+        ] {
+            let text = format!(".pushsection {args}");
+            let parsed = read(&text, Architecture::X86_64, &[(&text, SyntaxKind::Section)]);
+            assert!(!parsed.syntax_supported, "{text}");
+            assert_eq!(parsed.records[0].syntax, Syntax::Unsupported);
+        }
+    }
+
+    #[test]
+    fn gnu_data_or_preserves_width_and_does_not_extend_other_expressions() {
+        for arch in [Architecture::X86_64, Architecture::Aarch64, Architecture::Rv64] {
+            for (source, decimal) in [
+                (".long (0x1 | 0x2)", ".long 3"),
+                (".byte 0x80|0177, 10", ".byte 255, 10"),
+                (".2byte 0b1|0xfffe", ".2byte 65535"),
+                (".4byte (0xff00ff00|0x0f0f0f0f)", ".4byte 4279238415"),
+                (".8byte 0xffffffffffffffff | 0", ".8byte 18446744073709551615"),
+            ] {
+                let parsed = read(source, arch, &[(source, SyntaxKind::Data)]);
+                assert!(parsed.syntax_supported, "{source}: {:?}", parsed.problems);
+                assert_eq!(parsed.records[0].syntax, parse(decimal, SyntaxKind::Data, arch).unwrap());
+            }
+            for invalid in [
+                ".byte 1|256", ".short 65536|0", ".long 0x100000000|1", ".quad 0|0x10000000000000000",
+                ".long 0b|1", ".long 08|2", ".long label|2", ".long 2|1f", ".long 1|.",
+                ".long 1|-1", ".long 1|+2", ".long -1|2", ".long 1||2", ".long 1|2|3",
+                ".long ((1|2))", ".long (1)|(2)", ".long 1|", ".long |2", ".long 1|2+1",
+                ".long 1+(1|2)", ".long 1|2<<3", ".long (1|2)*8", ".long (1+2|4)",
+            ] {
+                let parsed = read(invalid, arch, &[(invalid, SyntaxKind::Data)]);
+                assert!(!parsed.syntax_supported, "{invalid}");
+                assert_eq!(parsed.records[0].syntax, Syntax::Unsupported);
+            }
+        }
+        assert!(expression("(1|2)").is_err());
+        assert!(operand("$(1|2)", Architecture::X86_64).is_err());
+    }
+
+    #[test]
     fn assembler_section_size_and_relocation_data_have_closed_typed_payloads(){
         let text=".section .note.GNU-stack,\"\",@progbits\n.size function,.-function\n.quad target@GOTPCREL+8\n";
         let p=read(text,Architecture::X86_64,&[(".section .note.GNU-stack,\"\",@progbits",SyntaxKind::Section),(".size function,.-function",SyntaxKind::Symbol),(".quad target@GOTPCREL+8",SyntaxKind::Data)]);
@@ -859,7 +933,7 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
     fn scaled_operands_preserve_unsupported_terms() {
         for source in [
             "0b*8", "1f*8", "symbol*8", "2*symbol", ".<<1", "1<<64", "1<<63", "2<<62",
-            "1U<<1", "1<<-1", "1<<", "2*08", "0x*2", "3**4", "2*8*9", "8<<3*1", "(8*1",
+            "1UU<<1", "1<<-1", "1<<", "2*08", "0x*2", "3**4", "2*8*9", "8<<3*1", "(8*1",
             "0x8000000000000000*0", "0x4000000000000000*2", "((1*2))", "1<<3<<2",
         ] {
             assert!(expression(source).is_err(), "unexpected scale {source}");
@@ -942,5 +1016,55 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
                      "a=.Llocal", "a=b@plt", "a=b+4", "a=1f", "a=$b", "a=b c", "a=\nb"] {
             assert!(bare_alias(line).is_none(), "{line}");
             assert!(parse(line, kind(line), Architecture::Rv64).is_err(), "{line}");
+        }
+    }
+
+    #[test]
+    fn gnu_scaled_literals_accept_one_adjacent_unsigned_suffix() {
+        for token in ["1U << 1", "1u*2", "0x1U*2u", "01U << 1U", "0b1u<<01", "2*1U"] {
+            assert_eq!(scaled_literal(token).unwrap(), 2, "{token}");
+        }
+        for token in ["1UU<<1", "1 U<<1", "1U<<1 u", "0bU*1", "1fU*2", "1u<<64U",
+                      "2U << 62", "0U*symbol", "1U*1U*1U", "1U<<-1", "1U*0x+1U"] {
+            assert!(scaled_literal(token).is_err(), "{token}");
+        }
+        assert!(integer("1U").is_err());
+        assert!(matches!(atom("0b"), Ok(ExprAtom::NumericLabel { .. })));
+    }
+
+    #[test]
+    fn gnu_cet_mask_preserves_the_thread_pointer_requirement() {
+        let text = "testl $(1U << 1), %fs:72";
+        let arch = Architecture::X86_64;
+        let (mut selected, mut raw, target) = fixture(text, arch, &[(text, SyntaxKind::Instruction)]);
+        let held = read_configured_assembly(text.as_bytes(), &selected, &raw, target).unwrap();
+        assert_eq!(held.required_syntax_features, [StateFeature::ThreadPointer]);
+        assert_eq!(held.problems.len(), 1);
+        assert_eq!(held.problems[0].kind, ProblemKind::UndeclaredStateFeature);
+        selected.profile.features.push(StateFeature::ThreadPointer);
+        refloor(&mut selected, &mut raw, |v| v.profile.features.push(StateFeature::ThreadPointer));
+        let result = read_configured_assembly(text.as_bytes(), &selected, &raw, target).unwrap();
+        assert!(result.syntax_supported);
+        assert_eq!(result.records[0].syntax, parse("testl $2, %fs:72", SyntaxKind::Instruction, arch).unwrap());
+        assert!(!result.instruction_semantics_lifted && !result.machine_body_admitted);
+    }
+
+    #[test]
+    fn aarch64_csel_binds_the_exact_condition_and_each_register() {
+        let text = "csel x0, x1, x0, ne";
+        let p = read(text, Architecture::Aarch64, &[(text, SyntaxKind::Instruction)]);
+        let op = &p.records[0].syntax;
+        assert!(p.syntax_supported && matches!(op, Syntax::Instruction {
+            opcode: Opcode::Aarch64(Aarch64Opcode::ConditionalSelect(Condition::NotEqual)), ..
+        }));
+        assert!(matches_aarch64_instruction(text, op));
+        for changed in ["csel x0,x1,x0,eq", "csinc x0,x1,x0,ne", "csel x0,x2,x0,ne",
+                        "csel x0,x0,x1,ne", "csel w0,w1,w0,ne", "csel x1,x1,x0,ne"] {
+            assert!(!matches_aarch64_instruction(changed, op), "{changed}");
+        }
+        for bad in ["csel x0,x1,x2", "csel x0,x1,x2,bad", "csel x0,x1,x2,ne,eq",
+                    "csel x0,x1,#0,ne", "csel x0,w1,x2,eq", "csel sp,x1,x2,ne",
+                    "csel x0,x1,sp,ne", "csel w0,w1,xzr,ne", "csel d0,d1,d2,ne"] {
+            assert!(parse(bad, SyntaxKind::Instruction, Architecture::Aarch64).is_err(), "{bad}");
         }
     }

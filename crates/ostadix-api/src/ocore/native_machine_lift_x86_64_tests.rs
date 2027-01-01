@@ -2502,3 +2502,148 @@ fn replay_pinned_stosb_observations() {
     );
     assert_eq!(report["workload_sha256"], digest);
 }
+
+#[test]
+fn cmovb_reads_only_carry_and_preserves_every_flag_and_other_register() {
+    use X86Gpr::*;
+    for (text, src, dst) in [
+        ("cmovb %rax, %rbx", Rax, Rbx),
+        ("cmovbq %r9,%r15", R9, R15),
+        ("cmovb %r10,%r10", R10, R10),
+        ("cmovb %rsp,%r11", Rsp, R11),
+    ] {
+        let (op, code) = instruction_stream(text).unwrap();
+        assert_eq!(
+            op,
+            syntax::Opcode::X86 {
+                operation: X86Opcode::MoveIfBelow,
+                width: Some(64)
+            }
+        );
+        for flags in arithmetic_flag_inputs() {
+            let mut state = Model::initialized();
+            state.gpr(dst, 0x1234_5678_9abc_def0);
+            state.gpr(src, 0xffff_ffff_0000_0010);
+            state.registers.insert(PhysicalRegister::X86Flags, flags);
+            let mut expected = state.registers.clone();
+            if flags & (1 << CF) != 0 {
+                expected.insert(
+                    PhysicalRegister::X86Gpr { name: dst },
+                    0xffff_ffff_0000_0010,
+                );
+            }
+            let mut missing = state.clone();
+            missing.flags_valid &= !(1 << CF);
+            assert!(missing
+                .execute(&code)
+                .unwrap_err()
+                .contains("undefined x86 flag"));
+            state.flags_valid = 1 << CF;
+            state.execute(&code).unwrap();
+            assert_eq!(state.registers, expected, "{text} {flags:#x}");
+            assert_eq!(state.flags_valid, 1 << CF);
+            assert!(state.memory.is_empty());
+        }
+    }
+}
+
+#[test]
+fn cmovb_rejects_wrong_condition_width_access_or_selected_operands() {
+    use super::super::native_machine_lift_dispatch::lift_instruction;
+    use X86Gpr::*;
+    for text in [
+        "cmovb",
+        "cmovb %rax",
+        "cmovb %rax,%rbx,%rcx",
+        "cmovb %eax,%ebx",
+        "cmovbq %eax,%rbx",
+        "cmovb %ax,%bx",
+        "cmovb %al,%bl",
+        "cmovbl %rax,%rbx",
+        "cmovb %rip,%rax",
+        "cmovb %xmm0,%rax",
+        "cmovb %rax,%rsp",
+        "cmovb $4,%rax",
+        "cmovb (%rdi),%rax",
+        "cmovb %rax,(%rbx)",
+        "cmovb %fs:48,%rax",
+        "cmovb foo(%rip),%rax",
+        "cmovbe %rax,%rbx",
+        "cmovae %rax,%rbx",
+        "cmov %rax,%rbx",
+        "lock cmovb %rax,%rbx",
+    ] {
+        assert!(single_instruction(text).is_err(), "{text}");
+    }
+    let op = X86Opcode::MoveIfBelow;
+    let pair = [reg(Rax, 64, 0), reg(Rbx, 64, 0)];
+    for (edited, width, text) in [
+        (op, None, "cmovb"),
+        (op, Some(32), "cmovbq"),
+        (op, Some(64), "cmovbe"),
+        (op, Some(64), "movq"),
+        (X86Opcode::Move, Some(64), "cmovb"),
+        (X86Opcode::Move, Some(64), "CMOVB"),
+        (op, Some(64), "cmovb %rbx,%rax"),
+    ] {
+        assert!(lift(edited, width, text, &pair).is_err());
+    }
+    for bad in [
+        reg(Rax, 64, 1),
+        reg(Rax, 32, 0),
+        imm(0),
+        mem(0, Some(Rdi), None, 1),
+    ] {
+        assert!(lift(op, Some(64), "cmovb", &[bad, reg(Rbx, 64, 0)]).is_err());
+    }
+    let p = profile();
+    let mut parsed = single_instruction("cmovb %rax,%rbx").unwrap();
+    let syntax::Syntax::Instruction { operands, .. } = &mut parsed.records[0].syntax else {
+        panic!()
+    };
+    operands.swap(0, 1);
+    let mut ids = LiftIds::new(0, 1);
+    let mut code = Vec::new();
+    let mut b = BlockLifter::new(&p, 0, 0, &mut ids, &mut code);
+    assert!(lift_instruction(&parsed, 0, &mut b).is_err());
+    assert!(code.is_empty());
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "linux", not(miri)))]
+#[test]
+fn native_cmovb_after_unsigned_compare_matches_lifted_value_and_flags() {
+    let (_, code) = instruction_stream("cmovb %rax,%rcx").unwrap();
+    let values = [0, 1, 255, 256, 1u64 << 32, 1 << 63, u64::MAX];
+    for src in values {
+        for dst in values {
+            let (before, after, result): (u64, u64, u64);
+            // SAFETY: fixed register-only operations with balanced flag snapshots.
+            unsafe {
+                std::arch::asm!(
+                    "cmp rax, rcx",
+                    "pushfq", "pop {before}",
+                    "cmovb rcx, rax",
+                    "pushfq", "pop {after}",
+                    before = out(reg) before, after = out(reg) after,
+                    in("rax") src, inout("rcx") dst => result,
+                );
+            }
+            let mut state = Model::initialized();
+            state.gpr(X86Gpr::Rax, src.into());
+            state.gpr(X86Gpr::Rcx, dst.into());
+            state
+                .registers
+                .insert(PhysicalRegister::X86Flags, u128::from(before) & FLAGS);
+            state.execute(&code).unwrap();
+            assert_eq!(result, src.min(dst));
+            assert_eq!(
+                state.register(dividend_word(X86Gpr::Rcx, 64)).unwrap(),
+                u128::from(result)
+            );
+            assert_eq!(
+                (state.flags(), state.flags_valid),
+                (u128::from(after) & FLAGS, FLAGS)
+            );
+        }
+    }
+}

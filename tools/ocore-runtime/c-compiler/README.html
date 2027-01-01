@@ -608,6 +608,34 @@ now parse. A parsed register rule records where a value was saved.
 It does not implement unwinding. Machine-unit construction still refuses
 stateful rules it cannot verify. Restoring a saved stack, return address
 and continuation requires its own supported path.</p>
+<h3>Replay the conditional register choices in glibc</h3>
+<p>The <a href="../validation/glibc-jump-select-20270101.json">instruction checks</a>
+cover the x86-64 <code>cmovb</code> register form and AArch64 <code>csel</code>. They also
+check quoted section names and constant expressions against GNU tools.
+The same 1,680 records now have 47 syntax problems. The x86-64 register
+test ran on hardware. The AArch64 guest exercised 45 forms with 256
+inputs each under QEMU user mode. Neither test executed a whole jump.</p>
+<p>To compare lifted AArch64 register operations with those observations,
+keep the trusted assembly capture, source tree and tools from the previous
+steps. Use x86-64 Linux, AArch64 GNU <code>ld.bfd</code> beside the captured assembler
+and the matching <code>qemu-aarch64</code> with Cortex-A53 support. Use a fresh
+directory. The producer prints the report digest as its last field.</p>
+<pre><code class="language-sh">set -euo pipefail
+run=&quot;$RUN/glibc-csel&quot;
+python3 -IB tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py \
+  --jump-asm &quot;$RUN/glibc-jump-asm/jump-asm.json&quot; --output &quot;$run&quot; \
+  | tee &quot;$RUN/glibc-csel.log&quot;
+export OCORE_AARCH64_CSEL_REPORT=&quot;$run/report.json&quot;
+OCORE_AARCH64_CSEL_REPORT_SHA256=$(awk &#39;$1 == &quot;OBSERVED&quot; {print $NF}&#39; &quot;$RUN/glibc-csel.log&quot;)
+export OCORE_AARCH64_CSEL_REPORT_SHA256
+case_name=ocore::native_machine_lift_aarch64::tests::csel_oracle::replay_pinned_aarch64_csel_observations
+cargo test --locked -p ostadix-api --lib -- --ignored --exact &quot;$case_name&quot; \
+  --format pretty | tee &quot;$RUN/glibc-csel-replay.log&quot;
+grep -Fx &quot;test $case_name ... ok&quot; &quot;$RUN/glibc-csel-replay.log&quot;
+</code></pre>
+<p>The Rust test compares the saved guest state with the lifted operations.
+It rechecks the selected bytes and report pins. Stack restoration, pointer
+guards, the final branch and O-core code generation remain separate gates.</p>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

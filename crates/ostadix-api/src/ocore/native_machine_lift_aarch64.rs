@@ -570,15 +570,24 @@ pub(super) fn lower_aarch64(
             write(b, &operands[0], x, true)?;
             Ok(LiftFlow::Continue)
         }
-        ConditionalSelectIncrement(c) if m == "csinc" && operands.len() == 3 => {
+        ConditionalSelect(c) | ConditionalSelectIncrement(c) => {
+            let increment = matches!(operation, ConditionalSelectIncrement(_));
+            let expected = if increment { "csinc" } else { "csel" };
+            if m != expected || operands.len() != 3 {
+                return Err(b.fail("A64 conditional select requires its own mnemonic and three operands"));
+            }
             let bits = width(b, &operands[0], false)?;
             if width(b, &operands[1], false)? != bits || width(b, &operands[2], false)? != bits {
-                return Err(b.fail("A64 CSINC register widths differ"));
+                return Err(b.fail("A64 conditional select register widths differ"));
             }
             let yes = value(b, &operands[1], bits, false)?;
             let other = value(b, &operands[2], bits, false)?;
-            let one = b.constant(bits, 1)?;
-            let no = b.binary(BinaryKind::WrappingAdd, other, one)?;
+            let no = if increment {
+                let one = b.constant(bits, 1)?;
+                b.binary(BinaryKind::WrappingAdd, other, one)?
+            } else {
+                other
+            };
             let predicate = condition(b, &c)?;
             let mask = b.cast(predicate, bits, ExtensionKind::SignExtend)?;
             let delta = b.binary(BinaryKind::Xor, yes, no)?;

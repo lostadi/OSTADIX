@@ -34,7 +34,7 @@ const INVALID: [&str; 6] = [
     "adds x0,x5,x1,lsl 1,lsr 2",
 ];
 
-fn identity(raw: &[u8]) -> ArtifactIdentity {
+pub(super) fn identity(raw: &[u8]) -> ArtifactIdentity {
     ArtifactIdentity {
         bytes: raw.len() as u64,
         sha256: hex::encode(Sha256::digest(raw)),
@@ -202,10 +202,14 @@ fn observations(path: &Path, sha: &str) -> (String, Vec<u8>) {
 }
 
 fn parse(source: &[u8]) -> syntax::ParsedAssembly {
+    parse_fixture(source, "authored-aarch64-shift")
+}
+
+pub(super) fn parse_fixture(source: &[u8], id: &str) -> syntax::ParsedAssembly {
     let witness = SourceWitness {
         format: SOURCE_FORMAT.into(),
         input_form: MachineInputForm::ConfiguredAssemblyText,
-        unit_id: "authored-aarch64-shift".into(),
+        unit_id: id.into(),
         files: vec![SourceFile {
             id: 1,
             logical_path: "fixture.s".into(),
@@ -234,7 +238,7 @@ fn parse(source: &[u8]) -> syntax::ParsedAssembly {
     parsed
 }
 
-fn lift(parsed: &syntax::ParsedAssembly, index: usize) -> R<Vec<MachineInstruction>> {
+pub(super) fn lift(parsed: &syntax::ParsedAssembly, index: usize) -> R<Vec<MachineInstruction>> {
     let item = parsed.records[index].required.id;
     let mut ids = LiftIds::new(1, 1);
     let mut ops = vec![];

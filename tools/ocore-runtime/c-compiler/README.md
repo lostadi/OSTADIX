@@ -748,6 +748,40 @@ It does not implement unwinding. Machine-unit construction still refuses
 stateful rules it cannot verify. Restoring a saved stack, return address
 and continuation requires its own supported path.
 
+### Replay the conditional register choices in glibc
+
+The [instruction checks](../validation/glibc-jump-select-20270101.json)
+cover the x86-64 `cmovb` register form and AArch64 `csel`. They also
+check quoted section names and constant expressions against GNU tools.
+The same 1,680 records now have 47 syntax problems. The x86-64 register
+test ran on hardware. The AArch64 guest exercised 45 forms with 256
+inputs each under QEMU user mode. Neither test executed a whole jump.
+
+To compare lifted AArch64 register operations with those observations,
+keep the trusted assembly capture, source tree and tools from the previous
+steps. Use x86-64 Linux, AArch64 GNU `ld.bfd` beside the captured assembler
+and the matching `qemu-aarch64` with Cortex-A53 support. Use a fresh
+directory. The producer prints the report digest as its last field.
+
+```sh
+set -euo pipefail
+run="$RUN/glibc-csel"
+python3 -IB tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py \
+  --jump-asm "$RUN/glibc-jump-asm/jump-asm.json" --output "$run" \
+  | tee "$RUN/glibc-csel.log"
+export OCORE_AARCH64_CSEL_REPORT="$run/report.json"
+OCORE_AARCH64_CSEL_REPORT_SHA256=$(awk '$1 == "OBSERVED" {print $NF}' "$RUN/glibc-csel.log")
+export OCORE_AARCH64_CSEL_REPORT_SHA256
+case_name=ocore::native_machine_lift_aarch64::tests::csel_oracle::replay_pinned_aarch64_csel_observations
+cargo test --locked -p ostadix-api --lib -- --ignored --exact "$case_name" \
+  --format pretty | tee "$RUN/glibc-csel-replay.log"
+grep -Fx "test $case_name ... ok" "$RUN/glibc-csel-replay.log"
+```
+
+The Rust test compares the saved guest state with the lifted operations.
+It rechecks the selected bytes and report pins. Stack restoration, pointer
+guards, the final branch and O-core code generation remain separate gates.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with

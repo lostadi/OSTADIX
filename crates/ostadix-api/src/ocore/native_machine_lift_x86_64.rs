@@ -495,6 +495,19 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
     {
         return reject(b, "division opcode, count or width differs from spelling");
     }
+    if operation == X86Opcode::MoveIfBelow || syntax::x86_cmov_spelling(mnemonic) {
+        if operation != X86Opcode::MoveIfBelow || selected_width != Some(64)
+            || !matches!(mnemonic, "cmovb" | "cmovbq")
+        {
+            return reject(b, "CMOVB spelling differs from selected condition or width");
+        }
+        if spelling != mnemonic && !syntax::matches_x86_instruction(spelling, &syntax::Syntax::Instruction {
+            opcode: syntax::Opcode::X86 { operation, width: selected_width },
+            operands: operands.to_vec(),
+        }) {
+            return reject(b, "CMOVB operands differ from supplied text");
+        }
+    }
     if let Some(c) = syntax::x86_set_condition(mnemonic) {
         if operation != X86Opcode::SetCondition(c) || selected_width != Some(8) {
             return reject(b, "SETcc spelling differs from selected condition or width");
@@ -563,6 +576,19 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
         ConditionalJump(c) => {
             let target = direct_target(operands, b)?;
             return Ok(LiftFlow::Branch { condition: condition(c, b)?, target });
+        }
+        MoveIfBelow => {
+            let (src, dst) = syntax::x86_cmovb_registers(operands).map_err(|why| b.fail(why))?;
+            // Select the source exactly when CF is one. Both register inputs
+            // precede the sole write, including when they name the same GPR.
+            let carry = condition(Condition::Below, b)?;
+            let take = b.cast(carry, 64, ExtensionKind::SignExtend)?;
+            let source = b.read_register(src)?;
+            let old = b.read_register(dst)?;
+            let delta = b.binary(BinaryKind::Xor, source, old)?;
+            let selected = b.binary(BinaryKind::And, delta, take)?;
+            let value = b.binary(BinaryKind::Xor, old, selected)?;
+            b.write_register(dst, value, WriteMode::WholeStorage)?;
         }
         SetCondition(c) => {
             let [operand] = operands else { return reject(b, "SETcc requires one destination"); };

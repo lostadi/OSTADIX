@@ -48,6 +48,11 @@ fn lift(
     match (b.profile().architecture,*opcode) {
         (Architecture::X86_64,Opcode::X86 {operation,width}) => {
             use super::native_machine_asm_reader::{self as asm, X86Opcode};
+            if (operation == X86Opcode::MoveIfBelow || asm::x86_cmov_spelling(spelling))
+                && !asm::matches_x86_instruction(text, &record.syntax)
+            {
+                return Err(b.fail("conditional move differs from selected instruction"));
+            }
             if operation == X86Opcode::RepeatStoreByte || spelling == "rep" {
                 if !whole || !asm::matches_x86_instruction(text, &record.syntax) {
                     return Err(b.fail("REP STOSB requires exact reconstructed DF-clear frame syntax"));
@@ -80,8 +85,17 @@ fn lift(
             }
             super::native_machine_lift_x86_64::lower_x86(operation,width,spelling,operands,b)
         }
-        (Architecture::Aarch64,Opcode::Aarch64(operation))=>
-            super::native_machine_lift_aarch64::lower_aarch64(operation,spelling,operands,b),
+        (Architecture::Aarch64,Opcode::Aarch64(operation)) => {
+            use super::native_machine_asm_reader::{self as asm, Aarch64Opcode::*};
+            // The condition is part of the typed operation and is absent
+            // from the three register operands. Bind it to the source too.
+            if matches!(operation, ConditionalSelect(_) | ConditionalSelectIncrement(_))
+                && !asm::matches_aarch64_instruction(text, &record.syntax)
+            {
+                return Err(b.fail("A64 conditional select differs from the selected instruction"));
+            }
+            super::native_machine_lift_aarch64::lower_aarch64(operation,spelling,operands,b)
+        }
         (Architecture::Rv64,Opcode::Riscv(operation))=>
             super::native_machine_lift_rv64::lower_rv64(operation,spelling,operands,b),
         _=>Err(b.fail("instruction opcode bank differs from selected canonical architecture")),

@@ -209,6 +209,8 @@ pub enum X86Opcode {
     Nop,
     ConditionalJump(Condition),
     SetCondition(Condition),
+    /// CMOVB (CF set) with two 64-bit GPRs only.
+    MoveIfBelow,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Aarch64Opcode {
@@ -234,6 +236,7 @@ pub enum Aarch64Opcode {
     TestBranchNonzero,
     Nop,
     ConditionalBranch(Condition),
+    ConditionalSelect(Condition),
     ConditionalSelectIncrement(Condition),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,6 +357,8 @@ pub enum Directive {
     Section {
         kind: SectionKind,
         name: Option<String>,
+        /// Preserve the spelling for separate effective-attribute checks.
+        quoted_name: bool,
         flags: Option<Vec<u8>>,
         section_type: Option<SectionType>,
         subsection: Option<u64>,
@@ -871,6 +876,13 @@ fn scaled_literal(text: &str) -> Result<i128, String> {
         let token = token.trim();
         if !token.as_bytes().first().is_some_and(u8::is_ascii_digit) {
             return Err("scaled operand requires unsigned integer literals".into());
+        }
+        // GCC's preprocessed masks use GNU's unsigned suffix, as in
+        // (1U << 1). Keep it adjacent to the literal. Do not accept a
+        // whitespace-separated name or change standalone label parsing.
+        let token = token.strip_suffix(['U', 'u']).unwrap_or(token);
+        if token.ends_with(char::is_whitespace) {
+            return Err("detached unsigned suffix in scaled operand".into());
         }
         i64::try_from(integer(token)?).map_err(|_| "scaled operand exceeds signed 64 bits".into())
     };
@@ -1475,6 +1487,23 @@ fn x86_condition(s: &str) -> Option<Condition> {
         _ => return None,
     })
 }
+pub(super) fn x86_cmov_spelling(mnemonic: &str) -> bool {
+    mnemonic.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cmov"))
+}
+
+pub(super) fn x86_cmovb_registers(operands: &[Operand]) -> Result<(RegisterView, RegisterView), &'static str> {
+    let [Operand::Register(src), Operand::Register(dst)] = operands else {
+        // A memory source is accessed even if CF is clear.
+        return Err("CMOVB requires two registers");
+    };
+    let gpr = |v: RegisterView| v.bits == 64 && v.low_bit == 0
+        && matches!(v.register, PhysicalRegister::X86Gpr { .. });
+    if !gpr(*src) || !gpr(*dst) || matches!(dst.register, PhysicalRegister::X86Gpr { name: X86Gpr::Rsp }) {
+        return Err("CMOVB requires 64-bit GPRs and a non-stack-pointer destination");
+    }
+    Ok((*src, *dst))
+}
+
 pub(super) fn x86_set_condition(m: &str) -> Option<Condition> {
     // SETB and SETL name conditions, not byte/long suffixes.
     m.strip_prefix("set").and_then(x86_condition)
@@ -1608,6 +1637,10 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
         Architecture::X86_64 => {
             if let Some((operation, width, count)) = x86_division_opcode(m) {
                 return Some((Opcode::X86 { operation, width }, count, count));
+            }
+            // The b in CMOVB is the condition, not an operand-size suffix.
+            if matches!(m, "cmovb" | "cmovbq") {
+                return Some((Opcode::X86 { operation: X86Opcode::MoveIfBelow, width: Some(64) }, 2, 2));
             }
             if let Some(c) = x86_set_condition(m) {
                 return Some((
@@ -1906,8 +1939,35 @@ fn name(s: &str) -> Result<String, String> {
         Err("expected assembler symbol".into())
     }
 }
+/// A single GNU bitwise OR of two unsigned literals in a fixed-width data
+/// field. Accept at most one outer pair of parentheses. Mixed operators are
+/// outside this grammar, so no grouping or precedence can be lost.
+fn data_expression(s: &str, bytes: u8) -> Result<Expression, String> {
+    if !s.contains('|') {
+        return expression(s);
+    }
+    let inner = s.strip_prefix('(').and_then(|s| s.strip_suffix(')')).unwrap_or(s);
+    let (lhs, rhs) = inner.split_once('|').ok_or("expected bitwise OR")?;
+    let literal = |arg: &str| -> Result<u64, String> {
+        let arg = arg.trim();
+        if !arg.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            return Err("data OR requires two unsigned integer literals".into());
+        }
+        unsigned(arg)
+    };
+    let value = literal(lhs)? | literal(rhs)?;
+    let bits = u32::from(bytes) * 8;
+    if !matches!(bytes, 1 | 2 | 4 | 8) || i128::from(value) >= 1i128 << bits {
+        return Err("data OR exceeds its element width".into());
+    }
+    Ok(Expression { first: ExprAtom::Integer(i128::from(value)), rest: vec![] })
+}
+
 fn section_name(s: &str) -> Result<String, String> {
     let s = s.trim();
+    // Only quote a single simple name. GNU section-name escape handling
+    // differs from the byte-string directives and is not inferred here.
+    let s = s.strip_prefix('"').and_then(|s| s.strip_suffix('"')).unwrap_or(s);
     if !s.is_empty()
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_.$-".contains(&b))
@@ -2134,6 +2194,7 @@ fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> 
                     _ => SectionKind::Previous,
                 },
                 name: None,
+                quoted_name: false,
                 flags: None,
                 section_type: None,
                 subsection: p.first().map(|s| unsigned(s)).transpose()?,
@@ -2143,8 +2204,15 @@ fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> 
             if p.is_empty() || p.len() > 3 {
                 return Err("unsupported section/group arguments".into());
             }
+            // The quoted profile excludes grouped, merged, linked and
+            // target-specific flags. Keep an omitted section type absent.
+            if p[0].starts_with('"')
+                && !matches!(p.get(1).copied(), None | Some("\"\"" | "\"a\"" | "\"aw\"" | "\"ax\""))
+            {
+                return Err("unsupported quoted section flags".into());
+            }
             let section_type = if p.len() == 3 {
-                Some(match p[2].trim_start_matches(['@', '%']) {
+                Some(match p[2].strip_prefix(['@', '%']).ok_or("missing section type prefix")? {
                     "progbits" => SectionType::Progbits,
                     "nobits" => SectionType::Nobits,
                     "note" => SectionType::Note,
@@ -2160,6 +2228,7 @@ fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> 
                     SectionKind::Push
                 },
                 name: Some(section_name(p[0])?),
+                quoted_name: p[0].starts_with('"'),
                 flags: if p.len() > 1 {
                     Some(string_bytes(p[1])?)
                 } else {
@@ -2231,14 +2300,15 @@ fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> 
             if p.is_empty() {
                 return Err("empty data directive".into());
             }
+            let element_bytes = match m {
+                ".quad" | ".8byte" => 8,
+                ".long" | ".4byte" => 4,
+                ".short" | ".2byte" => 2,
+                _ => 1,
+            };
             Ok(Directive::Integers {
-                element_bytes: match m {
-                    ".quad" | ".8byte" => 8,
-                    ".long" | ".4byte" => 4,
-                    ".short" | ".2byte" => 2,
-                    _ => 1,
-                },
-                values: p.iter().map(|s| expression(s)).collect::<Result<_, _>>()?,
+                element_bytes,
+                values: p.iter().map(|s| data_expression(s, element_bytes)).collect::<Result<_, _>>()?,
             })
         }
         ".zero" | ".space" => {
@@ -2312,6 +2382,12 @@ fn instruction_operands(
         .map(|s| operand(s, a))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| (ProblemKind::Operand, e))
+}
+
+pub(super) fn matches_aarch64_instruction(text: &str, expected: &Syntax) -> bool {
+    text.bytes().all(|b| b == b' ' || b == b'\t' || b.is_ascii_graphic())
+        && parse(text, SyntaxKind::Instruction, Architecture::Aarch64)
+            .is_ok_and(|actual| &actual == expected)
 }
 
 pub(super) fn matches_x86_instruction(text: &str, expected: &Syntax) -> bool {
@@ -2419,12 +2495,17 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
         }
     }
     // The last operand selects a condition, never a symbol reference.
-    let ((opcode, min, max), args) = if a == Architecture::Aarch64 && m == "csinc" {
+    let ((opcode, min, max), args) = if a == Architecture::Aarch64 && matches!(m, "csinc" | "csel") {
         let (registers, suffix) = args.rsplit_once(',')
-            .ok_or_else(|| (ProblemKind::Operand, "missing CSINC condition".into()))?;
+            .ok_or_else(|| (ProblemKind::Operand, format!("missing {m} condition")))?;
         let condition = aarch64_condition(suffix.trim())
-            .ok_or_else(|| (ProblemKind::Operand, "missing or unsupported CSINC condition".into()))?;
-        ((Opcode::Aarch64(Aarch64Opcode::ConditionalSelectIncrement(condition)), 3, 3), registers)
+            .ok_or_else(|| (ProblemKind::Operand, format!("missing or unsupported {m} condition")))?;
+        let operation = if m == "csel" {
+            Aarch64Opcode::ConditionalSelect(condition)
+        } else {
+            Aarch64Opcode::ConditionalSelectIncrement(condition)
+        };
+        ((Opcode::Aarch64(operation), 3, 3), registers)
     } else {
         (opcode(m, a).ok_or_else(|| {
             (
@@ -2434,6 +2515,20 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
         })?, args)
     };
     let operands = instruction_operands(args, a, min, max)?;
+    if matches!(opcode, Opcode::Aarch64(Aarch64Opcode::ConditionalSelect(_))) {
+        let mut width = None;
+        for operand in &operands {
+            let bits = match operand {
+                Operand::Register(RegisterView {
+                    register: PhysicalRegister::Aarch64Gpr { index: 0..=30 }, low_bit: 0, bits,
+                }) | Operand::ZeroRegister { bits } if matches!(bits, 32 | 64) => *bits,
+                _ => return Err((ProblemKind::Operand, "CSEL requires W/X registers or ZR".into())),
+            };
+            if width.replace(bits).is_some_and(|previous| previous != bits) {
+                return Err((ProblemKind::Operand, "CSEL register widths differ".into()));
+            }
+        }
+    }
     // The shared lookup folds case, but GNU as requires lower-case RV64
     // register names. Do not fold or constrain the case of a branch label.
     if let Opcode::Riscv(op) = opcode {
@@ -2449,6 +2544,9 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
         {
             return Err((ProblemKind::Operand, format!("{m} requires {count} RV64 integer register operand(s)")));
         }
+    }
+    if matches!(opcode, Opcode::X86 { operation: X86Opcode::MoveIfBelow, .. }) {
+        x86_cmovb_registers(&operands).map_err(|why| (ProblemKind::Operand, why.into()))?;
     }
     if matches!(opcode, Opcode::X86 { operation: X86Opcode::SetCondition(_), .. })
         && !matches!(operands.as_slice(),

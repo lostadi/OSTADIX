@@ -668,6 +668,15 @@ fn shifted_writes(
     bits: u16,
     read: impl Fn(u8) -> u128,
 ) -> (Option<(u8, u128)>, Option<u128>) {
+    scalar_writes(ops, bits, read, None)
+}
+
+fn scalar_writes(
+    ops: &[MachineInstruction],
+    bits: u16,
+    read: impl Fn(u8) -> u128,
+    nzcv: Option<u8>,
+) -> (Option<(u8, u128)>, Option<u128>) {
     use std::collections::BTreeMap;
     let mut values: BTreeMap<usize, (u16, u128)> = BTreeMap::new();
     let mut result = None;
@@ -676,6 +685,11 @@ fn shifted_writes(
         let raw = match &op.operation {
             MachineOperation::Constant { little_endian } => {
                 little_endian.iter().rev().fold(0u128, |n, &b| (n << 8) | u128::from(b))
+            }
+            MachineOperation::ReadFlags { .. } => {
+                assert!(flag_read(op));
+                assert!(flags.is_none());
+                u128::from(nzcv.expect("unexpected NZCV read"))
             }
             MachineOperation::ReadRegister { view } => {
                 assert_eq!(view.bits, bits);
@@ -751,6 +765,9 @@ fn shifted_result(ops: &[MachineInstruction], bits: u16, x: u128, y: u128) -> (u
 #[path = "native_machine_lift_aarch64_oracle.rs"]
 mod shift_oracle;
 
+#[path = "native_machine_lift_aarch64_csel_oracle.rs"]
+mod csel_oracle;
+
 #[test]
 fn shifted_register_results_and_nzcv_match_wide_arithmetic_at_every_amount() {
     use syntax::{Aarch64Opcode::*, ShiftKind::*};
@@ -789,4 +806,48 @@ fn shifted_register_results_and_nzcv_match_wide_arithmetic_at_every_amount() {
             }
         }
     }
+}
+
+#[test]
+fn csel_uses_original_sources_including_an_aliased_destination_for_all_flags() {
+    use syntax::Aarch64Opcode::ConditionalSelect;
+    use syntax::Condition::*;
+    for flags in 0u8..16 {
+        let n = flags & 8 != 0;
+        let z = flags & 4 != 0;
+        let c = flags & 2 != 0;
+        let v = flags & 1 != 0;
+        for (predicate, yes) in [
+            (Equal, z), (NotEqual, !z), (Above, c && !z), (AboveEqual, c),
+            (Below, !c), (BelowEqual, !c || z), (Greater, !z && n == v),
+            (GreaterEqual, n == v), (Less, n != v), (LessEqual, z || n != v),
+            (Overflow, v), (NoOverflow, !v), (Sign, n), (NoSign, !n),
+        ] {
+            for bits in [32, 64] {
+                let original = [0x8000_0000_0000_0001, 0xfedc_ba98_7654_3210];
+                let args = [reg(0, bits), reg(1, bits), reg(0, bits)];
+                let (_, ops) = success(ConditionalSelect(predicate), "csel", &args);
+                assert_eq!(ops.iter().filter(|op| flag_read(op)).count(), 1);
+                let observed = scalar_writes(&ops, bits, |r| original[r as usize], Some(flags));
+                assert_eq!(observed, (Some((0, original[usize::from(yes)] & mask(bits))), None));
+            }
+        }
+    }
+}
+
+#[test]
+fn csel_zero_register_and_refusals_are_distinct_from_csinc() {
+    use syntax::{Aarch64Opcode::*, Condition::NotEqual, Operand::ZeroRegister};
+    let op = ConditionalSelect(NotEqual);
+    let zero = ZeroRegister { bits: 64 };
+    let args = [reg(0, 64), reg(1, 64), zero.clone()];
+    let (_, ops) = success(op, "csel", &args);
+    assert_eq!(scalar_writes(&ops, 64, |_| 17, Some(4)), (Some((0, 0)), None));
+    let (_, discarded) = success(op, "csel", &[zero, reg(1, 64), reg(0, 64)]);
+    assert_eq!(scalar_writes(&discarded, 64, |_| 17, Some(0)), (None, None));
+    refusal(op, "csinc", &args, "mnemonic");
+    refusal(ConditionalSelectIncrement(NotEqual), "csel", &args, "mnemonic");
+    refusal(op, "csel", &args[..2], "mnemonic");
+    refusal(op, "csel", &[reg(0, 64), reg(1, 32), reg(2, 64)], "widths differ");
+    refusal(op, "csel", &[reg(0, 64), reg(1, 64), syntax::Operand::Register(sp())], "W/X");
 }
