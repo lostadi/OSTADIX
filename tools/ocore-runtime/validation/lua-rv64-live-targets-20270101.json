@@ -1,0 +1,490 @@
+{
+  "schema": "ostadix.lua-rv64-live-targets/v1",
+  "date": "2027-01-01",
+  "status": "HOSTED_MATCH",
+  "scope": "RV64GC LP64D Linux under QEMU user. The observer replaces pthread cleanup. No signal or stack failure call is expected. This check does not establish general cleanup or live frame validity.",
+  "command": "o lua-handlers with --require-rewind, --rv64-jumps, --jump-asm and the paired RV64 save and restore selections. Use the same arguments with MCP o_cli.",
+  "reports_sha256": {
+    "cli": "889f532297e5260fa1c857cc1f1cf7773d207f0ca78c7690c539e127c98c9135",
+    "mcp": "282de2ff0c1a83debcb4677f67f279c0918ba70a61f3c2e1d502110e84375324"
+  },
+  "inputs": {
+    "lua_report": {
+      "bytes": 2590341,
+      "sha256": "18c363a946ab64b5a4b3888c51f07539259e480a126fab9014255c4038de5c1a"
+    },
+    "originals": {
+      "sigjmp": {
+        "gcc": {
+          "bytes": 10336,
+          "sha256": "3200f020a8dd4ed228e3959f7c257df68b3b54a5525d737a20a7f41e7316c243"
+        },
+        "clang": {
+          "bytes": 7544,
+          "sha256": "3ce05222d5f095520267d9b471f61631f345f60eb12c298c114b8e913912a018"
+        },
+        "owned": {
+          "bytes": 1672,
+          "sha256": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+        },
+        "consumed_llvm": {
+          "bytes": 13006,
+          "sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8"
+        },
+        "source": {
+          "bytes": 1195,
+          "sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b"
+        },
+        "claimed_module": {
+          "bytes": 28949,
+          "sha256": "2a89af41f1000910115b1a2e67f25579ef0319365269b026d18061ae51d429bb"
+        }
+      },
+      "longjmp": {
+        "gcc": {
+          "bytes": 10424,
+          "sha256": "5cc6b95763bd6204036595d0a42e1b46e922d125ea10419a4eb827f5a1182a74"
+        },
+        "clang": {
+          "bytes": 7600,
+          "sha256": "2c75df76cd4a200c2821a8dce43e57ad3bee345bf16f55ab25b47ff76cd0a0f6"
+        },
+        "owned": {
+          "bytes": 1872,
+          "sha256": "ae95ab094222803371cd7d9beb762f7ce4ae5174399e699655d9829d14f6b973"
+        },
+        "consumed_llvm": {
+          "bytes": 16735,
+          "sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995"
+        },
+        "source": {
+          "bytes": 1828,
+          "sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9"
+        },
+        "claimed_module": {
+          "bytes": 43423,
+          "sha256": "37bbbf2acba70e308d9e745c5f3258b819b2ec0307f04b7ea26f429078ca58af"
+        }
+      },
+      "setjmp": {
+        "original_source": {
+          "bytes": 2099,
+          "sha256": "ac7109ff7bb2c30f096ca17b5f4d269b66d399e2b9a4a5514f69fe50e1bfe2a2"
+        },
+        "preprocessed": {
+          "bytes": 6354,
+          "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+        },
+        "object": {
+          "bytes": 6680,
+          "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+        }
+      },
+      "__longjmp": {
+        "original_source": {
+          "bytes": 1767,
+          "sha256": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542"
+        },
+        "preprocessed": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "object": {
+          "bytes": 5672,
+          "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+        }
+      },
+      "jmp-unwind": {
+        "gcc": {
+          "bytes": 9840,
+          "sha256": "2f1b61b0f2017e852842796b5491b60855ae9b6f4a40ce1db77e1a96bec29881"
+        },
+        "clang": {
+          "bytes": 6576,
+          "sha256": "c2c4e57a4d78d37a05edcfd7a54db4208ee24226ba682eb36704c191effdf03a"
+        },
+        "owned": {
+          "bytes": 1360,
+          "sha256": "d74b6636b3bca0a91043d4fb93fe99befc8dad0ed4209b2d9a7a80b02bd4eb66"
+        },
+        "source": {
+          "bytes": 1048,
+          "sha256": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63"
+        },
+        "consumed_llvm": {
+          "bytes": 11941,
+          "sha256": "d2d115ccce53f8afccc61fc2bf8b2fc3008332e4e3730f2a87af78fd9dadf47e"
+        },
+        "claimed_module": {
+          "bytes": 24589,
+          "sha256": "f65ca0cb658c9a6473b861a7fda4eb5c582ba7fb6d24e8b8b340e8a8abdea6c6"
+        }
+      }
+    },
+    "historical_glibc_compiler": {
+      "bytes": 44570352,
+      "sha256": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f"
+    },
+    "producer_scope": "Reused original C objects. Producer digest and size checked against lua-rv64-jumps-20270101.json. No fresh compile of those glibc objects in this comparison.",
+    "selection": {
+      "save": {
+        "bytes": 1706,
+        "sha256": "d826b3dfc1db9c471bff4652a7b246f973c2cbd4a855db02911f84c321c23194"
+      },
+      "restore": {
+        "bytes": 1447,
+        "sha256": "df29253bbbe288d6a0cabbf328a6f8b2f3d6f4d2f3f3ea97939a0991c6723fc3"
+      }
+    },
+    "implementation_sha256": {
+      "check_lua_handlers.py": "8d029f8e2edf1afe235aa07c9604dc654d92b764d2902c109e0ceb711d3b6958",
+      "lua_handler_observer.c": "3120124e6df5a31dbb136e8bd7a02117208e0d1a552b1c71ff17f348186e4ad4",
+      "rv64_handler_jumps.py": "8fc841e03d287056f82e5c2188bd683587deb05670e6ff029a62f15bbca3ac7c",
+      "rv64_handler_links.py": "5dd7f6297729e7e2a5f6398e789aed62655ad4424f8af07bc150949ae029e1aa",
+      "rv64_handler_observer.c": "7d840db9d6becb9a63faf25b5f5478a47f3bbc0a11dfba75bcc513f26185bb2d",
+      "test_rv64_handler_jumps.py": "3f826d0491c818078066133829fa472df988e291797c72bccdfab4e86565989b"
+    },
+    "tools": {
+      "rv64_sigjmp_compare.py": {
+        "bytes": 30462,
+        "sha256": "e52aa6363a90370aedd4efb1a7f22e460b74b672724843429fe04770363903bb"
+      },
+      "rv64_longjmp_compare.S": {
+        "bytes": 2892,
+        "sha256": "bf528de4ae2108e2cbd257da19fe293d05fecffde02ae7ade547e9d2e1917a2b"
+      },
+      "rv64_setjmp_oracle.py": {
+        "bytes": 17502,
+        "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+      },
+      "check_cross_errno_inputs.py": {
+        "bytes": 16964,
+        "sha256": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1"
+      },
+      "probe_glibc_jumps.py": {
+        "bytes": 109311,
+        "sha256": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40"
+      },
+      "probe_glibc_jump_asm.py": {
+        "bytes": 29215,
+        "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+      },
+      "check_glibc_jumps.py": {
+        "bytes": 28788,
+        "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+      },
+      "rv64_longjmp_oracle.py": {
+        "bytes": 11823,
+        "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+      },
+      "glibc-jump.lock.json": {
+        "bytes": 5441,
+        "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+      },
+      "rv64_longjmp_compare.py": {
+        "bytes": 20952,
+        "sha256": "a850f45658d867353e50bde3241873cf6ad56d0daeea92c2c7b8ebdf112b6094"
+      },
+      "rv64_restore_edge.py": {
+        "bytes": 21850,
+        "sha256": "1d80dfb2e74d32e7a46145125e9ca8f88da3b42587d57ccc08f53701198dc07c"
+      },
+      "rv64_save_edge.py": {
+        "bytes": 31433,
+        "sha256": "17f3727a21e9eacdca18241a882d948eb77ae4f3bc83c48cff12b2879602c229"
+      },
+      "rv64_jump_pair.py": {
+        "bytes": 21526,
+        "sha256": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e"
+      },
+      "rv64_jmp_roundtrip.py": {
+        "bytes": 22142,
+        "sha256": "0150fd377b5126f7c494822cb16e1772076b16e0aa3530edb8835f65c13111c3"
+      },
+      "rv64_jmp_roundtrip.S": {
+        "bytes": 4365,
+        "sha256": "5ae4003404affba36b61d2dc0ec0e19645f1d6a8428bcaaa23dcced677f9a18e"
+      }
+    }
+  },
+  "checks": {
+    "host": {
+      "isa": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+    },
+    "status": "HOSTED_MATCH",
+    "lua_report_sha256": "18c363a946ab64b5a4b3888c51f07539259e480a126fab9014255c4038de5c1a",
+    "run_sha256": "282de2ff0c1a83debcb4677f67f279c0918ba70a61f3c2e1d502110e84375324",
+    "observations_per_image": 160,
+    "checks_per_image": 268,
+    "images": 36,
+    "verified_destinations": 9648,
+    "negative_rejections": 36,
+    "rv64_qemu": true,
+    "trace_sha256": "3676bf7e4cbaa0f711674f6bdd16f5ae18991c96e156dfb8153dafcbf36fc06d",
+    "distribution": [
+      100,
+      36,
+      32,
+      28,
+      24,
+      20,
+      16,
+      12
+    ],
+    "image_hashes": {
+      "GNU": {
+        "gcc_reference": "6edc030539ba0c9a83682f4a820e32ac28c69c7a5101755fa0d8a1a6b47bd864",
+        "gcc_ldo_only": "e700a8c7f51dc2612bb25cda69770963e92d5e4f8261621a0628bf3b7c2f2697",
+        "gcc_diagnostic": "2a4657642e884d62bf3d455adae3c85e3b5a7f642ea3f646d1a13f66aa56b8ca",
+        "clang_reference": "22be77fee458a83fee9d586aa884369e569cfb189289924a4261d80c096b0a31",
+        "clang_ldo_only": "a1c0000478b130b529203c5ea04f3591fad130765af84b74094d927338ac8d44",
+        "clang_diagnostic": "5fa548319e587473bc4eecc9bf8bf89b8ce3a51300782a0dde6317e4ff0d2cc0",
+        "owned_reference": "00927b5860ae577ad57ccc7940a96d1ab634f1520107a8064177da427a9e1095",
+        "owned_ldo_only": "0aa9af13a117e5f18bc78a8c6eb23262065322f40bfa45effae7120ff5493731",
+        "owned_diagnostic": "ab33f3ca2db388401b1da299c401bbf0f987b52a22f0e473827435e686b3d633"
+      },
+      "save": {
+        "gcc_reference": "f05db43221a3e143770a038fb00f490d961f3e2fb6eb7ebcaf3b6c8875b45402",
+        "gcc_ldo_only": "1c903ee625358d99cdca7fcb5082e3f6d43fe2a337ac9e77c2f42513df9675f4",
+        "gcc_diagnostic": "ef6f9154fd39c90c7d0aaf414599f0436b9d9425c6fe51e31b3917d182a02e88",
+        "clang_reference": "2c21a4ce9714eaadb239bf18ac1c8917d92d963b74158b874166160cb07cd480",
+        "clang_ldo_only": "c402636b91e6a617af80b073b10a47a67fbf6cfc16ae7be02960a0cd5276c631",
+        "clang_diagnostic": "f50b42687455946cd7184e17e59994c80ad69ae6ff5c2632cf74c10996dd5d72",
+        "owned_reference": "16cbb3a914319a1e940819546f9b9e2ae461d32d3e5a8b9ce4e753814b40c585",
+        "owned_ldo_only": "63a4d00dc0398f151f686e669be8339f6c9ebeaaa600fa9b346460827cf0ba9b",
+        "owned_diagnostic": "47912bbedae7fdbc1a2a551ea47d34f3d1a6927f0167001f394e724718f8ce73"
+      },
+      "restore": {
+        "gcc_reference": "7ad411a2ab4bbbd623e5cf30af3ade24d36055b89be2adc93f4407d4594a8512",
+        "gcc_ldo_only": "d6545d42a86c4c23c1acf38187e9e3788c41bd60d11ce28f88a151c81f66ffe6",
+        "gcc_diagnostic": "4b1898d254bc730f7436124ad641f85f8d124a16e6cb989518be13f78b4a09b0",
+        "clang_reference": "4a4881734107e40f44023c068ffafeb9866724ff82cab30ddf4b781b794978b7",
+        "clang_ldo_only": "6ddb3d3603bc602b8a68db6a52cd2ccbb5f5cb564b48af79b11dd450b8d32872",
+        "clang_diagnostic": "2ed7746dd8f917bec324212fc417054bb01c033bdb08158ed629dec100e43772",
+        "owned_reference": "4848d25120037dc83dd3ce29a2f9576080dcca22419965e9e411f6cf34d57631",
+        "owned_ldo_only": "4394326876fe427cfeb3697a1fdc21630d41c0cde2dcaf70d618e7de4350e3cd",
+        "owned_diagnostic": "ae228f62232de9b7d547dfa00b0aa84572fdad6e85743dcc3ee72384f5455ff7"
+      },
+      "paired": {
+        "gcc_reference": "e03b96d9e2beee5bac4319919314348b0a5835f9feb0476f25fcebd88b8c4920",
+        "gcc_ldo_only": "ef8e5467320a61dddcc0cb39bd0b2c952b2a70e2e13e1f6b63579e3595c1c05a",
+        "gcc_diagnostic": "7e6aea02076b71ccf793c7604f08d64ee5dcc90c61d7dc2ddd92b5bbbede40f7",
+        "clang_reference": "05823253fae7c1bbc38259bed7f313c1bbcd58765507c7646bf8e53596cb356d",
+        "clang_ldo_only": "5b8c163549c22dc7eceea3aff35de3e660c7265b6710374b2462a6761ca0a6d8",
+        "clang_diagnostic": "8a4c4e66b7b606358cb0ed837b1cb4cc4d5a5f40df19a0dfcb16fb487f0bdf6c",
+        "owned_reference": "4d35bd55d77a4a95a632c6b18afee2b2f13ad593bbd4b873a7f6e4bf9aa9429d",
+        "owned_ldo_only": "17f8fe7aa9836251493738b75872d090df38f64635b43c1a02e17271fdc31dfb",
+        "owned_diagnostic": "6dc5c98fdaa5b1f9072067b9fb4ed3401d3f6fca18cf56b3633b0f564fc9df45"
+      }
+    },
+    "provider_qualified": false,
+    "unwind_qualified": false,
+    "runtime_accepted": false
+  },
+  "review": {
+    "host": {
+      "isa": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+    },
+    "execution": "RV64GC Linux qemu-user hosted, test cleanup only",
+    "guest_tool": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+    "guest_version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+    "report_sha256": "5c8b14bfc1aec5a134d61366eaf6c64148d35a8606646bee95aa2b57939ddbf7",
+    "patch_sha256": "150c19bd5fcffa8e3e56f8ba707ab78974b50f2e54d8352692ce719527a6cc66",
+    "image_count": 36,
+    "positive_sample_count": 5760,
+    "cleanup_count": 9648,
+    "wrong_destination_rejections": 36,
+    "unsupported_argument_rejections": 36,
+    "observations_sha256": "fc822892bc8f4468aa748fd230e91faa98d0e1b82d0d5cee4b9019b6ff65e878",
+    "destination_sha256": "3676bf7e4cbaa0f711674f6bdd16f5ae18991c96e156dfb8153dafcbf36fc06d",
+    "rejected_prefix_sha256": "d8d37d7919bfbd15e3d6271c866942dab5512b26e5475f399734bfca91a71f9a",
+    "rejected_markers_sha256": "ae1e6ee6b07437b8e060d99dbe061542c0369f7ba3b81029e96f40f8657eeb0a",
+    "distribution": [
+      100,
+      36,
+      32,
+      28,
+      24,
+      20,
+      16,
+      12
+    ],
+    "provider_qualified": false,
+    "runtime_accepted": false
+  },
+  "reviewed_images_sha256": "74921381b81bc8356413c0edce4eabbcd470c77956a2daa3fb65e6c9b6681754",
+  "observer_controls": [
+    {
+      "control": "baseline",
+      "group": "GNU",
+      "variant": "gcc_reference",
+      "observer_source_sha256": "3120124e6df5a31dbb136e8bd7a02117208e0d1a552b1c71ff17f348186e4ad4",
+      "object_sha256": "5b736ee09a78ebc3ffc84cda821ecd7c451a850a9b9089038e7872402c64b4c2",
+      "image_sha256": "6edc030539ba0c9a83682f4a820e32ac28c69c7a5101755fa0d8a1a6b47bd864",
+      "exit_code": 0,
+      "completed_rows": 160,
+      "completed_checks": 268,
+      "stdout_sha256": "fc822892bc8f4468aa748fd230e91faa98d0e1b82d0d5cee4b9019b6ff65e878",
+      "stderr_sha256": "3676bf7e4cbaa0f711674f6bdd16f5ae18991c96e156dfb8153dafcbf36fc06d"
+    },
+    {
+      "control": "baseline",
+      "group": "paired",
+      "variant": "owned_diagnostic",
+      "observer_source_sha256": "3120124e6df5a31dbb136e8bd7a02117208e0d1a552b1c71ff17f348186e4ad4",
+      "object_sha256": "5b736ee09a78ebc3ffc84cda821ecd7c451a850a9b9089038e7872402c64b4c2",
+      "image_sha256": "6dc5c98fdaa5b1f9072067b9fb4ed3401d3f6fca18cf56b3633b0f564fc9df45",
+      "exit_code": 0,
+      "completed_rows": 160,
+      "completed_checks": 268,
+      "stdout_sha256": "fc822892bc8f4468aa748fd230e91faa98d0e1b82d0d5cee4b9019b6ff65e878",
+      "stderr_sha256": "3676bf7e4cbaa0f711674f6bdd16f5ae18991c96e156dfb8153dafcbf36fc06d"
+    },
+    {
+      "control": "inactive",
+      "group": "GNU",
+      "variant": "gcc_reference",
+      "observer_source_sha256": "b0326cd5d4a8a72f8da0ec0223c0dda570dce66b8c8b795d47d533220feaa282",
+      "object_sha256": "4ecdc909a984d1da472c14ecc1fa55147ac16de90dd3effb5a72f0b6e8a5a2ee",
+      "image_sha256": "d3616189c824052a067e231a55cd3751eb48d71b114f77b0d68a65bc753c150f",
+      "exit_code": 105,
+      "completed_rows": 24,
+      "completed_checks": 16,
+      "stdout_sha256": "d442cb4eef8398bdb177dbc87d6e41b4803dae658934f097aad192811eb64ea0",
+      "stderr_sha256": "fcdb4b423f4e5283afa249d762ef6aef150e91fccd810d43e5e719d14512dec7"
+    },
+    {
+      "control": "inactive",
+      "group": "paired",
+      "variant": "owned_diagnostic",
+      "observer_source_sha256": "b0326cd5d4a8a72f8da0ec0223c0dda570dce66b8c8b795d47d533220feaa282",
+      "object_sha256": "4ecdc909a984d1da472c14ecc1fa55147ac16de90dd3effb5a72f0b6e8a5a2ee",
+      "image_sha256": "5bc3d9da4d07e50bb14237c70e0d17f4d439f7fd91b2048c3eae96e6b94b23c5",
+      "exit_code": 105,
+      "completed_rows": 24,
+      "completed_checks": 16,
+      "stdout_sha256": "d442cb4eef8398bdb177dbc87d6e41b4803dae658934f097aad192811eb64ea0",
+      "stderr_sha256": "fcdb4b423f4e5283afa249d762ef6aef150e91fccd810d43e5e719d14512dec7"
+    },
+    {
+      "control": "wrong_owner",
+      "group": "GNU",
+      "variant": "gcc_reference",
+      "observer_source_sha256": "7934f244025fd3de4b06984eff77a62b5558d8a05d80638f939e67e2ed4ec5e0",
+      "object_sha256": "be57a07dce4a1c850c1452ab27785a73333efb0652e0c1d9135602da1e3be4da",
+      "image_sha256": "73f7e2e825cd9a36f1c30fe5616d226b3d9a57540c05ff572c6690f2b93bd4b2",
+      "exit_code": 106,
+      "completed_rows": 28,
+      "completed_checks": 20,
+      "stdout_sha256": "d8d37d7919bfbd15e3d6271c866942dab5512b26e5475f399734bfca91a71f9a",
+      "stderr_sha256": "ae1e6ee6b07437b8e060d99dbe061542c0369f7ba3b81029e96f40f8657eeb0a"
+    },
+    {
+      "control": "wrong_owner",
+      "group": "paired",
+      "variant": "owned_diagnostic",
+      "observer_source_sha256": "7934f244025fd3de4b06984eff77a62b5558d8a05d80638f939e67e2ed4ec5e0",
+      "object_sha256": "be57a07dce4a1c850c1452ab27785a73333efb0652e0c1d9135602da1e3be4da",
+      "image_sha256": "7b6f8814ac8573e02920024f96eed2c12620770860650d3cdddc327275e46f89",
+      "exit_code": 106,
+      "completed_rows": 28,
+      "completed_checks": 20,
+      "stdout_sha256": "d8d37d7919bfbd15e3d6271c866942dab5512b26e5475f399734bfca91a71f9a",
+      "stderr_sha256": "ae1e6ee6b07437b8e060d99dbe061542c0369f7ba3b81029e96f40f8657eeb0a"
+    },
+    {
+      "control": "wrong_expected_offset",
+      "group": "GNU",
+      "variant": "gcc_reference",
+      "observer_source_sha256": "555bd33cabbe1bd7bde377c66cabb9f6728740d1f943f016ccaefa41cb8aff7a",
+      "object_sha256": "2bf808e34c884bd6b1611bdea5148ff354e1c347e734d41c1f24ead706089280",
+      "image_sha256": "8b5d19a613e9c5458ad44d75e05e679bb002f48ad94e5ec3a2ac4af75cea58cd",
+      "exit_code": 107,
+      "completed_rows": 4,
+      "completed_checks": 0,
+      "stdout_sha256": "7065cd6109500eadb99f79634e3bf2c7d531ed7bff96481f1fcf7f15aefc5730",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "control": "wrong_expected_offset",
+      "group": "paired",
+      "variant": "owned_diagnostic",
+      "observer_source_sha256": "555bd33cabbe1bd7bde377c66cabb9f6728740d1f943f016ccaefa41cb8aff7a",
+      "object_sha256": "2bf808e34c884bd6b1611bdea5148ff354e1c347e734d41c1f24ead706089280",
+      "image_sha256": "af26b88779621380080384d371ccd33a5b70f40593251f6b1a36ab5a12e5bba9",
+      "exit_code": 107,
+      "completed_rows": 4,
+      "completed_checks": 0,
+      "stdout_sha256": "7065cd6109500eadb99f79634e3bf2c7d531ed7bff96481f1fcf7f15aefc5730",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "control": "wrong_expected_status",
+      "group": "GNU",
+      "variant": "gcc_reference",
+      "observer_source_sha256": "8204c8df1e0cba07f03462e281d797ef02963d1ee9b678d9119ea770b5ef24d8",
+      "object_sha256": "0308fe71b9837684410699deda8ae670ef3bab3975f2a45f10e0dacc6e1a98c3",
+      "image_sha256": "ecfbcdc7c6258d26e087a151e5c32f090c5b5b3933624e58e21fcf2452081405",
+      "exit_code": 108,
+      "completed_rows": 4,
+      "completed_checks": 0,
+      "stdout_sha256": "7065cd6109500eadb99f79634e3bf2c7d531ed7bff96481f1fcf7f15aefc5730",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "control": "wrong_expected_status",
+      "group": "paired",
+      "variant": "owned_diagnostic",
+      "observer_source_sha256": "8204c8df1e0cba07f03462e281d797ef02963d1ee9b678d9119ea770b5ef24d8",
+      "object_sha256": "0308fe71b9837684410699deda8ae670ef3bab3975f2a45f10e0dacc6e1a98c3",
+      "image_sha256": "6b7d217bf1fb431b9da8e8a263e517a2004b7551bfc00dca940d8672682e56c8",
+      "exit_code": 108,
+      "completed_rows": 4,
+      "completed_checks": 0,
+      "stdout_sha256": "7065cd6109500eadb99f79634e3bf2c7d531ed7bff96481f1fcf7f15aefc5730",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "control": "wrong_expected_rethrow",
+      "group": "GNU",
+      "variant": "gcc_reference",
+      "observer_source_sha256": "b15c8e684c7d0df010491131914f1adc3102d5c5b0c4b4aeeedee8e867056fd2",
+      "object_sha256": "2d3a8acc24889ca1ecc4463fbc4e01a480498b67f74c2042dff71b3e81102e27",
+      "image_sha256": "32f434db79258473b6240d8408f6759c751a6e1b8f342deee4c4142140e5961e",
+      "exit_code": 107,
+      "completed_rows": 56,
+      "completed_checks": 61,
+      "stdout_sha256": "8f0437b9d15a466d6e56a3611922e698ab833e952b318fc596fc94a42d2a9e0d",
+      "stderr_sha256": "7737aec7cdbe72cafff14a4a31474de3f04edea05c66f94b494fe01b35723133"
+    },
+    {
+      "control": "wrong_expected_rethrow",
+      "group": "paired",
+      "variant": "owned_diagnostic",
+      "observer_source_sha256": "b15c8e684c7d0df010491131914f1adc3102d5c5b0c4b4aeeedee8e867056fd2",
+      "object_sha256": "2d3a8acc24889ca1ecc4463fbc4e01a480498b67f74c2042dff71b3e81102e27",
+      "image_sha256": "e756675ff6910d15801ad70f28d10efad5919e7cc904a0804238ea90b07719d0",
+      "exit_code": 107,
+      "completed_rows": 56,
+      "completed_checks": 61,
+      "stdout_sha256": "8f0437b9d15a466d6e56a3611922e698ab833e952b318fc596fc94a42d2a9e0d",
+      "stderr_sha256": "7737aec7cdbe72cafff14a4a31474de3f04edea05c66f94b494fe01b35723133"
+    }
+  ],
+  "results": [
+    "Every image produced 160 records and 268 destination digits. The 36 independent guest replays used a separate handler stack calculation.",
+    "Every nearest-buffer control exited 107 on the first nontrivial rewind after 28 completed records and 20 correct transfers. Every unsupported argument exited 98 with no output.",
+    "The reviewer rebuilt the GNU reference and paired diagnostic byte for byte. Five changes to the observer expectations for each image were rejected. A preliminary rethrow count was corrected from 44 to 61 by counting all earlier throws and the first inner throw, then the checks were repeated.",
+    "The original omissions still yielded four link refusals and two explicitly identified hosted fallbacks."
+  ],
+  "runtime_accepted": false,
+  "live_handler_proved": false,
+  "unwind_qualified": false,
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

@@ -18,6 +18,7 @@ require, records = elf64.tables.require, elf64.tables.records
 
 MASK = "__GI___sigprocmask"
 CLEANUP = "__GI___pthread_cleanup_upto"
+DESTINATION = "lua_test_jump_target"
 MEMORY = ("__GI_memmove", "__GI_memset", "__GI_memcpy")
 ALIASES = ("longjmp", "siglongjmp", "__libc_longjmp", "__libc_siglongjmp")
 
@@ -174,7 +175,7 @@ def inspect(elf, listing, origin):
     sig, restore, unwind = C_PROFILES[origin]
     sizes = {"_setjmp": 4, "__GI__setjmp": 4, "setjmp": 2, "__sigsetjmp": 100, "__GI___sigsetjmp": 100,
              "__longjmp": 104, "__sigjmp_save": sig[0], "_longjmp": restore[0], "_longjmp_unwind": unwind[0],
-             CLEANUP: 76, MASK: 16, "__stack_chk_fail_local": 16, **dict.fromkeys(ALIASES, restore[0])}
+             CLEANUP: 86, DESTINATION: 168, MASK: 16, "__stack_chk_fail_local": 16, **dict.fromkeys(ALIASES, restore[0])}
     hidden = {"__longjmp", "__libc_longjmp", "__libc_siglongjmp", "__stack_chk_fail_local"}
     if origin != "gcc":
         hidden.update((CLEANUP, MASK))
@@ -220,6 +221,7 @@ def inspect(elf, listing, origin):
     check_body("_longjmp", [(restore[1], "_longjmp_unwind"), (restore[2], MASK),
                             (restore[3], "__longjmp")], restore[-1])
     check_body("_longjmp_unwind", [(unwind[1], CLEANUP)], unwind[-1])
+    check_body(CLEANUP, [(20, DESTINATION)])
     check_body("__longjmp", [], RESTORE)
     return dict(origin=origin, lua_caller=route, local_addresses=labels, loader=loader,
                 checked_calls=calls, linked_body_sha256_with_calls_zeroed=bodies)

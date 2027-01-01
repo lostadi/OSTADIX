@@ -621,17 +621,37 @@ Require exit 0 and `HOSTED_MATCH` at both levels. Each of three Lua builds
 runs with three sets of `sigjmp.c`, `longjmp.c` and `jmp-unwind.c`
 objects from GCC, Clang and diagnostic O-core lowering. All nine links
 use the original GNU `setjmp.S` and `__longjmp.S` objects. The check
-follows eight linked calls or jumps per image, compares 160 observations
-and 268 cleanup notifications, and inspects the guest loader trace.
+follows nine linked calls or jumps per image, including the call from
+the cleanup observer into the test caller. It compares 160 observations
+and 268 cleanup notifications and inspects the guest loader trace.
 The six omissions must include four specific link failures and two
 hosted fallbacks. Keep all the command logs and raw results.
 
-The [independent replay](../validation/lua-rv64-jumps-20270101.json)
-uses RV64GC Linux user emulation. It still uses hosted libc and libm.
-The cleanup observer only checks its inputs and writes a marker. The
-signal and stack failure observers must stay unused. This experiment
-leaves real cleanup, complete assembly lowering, provider closure and
-runtime admission open.
+In new runs, `rv64_jumps.expected_cleanup` pins the expected sequence of
+destination levels. The test caller records each active handler on entry
+and clears the skipped entries after a rewind. Before each restore, the
+cleanup observer checks the destination against `lua_State.errorJmp`,
+the buffer address and the volatile status byte. It writes the level as
+an ASCII digit from 0 to 7. The checker derives the expected sequence
+independently from the catch results, starting with the innermost catch.
+
+For each complete image, inspect `wrong_destination`. On this second
+run the observer deliberately expects the nearest buffer. It must exit
+107 on the first rewind past a live inner handler, after exactly 28
+completed cases and 20 successful destination checks.
+
+The [destination check](../validation/lua-rv64-live-targets-20270101.json)
+covers 36 images built from four combinations of GNU and O-core save
+and restore selections. All 9,648 notifications matched the expected destination.
+The CLI and MCP runs produced identical image hashes. These links reused
+the saved glibc objects. Their compiler identity comes from the earlier
+record. The experiment substitutes a test observer for pthread cleanup.
+
+The [earlier replay](../validation/lua-rv64-jumps-20270101.json)
+used uniform cleanup markers. Both experiments use RV64GC Linux user
+emulation, hosted libc and libm. The signal and stack failure observers
+must stay unused. Observing these specific destinations leaves general
+frame lifetime, real cleanup, provider closure and runtime admission open.
 
 ### Test O-core selection of the RV64 restore routine
 

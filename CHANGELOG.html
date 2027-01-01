@@ -284,6 +284,11 @@ retained under <code>audits/</code> with byte identities.</p>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p>The RV64 <code>lua-handlers</code> check with <code>--rv64-jumps</code> now reports which
+active handler each jump targets. It checks the owner,
+buffer and status before the restore. Each image must also reject a
+deliberately wrong destination. Real pthread cleanup remains unverified.</p>
+</li>
 <li><p><code>o lua-provider-stage</code> and the matching MCP call now report the calls
 affected by nonlocal control, including unbound sites. See <code>o guide compiler</code> for both commands. If the plan changes or disappears during
 staging, <code>olangc</code> keeps the failure report and withdraws the provisional

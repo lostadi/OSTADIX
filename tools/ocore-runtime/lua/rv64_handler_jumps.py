@@ -48,11 +48,22 @@ def providers(assembly_path, c_path, lua, record):
 
 
 def cleanup_trace(oracle, row):
-    # Count catches including rethrows independently of the guest marker.
+    # Catches within each sample occur from innermost to outermost.
+    # Derive their destination levels from the independent result oracle.
     require(len(oracle) == 160 * row.size, "wrong Lua observation count")
-    count = sum(bool(status) for item in row.iter_unpack(oracle) for status in item[-8:])
-    require(count == 268, "wrong number of handler transfers")
-    return b"U" * count
+    markers = bytes(ord("0") + level for item in row.iter_unpack(oracle)
+                    for level in reversed(range(8)) if item[-8 + level])
+    require(len(markers) == 268, "wrong number of handler transfers")
+    return markers
+
+
+def wrong_destination(status, stdout, stderr, oracle, row):
+    # At depth one the first oldest throw must bypass a live inner handler.
+    # Depth zero contributes 20 records and 16 jumps. Depth one contributes
+    # four normal returns and four nearest throws before the disputed jump.
+    require(type(status) is int and status == 107 and stdout == oracle[:28 * row.size]
+            and stderr == b"0" * 16 + b"1" * 4,
+            "expected rejection at the first distinct rewind target")
 
 
 def loader(trace, image, interp, version, fallback=None):
@@ -106,6 +117,8 @@ def observe(h, result, out, asm_path, c_path, selection=None, digest=None,
     observer = HERE / "rv64_handler_observer.c"
     record = result["rv64_jumps"] = dict(schema="ostadix.rv64-lua-jumps/v1", status="FAILED",
         assembly=h.pin(asm_path), jumps=h.pin(c_path), runs={}, omissions={}, provider_qualified=False,
+        cleanup_trace="ASCII destination levels in transfer order", live_handler_proved=False,
+        unwind_qualified=False, control_closure_complete=False,
         helpers=[h.pin(f) for f in (__file__, links.__file__, links.PARSER, observer)],
         scope="GNU assembly and selected C units with inert pthread cleanup under QEMU user. No signal operations.")
     slots = providers(asm_path, c_path, config, record)
@@ -123,7 +136,13 @@ def observe(h, result, out, asm_path, c_path, selection=None, digest=None,
     scope.write_text("{local: *;};\n")
     record.update(observer=h.pin(stub), version_script=h.pin(scope))
     oracle = h.expected()
+    caller = result["frames"]["lanes"][LANE]
+    origin, = caller["frame"]["save"]["argument_origins"]
+    h.frames.fields(origin, kind="fixed_original_alloca", allocation_offset=8)
+    h.frames.fields(caller["frame_evidence"]["buffer_layout"], bytes=344, alignment=8)
     markers = cleanup_trace(oracle, h.ROW)
+    (folder / "expected-cleanup").write_bytes(markers)
+    record["expected_cleanup"] = h.pin(folder / "expected-cleanup")
     require(h.frames.data(result["oracle"]) == oracle, "changed Lua oracle")
     for route in ROUTES:
         reference = lane["runs"][route]
@@ -170,9 +189,15 @@ def observe(h, result, out, asm_path, c_path, selection=None, digest=None,
         require(h.frames.data(debug["stdout"]) == oracle, "loader-traced output differs")
         guest = loader(h.frames.data(debug["stderr"]).decode(), binary, lane["interpreter"], lane["version"], symbol)
         require(h.providers.library(root, guest) == lane["libc"][0]["original"], "unexpected libc")
+        observation = dict(image=image, calls=evidence, stdout=run["stdout"], cleanup=run["stderr"],
+                           trace=debug["stderr"], records=160, cleanups=len(expected))
+        if not omit:
+            negative = command(name + "-nearest", [*prefix, binary, "--compare-nearest"], success=False)
+            wrong_destination(negative["status"], h.frames.data(negative["stdout"]),
+                              h.frames.data(negative["stderr"]), oracle, h.ROW)
+            observation["wrong_destination"] = {k: negative[k] for k in ("status", "stdout", "stderr")}
         checked(image)
-        return dict(image=image, calls=evidence, stdout=run["stdout"], cleanup=run["stderr"],
-                    trace=debug["stderr"], records=160, cleanups=len(expected))
+        return observation
 
     for origin, route in itertools.product(ORIGINS, ROUTES):
         name = origin + "_" + route
@@ -213,6 +238,7 @@ def observe(h, result, out, asm_path, c_path, selection=None, digest=None,
     if "save" in record:
         checked(record["save"]["assembler"])
     for item in [record["assembly"], record["jumps"], record["observer"], record["version_script"],
+                 record["expected_cleanup"], result["observer"],
                  *record["helpers"], lane["build"]["object"], result["readelf"], *config["tools"].values(),
                  *(item for group in slots.values() for item in group)]:
         checked(item)

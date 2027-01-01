@@ -10,7 +10,10 @@ per image or 96 with --main-thread. For RV64 GNU jump comparisons also pass
 grants no runtime or jump-provider admission. With --require-rewind, compare
 the RV64 save, restore or both using separately pinned selection digests
 from a trusted glibc-jump-rv64-pair --gnu-objects run. Supplying both
-includes both single replacements and the paired replacement.
+includes both single replacements and the paired replacement. Read
+rv64_jumps.expected_cleanup for the expected sequence of handler levels.
+Each complete image must reject the nearest handler on the first rewind
+past a live inner handler in its wrong_destination run.
 """
 import argparse
 import importlib.util

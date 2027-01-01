@@ -34,6 +34,35 @@ _Static_assert(offsetof(lua_State, errorJmp) == 88 && offsetof(lua_State, nCcall
 _Static_assert(LUA_OK == 0 && LUA_ERRRUN == 2 && LUA_ERRERR == 5, "unexpected status codes");
 _Static_assert(sizeof(Sample) == 88, "unexpected record padding");
 
+/* Single-threaded test state. The RV64 cleanup observer calls this hook
+ * before the restore, while the callback and its ancestors are still live.
+ * Each test case independently specifies the expected destination. */
+static struct lua_longjmp *entered[8];
+static const Frame *active;
+static int compare_nearest;
+
+unsigned char lua_test_jump_target(const void *target) {
+    if (!active || active->level >= 8)
+        _Exit(105);
+    unsigned n = active->level;
+    const Sample *s = active->sample;
+    unsigned destination = s->mode == OLDEST ||
+        (s->mode == RETHROW_TO_OLDEST && n < s->depth) ? 0 : n;
+    struct lua_longjmp *handler = entered[destination];
+    if (!handler || active->owner->errorJmp != handler)
+        _Exit(106);
+    /* The checked Lua source layout has one pointer before the environment
+     * and a volatile status byte immediately after it. The negative control
+     * deliberately compares against the nearest record on a rewind. */
+    struct lua_longjmp *expected = compare_nearest ? entered[n] : handler;
+    if ((uintptr_t)target != (uintptr_t)expected + sizeof(handler))
+        _Exit(107);
+    const volatile unsigned char *bytes = (const volatile unsigned char *)handler;
+    if (bytes[sizeof(handler) + sizeof(jmp_buf)] != s->status)
+        _Exit(108);
+    return (unsigned char)('0' + destination);
+}
+
 static TStatus run(Frame *f);
 
 static void body(lua_State *L, void *data) {
@@ -41,7 +70,7 @@ static void body(lua_State *L, void *data) {
     Sample *s = f->sample;
     unsigned n = f->level;
     struct lua_longjmp *handler = L->errorJmp, *previous;
-    if (f->owner != L || !handler || f->prior == handler || (s->entered & (1u << n)))
+    if (n >= 8 || f->owner != L || !handler || f->prior == handler || (s->entered & (1u << n)))
         _Exit(91);
     /* The pinned ldo.c begins its private lua_longjmp with this pointer.
      * Copy the representation while live, without redeclaring its type. */
@@ -49,12 +78,20 @@ static void body(lua_State *L, void *data) {
     memcpy(&previous, handler, width);
     if (previous != f->prior)
         _Exit(92);
+    if (entered[n])
+        _Exit(97);
+    for (unsigned i = 0; i < n; ++i)
+        if (!entered[i] || entered[i] == handler)
+            _Exit(97);
+    entered[n] = handler;
+    active = f;
     s->entered |= 1u << n;
     s->entry_depth[n] = L->nCcalls;
     L->nCcalls += 0x10001;  /* disturb both halves before nesting or throwing */
     if (n < s->depth) {
         Frame child = {L, handler, s, n + 1};
         TStatus t = run(&child);
+        active = f;
         s->continued |= 1u << n;
         if (t && s->mode == RETHROW)
             luaD_throw(L, t);
@@ -73,6 +110,11 @@ static TStatus run(Frame *f) {
     if (f->owner->errorJmp != f->prior)
         _Exit(93);
     TStatus t = luaD_rawrunprotected(f->owner, body, f);
+    /* A rewind can skip every inner run. Invalidate all such entries
+     * without inspecting pointers to records whose lifetime has ended. */
+    active = NULL;
+    for (unsigned i = f->level; i < 8; ++i)
+        entered[i] = NULL;
     if (f->owner->errorJmp != f->prior)
         _Exit(94);
     if (f->owner->nCcalls != old)
@@ -88,7 +130,10 @@ _Noreturn void __wrap__longjmp(jmp_buf env, int value) {
     _Exit(value == 1 ? 86 : 87);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    compare_nearest = argc == 2 && strcmp(argv[1], "--compare-nearest") == 0;
+    if (argc != 1 && !compare_nearest)
+        return 98;
     lua_State *L = luaL_newstate();
     if (!L || L->errorJmp)
         return 90;

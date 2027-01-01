@@ -253,6 +253,11 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- The RV64 `lua-handlers` check with `--rv64-jumps` now reports which
+  active handler each jump targets. It checks the owner,
+  buffer and status before the restore. Each image must also reject a
+  deliberately wrong destination. Real pthread cleanup remains unverified.
+
 - `o lua-provider-stage` and the matching MCP call now report the calls
   affected by nonlocal control, including unbound sites. See `o guide
   compiler` for both commands. If the plan changes or disappears during

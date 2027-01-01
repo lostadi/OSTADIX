@@ -16,7 +16,17 @@ jumps = handlers.helper("rv64_handler_jumps")
 class JumpComparison(unittest.TestCase):
     def test_cleanup_matches_every_catch_including_rethrows(self):
         data = handlers.expected()
-        self.assertEqual(jumps.cleanup_trace(data, handlers.ROW), b"U" * 268)
+        markers = jumps.cleanup_trace(data, handlers.ROW)
+        self.assertEqual(len(markers), 268)
+        self.assertEqual(markers[:36], b"0" * 16 + b"1" * 4 + b"0" * 4 + b"10" * 6)
+        self.assertTrue(markers.endswith(b"76543210" * 4 + b"70" * 4))
+        prefix, first = data[:28 * handlers.ROW.size], markers[:20]
+        jumps.wrong_destination(107, prefix, first, data, handlers.ROW)
+        for rc, out, err in ((0, prefix, first), (106, prefix, first), (107.0, prefix, first),
+                             (107, prefix[:-1], first),
+                             (107, prefix, first[::-1]), (107, prefix, markers[:21])):
+            with self.subTest(rc=rc), self.assertRaises(ValueError):
+                jumps.wrong_destination(rc, out, err, data, handlers.ROW)
         for altered in (data[:-1], data * 2, bytes(len(data)), data[:-32] + bytes(32)):
             with self.subTest(length=len(altered)), self.assertRaises(ValueError):
                 jumps.cleanup_trace(altered, handlers.ROW)
