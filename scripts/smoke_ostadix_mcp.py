@@ -462,7 +462,7 @@ def _run_agent_surface_smoke(
         "musl-reimport": ("--source", "--abi-dir", "--ocorec", "--llvm-library", "--llvm-sha256",
                           "--output", "--reference", "--tls-profile", "--linux-syscall-profile",
                           "--atomic-profile", "coherent-ram-v1"),
-        "musl-reimport-check": ("run out", "--compare-default"),
+        "musl-reimport-check": ("run out", "--compare-default", "--summary {text,json}"),
     }
     catalog_help = {
         "musl-atomic-controls": ("--pilot", "--ocorec", "--llvm-library", "compiler controls only"),

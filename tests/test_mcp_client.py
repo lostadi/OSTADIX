@@ -453,7 +453,8 @@ class PersistentBridgeTests(unittest.TestCase):
         atomic = [*replay[:-4], "--atomic-profile", "coherent-ram-v1", "--probe", "--output", "pilot λ"]
         controls = ["--pilot", "pilot λ", "--ocorec", "bin/ocorec", "--llvm-library", "Rust/libLLVM.so",
                     "--output", "new controls"]
-        audit = ["new TLS", "changes.json", "--trust", "trusted λ.json", "--compare-default", "first run"]
+        audit = ["new TLS", "changes λ.json", "--trust", "trusted λ.json", "--compare-default", "first run",
+                 "--summary", "json"]
         calls = [
             (["--background", "--cli", "musl-fnmatch", *fnmatch], "o_cli",
              dict(command="musl-fnmatch", args=fnmatch, cwd=str(origin), background=True)),

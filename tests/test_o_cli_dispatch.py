@@ -198,6 +198,17 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                 self.assertIn("atomic", result.stderr)
                 self.assertFalse(output.exists())
 
+    def test_musl_audit_summary_requires_all_targets(self) -> None:
+        environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT))
+        output = Path(self.temporary.name) / "new audit.json"
+        for fmt in ("text", "json"):
+            result = self.run_cli("musl-reimport-check", "missing", str(output), "x86_64",
+                                  "--trust", "missing", "--summary", fmt, environment=environment)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("--summary requires all targets", result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertFalse(output.exists())
+
     def test_musl_replay_help_outside_the_checkout(self) -> None:
         cli = os.environ.get("O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli"))
         environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT), O_LANG_OCLI_BIN=cli)

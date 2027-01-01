@@ -105,7 +105,7 @@ static COMMANDS: &[Capability] = &[
     script!("musl-fnmatch", "compiler", "Compare musl fnmatch under two locales on native x86-64 Linux and QEMU user AArch64 and RV64GC. Add --with-providers to include its C dependencies. Builds and runs test programs and writes a report.", "tools/ocore-runtime/libc/compare_fnmatch.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-assembly", "compiler", "Replay 151 musl assembly actions with Clang across five targets or audit existing results. --replay writes a new directory. --audit checks a pinned report. No target code runs.", "tools/ocore-runtime/libc/reimport/assembly.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-reimport", "compiler", "Replay trusted musl ABI ledgers with ocorec from the checkout. Writes a default, static TLS (linux-elf-static-nonpreemptive-v1), raw syscall (linux-user-raw-v1) or atomic (--atomic-profile coherent-ram-v1) inventory without running targets.", "tools/ocore-runtime/libc/reimport/reimport.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
-    script!("musl-reimport-check", "compiler", "Audit a musl replay against trusted inputs and write a new report. Compare a full static TLS, raw syscall or atomic run with the matching default.", "tools/ocore-runtime/libc/reimport/check.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
+    script!("musl-reimport-check", "compiler", "Audit a musl replay against trusted inputs and write a new report. Use --summary text or --summary json for counts and next steps. Compare a full static TLS, raw syscall or atomic run with the matching default.", "tools/ocore-runtime/libc/reimport/check.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-atomic-controls", "compiler", "Recheck a trusted musl atomic pilot and run separate LLVM compiler controls for coherent-ram-v1 on three targets. Writes objects and missing-profile refusals. No target code runs.", "tools/ocore-runtime/libc/reimport/atomic_controls.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
@@ -680,7 +680,7 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"lists replay options without writing artifacts or executing target code"
         }),
         json!({
-            "id":"musl-reimport-check", "summary":"Show how to audit a musl replay and compare a TLS, raw syscall or atomic run with the default.",
+            "id":"musl-reimport-check", "summary":"Show how to audit a musl replay, request --summary text or --summary json and compare a TLS, raw syscall or atomic run with the default.",
             "guide_topic":"musl", "human":"o musl-reimport-check --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-reimport-check","args":["--help"]}},
             "effect":"lists audit options without reading a run or writing a report"
@@ -1081,21 +1081,23 @@ Follow tools/ocore-runtime/libc/reimport/README.md#fresh-capture-and-replay on x
 Start with a pilot by adding --probe to both calls below and using fresh paths. Expect PROBE and exit 0. For the full default inventory use the commands as shown.
   o musl-reimport --source MUSL --abi-dir LEDGERS --ocorec BIN/ocorec --llvm-library LIBLLVM --llvm-sha256 DIGEST --trust TRUST --output DEFAULT
   o_cli {"command":"musl-reimport","args":["--source","MUSL","--abi-dir","LEDGERS","--ocorec","BIN/ocorec","--llvm-library","LIBLLVM","--llvm-sha256","DIGEST","--trust","TRUST","--output","DEFAULT"],"cwd":"CHECKOUT","background":true}
-  o musl-reimport-check DEFAULT AUDIT.json --trust TRUST
-  o_cli {"command":"musl-reimport-check","args":["DEFAULT","AUDIT.json","--trust","TRUST"],"cwd":"CHECKOUT","background":true}
+  o musl-reimport-check DEFAULT AUDIT.json --trust TRUST --summary text
+  o_cli {"command":"musl-reimport-check","args":["DEFAULT","AUDIT.json","--trust","TRUST","--summary","text"],"cwd":"CHECKOUT","background":true}
+A successful audit writes AUDIT.json even when the replay is RED. Use --summary text for a table or --summary json for one JSON object on stdout. Both require all targets. Read replay_status and next_steps. Count VERIFIED units separately from checked ELF objects, since an object can lack independent source verification.
+
 A complete inventory with unresolved requirements reports RED in DEFAULT/report.json and exits 1. Audit it even after that exit. DIAGNOSTIC_ERRORS (exit 2), a missing report or a failed audit mean the inventory failed. Keep the reports, artifacts, logs and exit codes.
 
 To compare a profile, repeat the full replay with --output PROFILE and exactly one extra option. Use --tls-profile linux-elf-static-nonpreemptive-v1 for static TLS, --linux-syscall-profile linux-user-raw-v1 for raw syscalls or --atomic-profile coherent-ram-v1 for ordinary coherent RAM. Keep the same compiler, checkout, trust file, source paths and any historical --reference. Use a separate run and audit for each profile.
-  o musl-reimport-check PROFILE CHANGES.json --trust TRUST --compare-default DEFAULT
-  o_cli {"command":"musl-reimport-check","args":["PROFILE","CHANGES.json","--trust","TRUST","--compare-default","DEFAULT"],"cwd":"CHECKOUT","background":true}
+  o musl-reimport-check PROFILE CHANGES.json --trust TRUST --compare-default DEFAULT --summary json
+  o_cli {"command":"musl-reimport-check","args":["PROFILE","CHANGES.json","--trust","TRUST","--compare-default","DEFAULT","--summary","json"],"cwd":"CHECKOUT","background":true}
 Inspect compared_with_default.status_changes per ISA for gains and losses. Never combine passing subsets. Only x86-64, AArch64 and RV64 C inputs use these profiles. Assembly, i686 and ARMv7 remain unsupported by those import profiles. Provider obligations and runtime qualification stay open even when an object verifies.
 
 Check the atomic profile with a pilot and separate compiler controls
 Use the same trusted inputs. For historical ledgers add --reference CHECKOUT/tools/ocore-runtime/validation/musl-function-abi-20270101.json to musl-reimport. Wait for PROBE before auditing the pilot.
   o musl-reimport --source MUSL --abi-dir LEDGERS --ocorec BIN/ocorec --llvm-library LIBLLVM --llvm-sha256 DIGEST --trust TRUST --atomic-profile coherent-ram-v1 --probe --output PILOT
   o_cli {"command":"musl-reimport","args":["--source","MUSL","--abi-dir","LEDGERS","--ocorec","BIN/ocorec","--llvm-library","LIBLLVM","--llvm-sha256","DIGEST","--trust","TRUST","--atomic-profile","coherent-ram-v1","--probe","--output","PILOT"],"cwd":"CHECKOUT","background":true}
-  o musl-reimport-check PILOT PILOT.json --trust TRUST --probe
-  o_cli {"command":"musl-reimport-check","args":["PILOT","PILOT.json","--trust","TRUST","--probe"],"cwd":"CHECKOUT","background":true}
+  o musl-reimport-check PILOT PILOT.json --trust TRUST --probe --summary json
+  o_cli {"command":"musl-reimport-check","args":["PILOT","PILOT.json","--trust","TRUST","--probe","--summary","json"],"cwd":"CHECKOUT","background":true}
 Read atomic_scan.status for each ISA in PILOT.json. NO_LLVM_ATOMIC_INSTRUCTIONS covers the scanned C inputs only. Inline assembly, builtin expansion, called functions and thread behavior remain unverified.
 
 After a successful audit keep the original pilot, trust file and tools in place. Pass the pilot directory and use a new CONTROLS directory.
@@ -2747,6 +2749,13 @@ mod tests {
             let queries: &[&str] = match name {
                 "musl-assembly" => &["musl assembly", "musl --replay", "musl assembly audit"],
                 "musl-atomic-controls" => &["musl atomic", "musl coherent-ram-v1", "musl controls"],
+                "musl-reimport-check" => &[
+                    "musl replay",
+                    "musl TLS",
+                    "musl syscall",
+                    "musl atomic",
+                    "musl --summary",
+                ],
                 _ => &["musl replay", "musl TLS", "musl syscall", "musl atomic"],
             };
             for query in queries {
@@ -2821,9 +2830,19 @@ mod tests {
                     "PILOT",
                 ]));
             } else {
+                assert!(human[1].ends_with(&["--summary", "text"]));
+                assert!(human[2].ends_with(&["--compare-default", "DEFAULT", "--summary", "json"]));
                 assert_eq!(
                     human[3],
-                    ["PILOT", "PILOT.json", "--trust", "TRUST", "--probe"]
+                    [
+                        "PILOT",
+                        "PILOT.json",
+                        "--trust",
+                        "TRUST",
+                        "--probe",
+                        "--summary",
+                        "json"
+                    ]
                 );
             }
             assert!(help_in_checkout(name, &["--help"]));

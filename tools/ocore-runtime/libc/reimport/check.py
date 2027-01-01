@@ -803,6 +803,89 @@ def compare_default(current, baseline, previous, isa):
     )
 
 
+# A unit has one outcome. Reader, preservation and subprocess counters in
+# the same ledger describe overlapping stages, not additional inputs.
+OUTCOMES = (
+    "VERIFIED", "IMPORT_REFUSED", "INVENTORY_REFUSED", "UNSUPPORTED_ASSEMBLY",
+    "VERIFY_REFUSED", "OBJECT_REFUSED", "FAILED",
+)
+
+
+def audit_summary(args, report, checked, default_status=None):
+    """Project the complete audit without changing its retained evidence."""
+    targets = {}
+    for isa, row in checked.items():
+        states = {key: row["counts"].get(key, 0) for key in OUTCOMES}
+        units = sum(states.values())
+        require(units == report["lanes"][isa]["required"], "unknown or missing unit outcome")
+        target = dict(units=units, counts=states, elf_count=row["elf_count"],
+                      reader_error_count=len(row["reader_errors"]))
+        if args.compare_default:
+            target["status_change_count"] = len(row["compared_with_default"]["status_changes"])
+        targets[isa] = target
+    total = {key: sum(row[key] for row in targets.values()) for key in ("units", "elf_count", "reader_error_count")}
+    total["counts"] = {key: sum(row["counts"][key] for row in targets.values()) for key in OUTCOMES}
+    require(total["units"] == report["units"], "incomplete audit summary")
+    steps = []
+    summary = dict(
+        schema="ostadix.musl-reimport-summary/v1",
+        replay_status=report["status"], probe=report["probe"], profile=run_profile(report) or "default",
+        report=str(args.run / "report.json"), audit=str(args.out.resolve()),
+        target_program_executed=report["target_program_executed"], runtime_accepted=report["runtime_accepted"],
+        totals=total, targets=targets, next_steps=steps,
+    )
+    if report["status"] == "DIAGNOSTIC_ERRORS":
+        steps.append("Resolve diagnostic errors before relying on the inventory. Check reader_errors and failed stages.")
+    for isa, row in targets.items():
+        states = row["counts"]
+        if report["status"] == "DIAGNOSTIC_ERRORS":
+            if not (row["reader_error_count"] or states["OBJECT_REFUSED"] or states["FAILED"]):
+                continue
+        if states["VERIFIED"] != row["units"]:
+            steps.append(f"Inspect non-VERIFIED rows in {args.run / isa / 'results.jsonl'} and their saved logs.")
+            break
+    if args.compare_default:
+        require(default_status in ("RED", "DIAGNOSTIC_ERRORS"), "missing default replay status")
+        summary["compared_with_default"] = dict(run=str(args.compare_default.resolve()), replay_status=default_status)
+        if default_status == "DIAGNOSTIC_ERRORS":
+            steps.append("Resolve the default replay's diagnostic errors before interpreting the comparison.")
+        total["status_change_count"] = sum(row["status_change_count"] for row in targets.values())
+        steps.append("Review compared_with_default.status_changes per target in the audit for gains and losses.")
+    if report["status"] == "PROBE":
+        steps.append("For the full replay, omit --probe from both commands and choose fresh output paths.")
+    elif report["status"] == "RED":
+        steps.append("Keep the replay RED. Provider closure and execution still require separate checks.")
+    return summary
+
+
+def summary_text(summary):
+    scope = "pilot" if summary["probe"] else "full"
+    lines = [
+        f"musl {scope} replay {summary['replay_status']}   profile {summary['profile']}",
+        f"Replay report  {summary['report']}",
+        f"Audit written  {summary['audit']}",
+    ]
+    if "compared_with_default" in summary:
+        baseline = summary["compared_with_default"]
+        lines.append(f"Default replay {baseline['replay_status']}   {baseline['run']}")
+    totals = summary["totals"]
+    compare = "status_change_count" in totals
+    heading = "Target      Units  VERIFIED  Checked ELFs  Unverified"
+    lines.append(heading + ("  Status changes" if compare else ""))
+    for name, row in [*summary["targets"].items(), ("Total", totals)]:
+        units, verified = row["units"], row["counts"]["VERIFIED"]
+        line = f"{name:<10}{units:7}{verified:10}{row['elf_count']:14}{units - verified:12}"
+        lines.append(line + (f"{row['status_change_count']:16}" if compare else ""))
+    other = [f"{key} {totals['counts'][key]}" for key in OUTCOMES[1:] if totals["counts"][key]]
+    if other:
+        lines.append("   ".join(other))
+    if totals["reader_error_count"]:
+        lines.append(f"Reader or preservation errors across these units  {totals['reader_error_count']}")
+    lines.append("ELF checks can include units without independent source verification.")
+    lines.append("No target program ran. The runtime remains unaccepted.")
+    return "\n".join(lines + summary["next_steps"])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("run", type=Path)
@@ -816,7 +899,14 @@ def main():
         metavar="RUN",
         help="Also audit a matching complete default run and report every status change.",
     )
+    parser.add_argument(
+        "--summary", choices=("text", "json"),
+        help="After writing the audit, print replay status, unit and ELF counts, paths and next steps "
+             "instead of progress. Requires all targets. Supports --probe.",
+    )
     args = parser.parse_args()
+    if args.summary and args.isa:
+        parser.error("--summary requires all targets. Omit the ISA filter.")
     args.run = args.run.resolve()
     args.trust = read(args.trust)
     for pin in args.trust["validation"]:
@@ -839,7 +929,8 @@ def main():
         if args.compare_default:
             inspect(argparse.Namespace(run=baseline, trust=args.trust), isa, earlier)
             result[isa]["compared_with_default"] = compare_default(args.run, baseline, previous, isa)
-        print(isa, result[isa]["counts"], result[isa]["elf_count"], flush=True)
+        if not args.summary:
+            print(isa, result[isa]["counts"], result[isa]["elf_count"], flush=True)
     if not args.isa:
         report = read(args.run / "report.json")
         check_meta(before, report, args.run, args.probe)
@@ -847,8 +938,12 @@ def main():
         require(
             all(report["lanes"][isa] == read(args.run / isa / "summary.json") for isa in PROFILES), "lane drift"
         )
+    if args.summary:
+        summary = audit_summary(args, report, result, previous["status"] if args.compare_default else None)
     with args.out.open("x") as stream:
         stream.write(json.dumps(result, sort_keys=True, indent=2) + "\n")
+    if args.summary:
+        print(summary_text(summary) if args.summary == "text" else json.dumps(summary))
 
 
 if __name__ == "__main__":
