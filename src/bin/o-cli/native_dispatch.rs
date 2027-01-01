@@ -596,7 +596,8 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
         "runtime-check" | "runtime-report" | "cpython-token" | "cxa-providers" | "glibc-jumps"
         | "glibc-jump-asm" | "glibc-jump-syntax" | "glibc-jump-csel" | "glibc-jump-rv64"
         | "glibc-jump-trace" | "glibc-sighold" | "glibc-sighold-trace" | "glibc-pthread-sigmask"
-        | "glibc-pthread-sigmask-trace" | "glibc-sigmask-kernels" | "glibc-sigmask-guests" | "lua-frames" | "lua-provider-stage" | "musl-process" => {
+        | "glibc-pthread-sigmask-trace" | "glibc-sigmask-kernels" | "glibc-sigmask-guests" | "lua-frames" | "lua-provider-stage"
+        | "musl-abi" | "musl-cookie" | "musl-process" => {
             run_catalog_command(command, tail)
         }
         "tags" => {

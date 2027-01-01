@@ -407,10 +407,13 @@ def _run_agent_surface_smoke(
                                  for item in catalog.get("commands", [])]
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
-    compiler_guide = call("o_guide", {"topic": "compiler"})
-    human_guide_job = call("o_cli", {"command": "o", "args": ["guide", "compiler", "--json"]})
-    if json.loads(read_all(human_guide_job["job_id"], "stdout")) != compiler_guide:
-        raise SmokeError("human and MCP compiler guides disagree")
+    guides = {}
+    for topic in ("compiler", "musl"):
+        guides[topic] = call("o_guide", {"topic": topic})
+        human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
+        if json.loads(read_all(human_guide_job["job_id"], "stdout")) != guides[topic]:
+            raise SmokeError(f"human and MCP {topic} guides disagree")
+    compiler_guide = guides["compiler"]
     # Follow only the read-only recipes. A build template must stay inert.
     recipes = {row["id"]: row for row in capabilities["recipes"]}
     frontend = recipes.get("frontend-diagnostic", {})
@@ -437,6 +440,8 @@ def _run_agent_surface_smoke(
         "native_execution_qualified": False, "error": "missing frontend",
     }), encoding="utf-8")
     catalog_help = {
+        "musl-abi": ("--isa", "--source", "--build", "--capture", "--llvm-library", "--compare", "offline measurement"),
+        "musl-cookie": ("x86-64 Linux", "--llvm-bin", "--ocorec", "--llvm-ir-sha256", "ld.bfd", "original object"),
         "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
         "lua-handlers": ("nested Lua", "hosted libc", "--main-thread", "--rv64-jumps", "--jump-asm", "--require-resume-flow", "--require-rewind", "--report", "handlers.json"),
         "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
@@ -634,11 +639,13 @@ def _run_agent_surface_smoke(
     resource_list = request("resources/list", {})
     resources = resource_list.get("resources", [])
     uris = {resource.get("uri") for resource in resources if isinstance(resource, dict)}
-    if not {"ostadix://capabilities", "ostadix://guide/all", "ostadix://guide/mesh", "ostadix://guide/operations"}.issubset(uris):
+    if not {"ostadix://capabilities", "ostadix://guide/all", "ostadix://guide/mesh",
+            "ostadix://guide/operations", "ostadix://guide/musl"}.issubset(uris):
         raise SmokeError("MCP resources omitted the capability catalog or task guides")
     for uri, expected in (
         ("ostadix://capabilities", capabilities),
         ("ostadix://guide/all", guide["guide"]),
+        ("ostadix://guide/musl", guides["musl"]["guide"]),
     ):
         resource = request("resources/read", {"uri": uri})
         contents = resource.get("contents", [])

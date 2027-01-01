@@ -1206,60 +1206,75 @@ fn json_safe_receipt_export_path(path: Option<&Path>) -> Option<&str> {
     path.and_then(Path::to_str)
 }
 
-fn capabilities_command(args: &CapabilitiesArgs) -> Result<i32> {
+fn write_capabilities(args: &CapabilitiesArgs, output: &mut impl Write) -> Result<()> {
     let root = native_dispatch::repository_root().unwrap_or(env::current_dir()?);
     let catalog = command_catalog::catalog(&root, args.query.as_deref());
     if args.json {
-        println!("{}", serde_json::to_string_pretty(&catalog)?);
-        return Ok(0);
+        writeln!(output, "{}", serde_json::to_string_pretty(&catalog)?)?;
+        return Ok(());
     }
-    println!("Ostadix commands and workflows");
-    println!("Source catalog: {}", root.display());
+    writeln!(output, "Ostadix commands and workflows")?;
+    writeln!(output, "Source catalog: {}", root.display())?;
     for command in catalog["commands"].as_array().into_iter().flatten() {
         let state = if command["available"] == true {
             "located"
         } else {
             "unavailable"
         };
-        println!(
+        writeln!(
+            output,
             "\n{} [{}; {state}]\n  {}",
             command["id"].as_str().unwrap_or_default(),
             command["family"].as_str().unwrap_or_default(),
             command["summary"].as_str().unwrap_or_default()
-        );
+        )?;
         if command["help_args"].is_array() {
-            println!(
+            writeln!(
+                output,
                 "  Help: o tool {} --help",
                 command["id"].as_str().unwrap_or_default()
-            );
+            )?;
         }
-        println!(
+        writeln!(
+            output,
             "  Guide: o guide {}",
             command["guide_topic"].as_str().unwrap_or_default()
-        );
+        )?;
     }
     for recipe in catalog["recipes"].as_array().into_iter().flatten() {
-        println!(
+        writeln!(
+            output,
             "\n{}: {}\n  {}",
             recipe["id"].as_str().unwrap_or_default(),
             recipe["summary"].as_str().unwrap_or_default(),
             recipe["human"].as_str().unwrap_or_default()
-        );
+        )?;
         for next in recipe["human_follow_up"].as_array().into_iter().flatten() {
             if let Some(command) = next.as_str() {
-                println!("  {command}");
+                writeln!(output, "  {command}")?;
             }
         }
         if let Some(command) = recipe["local_export"].as_str() {
-            println!("  Save both streams after completion in a new directory\n  {command}");
+            writeln!(
+                output,
+                "  Save both streams after completion in a new directory\n  {command}"
+            )?;
         }
     }
-    println!("\nGuides: {}", command_catalog::GUIDE_TOPICS.join(", "));
-    println!("Located executables are not runtime-readiness or installed-version proof. Discovery does not execute commands. Use --json for the same catalog and MCP recipes exposed by o_capabilities.");
-    Ok(0)
+    writeln!(
+        output,
+        "\nGuides: {}",
+        command_catalog::GUIDE_TOPICS.join(", ")
+    )?;
+    writeln!(output, "Located executables are not runtime-readiness or installed-version proof. Discovery does not execute commands. Use --json for the same catalog and MCP recipes exposed by o_capabilities.")?;
+    Ok(())
 }
 
 fn guide_command(args: &GuideArgs) -> Result<i32> {
+    discovery_output(|out| write_guide(args, out))
+}
+
+fn write_guide(args: &GuideArgs, output: &mut impl Write) -> Result<()> {
     let guide = command_catalog::guide(&args.topic).with_context(|| {
         format!(
             "unknown guide topic {:?}; choose {}",
@@ -1268,19 +1283,37 @@ fn guide_command(args: &GuideArgs) -> Result<i32> {
         )
     })?;
     if args.json {
-        println!(
+        writeln!(
+            output,
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({"topic":args.topic,"guide":guide}))?
-        );
+        )?;
     } else {
-        println!("{guide}");
+        writeln!(output, "{guide}")?;
     }
-    Ok(0)
+    Ok(())
+}
+
+// A pager or head may close the pipe as soon as it has enough help text.
+// Only suppress that write error for these read-only discovery commands.
+fn discovery_output(write: impl FnOnce(&mut io::StdoutLock<'_>) -> Result<()>) -> Result<i32> {
+    let mut output = io::stdout().lock();
+    let result = write(&mut output).and_then(|()| output.flush().map_err(Into::into));
+    match result {
+        Err(error)
+            if error
+                .downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe) =>
+        {
+            Ok(0)
+        }
+        other => other.map(|()| 0),
+    }
 }
 
 fn dispatch(command: IntentCommand) -> Result<i32> {
     match command {
-        IntentCommand::Capabilities(args) => capabilities_command(&args),
+        IntentCommand::Capabilities(args) => discovery_output(|out| write_capabilities(&args, out)),
         IntentCommand::Guide(args) => guide_command(&args),
         IntentCommand::Tool(args) => {
             let (id, tail) = args

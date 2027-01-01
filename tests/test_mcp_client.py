@@ -340,6 +340,7 @@ class PersistentBridgeTests(unittest.TestCase):
     def test_discovery_shortcuts_match_raw_tool_calls_in_the_same_session(self):
         for option, tool, fields in [
             (["--guide", "reports"], "o_guide", {"topic": "reports"}),
+            (["--guide", "musl"], "o_guide", {"topic": "musl"}),
             (["--find", "runtime λ report"], "o_capabilities", {"query": "runtime λ report"}),
             (["--find=--cli"], "o_capabilities", {"query": "--cli"}),
         ]:
@@ -362,6 +363,8 @@ class PersistentBridgeTests(unittest.TestCase):
             ("second directory", "o", ["--check", "--timeout", "0", "", "$x", "a | b", "--", "--stop"]),
             ("third directory", "olangc", []),
             ("nested Lua handlers", "lua-handlers", ["--help"]),
+            ("musl ABI help", "musl-abi", ["--help"]),
+            ("musl callback help", "musl-cookie", ["--help"]),
             ("lua frame help", "lua-frames", ["--help"]),
             ("lua provider help", "lua-provider-stage", ["--help"]),
             ("jump assembly help", "glibc-jump-asm", ["--help"]),
@@ -424,7 +427,15 @@ class PersistentBridgeTests(unittest.TestCase):
                        "--output", "new λ.json"]
         observe = ["--jump-asm", "retained run/jump-asm.json", "--output", "guest λ"]
         mask_trace = ["--pthread-sigmask", "saved path/pthread-sigmask.json", *trace[2:]]
+        musl = ["--source", "musl source", "--build", "run/build", "--llvm-library", "Rust/libLLVM.so"]
+        abi = [*musl, "--isa", "x86_64", "--capture", "run/capture", "--compare", "ABI", "--output", "new ABI"]
+        cookie = [*musl, "--llvm-bin", "LLVM bin", "--ocorec", "bin/ocorec", "--llvm-ir", "unit λ.ll",
+                  "--llvm-ir-sha256", "12" * 32, "--output", "new cookie"]
         calls = [
+            (["--background", "--cli", "musl-abi", *abi], "o_cli",
+             dict(command="musl-abi", args=abi, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-cookie", *cookie], "o_cli",
+             dict(command="musl-cookie", args=cookie, cwd=str(origin), background=True)),
             (["--background", "--cli", "lua-provider-stage", *lua], "o_cli",
              dict(command="lua-provider-stage", args=lua, cwd=str(origin), background=True)),
             (["--background", "--cli", "lua-handlers", "--report", "Lua run/report.json",

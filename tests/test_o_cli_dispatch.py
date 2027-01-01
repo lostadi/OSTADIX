@@ -103,6 +103,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("glibc-sigmask-kernels", "--linux-archive"),
             ("glibc-sigmask-guests", "--opensbi"),
             ("glibc-pthread-sigmask-trace", "--pthread-sigmask"),
+            ("musl-abi", "--llvm-sha256"),
+            ("musl-cookie", "--llvm-ir-sha256"),
             ("musl-process", "--previous-ocorec"),
             ("cxa-providers", "--readmission"),
         ]:
@@ -123,6 +125,39 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assertEqual(summary["reported_status"], "RED")
         self.assertTrue(summary["inspection_only"])
         self.assertEqual([item.name for item in run.iterdir()], ["report.json"])
+
+    def test_discovery_tolerates_a_reader_that_has_already_closed(self) -> None:
+        cli = os.environ.get("O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli"))
+        for command in (["guide", "all"], ["capabilities"]):
+            for flags in ([], ["--json"]):
+                with self.subTest(command=command, flags=flags):
+                    read_end, write_end = os.pipe()
+                    os.close(read_end)
+                    with os.fdopen(write_end, "wb") as output:
+                        result = subprocess.run(
+                            [cli, *command, *flags], cwd=PROJECT_ROOT, stdout=output,
+                            stderr=subprocess.PIPE, timeout=20, text=True,
+                        )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, "")
+
+    def test_musl_help_and_incomplete_requests_do_not_create_output(self) -> None:
+        environment = self.environment.copy()
+        environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
+        environment["O_LANG_OCLI_BIN"] = os.environ.get(
+            "O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli")
+        )
+        output = Path(self.temporary.name) / "new output"
+        for command in ("musl-abi", "musl-cookie"):
+            with self.subTest(command=command):
+                help_text = self.run_cli("help", command, environment=environment)
+                self.assertEqual(help_text.returncode, 0, help_text.stderr)
+                self.assertEqual(help_text.stdout, self.run_cli(command, "--help", environment=environment).stdout)
+                for prefix in (["help", command], [command], ["tool", command]):
+                    response = self.run_cli(*prefix, "--output", str(output), environment=environment)
+                    self.assertNotEqual(response.returncode, 0)
+                    self.assertIn("usage", response.stderr.lower())
+                    self.assertFalse(output.exists())
 
     def test_lua_frames_accepts_a_run_or_report_and_never_reuses_output(self) -> None:
         self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
@@ -413,7 +448,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment["O_LANG_OCLI_BIN"] = os.environ.get(
             "O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli")
         )
-        for topic in ("start", "reports", "jobs", "compiler", "agents"):
+        for topic in ("start", "reports", "jobs", "compiler", "musl", "agents"):
             for options in ((), ("--json",)):
                 with self.subTest(topic=topic, options=options):
                     guide = self.run_cli("guide", topic, *options)
