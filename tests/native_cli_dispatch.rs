@@ -614,12 +614,17 @@ fn piped_sources_keep_identity_and_require_explicit_evaluation() {
         for bad in [&b" \n"[..], &[0xff]] {
             assert!(!invoke(&[action, "--stdin"], bad).status.success());
         }
-        assert!(!invoke(&[action, "--stdin", "program.O"], b"")
-            .status
-            .success());
-        assert!(!invoke(&[action, "--stdin", "--stdin"], b"")
-            .status
-            .success());
+        for other in ["program.O", "--stdin"] {
+            let mixed = invoke(&[action, "--stdin", other], b"");
+            assert!(!mixed.status.success());
+            if action == "eval" {
+                let error = String::from_utf8_lossy(&mixed.stderr);
+                assert!(
+                    error.contains("--stdin takes one"),
+                    "{action} {other}: {error}"
+                );
+            }
+        }
     }
     for command in ["check", "eval", "repl"] {
         let mixed = invoke(&[command, "program.O", "--stdin"], b"");

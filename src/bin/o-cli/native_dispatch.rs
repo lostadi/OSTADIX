@@ -248,7 +248,7 @@ fn prepend(head: &[&str], tail: &[OsString]) -> Vec<OsString> {
 fn eval_arguments(arguments: &[OsString]) -> Result<Vec<OsString>> {
     let mut args = arguments.iter();
     let mut result = Vec::with_capacity(arguments.len() + 1);
-    let mut has_input = false;
+    let mut input: Option<&OsStr> = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--json" | "--quiet" | "--check" | "--crossing-evidence") => {
@@ -274,7 +274,7 @@ fn eval_arguments(arguments: &[OsString]) -> Result<Vec<OsString>> {
                 continue;
             }
             Some("--") => {
-                if has_input || args.len() != 1 {
+                if input.is_some() || args.len() != 1 {
                     bail!("supply exactly one literal expression after --\n\n{EVAL_HELP}");
                 }
                 result.push("--eval".into());
@@ -291,13 +291,15 @@ fn eval_arguments(arguments: &[OsString]) -> Result<Vec<OsString>> {
             }
             _ => result.push("--eval".into()),
         }
-        if has_input {
+        if let Some(previous) = input.replace(arg) {
+            if previous == "--stdin" || arg == "--stdin" {
+                bail!("--stdin takes one complete O program without another input\n\n{EVAL_HELP}");
+            }
             bail!("supply one O expression or --stdin\n\n{EVAL_HELP}");
         }
         result.push(arg.clone());
-        has_input = true;
     }
-    if !has_input {
+    if input.is_none() {
         bail!("missing O expression\n\n{EVAL_HELP}");
     }
     Ok(result)

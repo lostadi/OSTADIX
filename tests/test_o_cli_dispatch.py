@@ -501,6 +501,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn("Usage: o eval", result.stderr)
                 self.assertNotIn(source, result.stderr)
+                if "--stdin" in args:
+                    self.assertIn("--stdin takes one", result.stderr)
 
     def test_registry_and_live_commands_forward_exact_arguments(self) -> None:
         self.assert_dispatch(("registry", "verify", "--state", "store.cbor"), [
