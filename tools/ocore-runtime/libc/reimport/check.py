@@ -12,7 +12,14 @@ import sys
 ROOT = Path.cwd().resolve()
 D = ROOT / "tools/ocore-runtime/libc"
 sys.path[:0] = [str(D), str(D.parent / "acceptance")]
-sys.path.insert(0, str(ROOT / "src/bin/olangc/native_runtime"))
+NATIVE = ROOT / "src/bin/olangc/native_runtime"
+CHECKOUT_HINT = (
+    "Run from the OSTADIX checkout recorded as cwd in the replay's inputs.json. "
+    "For MCP, set o_cli.cwd to that directory."
+)
+if not (NATIVE / "source_inventory.py").is_file():
+    raise SystemExit(CHECKOUT_HINT)
+sys.path.insert(0, str(NATIVE))
 import source_inventory as independent
 import check_runtime
 from build_inventory import PROFILES, info, MUSL_COMMIT
@@ -590,6 +597,7 @@ def row_check(row, site, isa, base, pins, selected=None):
 
 
 def check_meta(before, report, output, permit_probe):
+    require(before.get("cwd") == str(ROOT), CHECKOUT_HINT)
     require(
         before["schema"] == "ostadix.musl-reimport-diagnostic/v1"
         and before["source_revision"] == MUSL_COMMIT
@@ -597,7 +605,6 @@ def check_meta(before, report, output, permit_probe):
         and before["runtime_accepted"] is False
         and before["lanes"] == {}
         and before["status"] == "RUNNING"
-        and before["cwd"] == str(ROOT)
         and type(before["jobs"]) is int
         and before["jobs"] > 0
         and type(before["probe"]) is bool

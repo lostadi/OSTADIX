@@ -34,6 +34,15 @@ missing download, tool, parser library, original source, compiler or test is a
 failed required job. It does not turn the older optional SDK suites into
 qualified executions.
 
+The required job compares Clang and O-core integer copies under `strictfp`.
+It runs both executables for each compiler target, using native x86-64
+Linux and QEMU user for AArch64 and RV64. The 13 tests include checks for
+a missing profile and incomplete execution pairs. The job saves the observed
+target triples, runner arguments, artifact and tool hashes, exit statuses
+and output in `strict-integer-result.json`. Missing tools, missing results,
+skips and changes to the selected binaries fail this step. The evidence
+covers these integer operations and their floating-point environment.
+
 `scripts/prepare_ci_llvm_profile.py` authenticates the complete official
 `LLVM-22.1.6-Linux-X64.tar.xz`: 1,937,446,204 bytes, SHA-256
 `c5ac8ef89ca39d30cb32e9b83772f995dd891c685ebc188d593c943a64d5f8b5`.
@@ -48,7 +57,7 @@ are replaced.
 
 The supplied tools require an x86-64 Linux host, its ELF loader and declared
 native DSOs. The job installs build-essential, make, Git, Python 3, xz,
-libxml2 and zlib through the runner package manager. The provisioner captures
+libxml2, zlib and qemu-user through the runner package manager. The provisioner captures
 actual tool versions and resolved host DSO identities; these runner inputs
 remain provided dependencies. The required LLVM C API parser is independently
 pinned to the actual Rust 1.97.1 Linux x86-64 library (199,494,192 bytes,

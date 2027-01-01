@@ -285,6 +285,8 @@ NATIVE_INSTALL_OBSERVATION_RELEASE_PATHS = frozenset(
 # including this contract does not claim full-libc or cross-ISA execution support.
 CONSTRAINED_FP_RELEASE_PATHS = frozenset(
     {
+        "crates/ostadix-api/src/ocore/common.rs",
+        "tests/test_ocore_llvm_strict_fp.py",
         ".github/workflows/ci.yml",
         "ci/llvm-22.1.6-LICENSE.TXT",
         "ci/llvm-22.1.6-linux-x64.json",
@@ -400,6 +402,11 @@ NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
         "tools/ocore-runtime/libc/reimport/trust.py",
         "tools/ocore-runtime/libc/reimport/wcscmp.py",
         "tools/ocore-runtime/libc/test_wcscmp.py",
+        "tools/ocore-runtime/libc/reimport/wmem.py",
+        "tools/ocore-runtime/libc/reimport/wmem_cases.py",
+        "tools/ocore-runtime/libc/reimport/wmem_probe.c",
+        "tools/ocore-runtime/libc/reimport/wmem_pins.json",
+        "tools/ocore-runtime/libc/test_wmem.py",
         "tools/ocore-runtime/libc/reimport/catgets.py",
         "tools/ocore-runtime/libc/reimport/catgets_cases.py",
         "tools/ocore-runtime/libc/reimport/catgets_probe.c",

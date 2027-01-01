@@ -372,6 +372,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("musl assembly help", "musl-assembly", ["--help"]),
             ("musl paired help", "musl-paired", ["--help"]),
             ("musl wcscmp help", "musl-wcscmp", ["--help"]),
+            ("musl wmem help", "musl-wmem", ["--help"]),
             ("musl catgets help", "musl-catgets", ["--help"]),
             ("musl reimport help", "musl-reimport", ["--help"]),
             ("musl replay audit help", "musl-reimport-check", ["--help"]),
@@ -456,6 +457,7 @@ class PersistentBridgeTests(unittest.TestCase):
                   "--output", "paired stages λ"]
         wcscmp = ["--run", "complete run", "--audit", "audit λ.json", "--audit-sha256", "ab" * 32,
                   "--llvm-bin", "LLVM bin", "--output", "new wcscmp"]
+        wmem = ["--ocorec-sha256", "12" * 32, *wcscmp[:-1], "new wide λ"]
         catgets = ["--source", "original tree", "--build-root", "build λ", "--ocorec-sha256", "12" * 32,
                    *wcscmp[:-1], "new catalogs"]
         replay = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--ocorec", "bin/ocorec",
@@ -485,6 +487,8 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="musl-paired", args=paired, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-wcscmp", *wcscmp], "o_cli",
              dict(command="musl-wcscmp", args=wcscmp, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-wmem", *wmem], "o_cli",
+             dict(command="musl-wmem", args=wmem, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-catgets", *catgets], "o_cli",
              dict(command="musl-catgets", args=catgets, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport", *replay], "o_cli",

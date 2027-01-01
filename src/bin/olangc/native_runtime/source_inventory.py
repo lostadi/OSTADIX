@@ -1487,7 +1487,114 @@ class Reader:
         if not (self.has_vector(self.TypeOf(instruction))
                 or any(self.has_vector(self.TypeOf(value)) for value in operands)):
             return None
+        if opcode == 27 and self.GetOrdering(instruction):
+            raise InventoryMismatch("ordered vector load cannot be recorded as an ordinary load")
         return self.typed_source_site(instruction, values, blocks, block_id)
+
+    def strict_copy_address(self, inst, values):
+        """Reconstruct byte displacement from the source types and data layout."""
+        def word(n):
+            return dict(kind="int", type=dict(kind="int", bits=64), bits=str(n % (1 << 64)))
+        ty = self.GetGEPSourceElementType(inst)
+        fixed, scaled = 0, []
+        for i in range(1, self.GetNumOperands(inst)):
+            index = self.GetOperand(inst, i)
+            if i > 1:
+                if self.GetTypeKind(ty) == 10 and self.IsAConstantInt(index):
+                    field = self.integer(index)
+                    fields = (c.c_void_p * self.CountStructElementTypes(ty))()
+                    self.GetStructElementTypes(ty, fields)
+                    fixed += self.OffsetOfElement(self.layout, ty, field)
+                    ty = fields[field]
+                    continue
+                if self.GetTypeKind(ty) != 11:
+                    raise InventoryMismatch("unsupported strictfp address index")
+                ty = self.GetElementType(ty)
+            stride = self.ABISizeOfType(self.layout, ty)
+            width = self.GetIntTypeWidth(self.TypeOf(index))
+            if width > 64:
+                raise InventoryMismatch("unsupported wide strictfp address index")
+            if self.IsAConstantInt(index):
+                sign = 1 << (width - 1)
+                fixed += ((self.integer(index) + sign) % (2 * sign) - sign) * stride
+            else:
+                part = self.operand(index, values)
+                if width < 64:
+                    part = dict(op="cast", kind="s_ext", value=part)
+                if stride != 1:
+                    part = dict(op="binary", kind="mul", flags=[], lhs=part, rhs=word(stride))
+                scaled.append(part)
+        offset = word(fixed)
+        for part in scaled:
+            offset = dict(op="binary", kind="add", flags=[], lhs=offset, rhs=part)
+        return dict(op="gep", base=self.operand(self.GetOperand(inst, 0), values),
+                    offset=offset, inbounds=bool(self.IsInBounds(inst)))
+
+    def strict_copy_inputs(self, vector_sites, positions, values, blocks):
+        """Trace the source SSA definitions of both endpoints, including loops."""
+        wanted = {site["block"] for site in vector_sites}
+        pending, seen, rows = [], set(), []
+        for inst, pos in positions.items():
+            code = self.GetInstructionOpcode(inst)
+            if pos["block"] in wanted and code in (27, 28):
+                pending.append(self.GetOperand(inst, 1 if code == 28 else 0))
+        while pending:
+            inst = pending.pop()
+            if inst not in positions or inst in seen:
+                continue
+            seen.add(inst)
+            block, code = positions[inst]["block"], self.GetInstructionOpcode(inst)
+            if code == 29:
+                operation = self.strict_copy_address(inst, values)
+            elif code == 26:
+                count, ty = self.GetOperand(inst, 0), self.GetAllocatedType(inst)
+                if not self.IsAConstantInt(count) or self.GetIntTypeWidth(self.TypeOf(count)) > 64:
+                    raise InventoryMismatch("unsupported strictfp copy allocation")
+                operation = dict(op="alloca", size=self.ConstIntGetZExtValue(count) * self.ABISizeOfType(self.layout, ty),
+                                 alignment=self.GetAlignment(inst) or (1 << 32))
+            elif code in (39, 40):
+                operation = dict(op="cast", kind="ptr_to_int" if code == 39 else "int_to_ptr",
+                                 value=self.operand(self.GetOperand(inst, 0), values))
+            elif code == 45:
+                # Original direct/indirect call operands have a separate audit.
+                continue
+            elif code in (8, 10, 12, 14, 15, 17, 18, 20, 21, 22, 23, 24, 25, 27, 30, 31, 32, 42, 44, 46, 68):
+                if code == 27 and self.GetOrdering(inst):
+                    raise InventoryMismatch("ordered pointer load in strictfp copy")
+                operation = self.typed_source_site(inst, values, blocks, block)["operation"]
+            else:
+                raise InventoryMismatch("unsupported strictfp copy address input")
+            rows.append(dict(block=block, result_id=values[inst], result_type=self.shape(self.TypeOf(inst)),
+                             operation=operation))
+            pending.extend(self.GetOperand(inst, i) for i in range(self.GetNumOperands(inst)))
+        return dict(values=len(values), sites=sorted(rows, key=lambda row: row["result_id"]))
+
+    def strict_copy_effects(self, vector_sites, positions, values, blocks):
+        """Bind memory accesses and calls in copy blocks in source order.
+
+        GEP lowering inserts pure integer operations. Counting only vector
+        sites would let a scalar store move across a vector copy unnoticed.
+        """
+        wanted = {site["block"] for site in vector_sites}
+        effects = []
+        for inst, position in positions.items():
+            block = position["block"]
+            if block not in wanted:
+                continue
+            code = self.GetInstructionOpcode(inst)
+            if code in (27, 28) and not self.GetOrdering(inst):
+                effects.append(self.typed_source_site(inst, values, blocks, block))
+            elif code == 45:
+                callee = self.GetCalledValue(inst)
+                if self.IsAInlineAsm(callee) or (self.IsAFunction(callee) and self.GetIntrinsicID(callee)):
+                    raise InventoryMismatch("unsupported intrinsic or assembly in strictfp copy block")
+                arguments = [self.operand(self.GetOperand(inst, i), values) for i in range(self.GetNumArgOperands(inst))]
+                effects.append(dict(block=block, result_id=values.get(inst), result_type=self.shape(self.TypeOf(inst)),
+                                    operation=dict(op="call", callee=self.operand(callee, values), args=arguments)))
+            elif code not in (1, 2, 3, 4, 7, 8, 10, 12, 14, 15, 17, 18, 20, 21, 22, 23, 24, 25,
+                              29, 30, 31, 32, 39, 40, 41, 42, 44, 46, 53, 54, 68):
+                raise InventoryMismatch("unsupported effect in strictfp copy block")
+        return effects
 
     def typed_source_site(self, instruction, values, blocks, block_id):
         opcode = self.GetInstructionOpcode(instruction)
@@ -2479,6 +2586,7 @@ class Reader:
                 self.GetModuleInlineAsm(module, c.byref(length))
                 byval_use = dict(atomic_instructions=0, inline_assembly=0, module_assembly_bytes=length.value)
                 output["byval_profile_use"] = byval_use
+            vector_functions = {}
             for function in effects:
                 name = self.name(function)
                 if name.startswith(("llvm.scmp.", "llvm.ucmp.")):
@@ -2835,6 +2943,8 @@ class Reader:
                     "block_ids": list(range(len(blocks))), "indirect_branches": indirect, "phis": phis,
                     "block_address_sites": code_sites, "constant_pointer_integer_sites": pointer_integer_sites, "ssa_indirect_calls": ssa_calls, "vector_sites": vector_sites, "linux_syscalls": linux_syscalls, "fp_register_barriers": fp_register_barriers,
                     **self.contract(function)}
+                if vector_sites:
+                    vector_functions[name] = vector_sites, positions, values, blocks
                 if has_checkpoint:
                     # Collect the whole frame, including storage not passed to
                     # the call. LLVM source IDs precede expansion in the MIR.
@@ -2852,6 +2962,16 @@ class Reader:
                         slots.append(dict(block=position["block"], result_id=values[inst], count=count,
                                           element=element, size=count * self.ABISizeOfType(self.layout, ty),
                                           alignment=self.GetAlignment(inst) or (1 << 32)))
+            if output["strict_fp_required"]:
+                for name, context in vector_functions.items():
+                    # Keep the complete source inventory for unsupported
+                    # vectors. A failed copy audit must still reject the MIR.
+                    record = output["functions"][name]
+                    try:
+                        record.update(strict_copy_effects=self.strict_copy_effects(*context),
+                                      strict_copy_inputs=self.strict_copy_inputs(*context))
+                    except InventoryMismatch as exc:
+                        record["strict_copy_refusal"] = str(exc)
             opaque_groups = {}
             for global_ in self.sequence(self.GetFirstGlobal, self.GetNextGlobal, module):
                 ty, initial = self.GlobalGetValueType(global_), self.GetInitializer(global_)
@@ -3011,7 +3131,78 @@ def contains_vector(shape):
             or any(contains_vector(value) for values in shape.values() if isinstance(values, list) for value in values))
 
 
-def check_vector_sites(original, function, types):
+def strict_integer_copies(original, profile):
+    """Pair original vector memory sites independently of importer dispatch."""
+    if contains_vector(original["type"]):
+        raise InventoryMismatch("strictfp excludes vector function ABI")
+    pending, copies = {}, []
+    for site in original["vector_sites"]:
+        op, ty, result = site["operation"], site["result_type"], site["result_id"]
+        if profile != "integer_only_v1" or op.get("volatile") is not False:
+            raise InventoryMismatch("strictfp vector copy requires an ordinary integer-only access")
+        if op["op"] == "load" and ty["kind"] == "vector":
+            lane = ty["element"]
+            if (lane["kind"] != "int" or lane["bits"] not in (8, 16, 32, 64)
+                    or ty["len"] * lane["bits"] not in (64, 128) or result is None or result in pending):
+                raise InventoryMismatch("wrong strictfp integer vector copy width or definition")
+            pending[result] = site
+        elif op["op"] == "store" and op["value"]["kind"] == "value" and result is None:
+            load = pending.pop(op["value"]["id"], None)
+            if load is None or load["block"] != site["block"]:
+                raise InventoryMismatch("strictfp integer vector store lacks its same-block load")
+            copies.append({"load": load, "store": site})
+        else:
+            raise InventoryMismatch("strictfp vector use outside integer copy")
+    if pending:
+        raise InventoryMismatch("unused strictfp vector load")
+    return copies
+
+
+def check_copy_inputs(expected, function, types, normalize):
+    """Match source pointer producers and each synthetic i64 offset expression."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("strictfp copy address producer changed: " + function["name"])
+    def equal(a, b):
+        return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+    require(equal(function["params"], [dict(id=i, ty=ty) for i, ty in enumerate(function["signature"]["params"])]))
+    definitions = {}
+    for block in function["blocks"]:
+        for index, row in enumerate(block["instructions"]):
+            if row.get("result"):
+                ident = row["result"]["id"]
+                require(type(ident) is int and ident not in definitions)
+                definitions[ident] = block, index, row
+
+    def expand(source, value, block, before):
+        if "op" not in source:
+            return value
+        ident = value.get("id")
+        require(type(ident) is int and ident >= expected["values"] and ident in definitions
+                and equal(value, dict(kind="value", id=ident)))
+        owner, index, row = definitions[ident]
+        require(owner is block and index < before
+                and equal(native_shape(types, row["result"]["ty"]), dict(kind="int", bits=64)))
+        op = normalize(row["operation"])
+        for key in ("lhs", "rhs", "value"):
+            if key in source:
+                require(key in op)
+                op[key] = expand(source[key], op[key], block, index)
+        return op
+
+    for site in expected["sites"]:
+        ident = site["result_id"]
+        require(ident in definitions)
+        block, index, row = definitions[ident]
+        op, source = normalize(row["operation"]), site["operation"]
+        if source["op"] == "gep":
+            require(op["op"] == "gep")
+            op["offset"] = expand(source["offset"], op["offset"], block, index)
+        require(equal(site, dict(block=block["id"], result_id=ident, result_type=native_shape(types, row["result"]["ty"]),
+                                 operation=op)))
+
+
+def check_vector_sites(original, function, types, *, strict=False):
     """Exact independent vector instruction/operand census, including unused ops.
 
     Match original result identities and block order; synthetic scalar GEP
@@ -3037,11 +3228,22 @@ def check_vector_sites(original, function, types):
             return {("type" if key == "ty" else key): (native_shape(types, value) if key == "ty" else normalize(value))
                     for key, value in item.items()}
         return item
-    actual = []
+    if strict and "strict_copy_refusal" in original:
+        raise InventoryMismatch(original["strict_copy_refusal"])
+    actual, effects = [], []
+    copy_blocks = {site["block"] for site in original["vector_sites"]} if strict else set()
     for block in function["blocks"]:
+        if strict and vector_operand(block["terminator"]):
+            raise InventoryMismatch("strictfp vector escaped through terminator")
         for instruction in block["instructions"]:
             result, operation = instruction.get("result"), instruction["operation"]
             result_type = native_shape(types, result["ty"]) if result else {"kind": "void"}
+            if block["id"] in copy_blocks and operation["op"] not in (
+                    "binary", "gep", "cast", "i_cmp", "phi", "select", "freeze", "extract_value", "insert_value"):
+                effect = ({key: operation[key] for key in ("op", "callee", "args")}
+                          if operation["op"] == "call" else operation)
+                effects.append(dict(block=block["id"], result_id=result["id"] if result else None,
+                                    result_type=result_type, operation=normalize(effect)))
             if (contains_vector(result_type) or vector_operand(operation)
                     or operation["op"] in {"extract_element", "insert_element", "shuffle_vector", "vector_reduce_add"}):
                 actual.append({"block": block["id"], "result_id": result["id"] if result else None,
@@ -3050,6 +3252,10 @@ def check_vector_sites(original, function, types):
     # floating numbers, which Python would otherwise compare as equal.
     if json.dumps(actual, sort_keys=True) != json.dumps(original.get("vector_sites", []), sort_keys=True):
         raise InventoryMismatch("fixed vector operation/type/operand inventory changed: " + function["name"])
+    if copy_blocks and json.dumps(effects, sort_keys=True) != json.dumps(original.get("strict_copy_effects"), sort_keys=True):
+        raise InventoryMismatch("strictfp copy effect order or operands changed: " + function["name"])
+    if copy_blocks:
+        check_copy_inputs(original["strict_copy_inputs"], function, types, normalize)
     return len(actual)
 
 
@@ -5243,7 +5449,11 @@ def check_inventory(source, module):
                 check_linux_syscall_sites(original, translated, types,
                                           sigmask=source["target_triple"].partition("-")[0] if mask else None)
                 check_fp_register_barrier_sites(original, translated, types)
-                check_vector_sites(original, translated, types)
+                check_vector_sites(original, translated, types, strict=source["strict_fp_required"])
+                if source.get("strict_fp_required"):
+                    copies = strict_integer_copies(original, module["target"]["strict_fp_profile"])
+                    if copies:
+                        mappings.setdefault("strict_integer_copies", {})[name] = copies
                 calls, consumed_calls, candidates = check_direct_call_extensions(original, translated, types)
                 for block_id, index, result, operation in candidates:
                     callee = operation["callee"]

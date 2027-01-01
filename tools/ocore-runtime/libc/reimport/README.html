@@ -1,4 +1,61 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Compare wide-character copies and moves</h2>
+<p>Use the original musl static captures and the checked output from a full
+replay. Run from the checkout recorded in the replay&#39;s <code>inputs.json</code>.
+The driver needs Git, Python 3.11+, the same Clang, LLD and LLVM tools,
+x86-64 Linux with 4 KiB pages and QEMU user. Put the pinned
+<code>qemu-aarch64</code> and <code>qemu-riscv64</code> on PATH or set
+<code>OCORE_TEST_QEMU_AARCH64</code> and <code>OCORE_TEST_QEMU_RISCV64</code>. Keep the clean
+musl source checkout, captured objects, original IR, headers, toolchain
+and receipt files in place. Set <code>AUDIT_SHA256</code> and <code>OCOREC_SHA256</code> to
+the trusted digests of the audit and the compiler that generated the
+objects. Choose a fresh output directory with about 250 MB available.</p>
+<pre><code class="language-bash">o musl-wmem \
+  --run &quot;$RUN/atomic&quot; --audit &quot;$RUN/atomic.checked.json&quot; \
+  --audit-sha256 &quot;$AUDIT_SHA256&quot; --ocorec-sha256 &quot;$OCOREC_SHA256&quot; \
+  --llvm-bin &quot;$MUSL_SDK/bin&quot; --output &quot;$RUN/wmem&quot;
+</code></pre>
+<p>Use <code>o guide musl</code> or <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;musl&quot;}</code> for the equivalent
+<code>o_cli</code> background job. Set its <code>cwd</code> to the checkout in the replay. Direct
+<code>python3 -IB tools/ocore-runtime/libc/reimport/wmem.py</code> also accepts these
+arguments. Run <code>o musl-wmem --help</code> to list them.</p>
+<p>Require exit 0, <code>MATCH</code> and empty <code>failures</code> in <code>wmem/report.json</code>. The
+original and O-core <code>wmemcpy</code> and <code>wmemmove</code> objects have no unresolved
+symbols. The observer links a pair of original objects or a pair of
+verified O-core objects into each static image. It checks the two symbol
+owners and confirms that removing either object fails to link. The hosted
+observer uses Linux system calls to guard both ends of the 2,048-word
+buffer and to write the complete result after every call. Preserve the
+commands, maps, images, streams and <code>local-pins.json</code> alongside the run.</p>
+<p>Each of six images makes 4,188 calls. They cover all 16 combinations of
+source and destination alignment modulo 16 bytes allowed for four-byte
+<code>wchar_t</code>, zero length, the original vector-loop thresholds, both buffer
+edges and the full buffer. The 1,344 <code>wmemcpy</code> cases use separate ranges.
+The 2,844 moves include 1,344 separate ranges, 198 equal pointers and
+651 overlaps in each direction. Every return must be the destination.
+Each record stores the operation, case number, offsets, count, return
+offset and every word, including the memory outside the destination.
+All bytes must agree with the independent snapshot oracle on each target
+and across native x86-64 and QEMU user for AArch64 and RV64.</p>
+<p>The original compiler uses integer vector loads and stores on x86-64
+and AArch64 and scalar operations on RV64. The observer exercises
+transport of identical bits, including zero and high bits, across the
+different signed and unsigned <code>wchar_t</code> profiles. The check leaves
+unrelated vector operations, i686, ARMv7 and full runtime acceptance open.</p>
+<p>The <a href="../../validation/musl-integer-copies-20270101.json">inventory and execution records</a>
+cover 6,887 inputs in the coherent RAM replay. Of these, 2,064 verified,
+4,672 failed import and 151 assembly inputs still require lowering.
+The 2,047 previously verified objects retained their bytes. Nine more
+x86-64 objects and eight AArch64 objects verified. The new imports
+include <code>wmemcpy</code>, <code>wmemmove</code> and <code>dn_expand</code>. RV64 already verified these
+as scalar code. Eleven new objects still have undefined symbols.</p>
+<p>The independent reader checks the original addresses as well as the
+order of loads, stores and calls. Earlier checks missed a scalar store
+moved across a vector store and an offset changed from one to five.
+Both changes can affect the bytes copied. A subsequent reader lost
+source details for 35 unsupported inputs. The final reader records
+those original sites and separately refuses to verify their copies.
+These runs leave the complete runtime and provider requirements open.</p>
 <h2>Compare the original and O-core wide-string comparison</h2>
 <p>The <a href="../../validation/musl-i32-comparisons-20270101.json">three-way comparison replay</a>
 verified 2,047 of 6,887 musl inputs under <code>coherent-ram-v1</code>. The 2,041

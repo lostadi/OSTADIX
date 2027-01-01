@@ -1,5 +1,72 @@
 # Recheck every production input in a static musl build
 
+## Compare wide-character copies and moves
+
+Use the original musl static captures and the checked output from a full
+replay. Run from the checkout recorded in the replay's `inputs.json`.
+The driver needs Git, Python 3.11+, the same Clang, LLD and LLVM tools,
+x86-64 Linux with 4 KiB pages and QEMU user. Put the pinned
+`qemu-aarch64` and `qemu-riscv64` on PATH or set
+`OCORE_TEST_QEMU_AARCH64` and `OCORE_TEST_QEMU_RISCV64`. Keep the clean
+musl source checkout, captured objects, original IR, headers, toolchain
+and receipt files in place. Set `AUDIT_SHA256` and `OCOREC_SHA256` to
+the trusted digests of the audit and the compiler that generated the
+objects. Choose a fresh output directory with about 250 MB available.
+
+```bash
+o musl-wmem \
+  --run "$RUN/atomic" --audit "$RUN/atomic.checked.json" \
+  --audit-sha256 "$AUDIT_SHA256" --ocorec-sha256 "$OCOREC_SHA256" \
+  --llvm-bin "$MUSL_SDK/bin" --output "$RUN/wmem"
+```
+
+Use `o guide musl` or `o_guide` with `{"topic":"musl"}` for the equivalent
+`o_cli` background job. Set its `cwd` to the checkout in the replay. Direct
+`python3 -IB tools/ocore-runtime/libc/reimport/wmem.py` also accepts these
+arguments. Run `o musl-wmem --help` to list them.
+
+Require exit 0, `MATCH` and empty `failures` in `wmem/report.json`. The
+original and O-core `wmemcpy` and `wmemmove` objects have no unresolved
+symbols. The observer links a pair of original objects or a pair of
+verified O-core objects into each static image. It checks the two symbol
+owners and confirms that removing either object fails to link. The hosted
+observer uses Linux system calls to guard both ends of the 2,048-word
+buffer and to write the complete result after every call. Preserve the
+commands, maps, images, streams and `local-pins.json` alongside the run.
+
+Each of six images makes 4,188 calls. They cover all 16 combinations of
+source and destination alignment modulo 16 bytes allowed for four-byte
+`wchar_t`, zero length, the original vector-loop thresholds, both buffer
+edges and the full buffer. The 1,344 `wmemcpy` cases use separate ranges.
+The 2,844 moves include 1,344 separate ranges, 198 equal pointers and
+651 overlaps in each direction. Every return must be the destination.
+Each record stores the operation, case number, offsets, count, return
+offset and every word, including the memory outside the destination.
+All bytes must agree with the independent snapshot oracle on each target
+and across native x86-64 and QEMU user for AArch64 and RV64.
+
+The original compiler uses integer vector loads and stores on x86-64
+and AArch64 and scalar operations on RV64. The observer exercises
+transport of identical bits, including zero and high bits, across the
+different signed and unsigned `wchar_t` profiles. The check leaves
+unrelated vector operations, i686, ARMv7 and full runtime acceptance open.
+
+The [inventory and execution records](../../validation/musl-integer-copies-20270101.json)
+cover 6,887 inputs in the coherent RAM replay. Of these, 2,064 verified,
+4,672 failed import and 151 assembly inputs still require lowering.
+The 2,047 previously verified objects retained their bytes. Nine more
+x86-64 objects and eight AArch64 objects verified. The new imports
+include `wmemcpy`, `wmemmove` and `dn_expand`. RV64 already verified these
+as scalar code. Eleven new objects still have undefined symbols.
+
+The independent reader checks the original addresses as well as the
+order of loads, stores and calls. Earlier checks missed a scalar store
+moved across a vector store and an offset changed from one to five.
+Both changes can affect the bytes copied. A subsequent reader lost
+source details for 35 unsupported inputs. The final reader records
+those original sites and separately refuses to verify their copies.
+These runs leave the complete runtime and provider requirements open.
+
 ## Compare the original and O-core wide-string comparison
 
 The [three-way comparison replay](../../validation/musl-i32-comparisons-20270101.json)

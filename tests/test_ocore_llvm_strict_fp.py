@@ -6,6 +6,7 @@ operations with dynamic rounding; stripping an attribute cannot qualify it.
 """
 import hashlib
 import copy
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -16,9 +17,10 @@ import unittest
 
 from scripts import ocore_llvm_import as importer
 from tests import test_ocore_llvm_import as baseline
+from tests.ocore_llvm_source_inventory import Reader, InventoryMismatch, check_inventory
 from tests import test_ocore_llvm_memory_import as memory
 from tests import test_ocore_native_weak as weak
-from scripts.check_ocore_native_equivalence import TARGETS, execution_prefix
+from scripts.check_ocore_native_equivalence import TARGETS, canonical_target_coverage, execution_prefix
 
 
 INTEGER_BODY = '''
@@ -44,6 +46,23 @@ define i64 @ordered_effects(i64 %value, i64 %environment) strictfp {
   ret i64 %r
 }
 '''
+
+
+def integer_copy_body():
+    # Keep all eight integer lane shapes live across the first store. The
+    # driver deliberately aliases source and destination in both directions.
+    loads, stores = [], []
+    offset = 0
+    for width in (64, 128):
+        for lane in (8, 16, 32, 64):
+            ty = f"<{width // lane} x i{lane}>"
+            loads += [f"  %s{offset} = getelementptr i8, ptr %src, i64 {offset}",
+                      f"  %v{offset} = load {ty}, ptr %s{offset}, align 1"]
+            stores += [f"  %d{offset} = getelementptr i8, ptr %dst, i64 {offset}",
+                       f"  store {ty} %v{offset}, ptr %d{offset}, align 1"]
+            offset += width // 8
+    return "\n".join(["define void @copy_vectors(ptr %src, ptr %dst) strictfp {",
+                      *loads, *stores, "  ret void", "}", ""])
 
 
 def carrier():
@@ -91,6 +110,23 @@ static u64 environment_case(u64 original,u64 mode,u64 flags) {
 }
 #endif
 extern u64 integer_only(u64),wide_integer_only(u64),ordered_effects(u64,u64);
+extern void copy_vectors(const unsigned char *,unsigned char *);
+static int check_copies(u64 state) {
+ unsigned char area[160],original[160];
+ const int shifts[]={0,-17,-1,1,7,16,23};
+ for(unsigned i=0;i<7;i++) {
+  for(unsigned j=0;j<sizeof(area);j++)
+   original[j]=area[j]=(j*173+19+(unsigned)state)&255;
+  const unsigned source=33,dest=33+shifts[i];
+  copy_vectors(area+source,area+dest);
+  if(read_environment()!=state)return 37;
+  for(unsigned j=0;j<sizeof(area);j++) {
+   unsigned index=(j>=dest&&j<dest+96)?j-dest+source:j;
+   if(area[j]!=original[index])return 38;
+  }
+ }
+ return 0;
+}
 int conformance_main(void) {
  const u64 original=read_environment();
  const u64 flags[]={0,1,2,4,8,16,31};
@@ -99,6 +135,7 @@ int conformance_main(void) {
   const u64 state=environment_case(original,mode,flags[flag]);
   write_environment(state);
   if(read_environment()!=state)return 30;
+  int error=check_copies(state); if(error)return error;
   for(u64 i=0;i<6;i++) {
    const u64 expected=(inputs[i]*17)^42;
    if(integer_only(inputs[i])!=expected)return 31;
@@ -129,6 +166,20 @@ __asm__(".global _start\n_start:\nbl conformance_main\nmov x8,#93\nsvc #0\nbrk #
 __asm__(".global _start\n_start:\ncall conformance_main\nli a7,93\necall\nebreak\n");
 #endif
 '''
+
+
+def required_copy_coverage(records, targets):
+    """Require an observed original and O-core pair per canonical backend."""
+    catalog = canonical_target_coverage(targets)
+    if not {"x86_64", "aarch64", "riscv64"}.issubset(targets):
+        raise RuntimeError("missing primary ISA")
+    expected = Counter((isa, kind) for isa in targets for kind in ("reference", "native"))
+    observed = Counter((row["isa"], row["kind"]) for row in records)
+    if observed != expected or any(
+            row["exit_code"] != 0 or row["stdout"] != "OCORE-STRICTFP-INTEGER PASS\n"
+            for row in records):
+        raise RuntimeError("incomplete or failed strict integer execution pairs")
+    return catalog["canonical_targets"]
 
 
 class StrictFloatingPointTests(unittest.TestCase):
@@ -177,6 +228,192 @@ class StrictFloatingPointTests(unittest.TestCase):
                          if item["operation"]["op"] == "call"]
                 self.assertEqual(calls, ["write_environment", "read_environment", "integer_only"])
 
+    def test_strict_integer_copy_sites_and_mutations(self):
+        reader = Reader(self.library, self.library_sha256)
+        for triple in baseline.TRIPLES:
+            source = self.write(integer_copy_body(), triple=triple)
+            for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+                with self.subTest(triple=triple, format=path.suffix):
+                    original = reader.read(path)
+                    module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                    report = check_inventory(original, module)
+                    pairs = report["mappings"]["strict_integer_copies"]["copy_vectors"]
+                    self.assertEqual(len(pairs), 8)
+                    self.assertFalse(report["executable_semantics_qualified"])
+                    for pair in pairs:
+                        load, store = pair["load"], pair["store"]
+                        self.assertEqual(load["result_id"], store["operation"]["value"]["id"])
+                        for site in (load, store):
+                            self.assertEqual(site["operation"]["alignment"], 1)
+                            self.assertIs(site["operation"]["volatile"], False)
+                    for fault in ("alignment", "pointer", "order", "missing", "volatile", "rewired"):
+                        altered = copy.deepcopy(module)
+                        rows = altered["functions"][0]["blocks"][0]["instructions"]
+                        stores = [i for i, row in enumerate(rows) if row["operation"]["op"] == "store"]
+                        first, second = stores[:2]
+                        op = rows[first]["operation"]
+                        if fault == "alignment":
+                            op["alignment"] = 8
+                        elif fault == "pointer":
+                            op["pointer"] = rows[second]["operation"]["pointer"]
+                        elif fault == "order":
+                            rows[first], rows[second] = rows[second], rows[first]
+                        elif fault == "missing":
+                            del rows[first]
+                        elif fault == "volatile":
+                            op["volatile"] = True
+                        else:
+                            op["value"] = rows[second]["operation"]["value"]
+                        with self.assertRaises(InventoryMismatch, msg=fault):
+                            check_inventory(original, altered)
+
+    def test_strict_integer_copy_binds_neighboring_effects(self):
+        reader = Reader(self.library, self.library_sha256)
+        source = self.write("""
+declare void @touch(ptr)
+define void @copy(ptr %src, ptr %dst) strictfp {
+  %v = load <16 x i8>, ptr %src, align 1
+  store i8 99, ptr %dst, align 1
+  call void @touch(ptr %dst) strictfp
+  %y = load i8, ptr %dst, align 1
+  store <16 x i8> %v, ptr %dst, align 1
+  ret void
+}
+""")
+        module = importer.import_module(source, self.library, expected_sha256=self.library_sha256)
+        original = reader.read(source)
+        check_inventory(original, module)
+        for index in (1, 2, 3):
+            altered = copy.deepcopy(module)
+            rows = next(fn for fn in altered["functions"] if fn["name"] == "copy")["blocks"][0]["instructions"]
+            rows[index], rows[4] = rows[4], rows[index]
+            with self.assertRaisesRegex(InventoryMismatch, "strictfp copy effect order"):
+                check_inventory(original, altered)
+
+    def test_strict_integer_copy_binds_address_producers(self):
+        reader = Reader(self.library, self.library_sha256)
+        for triple in baseline.TRIPLES:
+            source = self.write("""
+define void @copy(ptr %src, ptr %dst, i32 %index) strictfp {
+  %start = add i32 %index, 1
+  %p = getelementptr i8, ptr %src, i64 -1
+  %q = getelementptr inbounds i32, ptr %dst, i32 %start
+  %v = load <4 x i32>, ptr %p, align 1
+  store <4 x i32> %v, ptr %q, align 1
+  ret void
+}
+""", triple=triple)
+            for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+                module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                original = reader.read(path)
+                check_inventory(original, module)
+                for fault in ("base", "constant", "bounds", "scale", "index", "extension"):
+                    with self.subTest(triple=triple, format=path.suffix, fault=fault):
+                        altered = copy.deepcopy(module)
+                        ops = [row["operation"] for row in altered["functions"][0]["blocks"][0]["instructions"]]
+                        p, q = [op for op in ops if op["op"] == "gep"]
+                        if fault == "base":
+                            q["base"]["id"] = 0
+                        elif fault == "constant":
+                            p["offset"]["bits"] = "5"
+                        elif fault == "bounds":
+                            p["inbounds"] = True
+                        elif fault == "scale":
+                            next(op for op in ops if op.get("kind") == "mul")["rhs"]["bits"] = "8"
+                        elif fault == "index":
+                            ops[0]["rhs"]["bits"] = "17"
+                        else:
+                            next(op for op in ops if op.get("kind") == "s_ext")["kind"] = "z_ext"
+                        with self.assertRaisesRegex(InventoryMismatch, "strictfp copy address"):
+                            check_inventory(original, altered)
+
+    def test_unsupported_copy_keeps_the_original_inventory(self):
+        reader = Reader(self.library, self.library_sha256)
+        for triple in baseline.TRIPLES:
+            source = self.write("""
+declare i32 @llvm.ctpop.i32(i32)
+define i32 @copy(ptr %src, ptr %dst, i32 %bits) strictfp {
+  %v = load <4 x i32>, ptr %src, align 1
+  %count = call i32 @llvm.ctpop.i32(i32 %bits)
+  store <4 x i32> %v, ptr %dst, align 1
+  ret i32 %count
+}
+""", triple=triple)
+            for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+                with self.subTest(triple=triple, format=path.suffix):
+                    original = reader.read(path)
+                    record = original["functions"]["copy"]
+                    self.assertEqual([row["operation"]["op"] for row in record["vector_sites"]],
+                                     ["load", "store"])
+                    self.assertIn("unsupported intrinsic", record["strict_copy_refusal"])
+                    module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                    with self.assertRaisesRegex(InventoryMismatch, "unsupported intrinsic"):
+                        check_inventory(original, module)
+
+    def test_strict_integer_copy_excludes_other_vector_behavior(self):
+        body = '''
+define void @copy(ptr %src, ptr %dst) strictfp {
+  %v = load <4 x i32>, ptr %src, align 1
+  store <4 x i32> %v, ptr %dst, align 1
+  ret void
+}
+'''
+        store = "  store <4 x i32> %v, ptr %dst, align 1"
+        for altered in (
+            *(body.replace("<4 x i32>", ty) for ty in (
+                "<64 x i1>", "<1 x i32>", "<6 x i32>", "<2 x double>", "<2 x ptr>")),
+            body.replace("load ", "load volatile "),
+            body.replace("store ", "store volatile "),
+            body.replace("load ", "load atomic ").replace("%src, align 1", "%src unordered, align 16"),
+            body.replace("store ", "store atomic ").replace("%dst, align 1", "%dst unordered, align 16"),
+            body.replace(store, ""),
+            body.replace(store, store + "\n" + store),
+            body.replace(store, "  br label %out\nout:\n" + store),
+            body.replace(store, "  %sum = add <4 x i32> %v, %v\n" + store),
+            body.replace(store, "  %lane = extractelement <4 x i32> %v, i32 0\n" + store),
+            body.replace("ptr %dst)", "ptr %dst, <4 x i32> %arg)"),
+            body.replace("define void", "define <4 x i32>").replace("ret void", "ret <4 x i32> %v"),
+        ):
+            with self.subTest(altered=altered):
+                self.assert_rejected_text_and_bitcode(altered, ())
+
+    def test_native_verifier_rechecks_strict_integer_copy(self):
+        compiler = Path(os.environ.get("OCOREC", str(baseline.ROOT / "target/debug/ocorec")))
+        if not compiler.is_file():
+            self.skipTest("built ocorec required")
+        module = importer.import_module(self.write(integer_copy_body()), self.library,
+                                        expected_sha256=self.library_sha256)
+        for fault in ("none", "volatile_load", "volatile_store", "unused", "twice", "width", "float"):
+            altered = copy.deepcopy(module)
+            rows = altered["functions"][0]["blocks"][0]["instructions"]
+            load = next(row for row in rows if row["operation"]["op"] == "load")
+            store = next(row for row in rows if row["operation"]["op"] == "store")
+            shape = altered["types"][load["result"]["ty"]]
+            if fault == "volatile_load":
+                load["operation"]["volatile"] = True
+            elif fault == "volatile_store":
+                store["operation"]["volatile"] = True
+            elif fault == "unused":
+                rows.remove(store)
+            elif fault == "twice":
+                rows.append(store)
+            elif fault == "width":
+                shape["len"] = 3
+            elif fault == "float":
+                shape.update(len=2, element=len(altered["types"]))
+                altered["types"].append({"kind": "float", "bits": 32})
+            path = self.directory / f"{fault}.json"
+            path.write_text(json.dumps(altered))
+            result = subprocess.run([compiler, path, "--input-kind", "native-ir", "--verify-native",
+                                     "--receipt", self.directory / f"{fault}.receipt"],
+                                    capture_output=True, text=True, timeout=30)
+            if fault == "none":
+                self.assertEqual(result.returncode, 0, result.stderr)
+            else:
+                self.assertNotEqual(result.returncode, 0, fault)
+                diagnostic = "unsupported floating or pointer vector" if fault == "float" else "strict_fp_profile"
+                self.assertIn(diagnostic, result.stderr, fault)
+
     def test_real_fp_cannot_enter_through_a_strict_integer_result(self):
         self.assert_rejected_text_and_bitcode('''
 define i32 @not_integer_only(ptr %value) strictfp {
@@ -223,6 +460,17 @@ define i32 @integer_only(i32 %value) nounwind {
         with self.assertRaisesRegex(importer.ImportFailure, "no audited environment-preserving realization"):
             fake.audit_strict_fp_integer_operations(altered)
 
+    def test_required_copy_runs_reject_target_and_result_omissions(self):
+        records = [dict(isa=isa, kind=kind, exit_code=0, stdout="OCORE-STRICTFP-INTEGER PASS\n")
+                   for isa in TARGETS for kind in ("reference", "native")]
+        required_copy_coverage(records, TARGETS)
+        reduced = {k: v for k, v in TARGETS.items() if k != "riscv64"}
+        with self.assertRaisesRegex(RuntimeError, "coverage differs"):
+            required_copy_coverage([row for row in records if row["isa"] != "riscv64"], reduced)
+        for result in (records[:-1], records + records[:1], [*records[:-1], dict(records[-1], exit_code=1)]):
+            with self.assertRaisesRegex(RuntimeError, "execution pairs"):
+                required_copy_coverage(result, TARGETS)
+
     def test_native_and_original_preserve_control_status_and_provider_effects(self):
         compiler = Path(os.environ.get("OCOREC", str(baseline.ROOT / "target/debug/ocorec")))
         sdk = Path(os.environ.get("OCORE_TEST_LLVM22_BIN", str(weak.SDK)))
@@ -231,6 +479,9 @@ define i32 @integer_only(i32 %value) nounwind {
             self.skipTest("built compiler, LLVM22 SDK and ld.lld required")
         harness = self.directory / "carrier.c"
         harness.write_text(carrier())
+        require_all = os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS") == "1"
+        if require_all:
+            canonical_target_coverage(TARGETS)
         records = []
         def run(command):
             result = subprocess.run(list(map(str, command)), capture_output=True, timeout=180)
@@ -240,10 +491,10 @@ define i32 @integer_only(i32 %value) nounwind {
             try:
                 prefix = execution_prefix(isa, os.environ.get("OCORE_TEST_QEMU_" + isa.upper()))
             except RuntimeError:
-                if os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS") == "1":
+                if require_all:
                     raise
                 continue
-            source = self.write(INTEGER_BODY, triple=triple)
+            source = self.write(INTEGER_BODY + integer_copy_body(), triple=triple)
             module = importer.import_module(source, library_path=self.library,
                                             expected_sha256=self.library_sha256)
             imported = self.directory / f"{isa}.json"
@@ -262,12 +513,18 @@ define i32 @integer_only(i32 %value) nounwind {
                 run([linker, "-static", "--build-id=none", "-e", "_start", host, obj, "-o", executable])
                 result = run([*prefix, executable])
                 self.assertEqual(result.stdout, b"OCORE-STRICTFP-INTEGER PASS\n")
+                self.assertEqual(result.stderr, b"")
                 records.append({"isa": isa, "kind": kind, "exit_code": result.returncode,
-                                "stdout": result.stdout.decode(), "executable": str(executable)})
+                                "stdout": result.stdout.decode(), "executable": str(executable),
+                                "sha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
+                                "runner": prefix, "triple": triple})
         self.assertTrue(any(r["isa"] == "x86_64" for r in records))
+        covered = required_copy_coverage(records, TARGETS) if require_all else None
         (self.directory / "execution.json").write_text(json.dumps({"ok": True,
-            "scope": "integer/pointer-only strictfp; actual calls preserve provider effects; no FP arithmetic qualification",
+            "scope": "Integer copies and calls under strictfp. Floating-point arithmetic remains unqualified.",
+            "required_targets_checked": covered,
             "rounding_modes": 4, "exception_flag_patterns": 7, "integer_inputs": 6,
+            "unaligned_copy_bytes": 96, "integer_vector_shapes": 8, "overlap_cases": 7,
             "records": records}, indent=2) + "\n")
 
 

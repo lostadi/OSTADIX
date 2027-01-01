@@ -55,7 +55,7 @@ jobs:
           import sys, unittest
           suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/libc", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun < 106 or result.skipped:
+          if not result.wasSuccessful() or result.testsRun < 113 or result.skipped:
               raise SystemExit("complete-source inventory regressions must execute without skips")
           PY
 
@@ -172,7 +172,7 @@ jobs:
       - name: Install declared Linux-host build and supplied-tool dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends build-essential make git python3 xz-utils libxml2 zlib1g
+          sudo apt-get install --yes --no-install-recommends build-essential make git python3 xz-utils libxml2 zlib1g qemu-user
           python3 scripts/contract_surfaces.py probe-runtimes --suite ocore-constrained-fp
       - name: Authenticate and stream the exact minimal LLVM release
         run: |
@@ -331,6 +331,45 @@ jobs:
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("all 7 vector transport controls must execute without skips")
           PYVECTOR
+      - name: Compare strict integer copies with Clang on all primary ISAs
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYCOPY' 2>&1 | tee target/ocore-constrained-fp/strict-integer.log
+          import hashlib, json, os, pathlib, shutil, tempfile, unittest
+          root = pathlib.Path("target/ocore-constrained-fp")
+          setup = json.loads((root / "setup/environment.json").read_text())
+          compiler = json.loads((root / "compiler-pin.json").read_text())
+          sdk = pathlib.Path(setup["OCORE_TEST_CLANG"]).parent
+          def digest(path):
+              with pathlib.Path(path).open("rb") as f:
+                  return hashlib.file_digest(f, "sha256").hexdigest()
+          paths = [compiler["path"], setup["OCORE_TEST_LLVM_LIBRARY"], sdk / "clang", sdk / "ld.lld",
+                   shutil.which("qemu-aarch64"), shutil.which("qemu-riscv64")]
+          pins = {str(path): digest(path) for path in paths}
+          if (pins[compiler["path"]] != compiler["sha256"]
+                  or pins[setup["OCORE_TEST_LLVM_LIBRARY"]] != setup["OCORE_TEST_LLVM_SHA256"]):
+              raise SystemExit("changed strict integer compiler or parser")
+          os.environ.update(setup)
+          output = pathlib.Path(tempfile.mkdtemp(dir=root, prefix="strict-integer-"))
+          os.environ.update(OCOREC=compiler["path"], OCORE_TEST_LLVM22_BIN=str(sdk),
+                            OCORE_TEST_REQUIRE_ALL_ISAS="1", OCORE_TEST_STRICT_FP_OUTPUT_DIR=str(output),
+                            OCORE_TEST_QEMU_AARCH64=paths[-2], OCORE_TEST_QEMU_RISCV64=paths[-1],
+                            PATH=str(sdk) + os.pathsep + os.environ["PATH"])
+          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_ocore_llvm_strict_fp")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          logs = list(output.glob("*/execution.json"))
+          observed = json.loads(logs[0].read_text()) if len(logs) == 1 else {}
+          passed = (result.wasSuccessful() and result.testsRun == 13 and not result.skipped
+                    and bool(observed.get("required_targets_checked"))
+                    and not result.expectedFailures and not result.unexpectedSuccesses
+                    and all(digest(path) == sha for path, sha in pins.items()))
+          (root / "strict-integer-result.json").write_text(json.dumps({
+              "passed": passed, "tests": result.testsRun, "tools": pins,
+              "execution": observed, "whole_runtime_lowering": False,
+          }, indent=2) + "\n")
+          if not passed:
+              raise SystemExit("strict integer tests require all 13 cases, all three ISAs and unchanged tools")
+          PYCOPY
       - name: Retain exact prerequisite and original-source execution evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

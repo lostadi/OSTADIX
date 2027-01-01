@@ -4589,6 +4589,8 @@ class SourceReleaseTests(unittest.TestCase):
 
     def test_constrained_fp_provisioning_and_full_source_closure_are_required(self) -> None:
         paths = sorted(release.CONSTRAINED_FP_RELEASE_PATHS)
+        self.assertIn("crates/ostadix-api/src/ocore/common.rs", paths)
+        self.assertIn("tests/test_ocore_llvm_strict_fp.py", paths)
         self._commit()
         self._git("rm", *paths)
         self._git("commit", "-q", "-m", "remove mandatory exact-LLVM scalar FP source closure")

@@ -1220,7 +1220,20 @@ providers; it does not establish lowering or closure of an upstream engine.
 
 LLVM `strictfp` scopes require an explicit serialized NativeIR
 `strict_fp_profile`. The existing `integer_only_v1` profile admits audited
-integer/pointer operations and ABI values. The separate `scalar_dynamic_mul_v1`
+integer/pointer operations and ABI values. It can also copy 64 or 128 bits
+in a fixed vector of 8-, 16-, 32- or 64-bit integer lanes. Each ordinary
+load must feed exactly one later store in its block. Both accesses retain
+their alignment. Volatile or atomic vector accesses, vector arithmetic and
+vector ABI values remain unsupported in this profile.
+
+The independent reader records the copy endpoints and their address
+calculations. It checks the order of loads, stores and calls in each copy
+block. If an operation prevents this audit, the inventory retains its
+source sites and diagnostic and verification fails. The
+[wide-character comparison](../tools/ocore-runtime/libc/reimport/README.md#compare-wide-character-copies-and-moves)
+exercises original musl code on three Linux targets.
+
+The separate `scalar_dynamic_mul_v1`
 profile also admits scalar f32/f64 `llvm.experimental.constrained.fmul` with
 `round.dynamic` and `fpexcept.ignore`. Import requires the actual LLVM intrinsic,
 its exact declaration and typed metadata, and the original strict-FP scope.

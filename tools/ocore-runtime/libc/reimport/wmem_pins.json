@@ -1,0 +1,43 @@
+{
+  "lanes": {
+    "aarch64": {
+      "original": {
+        "wmemcpy": "3f4b9f8867ceb681aae09b4af658df98a2baaa8d610e7739e29b19151d80056a",
+        "wmemmove": "44803979e3b03fec838eb2801fd48746821e1fd0c52d02b2ee610cc3bede1caf"
+      },
+      "probe": "aabe0cc64f74cac2bc7f48a5b23ea5e6c2149e1714daaf050dda30fc1593e3e7",
+      "reference_guest": "1249e9f3105e469131b98e2f46dc17eb2e2ee968e761ebba6d37e9ed244b2801"
+    },
+    "riscv64": {
+      "original": {
+        "wmemcpy": "069616b03888a4f33f40cc662dfc21b17388d0cc65c1ece9ce963947aad590cd",
+        "wmemmove": "ea79e35024d88e3dd846c523803ae88abd917d8b8c60a9ff35850bbc9715cc05"
+      },
+      "probe": "25d8018f954787c2ef7433976973079a547711f3db7614c5bb9c52242eacfd45",
+      "reference_guest": "1ffc238a613c73339cc93f1d99f0fb20a4f85102f30f20c2916fee11881d92fa"
+    },
+    "x86_64": {
+      "original": {
+        "wmemcpy": "6226a375f2534358c90a04f541d00148f567a33ec7fc5d56de412a35ad766a9d",
+        "wmemmove": "cf6291748670565b1d53cdf6b10de16a1608c888c2270f9de11d7c74ae99b3a7"
+      },
+      "probe": "e709dfb7ef83284b01fb78b155895181f340851fc464f8cdec18f126565b03e5",
+      "reference_guest": "08ccb2629970dee1794ae85005efb19413e25de327bfb048754b42027e3b2b5d"
+    }
+  },
+  "sdk_pins_sha256": "ee2100d62de61f2969cd43c0584c49d9ff952478505c552615362aaf0eeb487d",
+  "workload": {
+    "bytes": 34408608,
+    "calls": 4188,
+    "cases_sha256": "a4ef70c63ec6e120bb2f4533b7f961d33db809123f42f57a86f3af3581280a2a",
+    "counts": {
+      "copy": 1344,
+      "disjoint": 1344,
+      "equal": 198,
+      "left": 651,
+      "right": 651
+    },
+    "expected_sha256": "d6fdb05fbb2c07d052d4e35f6a60abcfd5b3d84bb48040037e81a3d39e2871f9",
+    "words": 2048
+  }
+}

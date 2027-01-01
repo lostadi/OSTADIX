@@ -408,7 +408,7 @@ def _run_agent_surface_smoke(
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
-    for topic in ("compiler", "musl", "musl-fnmatch", "musl-memcpy", "musl-assembly", "musl-paired", "musl-wcscmp", "musl-catgets", "musl-reimport", "musl-reimport-check",
+    for topic in ("compiler", "musl", "musl-fnmatch", "musl-memcpy", "musl-assembly", "musl-paired", "musl-wcscmp", "musl-catgets", "musl-wmem", "musl-reimport", "musl-reimport-check",
                   "musl-atomic-controls", "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
@@ -431,6 +431,9 @@ def _run_agent_surface_smoke(
     if ("--audit-sha256" not in guides["musl-wcscmp"]["guide"]
             or "MATCH in WCSCMP/report.json" not in guides["musl"]["guide"]):
         raise SmokeError("musl wcscmp audit pin or result missing from discovery")
+    if ("--ocorec-sha256" not in guides["musl-wmem"]["guide"]
+            or "MATCH in WIDE/report.json" not in guides["musl"]["guide"]):
+        raise SmokeError("musl wmem compiler pin or result missing from discovery")
     if ("--ocorec-sha256" not in guides["musl-catgets"]["guide"]
             or "MATCH in CATGETS/report.json" not in guides["musl"]["guide"]):
         raise SmokeError("musl catgets compiler pin or result missing from discovery")
@@ -483,6 +486,8 @@ def _run_agent_surface_smoke(
     }), encoding="utf-8")
     replay_help = {
         "musl-wcscmp": ("--run", "--audit", "--audit-sha256", "--llvm-bin", "--output", "wcscmp"),
+        "musl-wmem": ("--run", "--audit", "--audit-sha256",
+                         "--ocorec-sha256", "--llvm-bin", "--output", "wmemcpy", "wmemmove"),
         "musl-catgets": ("--source", "--build-root", "--run", "--audit", "--audit-sha256",
                          "--ocorec-sha256", "--llvm-bin", "--output", "catgets", "bsearch"),
         "musl-paired": ("--trust", "--source", "--abi-dir", "--olangc", "--olangc-sha256", "--output", "--reference",

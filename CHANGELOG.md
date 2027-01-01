@@ -253,6 +253,14 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- O-core can import ordinary 64- and 128-bit integer vector copies from
+  LLVM `strictfp` functions. The copy must stay within a single block.
+  Run `o musl-wmem` to compare the original and O-core `wmemcpy` and
+  `wmemmove` on x86-64 Linux and under QEMU user for AArch64 and RV64.
+  Use `o guide musl` for the matching MCP call. Musl comparisons now
+  explain how to select the recorded checkout when the caller runs
+  them elsewhere. The full runtime remains unqualified.
+
 - Run `o musl-catgets` to compare original and O-core musl message
   lookups and binary searches. The check compares text, result pointers
   and errno across four combinations of the two functions. It uses

@@ -3611,17 +3611,21 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
         }
         Ok(())
     }
-    fn operand(module: &NativeModule, value: &Operand) -> Result<()> {
+    fn operand(module: &NativeModule, value: &Operand, vectors: &HashSet<ValueId>) -> Result<()> {
         match value {
+            Operand::Value { id } if vectors.contains(id) => Err(fail(
+                "strict_fp_profile",
+                "vector load requires exactly one ordinary same-block store",
+            )),
             Operand::Value { .. } => Ok(()),
             Operand::PointerToInteger { ty, pointer } => {
                 value_type(module, *ty)?;
-                operand(module, pointer)
+                operand(module, pointer, vectors)
             }
             Operand::Aggregate { ty, elements } => {
                 value_type(module, *ty)?;
                 for element in elements {
-                    operand(module, element)?;
+                    operand(module, element, vectors)?;
                 }
                 Ok(())
             }
@@ -3661,13 +3665,46 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
         for parameter in &function.params {
             value_type(module, parameter.ty)?;
         }
+        // Only whole, byte-sized integer lanes carried from one ordinary
+        // load to one later store may bypass the scalar type check. Index
+        // all results first so even a cold, forward use cannot escape it.
+        let vectors: HashSet<_> = function
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .filter_map(|ins| ins.result)
+            .filter(|v| matches!(module.types.get(v.ty), Some(Type::Vector { .. })))
+            .map(|v| v.id)
+            .collect();
         for block in &function.blocks {
+            let mut pending = HashSet::new();
             for instruction in &block.instructions {
                 if let Some(result) = instruction.result {
-                    value_type(module, result.ty)?;
+                    if vectors.contains(&result.id) {
+                        let shape = fixed_vector_layout(module, result.ty)?;
+                        if module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
+                            || !matches!(instruction.operation, Operation::Load { volatile: false, .. })
+                            || !matches!(module.types.get(shape.element), Some(Type::Int { bits: 8 | 16 | 32 | 64 }))
+                            || !matches!(shape.bit_width, 64 | 128)
+                        {
+                            return Err(fail("strict_fp_profile", "expected ordinary 64/128-bit integer vector copy load"));
+                        }
+                        pending.insert(result.id);
+                    } else {
+                        value_type(module, result.ty)?;
+                    }
+                }
+                if let Operation::Store {
+                    pointer, value: Operand::Value { id }, volatile: false, ..
+                } = &instruction.operation
+                {
+                    if pending.remove(id) {
+                        operand(module, pointer, &vectors)?;
+                        continue;
+                    }
                 }
                 for value in instruction_operands(&instruction.operation) {
-                    operand(module, value)?;
+                    operand(module, value, &vectors)?;
                 }
                 match &instruction.operation {
                     Operation::Binary { kind, .. } | Operation::IntegerOverflow { kind, .. } => {
@@ -3850,6 +3887,9 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::Phi { .. } => {}
                 }
             }
+            if !pending.is_empty() {
+                return Err(fail("strict_fp_profile", "integer vector copy load lacks a same-block store"));
+            }
             match &block.terminator {
                 Terminator::Return { value: Some(value) }
                 | Terminator::Branch {
@@ -3859,7 +3899,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     condition: value, ..
                 }
                 | Terminator::Resume { value }
-                | Terminator::IndirectBranch { address: value, .. } => operand(module, value)?,
+                | Terminator::IndirectBranch { address: value, .. } => operand(module, value, &vectors)?,
                 Terminator::Invoke {
                     callee,
                     signature: call,
@@ -3872,7 +3912,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                         value_type(module, result.ty)?;
                     }
                     for value in std::iter::once(callee).chain(args) {
-                        operand(module, value)?;
+                        operand(module, value, &vectors)?;
                     }
                 }
                 Terminator::Return { value: None }

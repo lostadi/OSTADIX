@@ -5802,6 +5802,8 @@ class Importer:
 
         def values(record):
             if isinstance(record, dict):
+                if record.get("kind") == "value" and record["id"] in vectors:
+                    self.reject("strictfp vector load requires exactly one ordinary same-block store")
                 for key, child in record.items():
                     if key == "ty":
                         value_type(child)
@@ -5822,11 +5824,38 @@ class Importer:
             for storage in record.get("argument_storage", ()):
                 value_type(storage["ty"])
 
+        transport = False
         for function in functions:
             self.symbol = function["name"]
             signature(function["signature"])
+            # Pre-index all vector results, including references from cold
+            # blocks that precede their definitions in the serialized module.
+            vectors = {result["id"] for block in function["blocks"] for item in block["instructions"]
+                       if (result := item.get("result")) and self.types[result["ty"]]["kind"] == "vector"}
             for block in function["blocks"]:
-                values(block)
+                pending = set()
+                for item in block["instructions"]:
+                    op, result = item["operation"], item.get("result")
+                    if result and result["id"] in vectors:
+                        shape = self.types[result["ty"]]
+                        lane = self.types[shape["element"]]
+                        if (self.constrained_mul_seen or self.fp_register_barrier_seen or self.linux_syscall_profile
+                                or op["op"] != "load" or op["volatile"] or lane["kind"] != "int"
+                                or lane["bits"] not in (8, 16, 32, 64)
+                                or shape["len"] * lane["bits"] not in (64, 128)):
+                            self.reject("strictfp requires ordinary 64/128-bit integer vector copy loads")
+                        values(op)
+                        pending.add(result["id"])
+                        transport = True
+                    elif (op["op"] == "store" and not op["volatile"] and op["value"]["kind"] == "value"
+                          and op["value"]["id"] in pending):
+                        values(op["pointer"])
+                        pending.remove(op["value"]["id"])
+                    else:
+                        values(item)
+                if pending:
+                    self.reject("strictfp vector load requires exactly one ordinary same-block store")
+                values(block["terminator"])
                 operations = [item["operation"] for item in block["instructions"]]
                 operations.append(block["terminator"])
                 for operation in operations:
@@ -5853,6 +5882,12 @@ class Importer:
                     if name == "cast" and operation["kind"] not in {
                             "trunc", "z_ext", "s_ext", "ptr_to_int", "int_to_ptr", "bitcast"}:
                         self.reject("strictfp-integer-v1 requires integer/pointer-only casts")
+        if transport:
+            self.refinements = {
+                note.replace("no FP/vector/stack-protector operation", "no FP/vector arithmetic or stack-protector operation")
+                    .replace("vector execution", "vector arithmetic")
+                for note in self.refinements}
+            self.refinements.add("strictfp-integer-v1: fixed integer vectors only transport 64 or 128 raw bits from one ordinary load to one same-block store, preserving alignment and order without vector arithmetic or vector ABI")
 
 
 

@@ -175,4 +175,4 @@ required_executables = ["bash", "cargo", "clang", "make", "python3", "qemu-syste
 # Both nine-test FP suites and the13-test rejected-source diagnostic suite
 # require the digest-checked LLVM22 profile; their result contracts are separate.
 [suites.ocore-constrained-fp]
-required_executables = ["cargo", "cc", "make", "python3", "rustc"]
+required_executables = ["cargo", "cc", "make", "python3", "qemu-aarch64", "qemu-riscv64", "rustc"]
