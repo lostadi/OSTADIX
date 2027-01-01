@@ -1,0 +1,304 @@
+{
+  "schema": "ostadix.musl-ilp32-typed-frontend/v1",
+  "date": "2027-01-01",
+  "base_commit": "a680886491382f36cff6cfa4a96f0e00fac55045",
+  "base_tree": "b267066ddb432734a5617a3d740878f7551f92f5",
+  "source": {
+    "url": "https://git.musl-libc.org/git/musl",
+    "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+    "profile": "--enable-static --disable-shared, make -j3 -k all, make install-headers"
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "os": "Linux"
+  },
+  "scope": "Rechecked all production C modules from the two retained original static musl captures on x86-64 Linux. No target code ran.",
+  "prerequisite_record": "tools/ocore-runtime/validation/musl-ilp32-frontend-20270101.json",
+  "prerequisite_record_sha256": "8cc56e56091b49609e7bc53749ce38b5b77467cbb1ac66616d59ddd52b568278",
+  "reproduction": "tools/ocore-runtime/libc/README.md#check-typed-llvm-layouts-and-module-flags",
+  "toolchain": "Clang and LLVM 22.1.6, LLVM C API via Rust 1.97.1 libLLVM",
+  "tools_sha256": {
+    "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm-ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "llvm-ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "llvm-nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+    "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "ocore_runtime_capture.py": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+    "build_inventory.py": "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
+    "ilp32_layout.py": "9ad7b9c67507dffcc48943b6477588d5adc145b2ba003b6346a1e547e9b25b4f",
+    "ocore_llvm_import.py": "6eebae8ffdc9e0fe31095f4cbb6158f3829d9c91450bc31062c87b73fa06912a",
+    "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "ocorec": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828",
+    "llvm-readelf": "bda81a3a19843085a196a87ccab98a9beca60c0e2e57f91b2952e298d1c9001a",
+    "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+  },
+  "profiles": {
+    "i686": {
+      "recipe_sha256": "3f183949e4c29fe6ce27c3f8cdabc0e278f0d0fb7398e0ab9c23d1b11750c2cb",
+      "clang_flags": [
+        "-march=i686"
+      ],
+      "source_units": 1415,
+      "assembly_units": 72,
+      "configure_ir_units": 54,
+      "typed_frontend": {
+        "complete": true,
+        "layout": {
+          "data_layout": "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i128:128-f64:32:64-f80:32-n8:16:32-S128",
+          "index_bits": 32,
+          "little_endian": true,
+          "pointer_bits": 32,
+          "triple": "i686-unknown-linux-musl",
+          "types": {
+            "double": {
+              "abi_alignment": 4,
+              "allocation_bytes": 8,
+              "store_bytes": 8
+            },
+            "i128": {
+              "abi_alignment": 16,
+              "allocation_bytes": 16,
+              "store_bytes": 16
+            },
+            "i64": {
+              "abi_alignment": 4,
+              "allocation_bytes": 8,
+              "store_bytes": 8
+            },
+            "ptr": {
+              "abi_alignment": 4,
+              "allocation_bytes": 4,
+              "store_bytes": 4
+            },
+            "v4i32": {
+              "abi_alignment": 16,
+              "allocation_bytes": 16,
+              "store_bytes": 16
+            },
+            "x86_fp80": {
+              "abi_alignment": 4,
+              "allocation_bytes": 12,
+              "store_bytes": 10
+            }
+          }
+        },
+        "observed": 1343,
+        "pie_modules": 1,
+        "required": 1343,
+        "verified_round_trips": 1343
+      },
+      "flags_all_c_modules_in_order": [
+        {
+          "behavior_i32": 1,
+          "name": "NumRegisterParameters",
+          "value_i32": 0
+        },
+        {
+          "behavior_i32": 1,
+          "name": "wchar_size",
+          "value_i32": 4
+        },
+        {
+          "behavior_i32": 8,
+          "name": "PIC Level",
+          "value_i32": 2
+        }
+      ],
+      "additional_flag": {
+        "source": "crt/crt1.c",
+        "behavior_i32": 7,
+        "name": "PIE Level",
+        "value_i32": 2
+      },
+      "ordered_ir_sha256": "798fa35a523c326af0233f7ab02257aaa648863ac523c2d4b77e3b42abba4739",
+      "ordered_bitcode_sha256": "568bf7641a9cfa47652477bf3cd83132cf9717de55b621d1785d131a50157552",
+      "local_receipts_sha256": {
+        "capture/report.json": "73de7a3cdb69c3569738b3691bb3567e7d86b91ba8bf91e682e63d20ad436132",
+        "prior/audit.json": "2dc11cfddbb1013759df9ff42058db9adddf21d0e5bb25f0b62323944e104d3f",
+        "typed/audit.json": "d5c8f2e0902a16486a949e1f0420e72baba93d018f786b3fe26401f8d239c5a7",
+        "typed.log": "6f21bf0f9e175c3cb42ef9a0c9c999c3796ac029abf9f3308aa8fc8af73051d8"
+      },
+      "audit_exit": 1,
+      "diagnostics": {
+        "unsupported module flag NumRegisterParameters": 1343,
+        "unsupported source assembly": 72
+      },
+      "target_probe": {
+        "attempts": 1343,
+        "exit_code": 2,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "6f98260afc5f753f9bce0c94e68826ed5a23a1b1b4edc2e108b2cec076e970be"
+      },
+      "direct_import": {
+        "attempts": 1343,
+        "exit_code": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "9f753699f4fcab1202178f37f5a01b49e537a2f566a3a72790bf69a0d8b56d92"
+      }
+    },
+    "armv7": {
+      "recipe_sha256": "7eaa72447ec9734e09015cb4b22fa65d2a76258f1a8c3e9445d3f4eebe714cbf",
+      "clang_flags": [
+        "-march=armv7-a",
+        "-marm",
+        "-mfpu=vfpv3-d16",
+        "-mfloat-abi=hard"
+      ],
+      "source_units": 1421,
+      "assembly_units": 19,
+      "configure_ir_units": 55,
+      "typed_frontend": {
+        "complete": true,
+        "layout": {
+          "data_layout": "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64",
+          "index_bits": 32,
+          "little_endian": true,
+          "pointer_bits": 32,
+          "triple": "armv7-unknown-linux-musleabihf",
+          "types": {
+            "double": {
+              "abi_alignment": 8,
+              "allocation_bytes": 8,
+              "store_bytes": 8
+            },
+            "i128": {
+              "abi_alignment": 8,
+              "allocation_bytes": 16,
+              "store_bytes": 16
+            },
+            "i64": {
+              "abi_alignment": 8,
+              "allocation_bytes": 8,
+              "store_bytes": 8
+            },
+            "ptr": {
+              "abi_alignment": 4,
+              "allocation_bytes": 4,
+              "store_bytes": 4
+            },
+            "v4i32": {
+              "abi_alignment": 8,
+              "allocation_bytes": 16,
+              "store_bytes": 16
+            }
+          }
+        },
+        "observed": 1402,
+        "pie_modules": 1,
+        "required": 1402,
+        "verified_round_trips": 1402
+      },
+      "flags_all_c_modules_in_order": [
+        {
+          "behavior_i32": 1,
+          "name": "wchar_size",
+          "value_i32": 4
+        },
+        {
+          "behavior_i32": 1,
+          "name": "min_enum_size",
+          "value_i32": 4
+        },
+        {
+          "behavior_i32": 8,
+          "name": "PIC Level",
+          "value_i32": 2
+        }
+      ],
+      "additional_flag": {
+        "source": "crt/crt1.c",
+        "behavior_i32": 7,
+        "name": "PIE Level",
+        "value_i32": 2
+      },
+      "ordered_ir_sha256": "5b7fd61437ba1e7b699d73c9f1156455d89872325954e54c814c1f86382fd319",
+      "ordered_bitcode_sha256": "af29ac7e5e34afe1067f6cde826ec5870410198eb8d04e6aeed9413057e71ef8",
+      "local_receipts_sha256": {
+        "capture/report.json": "7df987971362e43769b1d31ce5463af005da079ec83a70d0f7dec7d546da04e5",
+        "prior/audit.json": "c538930a96e48fac20ccac2f47a52b736cf4406f95e44f3c2f4abe0a5fc84001",
+        "typed/audit.json": "1b6542606b13f59f1c2b42cc9182551edf49a2b9375cc7c02d3959b6e694fb1e",
+        "typed.log": "33c9de9241bc945106dbbf7ee3ad69fb5bc0c23ce5b74d9344f694e5685294d0"
+      },
+      "audit_exit": 1,
+      "diagnostics": {
+        "unsupported module flag min_enum_size": 1402,
+        "unsupported source assembly": 19
+      },
+      "target_probe": {
+        "attempts": 1402,
+        "exit_code": 2,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "fd1d7c0bb68353a6348bd8c2eedbcb5bdff671904656a704651245cf4618ef8a"
+      },
+      "direct_import": {
+        "attempts": 1402,
+        "exit_code": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "f7d57bdac564f70d3f89d4cd78424e8d138d0ce5b43163c18f875b97626c40ed"
+      }
+    }
+  },
+  "digest_convention": "For ordered hashes, concatenate the lowercase SHA-256 hex strings in audit.json unit order for C rows only, encode as ASCII with no separators and hash with SHA-256. Local receipt hashes include run-specific paths.",
+  "comparison": {
+    "attempt_status_and_stream_hashes_equal_to_prior": 5490,
+    "typed_check": "Both parses verified. The second parse used serialized bitcode in a fresh LLVM context. Typed flags and layout matched the initial parse. The independent bitcode reader checked the serialized triple and data layout.",
+    "control_source": "src/string/strlen.c",
+    "rejected_clang_options_both": [
+      [
+        "-fshort-wchar"
+      ],
+      [
+        "-fno-pic",
+        "-fno-pie"
+      ],
+      [
+        "-fpie"
+      ],
+      [
+        "-fPIE"
+      ]
+    ],
+    "rejected_clang_options_i686": [
+      "-mregparm=1",
+      "-mregparm=3"
+    ],
+    "rejected_clang_options_armv7": [
+      "-fshort-enums",
+      "-mfloat-abi=softfp",
+      "-mthumb"
+    ],
+    "rejected_ir_changes_each": [
+      "other triple",
+      "other layout",
+      "16-bit pointer index",
+      "i64 flag value",
+      "i128 flag value with unchanged low bits",
+      "wrong ABI flag behavior",
+      "duplicate ABI flag",
+      "missing ABI and wchar flags",
+      "changed ABI flag value",
+      "malformed IR"
+    ],
+    "typed_fields_unchanged_i686": [
+      "-msse2",
+      "-fshort-enums"
+    ],
+    "typed_fields_unchanged_armv7": [
+      "-mfpu=neon"
+    ]
+  },
+  "remaining": {
+    "capture_complete": false,
+    "ocore_lowering_complete": false,
+    "runtime_complete": false,
+    "native_execution_qualified": false,
+    "assembly_imported": 0,
+    "c_modules_imported": 0,
+    "target_backends_registered": false
+  }
+}

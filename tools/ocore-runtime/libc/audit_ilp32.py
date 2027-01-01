@@ -16,14 +16,11 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build_inventory as inventory
+import ilp32_layout
+from ilp32_layout import LAYOUTS, MODULE_FLAGS
 
 SCRIPTS = HERE.parents[2] / "scripts"
 IMPORTER = SCRIPTS / "ocore_llvm_import.py"
-MODULE_FLAGS = {"i686": "NumRegisterParameters", "armv7": "min_enum_size"}
-LAYOUTS = {
-    "i686": "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i128:128-f64:32:64-f80:32-n8:16:32-S128",
-    "armv7": "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64",
-}
 
 
 def require(ok, message):
@@ -182,7 +179,8 @@ def main():
     parser.add_argument("--llvm-sha256", required=True)
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
-    tools = [Path(__file__), HERE / "build_inventory.py", IMPORTER, SCRIPTS / "ocore_llvm_bitcode.py",
+    tools = [Path(__file__), HERE / "build_inventory.py", Path(ilp32_layout.__file__),
+             IMPORTER, SCRIPTS / "ocore_llvm_bitcode.py",
              Path(sys.executable), args.ocorec, args.llvm_readelf, args.llvm_library]
     pins = [inventory.info(p) for p in tools]
     require(pins[-1]["sha256"] == args.llvm_sha256 and args.jobs > 0, "check LLVM digest and job count")
@@ -191,7 +189,8 @@ def main():
     with ThreadPoolExecutor(args.jobs) as pool:
         for row, reason in zip(rows, pool.map(lambda row: attempt(row, args), rows), strict=True):
             row["diagnostic"] = reason
-    summary = {"isa": args.isa, "triple": inventory.PROFILES[args.isa]["triple"],
+    typed = ilp32_layout.check_all(rows, args.isa, args.llvm_library, args.llvm_sha256)
+    summary = {"typed_frontend": typed, "isa": args.isa, "triple": inventory.PROFILES[args.isa]["triple"],
                "data_layout": LAYOUTS[args.isa], "source_units": len(rows), "archive_members": members,
                "source_kinds": dict(Counter(row["kind"] for row in rows)),
                "diagnostics": dict(Counter(row["diagnostic"] for row in rows)),
@@ -203,12 +202,13 @@ def main():
     print(json.dumps(summary, sort_keys=True))
     require(pins == [inventory.info(p) for p in tools], "tool changed during audit")
     require("unexpected result" not in summary["diagnostics"], "inspect changed compiler/importer results")
+    require(typed["complete"], "inspect missing or changed typed LLVM layout and flags")
     return 1  # Original provider import remains unsupported.
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, ilp32_layout.llvm.ImportFailure, subprocess.SubprocessError) as exc:
         print(f"ILP32 diagnostic failed: {exc}", file=sys.stderr)
         sys.exit(2)

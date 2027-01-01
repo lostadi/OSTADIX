@@ -107,7 +107,9 @@ commit. The i686 profile selects <code>i686-unknown-linux-musl -march=i686</code
 musl&#39;s <code>i386</code> sources. ARMv7 selects <code>armv7-unknown-linux-musleabihf</code> with
 <code>-march=armv7-a -marm -mfpu=vfpv3-d16 -mfloat-abi=hard</code> and the <code>arm</code> sources
 with subarchitecture <code>hf</code>. Neither target has a registered O-core backend.</p>
-<p>Use a fresh directory on x86-64 Linux. Set <code>MUSL_SOURCE</code>, <code>MUSL_SDK</code> and
+<p>Use Python 3.11 or later, Git and a clean checkout of the pinned musl
+revision. The audit reads LLVM through its C API. Start in a fresh directory
+on x86-64 Linux. Set <code>MUSL_SOURCE</code>, <code>MUSL_SDK</code> and
 <code>PATH</code> as above. Set <code>OCOREC</code> to the built compiler and <code>LLVM_LIBRARY</code> and
 <code>LLVM_SHA256</code> to the importer’s pinned LLVM 22.1.6 library and trusted digest.
 The capture worker exits 1 when required units are incomplete. The audit
@@ -189,6 +191,76 @@ five startup objects and installed 218 headers. Capture remained incomplete
 for both targets. On i686 the required <code>src/math/*</code> group also remained
 incomplete. Every production C unit stopped at the indicated module flag
 during direct import. Removing these flags would discard ABI information.</p>
+<h3>Check typed LLVM layouts and module flags</h3>
+<p>The audit above checks the parsed LLVM types and flags of every production
+C module. To repeat it on the same trusted local captures, keep the source,
+toolchain, build and capture directories intact. Use a fresh output path.
+This command uses the same three jobs per profile as the
+<a href="../validation/musl-ilp32-typed-20270101.json">2027-01-01 typed audit</a>.</p>
+<pre><code class="language-bash">libc=tools/ocore-runtime/libc
+python3 -IB &quot;$libc/test_ilp32_layout.py&quot;
+for isa in i686 armv7; do
+  lane=&quot;$RUN/$isa&quot;
+  status=0
+  LC_ALL=C python3 -BI &quot;$libc/audit_ilp32.py&quot; --isa &quot;$isa&quot; \
+    --source &quot;$MUSL_SOURCE&quot; --capture &quot;$lane/capture&quot; --build &quot;$lane/build&quot; \
+    --llvm-library &quot;$LLVM_LIBRARY&quot; --llvm-sha256 &quot;$LLVM_SHA256&quot; \
+    --ocorec &quot;$OCOREC&quot; --llvm-readelf &quot;$MUSL_SDK/bin/llvm-readelf&quot; \
+    --jobs 3 --output &quot;$lane/typed&quot; &gt; &quot;$lane/typed.log&quot; 2&gt;&amp;1 || status=$?
+  echo &quot;$status&quot; &gt; &quot;$lane/typed.exit&quot;
+  cat &quot;$lane/typed.log&quot;
+  echo &quot;$isa audit exit $status&quot;
+done
+</code></pre>
+<p>Read <code>typed/audit.json</code> alongside the log. Exit 1 retains the blocked
+O-core import. Exit 2 signals a failed diagnostic or a changed result.
+<code>summary.typed_frontend.complete</code> covers only the LLVM round trip.
+For each C unit LLVM verifies the input, writes bitcode, parses it in a
+fresh context and verifies it again. A separate bitcode reader checks
+the serialized triple and data layout. Each unit records the input IR
+hash, bitcode hash and ordered module flags, or a typed diagnostic.
+The linked record includes the original capture identities and ordered
+hashes for each target. Local receipt hashes include run-specific paths.</p>
+<p>Both profiles use little-endian 32-bit pointers and 32-bit indices in
+address space zero. The checked ABI alignment of <code>i64</code> and <code>double</code> is
+4 bytes on i686 and 8 bytes on ARMv7. On i686, <code>x86_fp80</code> stores 10 bytes
+and occupies 12 bytes with 4-byte alignment.</p>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th align="right">Verified C round trips</th>
+<th>ABI flag</th>
+<th>Behavior</th>
+<th align="right">Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>i686</td>
+<td align="right">1,343</td>
+<td><code>NumRegisterParameters</code></td>
+<td>Error (1)</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>ARMv7</td>
+<td align="right">1,402</td>
+<td><code>min_enum_size</code></td>
+<td>Error (1)</td>
+<td align="right">4</td>
+</tr>
+</tbody></table>
+<p>All modules also had <code>wchar_size</code> (Error, 4) and <code>PIC Level</code> (Min, 2).
+Only <code>crt/crt1.c</code> added <code>PIE Level</code> (Max, 2) on each target. Behavior and
+value operands must both have type <code>i32</code>. LLVM can upgrade older PIC flag
+behaviors during parsing. The audit compares the parsed form and retains
+the original input digest.</p>
+<p>These fields cannot establish the complete ABI. On the original
+<code>src/string/strlen.c</code>, i686 <code>-msse2</code> and <code>-fshort-enums</code> and ARMv7
+<code>-mfpu=neon</code> left the checked fields unchanged. Function attributes,
+calling conventions, target instructions and execution need separate
+checks. All 2,745 target selections and 2,745 direct imports remained
+blocked. Both original assembly inventories remain unsupported.</p>
 <h3>Compare original musl under QEMU</h3>
 <p>Set <code>QEMU_BIN</code> to the directory containing the exact <code>qemu-i386</code> and
 <code>qemu-arm</code> binaries from Ubuntu qemu-user <code>1:10.2.1+ds-1ubuntu3.2</code> for x86-64.
@@ -206,6 +278,37 @@ signed zero, NaN payloads, nested nonlocal jumps and I/O. The report retains
 tool and image identities, linker traces, outputs, exit codes and omitted
 provider controls. See the <a href="../validation/musl-ilp32-frontend-20270101.json">measured results</a>.
 O-core lowering, whole-provider linkage and cross-ISA execution remain open.</p>
+<h2>Recheck original configure probes</h2>
+<p>Across the <a href="../validation/musl-configure-probes-20270101.json">five original builds</a>,
+the replay separated 272 configure probes from 6,736 production C units.
+The 151 required assembly units and two overlapping math groups still block
+complete capture. The original reports retain the initial classification.</p>
+<p>To inspect a trusted local capture from one of the five static recipes,
+keep the original source, toolchain, recipe snapshot, build and capture
+directories in place. Use a new output directory outside those inputs.
+For the RV64 example above, use <code>isa=riscv64</code> and <code>lane=&quot;$MUSL_RUN&quot;</code>.
+This example reads the ARMv7 build.</p>
+<pre><code class="language-bash">isa=armv7
+lane=&quot;$RUN/$isa&quot;
+python3 -IB tools/ocore-runtime/libc/check_configure_probes.py \
+  --isa &quot;$isa&quot; --source &quot;$MUSL_SOURCE&quot; --build &quot;$lane/build&quot; \
+  --capture &quot;$lane/capture&quot; --output &quot;$lane/probe-check&quot;
+</code></pre>
+<p>This diagnostic covers the original captures that still report unclassified
+configure units and unsupported assembly. It reconstructs the original report
+with the pinned worker and checks the serialized bytes. The recheck can take
+several minutes on a full archive. The original configure script rewrites
+one temporary C file many times. The checker matches each invocation to its
+own source hash, command, build interval, IR replay and exact unit ID.
+It accepts only successful configure tests that discard output to
+<code>/dev/null</code> and contribute to no declared runtime output. Failed configure
+attempts remain recorded in the original journal.</p>
+<p>Exit 0 and <code>ROLES_CHECKED</code> mean the separate <code>proposed-inventory.json</code> assigns
+roles to every captured LLVM unit while keeping every production C unit in
+the lowering set. Read <code>diagnostic.json</code> for the original failures and the
+proposed partition. The original inventory and report stay unchanged.
+The diagnostic cannot admit source assembly, lower the provider or qualify
+a runtime. A missing, changed or ambiguous input fails the check.</p>
 <h2>Inventory tests</h2>
 <p>Run the inventory regression gate with:</p>
 <pre><code class="language-bash">python3 -m unittest discover -s tools/ocore-runtime/libc -p &#39;test_*.py&#39; -v
