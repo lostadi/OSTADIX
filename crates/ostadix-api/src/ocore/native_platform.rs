@@ -89,6 +89,18 @@ pub struct LinuxProviderSite {
 #[serde(untagged)]
 pub enum PlatformRequirement<'a> {
     Syscall(LinuxProviderRequirement),
+    X86RecordCallback {
+        schema: &'static str,
+        architecture: &'static str,
+        execution_environment: LinuxProviderExecution,
+        privilege: LinuxProviderPrivilege,
+        sites: &'a [X86RecordCallback],
+        target_abi: &'static str,
+        target_endbr64_required: bool,
+        dynamic_targets_resolved: bool,
+        provider_qualified: bool,
+        thread_context: Option<Box<PlatformRequirement<'a>>>,
+    },
     X86FsPointers {
         schema: &'static str,
         architecture: &'static str,
@@ -116,6 +128,28 @@ pub enum PlatformRequirement<'a> {
 }
 
 pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
+    let context = linux_context(module)?;
+    if module.provenance.x86_record_callbacks.is_empty() {
+        return Ok(context);
+    }
+    // A register branch has no undefined ELF symbol. Keep its external
+    // target obligation even when this particular function never reads FS.
+    super::native_branch_protection::verify(module)?;
+    Ok(Some(PlatformRequirement::X86RecordCallback {
+        schema: "ocore.x86-record-callback/v1",
+        architecture: "x86_64",
+        execution_environment: LinuxProviderExecution::LinuxCompatibleUserProcessV1,
+        privilege: LinuxProviderPrivilege::UserModeOnly,
+        sites: &module.provenance.x86_record_callbacks,
+        target_abi: "sysv_amd64_c_void_ptr",
+        target_endbr64_required: true,
+        dynamic_targets_resolved: false,
+        provider_qualified: false,
+        thread_context: context.map(Box::new),
+    }))
+}
+
+fn linux_context(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
     if !module.has_x86_fs_access() {
         return Ok(syscall_requirement(module)?.map(PlatformRequirement::Syscall));
     }
@@ -297,6 +331,9 @@ fn verify_fs_access(module: &NativeModule) -> Result<()> {
 
 /// Legacy syscall-only query. An FS dependency must never look like no provider.
 pub fn requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirement>> {
+    if !module.provenance.x86_record_callbacks.is_empty() {
+        return Err(error_diagnostic("record callbacks require the full platform requirement query"));
+    }
     if module.has_x86_fs_access() {
         return Err(error_diagnostic("x86 FS accesses require the full platform requirement query"));
     }

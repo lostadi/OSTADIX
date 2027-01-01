@@ -1865,6 +1865,7 @@ mod tests {
                 x86_pointer_rotates: vec![],
                 x86_fs_reads: vec![],
                 x86_fs_stores: vec![],
+                x86_record_callbacks: vec![],
                 refinements: vec![],
             },
         }

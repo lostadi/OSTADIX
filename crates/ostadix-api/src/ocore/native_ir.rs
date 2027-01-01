@@ -733,7 +733,31 @@ pub struct Provenance {
     pub x86_fs_reads: Vec<X86FsRead>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub x86_fs_stores: Vec<X86FsStore>,
+    /// Binds an indirect call to the fields of one linked record. This
+    /// describes the call site. Its dynamic target remains a provider obligation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub x86_record_callbacks: Vec<X86RecordCallback>,
     pub refinements: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum X86RecordCallbackProfile {
+    #[serde(rename = "x86_64_linux_record_callback_v1")]
+    LinuxRecordCallbackV1,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct X86RecordCallback {
+    pub profile: X86RecordCallbackProfile,
+    pub site: LlvmMetadataSourceSite,
+    pub instruction: usize,
+    pub record: ValueId,
+    pub callee: ValueId,
+    pub argument_address: ValueId,
+    pub argument: ValueId,
+    pub next_address: ValueId,
+    pub next: ValueId,
 }
 
 /// Plain LLVM i64 or AS0 pointer load from an AS257 inttoptr(i64 constant). The address

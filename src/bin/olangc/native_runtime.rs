@@ -940,6 +940,9 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
 fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     o_lang::ocore::native_verify::verify(module)
         .context("symbol contracts require a verified owned NativeModule")?;
+    if !module.provenance.x86_record_callbacks.is_empty() {
+        bail!("symbol closure requires resolved and verified dynamic x86 record callback targets");
+    }
     if module.has_x86_fs_access() {
         bail!("symbol closure requires a verified Linux FS thread context provider");
     }

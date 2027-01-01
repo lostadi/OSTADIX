@@ -2595,7 +2595,7 @@ fn verify_stack_protection(module: &NativeModule) -> Result<()> {
             ) {
                 return Err(fail(name, "unsupported sspstrong transfer"));
             }
-            for inst in &block.instructions {
+            for (index, inst) in block.instructions.iter().enumerate() {
                 match &inst.operation {
                     Operation::Alloca { .. } => {
                         return Err(fail(
@@ -2616,6 +2616,13 @@ fn verify_stack_protection(module: &NativeModule) -> Result<()> {
                         control_effects,
                         ..
                     } => {
+                        // The CET verifier has already checked the entire record
+                        // loop, including the register call and the following load.
+                        if super::native_branch_protection::record_call_site(
+                            module, name, block.id, index,
+                        ) {
+                            continue;
+                        }
                         let Operand::Symbol { name: target, .. } = callee else {
                             return Err(fail(name, "sspstrong requires direct calls"));
                         };

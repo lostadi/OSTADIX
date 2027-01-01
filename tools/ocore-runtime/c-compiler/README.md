@@ -879,11 +879,10 @@ produced the expected different trace.
 
 A separate six-file diagnostic added glibc 2.43
 `nptl/pthread_cleanup_upto.c` to the five original x86-64 sources above.
-Five units lowered. The cleanup unit passed the rotate check, then its
+At that checkpoint five units lowered. The cleanup unit passed the rotate check, then its
 indirect call stopped import under `sspstrong`. The diagnostic produced
-no cleanup object. The five-action command remains unchanged. Thread
-storage, callback handling and complete nonlocal transfers still need
-verification. The native comparison covers only x86-64.
+no cleanup object. The callback results below use the same six inputs.
+The native comparison covers only x86-64.
 
 ### Check pointer loads and stores through x86-64 FS
 
@@ -910,6 +909,35 @@ covers six inputs per image. Clang and O-core agree both at the original
 write offset of 760 and when the write moves to 752. The change alters
 the observed bytes as expected. Live thread state, glibc cleanup and
 cross-ISA behavior remain unverified by this test.
+
+### Inspect a protected x86-64 cleanup callback
+
+The [six-action glibc 2.43 replay](../validation/record-callback-20261231.json)
+produced six verified modules and reproduced all six object files.
+Five units passed symbol closure. The sixth, `pthread_cleanup_upto.c`,
+calls a function pointer loaded from a linked record. No undefined ELF
+symbol identifies that target. The source build exits with status 1 and
+reports the unresolved callback.
+
+O-core checks the protected loop, the callback's single pointer argument,
+and the load of the next record **after** the call. A callback can change
+the chain. The x86-64 Linux profile requires a tracked call and a target
+with an `ENDBR64` entry. The verification receipt and ELF note both retain
+`ocore.x86-record-callback/v1`, including any thread-context requirement.
+A loop without FS accesses still needs its callback provider.
+
+With the LLVM setup above, run the source checks and verify that requests
+for complete artifacts fail while those targets remain unresolved.
+
+```bash
+cargo build --locked --bin ocorec --bin olangc
+OCOREC="$PWD/target/debug/ocorec" OLANGC="$PWD/target/debug/olangc" \
+  python3 -B -m unittest -v tests.test_ocore_llvm_protection_inventory \
+  tests.test_ocore_native_record_callback
+```
+
+These checks inspect the compiled objects. Live thread cleanup, CET
+enforcement, stack unwinding and cross-ISA execution remain open.
 
 ### Reproduce the original GCC assembly
 

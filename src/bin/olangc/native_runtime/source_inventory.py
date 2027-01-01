@@ -110,6 +110,7 @@ class Reader:
             "CountParams": (U, [P]), "GetParams": (None, [P, c.POINTER(P)]),
             "GetNumArgOperands": (U, [P]), "GetNumOperandBundles": (U, [P]), "GetFastMathFlags": (U, [P]),
             "GetICmpPredicate": (U, [P]), "GetNUW": (c.c_int, [P]),
+            "GetICmpSameSign": (c.c_int, [P]), "GetCondition": (P, [P]), "GEPGetNoWrapFlags": (U, [P]),
             "GetNSW": (c.c_int, [P]), "GetExact": (c.c_int, [P]),
             "GetIsDisjoint": (c.c_int, [P]), "GetVolatile": (c.c_int, [P]),
             "GetNumIndices": (U, [P]), "GetIndices": (c.POINTER(U), [P]),
@@ -323,7 +324,76 @@ class Reader:
                 record(inst, op)
         return sorted(rows, key=lambda row: (row["block"], row["source_instruction"]))
 
-    def stack_policy(self, function, instructions, call=False, *, registers=()):
+    def record_callback_source(self, function, call, positions, values, blocks, cet):
+        """Recover the complete callback block from original LLVM SSA."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported protected x86 record callback")
+
+        nounwind = self.GetEnumAttributeKindForName(b"nounwind", 8)
+        require(any(self.IsEnumAttribute(a) and self.GetEnumAttributeKind(a) == nounwind
+                    and self.GetEnumAttributeValue(a) == 0 for a in self.slot_attributes(function, 0xffffffff, False)))
+        pointer = dict(kind="pointer", address_space=0)
+        signature = dict(kind="function", params=[pointer], result=dict(kind="void"), variadic=False)
+        require(cet and self.source_target == "x86_64-unknown-linux-gnu"
+                and self.source_data_layout == X86_LINUX_DATA_LAYOUT
+                and self.source_abi_witness(function) in (None, X86_BASELINE_ABI)
+                and self.strict_fp(function) and self.control_effects(function) == {"returns_twice":False}
+                and self.shape(self.GlobalGetValueType(function)) == dict(signature, params=[pointer, pointer])
+                and self.shape(self.protected_signature(call, call=True)) == signature
+                and self.GetTailCallKind(call) == 1 and not self.GetNumOperandBundles(call))
+        for slot, names in ((0, []), (1, [b"noundef"]), (0xffffffff, [b"nounwind", b"strictfp"])):
+            attrs = self.slot_attributes(call, slot, True)
+            require(all(self.IsEnumAttribute(a) and not self.GetEnumAttributeValue(a) for a in attrs)
+                    and sorted(self.GetEnumAttributeKind(a) for a in attrs)
+                    == sorted(self.GetEnumAttributeKindForName(n, len(n)) for n in names))
+        position = positions[call]
+        body = blocks[position["block"]]
+        rows = list(self.sequence(self.GetFirstInstruction, self.GetNextInstruction, body))
+        require(position["source_instruction"] == 3 and
+                [self.GetInstructionOpcode(v) for v in rows] == [27, 29, 27, 45, 29, 27, 42, 2])
+        callee, address, argument, _, link, following, test, branch = rows
+        for i, row in enumerate(rows):
+            names = (b"dbg", b"tbaa") if i in (0, 2, 5) else (b"dbg", b"llvm.loop") if i == 7 else (b"dbg",)
+            allowed = {self.GetMDKindIDInContext(self.context, name, len(name)) for name in names}
+            size = c.c_size_t()
+            entries = self.InstructionGetAllMetadataOtherThanDebugLoc(row, c.byref(size))
+            try:
+                require(all(self.ValueMetadataEntriesGetKind(entries, i) in allowed for i in range(size.value)))
+            finally:
+                if entries:
+                    self.DisposeValueMetadataEntries(entries)
+        record = self.GetOperand(callee, 0)
+        require(record in positions and self.GetInstructionOpcode(record) == 44 and self.CountIncoming(record) == 2
+                and positions[record]["source_instruction"] == 0 and self.GetCalledValue(call) == callee
+                and self.GetOperand(call, 0) == argument)
+        for inst, parent in ((callee, record), (argument, address), (following, link)):
+            require(self.GetOperand(inst, 0) == parent and self.shape(self.TypeOf(inst)) == pointer
+                    and not self.GetVolatile(inst) and not self.GetOrdering(inst) and self.GetAlignment(inst) == 8)
+        for gep, at in ((address, 8), (link, 24)):
+            require(self.GetNumOperands(gep) == 2 and self.GetOperand(gep, 0) == record
+                    and self.shape(self.GetGEPSourceElementType(gep)) == dict(kind="int", bits=8)
+                    and self.GEPGetNoWrapFlags(gep) == 7 and self.printed(self.GetOperand(gep, 1)) == f"i64 {at}")
+        header = positions[record]["block"]
+        incoming = [dict(block=blocks.index(self.GetIncomingBlock(record, i)),
+                         value=self.operand(self.GetIncomingValue(record, i), values)) for i in range(2)]
+        require(header != position["block"] and self.shape(self.TypeOf(record)) == pointer
+                and all(edge["value"]["kind"] == "value" for edge in incoming)
+                and incoming[0]["block"] != incoming[1]["block"]
+                and dict(block=position["block"], value=dict(kind="value", id=values[following])) in incoming
+                and self.GetICmpPredicate(test) == 32 and not self.GetICmpSameSign(test)
+                and self.GetOperand(test, 0) == following and self.IsAConstantPointerNull(self.GetOperand(test, 1))
+                and self.GetNumSuccessors(branch) == 2 and self.GetCondition(branch) == test
+                and self.GetSuccessor(branch, 1) == blocks[header]
+                and self.GetSuccessor(branch, 0) not in (blocks[header], body))
+        site = dict(profile="x86_64_linux_record_callback_v1", site=dict(function=self.name(function), **position),
+                    instruction=3, record=values[record], callee=values[callee], argument_address=values[address],
+                    argument=values[argument], next_address=values[link], next=values[following])
+        edges = dict(header=header, exit=blocks.index(self.GetSuccessor(branch, 0)), incoming=incoming,
+                     condition=values[test])
+        return site, edges
+
+    def stack_policy(self, function, instructions, call=False, *, registers=(), record_context=None):
         requirements, sizes = [], []
         for attr in self.slot_attributes(function, 0xffffffff, call):
             if self.IsEnumAttribute(attr):
@@ -359,6 +429,14 @@ class Reader:
                 if inst in registers:  # Exact register contract already checked.
                     continue
                 callee = self.GetCalledValue(inst)
+                if self.IsAInstruction(callee) and record_context:
+                    output, values, blocks, cet = record_context
+                    if "x86_record_callbacks" in output or sizes != [b"8"]:
+                        raise InventoryMismatch("unexpected protected x86 record callback")
+                    site, edges = self.record_callback_source(function, inst, instructions, values, blocks, cet)
+                    output["x86_record_callbacks"] = [site]
+                    output["x86_record_callback_edges"] = edges
+                    continue
                 if self.IsAInlineAsm(callee) and self.protected_futex(inst, callee):
                     continue
                 if (not self.IsAFunction(callee) or self.GetPointerAddressSpace(self.TypeOf(callee))
@@ -1393,7 +1471,8 @@ class Reader:
                     for link in self.fs_rotate_inputs(positions, rotates, params, values):
                         output.setdefault("x86_fs_rotate_inputs", []).append(link)
                 registers = rotates.keys() | frames.keys()
-                policy = self.stack_policy(function, positions, registers=registers)
+                policy = self.stack_policy(function, positions, registers=registers,
+                                           record_context=(output, values, blocks, cet))
                 if frames:
                     if not policy:
                         raise InventoryMismatch("original x86 stack pointer read requires sspstrong")
@@ -2840,6 +2919,80 @@ def check_rotate_graphs(source, module):
                 raise InventoryMismatch("x86 FS rotate input edges changed")
 
 
+def check_record_callback(source, module):
+    """Only the call at the witnessed block and index can satisfy the stack-policy exception."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed x86 record callback")
+
+    def same(left, right):
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+    sites = source.get("x86_record_callbacks", [])
+    require(same(sites, module["provenance"].get("x86_record_callbacks", [])))
+    if not sites:
+        return None
+    site, = sites
+    edges = source["x86_record_callback_edges"]
+    name = site["site"]["function"]
+    fn, = [f for f in module["functions"] if f["name"] == name]
+    block, = [b for b in fn["blocks"] if b["id"] == site["site"]["block"]]
+    loop, = [b for b in fn["blocks"] if b["id"] == edges["header"]]
+    types, target = module["types"], module["target"]
+    require(target["triple"] == "x86_64-unknown-linux-gnu" and target["data_layout"] == X86_LINUX_DATA_LAYOUT
+            and target.get("abi") is None and target.get("linux_syscall_profile") is None
+            and target.get("tls_profile") == "linux_elf_static_nonpreemptive_v1"
+            and same(target["pointer_bits"], 64) and target["little_endian"] is True
+            and target.get("strict_fp_profile") == "integer_only_v1" and source.get("x86_branch_protection")
+            and fn.get("source_abi") in (None, X86_BASELINE_ABI)
+            and all(fn.get(key) is None for key in ("managed_method", "intrinsic", "exception_handling"))
+            and not fn.get("control_effects") and not fn.get("call_target_constraints")
+            and type(block["id"]) is int and type(loop["id"]) is int)
+    def ty(index, expected):
+        require(type(index) is int and 0 <= index < len(types) and same(types[index], expected))
+        return index
+    def value(index):
+        return dict(kind="value", id=index)
+
+    ptr = ty(fn["signature"]["params"][0], dict(kind="pointer", address_space=0))
+    void = ty(fn["signature"]["result"], dict(kind="void"))
+    signature = dict(params=[ptr], result=void, abi="c", variadic=False, param_attributes=[[]], result_attributes=[])
+    def normalized(sig):
+        # Rust serializes an absent return-storage contract as explicit null.
+        require(sig.get("return_storage") is None)
+        return {k:v for k, v in sig.items() if k != "return_storage"}
+
+    require(same(normalized(fn["signature"]), dict(signature, params=[ptr, ptr], param_attributes=[[], []]))
+            and same(fn["params"], [dict(id=i, ty=ptr) for i in range(2)]))
+    phi = loop["instructions"][0]
+    require(same(phi["result"], dict(id=site["record"], ty=ptr))
+            and same(phi["operation"], dict(op="phi", incoming=edges["incoming"])))
+    rows = block["instructions"]
+    require(len(rows) == 7)
+    def load(ref):
+        return dict(op="load", pointer=value(site[ref]), alignment=8, volatile=False)
+    def field(index, offset):
+        width = ty(rows[index]["operation"]["offset"]["ty"], dict(kind="int", bits=64))
+        return dict(op="gep", base=value(site["record"]), inbounds=True,
+                    offset=dict(kind="int", ty=width, bits=str(offset)))
+    for index, key, operation in (
+            (0, "callee", load("record")), (1, "argument_address", field(1, 8)),
+            (2, "argument", load("argument_address")), (4, "next_address", field(4, 24)),
+            (5, "next", load("next_address"))):
+        require(same(rows[index]["result"], dict(id=site[key], ty=ptr)) and same(rows[index]["operation"], operation))
+    call = rows[3]
+    operation = call["operation"]
+    require(call["result"] is None and same(dict(operation, signature=normalized(operation["signature"])),
+            dict(op="call", callee=value(site["callee"]), signature=signature, args=[value(site["argument"])])))
+    bit = ty(rows[6]["result"]["ty"], dict(kind="int", bits=1))
+    require(same(rows[6]["result"], dict(id=edges["condition"], ty=bit))
+            and same(rows[6]["operation"], dict(op="i_cmp", predicate="eq", lhs=value(site["next"]),
+                                                rhs=dict(kind="null", ty=ptr)))
+            and same(block["terminator"], dict(op="branch", condition=value(edges["condition"]),
+                                                on_false=edges["header"], on_true=edges["exit"])))
+    return call
+
+
 def check_inventory(source, module):
     """Fail closed on a missing or changed source interface/static datum.
 
@@ -2863,6 +3016,10 @@ def check_inventory(source, module):
         require((key in source) == (key in module)
                 and json.dumps(source.get(key), sort_keys=True) == json.dumps(module.get(key), sort_keys=True),
                 "original " + key + " changed")
+    try:
+        record_call = check_record_callback(source, module)
+    except (KeyError, ValueError, AttributeError, IndexError, TypeError) as exc:
+        raise InventoryMismatch("malformed x86 record callback") from exc
     protected = [entry["function"] for entry in source.get("stack_protection", [])]
     if protected:
         def no_storage(signature):
@@ -2884,6 +3041,8 @@ def check_inventory(source, module):
                                 and no_storage(op["source"]["signature"]),
                                 "changed sspstrong Linux profile or added ABI storage")
                     if op["op"] == "call":
+                        if instruction is record_call:
+                            continue
                         callee = functions.get(op["callee"].get("name"))
                         require(op["callee"]["kind"] == "symbol" and callee
                                 and no_storage(op["signature"]) and no_storage(callee["signature"]),

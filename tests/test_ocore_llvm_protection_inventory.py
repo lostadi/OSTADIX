@@ -7,7 +7,7 @@ import unittest
 
 from tests import test_ocore_llvm_import as baseline
 from tests import test_ocore_llvm_memory_import as memory
-from tests.ocore_llvm_source_inventory import Reader, check_inventory, InventoryMismatch
+from tests.ocore_llvm_source_inventory import Reader, check_inventory, InventoryMismatch, X86_LINUX_DATA_LAYOUT
 
 
 STRONG = 'sspstrong "stack-protector-buffer-size"="8"'
@@ -25,6 +25,28 @@ define void @save(ptr %p) {STRONG} {{
 """
 
 
+CALLBACK = f"""
+define void @walk(ptr %head, ptr %other) nounwind strictfp {STRONG} {{
+entry:
+  br label %loop
+loop:
+  %record = phi ptr [ %head, %entry ], [ %next, %dispatch ]
+  br label %dispatch
+dispatch:
+  %target = load ptr, ptr %record, align 8
+  %field = getelementptr inbounds nuw i8, ptr %record, i64 8
+  %arg = load ptr, ptr %field, align 8
+  tail call void %target(ptr noundef %arg) nounwind strictfp
+  %link = getelementptr inbounds nuw i8, ptr %record, i64 24
+  %next = load ptr, ptr %link, align 8
+  %last = icmp eq ptr %next, null
+  br i1 %last, label %exit, label %loop
+exit:
+  ret void
+}}
+""" + CET
+
+
 class ProtectionInventoryTests(unittest.TestCase):
     setUp = baseline.LlvmImportTests.setUp
     write = baseline.LlvmImportTests.write
@@ -35,6 +57,109 @@ class ProtectionInventoryTests(unittest.TestCase):
     def setUpClass(cls):
         baseline.LlvmImportTests.setUpClass.__func__(cls)
         cls.reader = Reader(cls.library, cls.library_sha256)
+
+    def record_callback(self, body):
+        path = self.write(body, layout=X86_LINUX_DATA_LAYOUT)
+        return baseline.importer.import_module(path, tls_profile="linux-elf-static-nonpreemptive-v1",
+                                               library_path=self.library, expected_sha256=self.library_sha256)
+
+    def test_record_callback_protected_loop_and_explicit_storage_absence(self):
+        self.record_callback(CALLBACK)
+        for path in (self.source, self.bitcode(self.source)):
+            original = self.reader.read(path)
+            module = baseline.importer.import_module(path, library_path=self.library, expected_sha256=self.library_sha256,
+                                                     tls_profile="linux-elf-static-nonpreemptive-v1")
+            with self.subTest(fmt=path.suffix):
+                self.assertEqual(module["provenance"]["x86_record_callbacks"], [dict(
+                    profile="x86_64_linux_record_callback_v1", site=dict(function="walk", block=2, source_instruction=3),
+                    instruction=3, record=2, callee=3, argument_address=4, argument=5, next_address=6, next=7)])
+                self.assertFalse(check_inventory(original, module)["provider_resolution_complete"])
+                # Rust explicitly serializes empty optional return-storage contracts.
+                fn, = module["functions"]
+                fn["signature"]["return_storage"] = None
+                call = fn["blocks"][2]["instructions"][3]["operation"]
+                call["signature"]["return_storage"] = None
+                self.assertFalse(check_inventory(original, module)["executable_semantics_qualified"])
+        with self.assertRaises(baseline.importer.ImportFailure):
+            self.import_ir(CALLBACK, layout=X86_LINUX_DATA_LAYOUT)
+
+    def test_record_callback_rejects_changed_llvm_edges_and_attributes(self):
+        for old, new in (
+            ("nounwind strictfp sspstrong", "strictfp sspstrong"),
+            ("nounwind strictfp sspstrong", "nounwind sspstrong"),
+            ("nounwind strictfp sspstrong", 'nounwind strictfp "target-cpu"="haswell" sspstrong'),
+            ('size"="8"', 'size"="16"'), (CET, ""),
+            ("[ %head,", "[ null,"), ("%next, %dispatch", "%other, %dispatch"),
+            ("load ptr, ptr %record", "load volatile ptr, ptr %record"),
+            ("load ptr, ptr %record", "load ptr, ptr %head"),
+            ("align 8\n  %field", "align 8, !invariant.load !2\n  %field"),
+            ("align 8", "align 4"), ("i64 8", "i64 16"), ("i64 24", "i32 24"),
+            ("inbounds nuw", "inbounds"), ("inbounds nuw", "nuw"),
+            ("ptr %field, align", "ptr %record, align"), ("ptr %link, align", "ptr %field, align"),
+            ("tail call", "call"), ("tail call void", "tail call fastcc void"),
+            ("%target(ptr", "%arg(ptr"), ("ptr noundef %arg", "ptr %arg"),
+            ("ptr noundef %arg", "ptr noundef %target"),
+            ("%arg) nounwind", "%arg) noreturn nounwind"),
+            ("%arg) nounwind", "%arg) nocf_check nounwind"),
+            ("%arg) nounwind", "%arg)"), ("%arg) nounwind strictfp", "%arg) nounwind"),
+            ("strictfp\n  %link", "strictfp, !callees !2\n  %link"),
+            ("icmp eq", "icmp ne"), ("icmp eq ptr %next", "icmp eq ptr %arg"),
+            ("br i1 %last", "br i1 false"), ("label %exit, label %loop", "label %loop, label %exit"),
+            ("  %target =", "  %extra = load ptr, ptr %head\n  %target ="),
+        ):
+            body = CALLBACK.replace(old, new) + "!2 = !{}\n"
+            with self.subTest(old=old, new=new):
+                self.assertIn(old, CALLBACK)
+                with self.assertRaises(baseline.importer.ImportFailure):
+                    self.record_callback(body)
+                with self.assertRaises(InventoryMismatch):
+                    self.reader.read(self.source)
+
+    def test_record_callback_rechecks_entire_mir_block_and_carried_pointer(self):
+        module = self.record_callback(CALLBACK)
+        source = self.reader.read(self.source)
+        for label in ("omit", "target", "stack", "owner-storage", "storage", "argument", "callee",
+                      "effect", "moved", "reordered", "volatile", "align", "offset", "inbounds", "field",
+                      "next", "predicate", "condition", "exit", "header", "initial", "carried", "extra",
+                      *("witness-" + field for field in source["x86_record_callbacks"][0])):
+            forged = copy.deepcopy(module)
+            fn, = forged["functions"]
+            header, body = fn["blocks"][1:3]
+            phi = header["instructions"][0]["operation"]["incoming"]
+            rows = body["instructions"]
+            first, field, arg, call, link, following, cmp = [row["operation"] for row in rows]
+            branch = body["terminator"]
+            sites = forged["provenance"]["x86_record_callbacks"]
+            changes = {
+                "omit": sites.clear, "target": lambda: forged["target"].update(tls_profile=None),
+                "stack": lambda: forged["stack_protection"].clear(),
+                "owner-storage": lambda: fn["signature"].update(return_storage={}),
+                "storage": lambda: call["signature"].update(return_storage={}),
+                "argument": lambda: call["args"][0].update(id=0),
+                "callee": lambda: call["callee"].update(id=1),
+                "effect": lambda: call.update(control_effects=dict(returns_twice=False, noreturn=True)),
+                "moved": lambda: rows.insert(2, rows.pop(3)),
+                "reordered": lambda: rows.insert(5, rows.pop(3)),
+                "volatile": lambda: first.update(volatile=True),
+                "align": lambda: arg.update(alignment=4.0),
+                "offset": lambda: link["offset"].update(bits="16"),
+                "inbounds": lambda: field.update(inbounds=False),
+                "field": lambda: field["base"].update(id=0),
+                "next": lambda: following["pointer"].update(id=4),
+                "predicate": lambda: cmp.update(predicate="ne"),
+                "condition": lambda: branch["condition"].update(id=1),
+                "exit": lambda: branch.update(on_true=1),
+                "header": lambda: branch.update(on_false=3),
+                "initial": lambda: phi[0]["value"].update(id=1),
+                "carried": lambda: phi[1]["value"].update(id=1),
+                "extra": lambda: phi[1].update(invalid=0),
+            }
+            if label in changes:
+                changes[label]()
+            else:
+                sites[0][label.removeprefix("witness-")] = False
+            with self.subTest(change=label), self.assertRaises(InventoryMismatch):
+                check_inventory(source, forged)
 
     def test_initial_exec_tls_aliases_bind_one_template_and_preserve_the_source_order(self):
         body = """

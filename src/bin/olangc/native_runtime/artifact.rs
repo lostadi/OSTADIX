@@ -53,6 +53,9 @@ impl EmbeddedModule {
                 error.message
             )
         })?;
+        if !module.provenance.x86_record_callbacks.is_empty() {
+            bail!("complete artifact requires resolved and verified dynamic x86 record callback targets");
+        }
         if module.has_x86_fs_access() {
             bail!("complete artifact requires a verified Linux FS thread context provider");
         }

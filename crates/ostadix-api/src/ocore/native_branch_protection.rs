@@ -101,6 +101,179 @@ fn private_data_label(name: &str) -> bool {
         })
 }
 
+/// The verifier checks the complete witness before consulting this selector.
+/// No other call in the same function inherits this permission.
+pub(super) fn record_call_site(
+    module: &NativeModule,
+    function: &str,
+    block: BlockId,
+    index: usize,
+) -> bool {
+    matches!(module.provenance.x86_record_callbacks.as_slice(), [w]
+        if w.site.function == function && w.site.block == block && w.instruction == index)
+}
+
+/// A linked record has a callback at zero, its argument at eight and the next
+/// pointer at 24. The callback may mutate the chain. The final load therefore
+/// has to remain after a tracked CALL. Target identity and ENDBR64 on the
+/// invoked function remain requirements of the external execution context.
+fn verify_record_callback(module: &NativeModule) -> Result<(), Diagnostic> {
+    let fail = || error_diagnostic("x86-64 CET: invalid linked record callback");
+    let w = match module.provenance.x86_record_callbacks.as_slice() {
+        [] => return Ok(()),
+        [w] => w,
+        _ => return Err(fail()),
+    };
+    let site = &w.site;
+    let (fi, f) = module
+        .functions
+        .iter()
+        .enumerate()
+        .find(|(_, f)| f.name == site.function)
+        .ok_or_else(fail)?;
+    let (bi, block) = f
+        .blocks
+        .iter()
+        .enumerate()
+        .find(|(_, b)| b.id == site.block)
+        .ok_or_else(fail)?;
+    let ptr = |ty| {
+        matches!(
+            module.types.get(ty),
+            Some(Type::Pointer { address_space: 0 })
+        )
+    };
+    let abi = |sig: &Signature, count| {
+        sig.abi == "c"
+            && !sig.variadic
+            && sig.return_storage.is_none()
+            && sig.params.len() == count
+            && sig.params.iter().copied().all(ptr)
+            && matches!(module.types.get(sig.result), Some(Type::Void))
+            && sig.param_attributes.iter().all(Vec::is_empty)
+            && sig.result_attributes.is_empty()
+    };
+    if x86_property_bits(module) != 3
+        || module.target.data_layout
+            != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+        || module.target.tls_profile != Some(TlsProfile::LinuxElfStaticNonpreemptiveV1)
+        || module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
+        || module.target.linux_syscall_profile.is_some()
+        || f.source_abi.as_ref().is_some_and(|a| {
+            a.target_cpu.as_deref() != Some("x86-64")
+                || a.target_features.as_deref() != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+        })
+        || !abi(&f.signature, 2)
+        || !f.control_effects.is_empty()
+        || f.entry.is_none()
+        || f.entry == Some(block.id)
+        || !module.stack_protection.iter().any(|s| {
+            s.function == f.name && s.kind == StackProtectionKind::Strong && s.buffer_size == 8
+        })
+        || site.source_instruction != 3
+        || w.instruction != 3
+    {
+        return Err(fail());
+    }
+    let [callee, address, argument, call, next_address, next, check] =
+        block.instructions.as_slice()
+    else {
+        return Err(fail());
+    };
+    let defines = |op: &Instruction, id| matches!(op.result,Some(v) if v.id==id && ptr(v.ty));
+    let load = |op: &Instruction, id, base| {
+        defines(op, id)
+            && matches!(op.operation, Operation::Load {
+            pointer: Operand::Value{id}, alignment: 8, volatile:false } if id==base)
+    };
+    let field = |op: &Instruction, id, offset: &str| {
+        defines(op, id)
+            && matches!(&op.operation, Operation::Gep {
+            base: Operand::Value{id}, offset:Operand::Int{ty,bits}, inbounds:true }
+            if *id==w.record && bits==offset && matches!(module.types.get(*ty),Some(Type::Int{bits:64})))
+    };
+    let Operation::Call {
+        callee: Operand::Value { id: target },
+        signature,
+        args,
+        control_effects,
+    } = &call.operation
+    else {
+        return Err(fail());
+    };
+    let Terminator::Branch {
+        condition: Operand::Value { id: cond },
+        on_true: exit,
+        on_false: header,
+    } = block.terminator
+    else {
+        return Err(fail());
+    };
+    if !load(callee, w.callee, w.record)
+        || !field(address, w.argument_address, "8")
+        || !load(argument, w.argument, w.argument_address)
+        || call.result.is_some()
+        || *target != w.callee
+        || !control_effects.is_empty()
+        || !abi(signature, 1)
+        || !matches!(args.as_slice(),[Operand::Value{id}] if *id==w.argument)
+        || !field(next_address, w.next_address, "24")
+        || !load(next, w.next, w.next_address)
+        || !matches!(check.result,Some(v) if v.id==cond && matches!(module.types.get(v.ty),Some(Type::Int{bits:1})))
+        || !matches!(check.operation,Operation::ICmp{predicate:IntPredicate::Eq,lhs:Operand::Value{id},rhs:Operand::Null{ty}}
+            if id==w.next && ptr(ty))
+        || header == block.id
+        || exit == block.id
+        || header == exit
+    {
+        return Err(fail());
+    }
+    let phi = f
+        .blocks
+        .iter()
+        .find(|b| b.id == header)
+        .and_then(|b| b.instructions.first())
+        .ok_or_else(fail)?;
+    let Operation::Phi { incoming } = &phi.operation else {
+        return Err(fail());
+    };
+    if !defines(phi, w.record)
+        || incoming.len() != 2
+        || incoming[0].block == incoming[1].block
+        || !incoming.iter().all(|edge| {
+            matches!(edge.value,Operand::Value{id}
+            if (edge.block==block.id)==(id==w.next))
+        })
+        || !incoming.iter().any(|edge| edge.block == block.id)
+    {
+        return Err(fail());
+    }
+    if let Some(debug) = &module.provenance.debug_metadata_source {
+        let rows = &debug
+            .functions
+            .get(fi)
+            .and_then(|f| f.blocks.get(bi))
+            .ok_or_else(fail)?
+            .instructions;
+        let opcodes = [27, 29, 27, 45, 29, 27, 42, 2];
+        if rows.len() != opcodes.len()
+            || rows
+                .iter()
+                .zip(opcodes)
+                .enumerate()
+                .any(|(index, (row, opcode))| {
+                    row.instruction != index
+                        || row.opcode != opcode
+                        || row.intrinsic.is_some()
+                        || row.instruction_count != usize::from(index < 7)
+                })
+        {
+            return Err(fail());
+        }
+    }
+    Ok(())
+}
+
 fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
     let reject = |message: &str| error_diagnostic(format!("x86-64 CET: {message}"));
     if x86_property_bits(module) != 3
@@ -116,7 +289,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
             "expected paired IBT and SHSTK on x86-64 Linux GNU LP64",
         ));
     }
-    // Ordinary transfers use direct CALL and hardware RET. The fixed
+    // Calls use hardware CALL and RET. The fixed
     // frame forwarder restores the caller's frame before a direct JMP.
     // Internal branch destinations never escape as values.
     // Aggregate storage is distinct from the fixed scalar call boundary.
@@ -290,7 +463,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     ));
                 }
                 let direct = match op {
-                    Operation::ThreadLocalAddress { .. } | Operation::X86FsLoadPtr { .. } | Operation::X86FsStorePtr { .. } => static_tls,
+                    Operation::ThreadLocalAddress { .. }
+                    | Operation::X86FsLoadPtr { .. }
+                    | Operation::X86FsStorePtr { .. } => static_tls,
                     Operation::Phi { incoming } => incoming.iter().all(|edge| scalar(&edge.value)),
                     Operation::LinuxSyscall { .. } => super::native_platform::x86_futex(module, op),
                     Operation::Load {
@@ -334,6 +509,10 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                             | CastOp::IntToPtr
                             | CastOp::PtrToInt
                     ),
+                    Operation::Call {
+                        callee: Operand::Value { .. },
+                        ..
+                    } => record_call_site(module, &f.name, block.id, index),
                     Operation::Call {
                         callee: Operand::Symbol { name, .. },
                         signature,
@@ -460,6 +639,7 @@ pub(super) fn frame_tail_target<'a>(
 }
 
 pub fn verify(module: &NativeModule) -> Result<(), Diagnostic> {
+    verify_record_callback(module)?;
     for function in &module.functions {
         frame_tail_target(module, function)?;
     }

@@ -46,7 +46,15 @@ class LinuxPlatformCustodyTests(unittest.TestCase):
                            {"schema":f"ocore.x86-fs-thread-context/v{version}"}, source):
                 with self.subTest(op=op, record=record), self.assertRaisesRegex(ValueError, "platform"):
                     codec.require_kernel_platform_record(record)
-        codec.require_kernel_platform_record({"provenance":{"x86_fs_reads":[], "x86_fs_stores":[]}})
+        for item in ({"schema": "ocore.x86-record-callback/v1"},
+                     {"profile": "x86_64_linux_record_callback_v1"},
+                     {"x86_record_callbacks": [{}]}, {"x86_record_callbacks": None}):
+            module = {"format": "ocore-native-module-v1", "provenance": item}
+            for record in (module, {"native_ir": json.dumps(module)}):
+                with self.subTest(record=record), self.assertRaisesRegex(ValueError, "platform"):
+                    codec.require_kernel_platform_record(record)
+        codec.require_kernel_platform_record({"provenance":{"x86_fs_reads":[], "x86_fs_stores":[],
+                                                             "x86_record_callbacks":[]}})
 
     def test_linux_triple_alone_and_platform_free_old_components_remain_admissible(self):
         codec.require_kernel_platform_record({'target':{'triple':'aarch64-unknown-linux-musl'},'symbol_inventory':{'closed':True},'modules':[{'native_ir':json.dumps({'format':'ocore-native-module-v1','target':{'triple':'x86_64-unknown-linux-musl'}})}]})
