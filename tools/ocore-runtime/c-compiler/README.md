@@ -1398,6 +1398,39 @@ matched byte for byte. The
 also checked failure cases. Real stack unwinding, signal changes, a matched
 live save, native execution and provider closure remain open in this test.
 
+### Exercise a live RV64 save and restore pair
+
+Use the same trusted, in-place assembly and cross-unwind reports as for
+the restore guest. Keep the original toolchain and helper paths. Select
+one route on x86-64 Linux and use a fresh directory for every invocation.
+
+```sh
+o tool glibc-jump-rv64-roundtrip --jump-asm CAPTURE/jump-asm.json \
+  --jumps CROSS_UNWIND/jumps.json --output ROUNDTRIP_GUEST
+```
+
+```sh
+ostadix-mcp-client --background --cli glibc-jump-rv64-roundtrip \
+  --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json \
+  --output ROUNDTRIP_GUEST
+```
+
+Wait for exit 0 and `OBSERVED` in `ROUNDTRIP_GUEST/report.json`. Retain
+the raw images, outputs and command logs. The assembly caller keeps its
+frame live and records both returns. Each run uses the original GNU
+save and restore assembly in a QEMU user guest. The experiment pairs
+GCC, Clang and O-core builds of the two C helpers in all nine combinations.
+
+The [recorded experiment](../validation/rv64-jmp-roundtrip-20270101.json)
+checked 108,000 returns across 270 images. The 21,600 unmodified cases
+are separate from the altered controls. The
+[independent review](../validation/rv64-roundtrip-review-20270101.json)
+and [CLI and MCP comparison](../validation/rv64-roundtrip-interfaces-20270101.json)
+include the raw output checks. Signal and unwind helpers record calls
+without performing the operations. The caller is assembly. Language-level
+`returns_twice` handling, signal changes, native execution and provider
+closure remain open.
+
 ### Compare the RV64 signal-mask save helper
 
 Use the same checkout and retained tools for all three inputs. The assembly

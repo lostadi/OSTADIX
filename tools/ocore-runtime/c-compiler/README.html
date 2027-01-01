@@ -1178,6 +1178,31 @@ matched byte for byte. The
 <a href="../validation/rv64-reciprocal-review-20270101.json">independent replay</a>
 also checked failure cases. Real stack unwinding, signal changes, a matched
 live save, native execution and provider closure remain open in this test.</p>
+<h3>Exercise a live RV64 save and restore pair</h3>
+<p>Use the same trusted, in-place assembly and cross-unwind reports as for
+the restore guest. Keep the original toolchain and helper paths. Select
+one route on x86-64 Linux and use a fresh directory for every invocation.</p>
+<pre><code class="language-sh">o tool glibc-jump-rv64-roundtrip --jump-asm CAPTURE/jump-asm.json \
+  --jumps CROSS_UNWIND/jumps.json --output ROUNDTRIP_GUEST
+</code></pre>
+<pre><code class="language-sh">ostadix-mcp-client --background --cli glibc-jump-rv64-roundtrip \
+  --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json \
+  --output ROUNDTRIP_GUEST
+</code></pre>
+<p>Wait for exit 0 and <code>OBSERVED</code> in <code>ROUNDTRIP_GUEST/report.json</code>. Retain
+the raw images, outputs and command logs. The assembly caller keeps its
+frame live and records both returns. Each run uses the original GNU
+save and restore assembly in a QEMU user guest. The experiment pairs
+GCC, Clang and O-core builds of the two C helpers in all nine combinations.</p>
+<p>The <a href="../validation/rv64-jmp-roundtrip-20270101.json">recorded experiment</a>
+checked 108,000 returns across 270 images. The 21,600 unmodified cases
+are separate from the altered controls. The
+<a href="../validation/rv64-roundtrip-review-20270101.json">independent review</a>
+and <a href="../validation/rv64-roundtrip-interfaces-20270101.json">CLI and MCP comparison</a>
+include the raw output checks. Signal and unwind helpers record calls
+without performing the operations. The caller is assembly. Language-level
+<code>returns_twice</code> handling, signal changes, native execution and provider
+closure remain open.</p>
 <h3>Compare the RV64 signal-mask save helper</h3>
 <p>Use the same checkout and retained tools for all three inputs. The assembly
 report pins helper paths as well as their bytes. If you moved the checkout,

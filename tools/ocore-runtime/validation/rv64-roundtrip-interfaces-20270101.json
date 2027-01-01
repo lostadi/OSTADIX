@@ -1,0 +1,178 @@
+{
+  "schema": "ostadix.rv64-jmp-roundtrip-interfaces/v1",
+  "scope": "The human CLI and MCP both run the RV64 glibc round trip in a QEMU user guest with a live assembly caller and inert signal and unwind recorders.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "execution": "qemu-user",
+  "target": "riscv64-lp64d",
+  "cpu": "rv64",
+  "helpers": {
+    "rv64_sigjmp_compare.py": {
+      "bytes": 29922,
+      "sha256": "359bf11dfa3707db9b2d37b1f44f018de374a647bd164751f2f267a0f537da90"
+    },
+    "rv64_longjmp_compare.S": {
+      "bytes": 2892,
+      "sha256": "bf528de4ae2108e2cbd257da19fe293d05fecffde02ae7ade547e9d2e1917a2b"
+    },
+    "rv64_setjmp_oracle.py": {
+      "bytes": 17502,
+      "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+    },
+    "check_cross_errno_inputs.py": {
+      "bytes": 16964,
+      "sha256": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1"
+    },
+    "probe_glibc_jumps.py": {
+      "bytes": 109311,
+      "sha256": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40"
+    },
+    "probe_glibc_jump_asm.py": {
+      "bytes": 29215,
+      "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+    },
+    "check_glibc_jumps.py": {
+      "bytes": 28788,
+      "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+    },
+    "rv64_longjmp_oracle.py": {
+      "bytes": 11823,
+      "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+    },
+    "glibc-jump.lock.json": {
+      "bytes": 5441,
+      "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+    },
+    "rv64_longjmp_compare.py": {
+      "bytes": 20952,
+      "sha256": "a850f45658d867353e50bde3241873cf6ad56d0daeea92c2c7b8ebdf112b6094"
+    },
+    "rv64_restore_edge.py": {
+      "bytes": 21850,
+      "sha256": "1d80dfb2e74d32e7a46145125e9ca8f88da3b42587d57ccc08f53701198dc07c"
+    },
+    "rv64_save_edge.py": {
+      "bytes": 31433,
+      "sha256": "17f3727a21e9eacdca18241a882d948eb77ae4f3bc83c48cff12b2879602c229"
+    },
+    "rv64_jump_pair.py": {
+      "bytes": 21526,
+      "sha256": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e"
+    },
+    "rv64_jmp_roundtrip.py": {
+      "bytes": 22142,
+      "sha256": "0150fd377b5126f7c494822cb16e1772076b16e0aa3530edb8835f65c13111c3"
+    },
+    "rv64_jmp_roundtrip.S": {
+      "bytes": 4365,
+      "sha256": "5ae4003404affba36b61d2dc0ec0e19645f1d6a8428bcaaa23dcced677f9a18e"
+    }
+  },
+  "inputs": {
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    }
+  },
+  "prior": {
+    "bytes": 934030,
+    "sha256": "4e9c4b229c158c0d55393074d8aeb16380d431b21f5723e127a61b2782a16e74"
+  },
+  "query": "RV64 roundtrip QEMU",
+  "guide_arguments": {
+    "command": "glibc-jump-rv64-roundtrip",
+    "args": [
+      "--jump-asm",
+      "CAPTURE/jump-asm.json",
+      "--jumps",
+      "CROSS_UNWIND/jumps.json",
+      "--output",
+      "ROUNDTRIP_GUEST"
+    ],
+    "background": true
+  },
+  "binaries": {
+    "o-cli": {
+      "bytes": 79727384,
+      "sha256": "53dacca0aa038c6411ff8b5d560e31e92412470fc74fcd32b794c1093c5531ef"
+    },
+    "ostadix-mcp": {
+      "bytes": 38592608,
+      "sha256": "44d0afe5fe1cbf221c0c16df6de60455803f2c8722de778f3cac4474ca0e26eb"
+    }
+  },
+  "tools": {
+    "as": {
+      "bytes": 556664,
+      "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+    },
+    "bfd": {
+      "bytes": 2091488,
+      "sha256": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123"
+    },
+    "lld": {
+      "bytes": 200250304,
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+    },
+    "qemu": {
+      "bytes": 4669656,
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "readelf": {
+      "bytes": 818312,
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+    }
+  },
+  "guide_sha256": "e3da425a32c7d3b1f22cc168f9d9aae282744210cb6c5cd1f1552d06c289cd40",
+  "results": {
+    "cli": {
+      "report": {
+        "bytes": 934030,
+        "sha256": "4e9c4b229c158c0d55393074d8aeb16380d431b21f5723e127a61b2782a16e74"
+      },
+      "help_sha256": "20cd32f28d2d5421acd2884e128aaafe8b6e4120bbc3f45ffe29b41243e2f12a",
+      "matched": 108000,
+      "images": 270,
+      "groups": 15,
+      "linker_omissions": 24,
+      "checked_files": 1997,
+      "changed": 73440,
+      "save_mask": 51840,
+      "restore_mask": 34560
+    },
+    "mcp": {
+      "report": {
+        "bytes": 934030,
+        "sha256": "4e9c4b229c158c0d55393074d8aeb16380d431b21f5723e127a61b2782a16e74"
+      },
+      "help_sha256": "20cd32f28d2d5421acd2884e128aaafe8b6e4120bbc3f45ffe29b41243e2f12a",
+      "matched": 108000,
+      "images": 270,
+      "groups": 15,
+      "linker_omissions": 24,
+      "checked_files": 1997,
+      "changed": 73440,
+      "save_mask": 51840,
+      "restore_mask": 34560
+    }
+  },
+  "runtime_qualified": false,
+  "provider_qualified": false,
+  "provider_closure": false,
+  "machine_body_admitted": false,
+  "isa_equivalence_qualified": false,
+  "native_execution_qualified": false,
+  "signal_operations": false,
+  "returns_twice_qualified": false,
+  "equal_reports": true,
+  "prior_images_and_observations_identical": true
+}

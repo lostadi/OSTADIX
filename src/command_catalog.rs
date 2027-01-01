@@ -88,6 +88,7 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-rv64-recipe", "compiler", "Select a configured glibc RV64 __longjmp machine-unit recipe from trusted assembly-syntax results in syntax.json. Pin syntax.json with --syntax-sha256. For optional GNU object comparison, add --jump-asm jump-asm.json and --jump-asm-sha256 from the same capture.", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py"),
     script!("glibc-jump-rv64", "compiler", "Observe glibc RV64GC __longjmp with synthetic buffers under QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux, GNU ld and LLD.", "tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-rv64-restore", "compiler", "Compare RV64 glibc longjmp.c and __longjmp.S with synthetic buffers under QEMU user. Executes guest code with inert unwind and signal recorders.", "tools/ocore-runtime/c-compiler/rv64_longjmp_compare.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_longjmp_compare.py"),
+    script!("glibc-jump-rv64-roundtrip", "compiler", "Compare a live glibc RV64 setjmp and longjmp round trip under QEMU user. Executes a guest assembly caller with inert signal and unwind recorders.", "tools/ocore-runtime/c-compiler/rv64_jmp_roundtrip.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_jmp_roundtrip.py"),
     script!("glibc-jump-rv64-edge", "compiler", "Check the static RV64 glibc save edge into sigjmp.c using a GNU pair and cross-unwind jumps. Add --with-restore for the longjmp.c restore edge. Replays the original inputs without executing target code.", "tools/ocore-runtime/c-compiler/rv64_save_edge.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_save_edge.py"),
     script!("glibc-jump-rv64-sigjmp", "compiler", "Compare glibc RV64 sigjmp.c and setjmp.S under QEMU user with a recording __GI___sigprocmask. Uses trusted cross-unwind jumps.json, jump-asm.json and the save reference.json. Requires both GNU ld and LLD on x86-64 Linux.", "tools/ocore-runtime/c-compiler/rv64_sigjmp_compare.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_sigjmp_compare.py"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -542,6 +543,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "id":"glibc-jump-rv64-restore", "summary":"Inspect prerequisites for the RV64 longjmp.c and __longjmp.S comparison under QEMU user.",
             "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-restore --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-restore","args":["--help"]}},
+            "effect":"lists trusted inputs and guest execution requirements"
+        }),
+        json!({
+            "id":"glibc-jump-rv64-roundtrip", "summary":"Inspect prerequisites for a matched RV64 setjmp and longjmp round trip under QEMU user.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-roundtrip --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-roundtrip","args":["--help"]}},
             "effect":"lists trusted inputs and guest execution requirements"
         }),
         json!({
@@ -1026,6 +1033,15 @@ Use trusted, in-place glibc-jump-asm and glibc-jumps --with-cross-unwind capture
   ostadix-mcp-client --background --cli glibc-jump-rv64-restore --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json --output RESTORE_GUEST
   o_cli {"command":"glibc-jump-rv64-restore","args":["--jump-asm","CAPTURE/jump-asm.json","--jumps","CROSS_UNWIND/jumps.json","--output","RESTORE_GUEST"],"background":true}
 Require exit 0 and OBSERVED in RESTORE_GUEST/report.json (ostadix.rv64-longjmp-comparison/v1). Retain all raw files. Synthetic buffers resume at fixed labels. The unwind and signal functions only record calls. Live continuations, provider behavior and native execution remain open.
+
+Resume a live RV64 setjmp caller with longjmp under QEMU user
+Use trusted, in-place glibc-jump-asm and glibc-jumps --with-cross-unwind captures. Keep the original helper paths, x86-64 Linux SDK, GNU ld, LLD and QEMU user. The guest saves a live assembly frame and calls longjmp from a nested frame. Choose one route and a new output directory.
+  o tool glibc-jump-rv64-roundtrip --help
+  o_cli {"command":"glibc-jump-rv64-roundtrip","args":["--help"]}
+  o tool glibc-jump-rv64-roundtrip --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json --output ROUNDTRIP_GUEST
+  ostadix-mcp-client --background --cli glibc-jump-rv64-roundtrip --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json --output ROUNDTRIP_GUEST
+  o_cli {"command":"glibc-jump-rv64-roundtrip","args":["--jump-asm","CAPTURE/jump-asm.json","--jumps","CROSS_UNWIND/jumps.json","--output","ROUNDTRIP_GUEST"],"background":true}
+Wait for exit 0 and OBSERVED in ROUNDTRIP_GUEST/report.json (ostadix.rv64-jmp-roundtrip/v1). Retain all raw files. Inert recorders stand in for signal and unwind services. Compiler support for returns_twice callers, provider closure and native execution remain open.
 
 Reconstruct one configured machine unit with olangc
 Use matched host tools on Unix. Check o tool olangc --help for --native-runtime-output machine-unit. Start with a trusted recipe selecting the configured file, syntax digest, sections, exact records and ABI for each body. For the reviewed RV64 glibc __longjmp sample, use INSPECTION/syntax.json above and its independently retained REPORT_SHA256. OWNER is INSPECTION/riscv64-lp64d/__longjmp. Keep all original files in place.
@@ -1752,6 +1768,20 @@ mod tests {
                     "RESTORE_GUEST",
                 ],
                 "ostadix.rv64-longjmp-comparison/v1",
+            ),
+            (
+                "glibc-jump-rv64-roundtrip",
+                "RV64 roundtrip QEMU",
+                "rv64_jmp_roundtrip.py",
+                vec![
+                    "--jump-asm",
+                    capture,
+                    "--jumps",
+                    "CROSS_UNWIND/jumps.json",
+                    "--output",
+                    "ROUNDTRIP_GUEST",
+                ],
+                "ostadix.rv64-jmp-roundtrip/v1",
             ),
             (
                 "glibc-jump-rv64-pair",

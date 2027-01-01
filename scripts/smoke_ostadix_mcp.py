@@ -422,6 +422,7 @@ def _run_agent_surface_smoke(
         "glibc-jump-aarch64-restore-recipe": ("AArch64", "__longjmp.s", "No target code runs", "--syntax-sha256", "--output"),
         "glibc-jump-aarch64-sigjmp": ("AArch64", "sigjmp.c", "--jump-asm", "--jumps", "--output", "report.json"),
         "glibc-jump-rv64-restore": ("RV64", "longjmp.c", "--jump-asm", "--jumps", "--output", "report.json"),
+        "glibc-jump-rv64-roundtrip": ("RV64", "setjmp", "longjmp", "QEMU", "--jump-asm", "--jumps", "report.json"),
         "glibc-jump-rv64-edge": ("RV64", "sigjmp.c", "--with-restore", "--pair-sha256", "--jumps-sha256", "--output", "edge.json"),
         "glibc-jump-rv64-sigjmp": ("RV64", "sigjmp.c", "--jumps", "--reference", "--jump-asm", "--output"),
         "glibc-jump-rv64-save": ("RV64", "setjmp", "QEMU", "--jump-asm", "inert __sigjmp_save"),

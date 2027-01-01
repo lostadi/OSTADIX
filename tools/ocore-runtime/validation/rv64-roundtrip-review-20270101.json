@@ -1,0 +1,278 @@
+{
+  "schema": "ostadix.rv64-roundtrip-review/v1",
+  "date": "2027-01-01",
+  "scope": "Private Linux user-mode emulation of live returns to the same assembly caller with controlled signal and unwind recorders.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "target": "riscv64-lp64d",
+  "isa": "RV64GC",
+  "abi": "LP64D",
+  "execution": "qemu-user",
+  "cpu": "rv64",
+  "command": "qemu-riscv64 -cpu rv64 IMAGE.elf",
+  "qemu": {
+    "bytes": 4669656,
+    "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+  },
+  "qemu_version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+  "inputs": {
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    },
+    "rv64_jmp_roundtrip.py": {
+      "bytes": 22142,
+      "sha256": "0150fd377b5126f7c494822cb16e1772076b16e0aa3530edb8835f65c13111c3"
+    },
+    "rv64_jmp_roundtrip.S": {
+      "bytes": 4365,
+      "sha256": "5ae4003404affba36b61d2dc0ec0e19645f1d6a8428bcaaa23dcced677f9a18e"
+    }
+  },
+  "units": {
+    "sigjmp": {
+      "gcc": {
+        "bytes": 10336,
+        "sha256": "3200f020a8dd4ed228e3959f7c257df68b3b54a5525d737a20a7f41e7316c243"
+      },
+      "clang": {
+        "bytes": 7544,
+        "sha256": "3ce05222d5f095520267d9b471f61631f345f60eb12c298c114b8e913912a018"
+      },
+      "owned": {
+        "bytes": 1672,
+        "sha256": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+      },
+      "consumed_llvm": {
+        "bytes": 13006,
+        "sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8"
+      },
+      "source": {
+        "bytes": 1195,
+        "sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b"
+      },
+      "claimed_module": {
+        "bytes": 28949,
+        "sha256": "2a89af41f1000910115b1a2e67f25579ef0319365269b026d18061ae51d429bb"
+      }
+    },
+    "longjmp": {
+      "gcc": {
+        "bytes": 10424,
+        "sha256": "5cc6b95763bd6204036595d0a42e1b46e922d125ea10419a4eb827f5a1182a74"
+      },
+      "clang": {
+        "bytes": 7600,
+        "sha256": "2c75df76cd4a200c2821a8dce43e57ad3bee345bf16f55ab25b47ff76cd0a0f6"
+      },
+      "owned": {
+        "bytes": 1872,
+        "sha256": "ae95ab094222803371cd7d9beb762f7ce4ae5174399e699655d9829d14f6b973"
+      },
+      "consumed_llvm": {
+        "bytes": 16735,
+        "sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995"
+      },
+      "source": {
+        "bytes": 1828,
+        "sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9"
+      },
+      "claimed_module": {
+        "bytes": 43423,
+        "sha256": "37bbbf2acba70e308d9e745c5f3258b819b2ec0307f04b7ea26f429078ca58af"
+      }
+    },
+    "setjmp": {
+      "original_source": {
+        "bytes": 2099,
+        "sha256": "ac7109ff7bb2c30f096ca17b5f4d269b66d399e2b9a4a5514f69fe50e1bfe2a2"
+      },
+      "preprocessed": {
+        "bytes": 6354,
+        "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+      },
+      "object": {
+        "bytes": 6680,
+        "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+      }
+    },
+    "__longjmp": {
+      "original_source": {
+        "bytes": 1767,
+        "sha256": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542"
+      },
+      "preprocessed": {
+        "bytes": 5993,
+        "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+      },
+      "object": {
+        "bytes": 5672,
+        "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+      }
+    }
+  },
+  "report": {
+    "bytes": 934030,
+    "sha256": "4e9c4b229c158c0d55393074d8aeb16380d431b21f5723e127a61b2782a16e74"
+  },
+  "replay": {
+    "bytes": 80211,
+    "sha256": "3db0a401b8a2d2795d0d21b03ca3fe81b857742753c9d73212a612d5e273d564"
+  },
+  "outcome": "OBSERVED",
+  "methods": [
+    "Checked the 1,997 retained file identities and all 270 ELF inputs before re-execution. Independently decoded prelink data relocations, the save jump, compressed branches and linked unrelaxed C call targets. Checked exact signal, unwind and jump helper names on all 24 omitted-input refusals.",
+    "Each case checks the 344-byte buffer twice, both stack canaries, phase, initial and resumed PC, SP, saved registers and synthetic gp, tp and FCSR. Nested state differs before longjmp. Mask replies come from inert recorders. Every rerun returned zero, produced empty stderr and matched the retained stdout byte for byte."
+  ],
+  "grid": {
+    "save_names": [
+      "_setjmp",
+      "setjmp",
+      "__sigsetjmp",
+      "__GI___sigsetjmp",
+      "__GI__setjmp"
+    ],
+    "restore_names": [
+      "__libc_siglongjmp",
+      "__libc_longjmp",
+      "_longjmp",
+      "longjmp",
+      "siglongjmp"
+    ],
+    "masks": [
+      0,
+      1
+    ],
+    "values": [
+      -2147483648,
+      -13,
+      -2,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "profiles": {
+      "both": [
+        0,
+        0
+      ],
+      "save_error": [
+        -1,
+        0
+      ],
+      "restore_error": [
+        0,
+        -1
+      ]
+    },
+    "control_names": [
+      "original",
+      "fp",
+      "zero",
+      "value",
+      "gpr"
+    ],
+    "c_origins": [
+      "gcc",
+      "clang",
+      "owned"
+    ],
+    "linkers": [
+      "GNU BFD",
+      "LLD"
+    ],
+    "linked_c_pairs": 9,
+    "rows_per_image": 400,
+    "row_bytes": 1856
+  },
+  "checks": {
+    "named_relocations_and_stack_refs": 3603,
+    "auipc_jalr_pairs": 1080,
+    "save_to_sigjmp_jal": 270,
+    "omitted_input_failures": 24,
+    "offline_tests": 9,
+    "isolated_rejections": {
+      "same-address name": 270,
+      "stack": 150,
+      "cursor": 3,
+      "state": 3480,
+      "resume": 150,
+      "truncated": 15,
+      "name": 72
+    }
+  },
+  "observations": {
+    "images": 270,
+    "rows": 108000,
+    "changed_rows": 73440,
+    "mask_save": 51840,
+    "mask_restore": 34560,
+    "bytes": 200448000
+  },
+  "by_control": {
+    "original": {
+      "images": 54,
+      "rows": 21600,
+      "changed_rows": 0,
+      "mask_save": 8640,
+      "mask_restore": 5760,
+      "bytes": 40089600
+    },
+    "fp": {
+      "images": 54,
+      "rows": 21600,
+      "changed_rows": 21600,
+      "mask_save": 8640,
+      "mask_restore": 5760,
+      "bytes": 40089600
+    },
+    "zero": {
+      "images": 54,
+      "rows": 21600,
+      "changed_rows": 8640,
+      "mask_save": 17280,
+      "mask_restore": 11520,
+      "bytes": 40089600
+    },
+    "value": {
+      "images": 54,
+      "rows": 21600,
+      "changed_rows": 21600,
+      "mask_save": 8640,
+      "mask_restore": 5760,
+      "bytes": 40089600
+    },
+    "gpr": {
+      "images": 54,
+      "rows": 21600,
+      "changed_rows": 21600,
+      "mask_save": 8640,
+      "mask_restore": 5760,
+      "bytes": 40089600
+    }
+  },
+  "gates": {
+    "signal_operations": false,
+    "machine_body_admitted": false,
+    "provider_closure": false,
+    "provider_qualified": false,
+    "returns_twice_qualified": false,
+    "native_execution_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false
+  },
+  "limitations": [
+    "Both assembly implementations are original GNU objects except for the named controls. Owned C objects are tested in separate static links. No end-to-end compiler-produced caller, verified unwind provider, live signal operation, cross-ISA parity, native execution or whole-runtime qualification."
+  ]
+}
