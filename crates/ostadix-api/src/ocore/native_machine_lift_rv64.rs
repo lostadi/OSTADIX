@@ -132,6 +132,14 @@ fn rv_return(ra: RegisterView, b: &mut BlockLifter<'_>) -> Result<LiftFlow> {
     Ok(LiftFlow::ReturnTo { target, mechanism: ReturnMechanism::Rv64Jalr })
 }
 
+/// Only the selected whole-body continuation path calls this.
+pub(super) fn restore_stack(operand: &Operand, b: &mut BlockLifter<'_>) -> Result<LiftFlow> {
+    let address = address(operand, b)?;
+    let value = b.load(address, 64, 1)?;
+    b.restore_rv64_stack(value)?;
+    Ok(LiftFlow::Continue)
+}
+
 pub fn lower_rv64(operation: RiscvOpcode, spelling: &str, operands: &[Operand],
     b: &mut BlockLifter<'_>) -> Result<LiftFlow> {
     if !b.profile().matches_layout(Architecture::Rv64) {

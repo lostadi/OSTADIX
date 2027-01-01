@@ -121,6 +121,7 @@ def write_minimal_tree(root: Path) -> None:
             'pub mod inventory { include!("native_machine_asm_reader_inventory.rs"); }\n'
         ),
         "crates/ostadix-api/src/ocore/native_machine_verify.rs": (
+            'mod rv64_restore { include!("native_machine_rv64_restore.rs"); }\n'
             'mod stack { include!("native_machine_stack.rs"); }\n'
         ),
         "crates/ostadix-api/src/ocore/native_machine_transfer.rs": (
@@ -343,6 +344,12 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                     "owner": "ocore",
                     "included_from": "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs",
                     "module_path": ["ocore", "native_machine_asm_reader", "inventory"],
+                },
+                {
+                    "path": "crates/ostadix-api/src/ocore/native_machine_rv64_restore.rs",
+                    "owner": "ocore",
+                    "included_from": "crates/ostadix-api/src/ocore/native_machine_verify.rs",
+                    "module_path": ["ocore", "native_machine_verify", "rv64_restore"],
                 },
                 {
                     "path": "crates/ostadix-api/src/ocore/native_machine_stack.rs",

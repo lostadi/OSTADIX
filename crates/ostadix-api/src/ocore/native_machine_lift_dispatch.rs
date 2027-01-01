@@ -87,6 +87,11 @@ fn lift(
         }
         (Architecture::Aarch64,Opcode::Aarch64(operation)) => {
             use super::native_machine_asm_reader::{self as asm, Aarch64Opcode::*};
+            if (matches!(operation, PageAddress(_)) || asm::aarch64_page_spelling(spelling, text))
+                && !asm::matches_aarch64_instruction(text, &record.syntax)
+            {
+                return Err(b.fail("A64 page relocation differs from the selected instruction"));
+            }
             if (operation == BranchLink || spelling.eq_ignore_ascii_case("bl"))
                 && !asm::matches_aarch64_instruction(text, &record.syntax)
             {

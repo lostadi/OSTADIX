@@ -111,7 +111,7 @@ impl Layout {
                 X86RipAddress { .. } => bail!("symbolic address outside register transfer profile"),
                 X86RepeatStoreByte { .. } => bail!("unsupported restartable store in nonlocal transfer"),
                 X86Divide { .. } => bail!("unsupported divide fault in nonlocal transfer"),
-                AdjustStack { .. } | RestoreX86Frame { .. } => bail!("unsupported stack effect in nonlocal transfer"),
+                AdjustStack { .. } | RestoreX86Frame { .. } | RestoreRv64Stack { .. } => bail!("unsupported stack effect in nonlocal transfer"),
                 Constant { little_endian } if little_endian.len() == 8 => {
                     Number(u64::from_le_bytes(little_endian.as_slice().try_into()?))
                 }

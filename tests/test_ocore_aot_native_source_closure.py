@@ -257,12 +257,13 @@ class NativeAotSourceClosureTests(unittest.TestCase):
                     require_source_closure(missing)
 
     def test_stack_verifier_is_required_by_generated_machine_contract(self):
-        files = embedded_native_sources()
-        name = "native_machine_stack.rs"
-        self.assertIn(("native_machine_verify.rs", "include", name), require_source_closure(files))
-        del files[name]
-        with self.assertRaisesRegex(AssertionError, "missing native_machine_stack.rs"):
-            require_source_closure(files)
+        for name in ("native_machine_stack.rs", "native_machine_rv64_restore.rs"):
+            with self.subTest(name=name):
+                files = embedded_native_sources()
+                self.assertIn(("native_machine_verify.rs", "include", name), require_source_closure(files))
+                del files[name]
+                with self.assertRaisesRegex(AssertionError, f"missing {re.escape(name)}"):
+                    require_source_closure(files)
 
     def test_derived_child_dependency_detects_missing_file_without_a_filename_inventory(self):
         files = {

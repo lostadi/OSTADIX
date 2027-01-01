@@ -8,6 +8,7 @@
 use super::common::Target;
 use super::native_machine_ir::*;
 use super::native_machine_verify;
+use super::native_ir::ValueId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -562,8 +563,21 @@ pub struct X86RepeatSite {
     pub setup: X86RepeatSetup,
 }
 
+/// The source establishes the order of these effects. The entry buffer,
+/// restored stack, dynamic target, CIE, faults and execution remain unverified.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Rv64Continuation {
+    pub body: BodyId,
+    pub stack_load: SourceItemId,
+    pub transfer: SourceItemId,
+    pub stack_pointer: ValueId,
+    pub program_counter: ValueId,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_rv64_continuations: Vec<Rv64Continuation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unresolved_x86_repeat_stores: Vec<X86RepeatSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1356,8 +1370,8 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
-        // Only the source replay below may check V6 through V9, never the standalone verifier.
-        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT) {
+        // Only the source replay below may check V6 through V10, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1393,15 +1407,26 @@ pub fn verify_unit(
         d.external_obligations == floor.required.external_obligations,
         "required unresolved dependency membership differs",
     )?;
-    let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_x86_source(
+    let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_reconstructed_source(
         unit, &floor, configured_assembly, target,
     ).map_err(UnitError)?;
+    let mut unresolved_rv64_continuations = Vec::new();
     let mut unresolved_x86_repeat_stores = Vec::new();
     let mut unresolved_x86_divide_faults = Vec::new();
     for body in &unit.bodies {
         for (prefix, i) in body.contract.blocks.iter().flat_map(|block| {
             block.instructions.iter().enumerate().map(|(index, i)| (&block.instructions[..index], i))
         }) {
+            if let MachineOperation::RestoreRv64Stack { value } = i.operation {
+                let end = &body.contract.blocks[0].terminator;
+                let MachineControl::RestoreContext { program_counter, .. } = end.control else {
+                    return Err(UnitError("missing RV64 continuation target".into()));
+                };
+                unresolved_rv64_continuations.push(Rv64Continuation {
+                    body: body.id, stack_load: i.source_item, transfer: end.source_item,
+                    stack_pointer: value, program_counter,
+                });
+            }
             if let MachineOperation::X86RepeatStoreByte { .. } = i.operation {
                 let setup = native_machine_verify::repeat_setup(prefix,i)
                     .ok_or_else(|| UnitError("missing REP STOSB setup".into()))?;
@@ -1422,6 +1447,7 @@ pub fn verify_unit(
     unresolved_x86_repeat_stores.sort_by_key(|site| site.span.start);
     unresolved_x86_divide_faults.sort_by_key(|site| site.span.start);
     Ok(UnitReport {
+        unresolved_rv64_continuations,
         unresolved_x86_repeat_stores,
         unresolved_x86_divide_faults,
         unresolved_x86_rip_references,

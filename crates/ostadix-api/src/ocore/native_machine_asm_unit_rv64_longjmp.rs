@@ -1,6 +1,6 @@
 //! Replay of a complete original RV64GC __longjmp against a bounded QEMU user
-//! fixture. No instruction is dropped. The failed SP write stays a failure and
-//! the remaining probes cannot supply a machine admission.
+//! fixture. Check isolated lift failures and the reconstructed continuation
+//! separately. Only the GNU object executes, under QEMU user mode.
 use super::*;
 use crate::ocore::native_machine_verify as verify;
 use serde_json::{json, Value};
@@ -14,6 +14,7 @@ fn word(data: &[u8], k: usize) -> u64 {
     u64::from_le_bytes(data[k * 8..k * 8 + 8].try_into().unwrap())
 }
 
+#[derive(Clone)]
 struct Trace {
     entry_sp: u64,
     entry_ra: u64,
@@ -225,7 +226,7 @@ fn traces(raw: &Value, held: &impl Fn(&str) -> Vec<u8>) -> Vec<Trace> {
 
 // Interpret only primitive operations emitted by the real lifter, including
 // its partial address/load prefix on error. Never guess the missing write.
-fn compare(trace: &Trace, code: &[MachineInstruction], pc: usize) -> bool {
+fn compare(trace: &Trace, code: &[MachineInstruction], pc: usize, stack: Option<usize>) -> bool {
     let mut reg = BTreeMap::from([
         (x(1), trace.entry_ra),
         (x(2), trace.entry_sp),
@@ -235,6 +236,7 @@ fn compare(trace: &Trace, code: &[MachineInstruction], pc: usize) -> bool {
     let mut values = Vec::<u64>::new();
     let mut loaded = vec![];
     let mut written = BTreeSet::new();
+    let mut installed = None;
     for (idx, ins) in code.iter().enumerate() {
         assert_eq!((ins.state_in, ins.state_out), (idx, idx + 1));
         let (v, bits) = match &ins.operation {
@@ -269,9 +271,25 @@ fn compare(trace: &Trace, code: &[MachineInstruction], pc: usize) -> bool {
                 let offset = values[address].checked_sub(trace.address).unwrap() as usize;
                 assert_eq!(offset, loaded.len() * 8);
                 assert!(offset < 208);
+                // The SP replacement must precede every floating-point load.
+                if offset >= 112 {
+                    assert_eq!(installed, stack);
+                }
                 let value = word(&trace.input, offset / 8);
                 loaded.push(value);
                 (value, 64)
+            }
+            &MachineOperation::RestoreRv64Stack { value } => {
+                assert_eq!(ins.source_item, 127);
+                assert!(ins.result.is_none() && installed.replace(value).is_none());
+                assert_eq!(Some(value), stack);
+                assert_eq!(loaded.len(), 14);
+                let load = &code[idx - 1];
+                assert!(matches!(load.operation, MachineOperation::Load { .. }));
+                assert_eq!(load.source_item, 127);
+                assert_eq!(load.result.unwrap().id, value);
+                reg.insert(x(2), values[value]);
+                continue;
             }
             &MachineOperation::WriteRegister {
                 view,
@@ -300,10 +318,19 @@ fn compare(trace: &Trace, code: &[MachineInstruction], pc: usize) -> bool {
     }
     assert_eq!(written, expected);
     assert_eq!(loaded.len(), 26);
-    assert_eq!(reg[&x(2)], trace.entry_sp);
+    assert_eq!(installed, stack);
+    assert_eq!(
+        reg[&x(2)],
+        if stack.is_some() {
+            loaded[13]
+        } else {
+            trace.entry_sp
+        }
+    );
     let observed = |i| word(&trace.output, i);
     reg[&x(1)] == observed(0)
         && loaded[13] == observed(13)
+        && (stack.is_none() || reg[&x(2)] == observed(13))
         && trace.entry_sp != observed(13)
         && reg[&x(10)] == observed(26)
         && reg[&x(11)] == observed(27)
@@ -313,6 +340,49 @@ fn compare(trace: &Trace, code: &[MachineInstruction], pc: usize) -> bool {
             .iter()
             .enumerate()
             .all(|(i, &n)| reg[&x(n)] == observed(i + 1) && reg[&f(n)] == observed(i + 14))
+}
+
+fn check_snapshots(
+    traces: &[Trace],
+    code: &[MachineInstruction],
+    pc: usize,
+    stack: Option<usize>,
+) -> usize {
+    let mut differences = 0;
+    for trace in traces {
+        assert!(compare(trace, code, pc, stack));
+        let mut changed = trace.clone();
+        for lane in 0..29 {
+            changed.output[8 * lane] ^= 1;
+            assert!(
+                !compare(&changed, code, pc, stack),
+                "missed altered register {lane}"
+            );
+            changed.output[8 * lane] ^= 1;
+            differences += 1;
+        }
+    }
+    differences
+}
+
+// The guest's saved return addresses are even. An odd synthetic bit pattern
+// exercises JALR masking without dispatching any new guest control transfer.
+fn check_jalr_mask(trace: &Trace, code: &[MachineInstruction], pc: usize, sp: usize) {
+    let mut tagged = trace.clone();
+    assert_eq!(tagged.input[0] & 1, 0);
+    tagged.input[0] |= 1;
+    tagged.output[0] |= 1;
+    assert!(compare(&tagged, code, pc, Some(sp)));
+    let mut bad = code.to_vec();
+    let mask = bad
+        .iter_mut()
+        .rev()
+        .find(|i| i.source_item == 142 && matches!(i.operation, MachineOperation::Constant { .. }))
+        .unwrap();
+    mask.operation = MachineOperation::Constant {
+        little_endian: vec![0xff; 8],
+    };
+    assert!(!compare(&tagged, &bad, pc, Some(sp)));
 }
 
 fn view(register: PhysicalRegister) -> RegisterView {
@@ -562,24 +632,15 @@ fn inspect_rv64_glibc_longjmp() {
     op.operation = MachineOperation::Constant {
         little_endian: vec![0; 8],
     };
-    let failures = mutants.map(|m| reference.iter().filter(|r| !compare(r, &m, pc)).count());
+    let failures = mutants.map(|m| {
+        reference
+            .iter()
+            .filter(|r| !compare(r, &m, pc, None))
+            .count()
+    });
     assert_eq!(failures, [14, 14, 4, 14]);
-    let mut differences = 0;
-    for trace in reference {
-        assert!(compare(&trace, &code, pc));
-        // Even though the partial load sees the correct saved SP, the current SP
-        // is still the entry SP. Check every observed field independently.
-        let mut changed = trace;
-        for lane in 0..29 {
-            changed.output[8 * lane] ^= 1;
-            assert!(
-                !compare(&changed, &code, pc),
-                "missed altered register {lane}"
-            );
-            changed.output[8 * lane] ^= 1;
-            differences += 1;
-        }
-    }
+    let differences = check_snapshots(&reference, &code, pc, None);
+    let mut replay = None;
     let mut diagnostics = vec![];
     // The explicit-only observer drops unsupported declarations. The join
     // reports each shifted selector as well as the original failure.
@@ -609,22 +670,8 @@ fn inspect_rv64_glibc_longjmp() {
             machine_inventory_claim: identity.clone(),
             record_ids: ids.clone(),
         };
-        let blocked =
-            build_body(&p, declarations, &required, &raw, target, &[], &positions).unwrap_err();
+        let lifted = build_body(&p, declarations, &required, &raw, target, &[], &positions);
         let restored = kind == ExitKind::RestoredContinuation;
-        assert_eq!(blocked.len(), 1);
-        let (record, reason) = if restored {
-            (
-                None,
-                "initial body profile requires exactly one selected OrdinaryReturn exit",
-            )
-        } else {
-            (Some(127), SP_WRITE)
-        };
-        assert_eq!(
-            (blocked[0].record, blocked[0].reason.as_str()),
-            (record, reason)
-        );
         let unit = unit::SelectedUnitInventory {
             format: format.into(),
             source: witness.clone(),
@@ -638,7 +685,7 @@ fn inspect_rv64_glibc_longjmp() {
             profile: profile.clone(),
             inventory: artifact(&bytes),
         };
-        let failed = construct_configured_unit(ConstructInput {
+        let result = construct_configured_unit(ConstructInput {
             configured_assembly: &source,
             syntax_selection: syntax.selection(),
             syntax_inventory_json: syntax.inventory_json(),
@@ -649,8 +696,111 @@ fn inspect_rv64_glibc_longjmp() {
                 inventory_json: &raw,
             }],
             target,
-        })
-        .unwrap_err();
+        });
+        if restored && format == unit::GNU_ELF_INVENTORY_FORMAT {
+            let built = result.unwrap();
+            assert_eq!(built.unit.bodies, [lifted.unwrap()]);
+            let report = &built.report;
+            assert_eq!((report.checked_records, report.checked_bodies), (145, 1));
+            assert_eq!(
+                report.unresolved_rv64_continuations,
+                [unit::Rv64Continuation {
+                    body: 0,
+                    stack_load: 127,
+                    transfer: 142,
+                    stack_pointer: sp,
+                    program_counter: pc
+                }]
+            );
+            assert!(
+                report.structural_coverage_relative_to_selected_inventory
+                    && !report.source_custody_verified
+                    && !report.instruction_semantics_verified
+                    && !report.directive_semantics_verified
+                    && !report.target_relocation_realization_verified
+                    && !report.isa_equivalence_qualified
+                    && !report.artifact_qualified
+                    && !report.native_realization_verified
+                    && !report.provider_qualified
+                    && !report.runtime_qualified
+                    && !report.ordinary_native_admission
+            );
+            let contract = &built.unit.bodies[0].contract;
+            assert_eq!(contract.format, RV64_RESTORE_FORMAT);
+            assert_eq!(contract.interface, inv.interface);
+            let [block] = contract.blocks.as_slice() else {
+                panic!("unexpected restore blocks")
+            };
+            assert_eq!(block.terminator.source_item, 142);
+            assert_eq!(
+                block.terminator.control,
+                MachineControl::RestoreContext {
+                    stack_pointer: sp,
+                    program_counter: pc,
+                }
+            );
+            let ops = &block.instructions;
+            assert_eq!(ops.len(), code.len() + 1);
+            assert_eq!(block.terminator.state, ops.len());
+            // The complete lift extends the isolated probes by precisely
+            // one SP effect. The evaluator checks every state-token edge.
+            let payload = |i: &MachineInstruction| (i.source_item, i.result, i.operation.clone());
+            assert!(ops
+                .iter()
+                .filter(|i| !matches!(i.operation, MachineOperation::RestoreRv64Stack { .. }))
+                .map(payload)
+                .eq(code.iter().map(payload)));
+            let altered = check_snapshots(&reference, ops, pc, Some(sp));
+            assert_eq!(altered, differences);
+            check_jalr_mask(&reference[0], ops, pc, sp);
+            // Keep the real selected source, profile and inventory unchanged.
+            // Both SSA values are live at the exit. Width alone is insufficient.
+            let mut crossed = built.unit.clone();
+            crossed.bodies[0].contract.blocks[0].terminator.control =
+                MachineControl::RestoreContext {
+                    stack_pointer: pc,
+                    program_counter: sp,
+                };
+            let crossed_error =
+                unit::verify_unit(&crossed, &selection, &bytes, &source, target).unwrap_err();
+            let standalone = verify::verify(contract, &inv, target).unwrap_err();
+            let refusal = crate::ocore::native_machine_emit::plan_unit(
+                &built.unit,
+                &selection,
+                &bytes,
+                &source,
+                target,
+            )
+            .err()
+            .unwrap();
+            assert!(refusal.structural_failure.is_none());
+            assert!(refusal.body_refusals.contains_key(&0));
+            assert!(replay.is_none());
+            replay = Some(json!({
+                "contract":artifact(&serde_json::to_vec(contract).unwrap()),
+                "format":contract.format,"operation_count":ops.len(),
+                "exit":block.terminator.control,"standalone_refusal":standalone.message,
+                "emission_refusal":refusal.body_refusals[&0],
+                "crossed_exit_refusal":crossed_error.to_string(),
+                "unresolved":report.unresolved_rv64_continuations,
+                "negative_snapshots":altered,"synthetic_jalr_mask_control":true,
+                "snapshots_matched":reference.len(),
+            }));
+            diagnostics.push(json!({"format":format,"exit":kind,"constructed":true}));
+            continue;
+        }
+        let blocked = lifted.unwrap_err();
+        assert_eq!(blocked.len(), 1);
+        let (record, reason) = if restored {
+            (None, "RV64 restoration needs the selected GNU text section")
+        } else {
+            (Some(127), SP_WRITE)
+        };
+        assert_eq!(
+            (blocked[0].record, blocked[0].reason.as_str()),
+            (record, reason)
+        );
+        let failed = result.unwrap_err();
         assert_eq!(
             (
                 failed.records.len(),
@@ -744,6 +894,203 @@ fn inspect_rv64_glibc_longjmp() {
         json!({"probe":"unqualified","reference":artifact(&bytes),"syntax_records":p.records.len(),
    "gnu_alignments":facts.alignments,"gnu_sections":sections,"instruction_probes":probes,"diagnostics":diagnostics,"negative_snapshots":differences,"altered_mir_differences":failures,
    "primitive_sequence":artifact(&serde_json::to_vec(&code).unwrap()),"effects_compared":ARGS.len()*2,
-   "stack_write_realized":false,"native_qualified":false,"runtime_qualified":false})
+   "reconstructed_restore":replay.unwrap(),"stack_effect_typed":true,"native_stack_restore":false,"native_qualified":false,"runtime_qualified":false})
     );
+}
+
+// Authored structural controls run even on hosts without a held GNU object.
+// A different name, slot order and result computation keep this independent
+// of the separately selected original implementation and its record IDs.
+fn example() -> String {
+    let mut text = String::from(".globl resume\n.align 2\n.type resume,@function\nresume:\n.cfi_startproc\nld x2,0(x10)\nld ra,8(a0)\n");
+    for (i, reg) in SAVED.iter().enumerate() {
+        text.push_str(&format!(
+            "ld x{reg},{}(a0)\nfld f{reg},{}(a0)\n",
+            16 + i * 16,
+            24 + i * 16
+        ));
+    }
+    text.push_str("addi a0,a1,0\nret\n.cfi_endproc\n.size resume,.-resume\n");
+    text
+}
+
+fn selected(text: &str, kind: ExitKind) -> super::tests::Fixture {
+    let mut f = super::tests::fixture(&["ret"]);
+    let mut source = f.syntax.source;
+    let mut profile = f.syntax.profile;
+    profile.abi = MachineAbi::RiscvLp64d;
+    profile.cfi = CfiPolicy::Required;
+    f.raw = text.as_bytes().to_vec();
+    source.decoded_assembly = artifact(&f.raw);
+    source.files[0].identity = source.decoded_assembly.clone();
+    let target = Target::Riscv64UnknownNone;
+    let syntax =
+        asm::inventory::select_identity_mapped_source(&f.raw, &f.raw, 0, &source, &profile, target)
+            .unwrap();
+    let parsed = syntax.read(target).unwrap();
+    assert!(parsed.syntax_supported, "{:?}", parsed.problems);
+    let ids: Vec<_> = parsed.records[3..parsed.records.len() - 1]
+        .iter()
+        .map(|p| p.required.id)
+        .collect();
+    let observed = observe_gnu_elf_source_declarations(
+        &parsed,
+        &[SourceBodySelection {
+            id: 0,
+            symbol: "resume".into(),
+            record_ids: ids.clone(),
+        }],
+    );
+    assert!(observed.issues.is_empty(), "{:?}", observed.issues);
+    let body = &observed.bodies[0];
+    let identity = artifact(&serde_json::to_vec(&body.items).unwrap());
+    f.body_raw = serde_json::to_vec(&SelectedInstructionInventory {
+        format: INVENTORY_FORMAT.into(),
+        identity: identity.clone(),
+        source: source.clone(),
+        symbol: "resume".into(),
+        profile: profile.clone(),
+        interface: interface(kind),
+        items: body.items.clone(),
+    })
+    .unwrap();
+    f.unit_raw = serde_json::to_vec(&unit::SelectedUnitInventory {
+        format: unit::GNU_ELF_INVENTORY_FORMAT.into(),
+        source: source.clone(),
+        profile: profile.clone(),
+        required: observed.declarations.unwrap(),
+        bodies: vec![unit::RequiredBody {
+            id: 0,
+            symbol: body.symbol.unwrap(),
+            inventory: artifact(&f.body_raw),
+            machine_inventory_claim: identity,
+            record_ids: ids,
+        }],
+    })
+    .unwrap();
+    f.syntax = syntax.selection().clone();
+    f.syntax_raw = syntax.inventory_json().to_vec();
+    f.whole = unit::UnitSelection {
+        source,
+        profile,
+        inventory: artifact(&f.unit_raw),
+    };
+    f
+}
+
+#[test]
+fn restore_reconstruction_checks_every_slot_and_both_exit_values() {
+    let target = Target::Riscv64UnknownNone;
+    let f = selected(&example(), ExitKind::RestoredContinuation);
+    let built = f.construct().unwrap();
+    assert_eq!(built.report.unresolved_rv64_continuations.len(), 1);
+    let inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    let contract = &built.unit.bodies[0].contract;
+    assert!(verify::verify(contract, &inv, target).is_err());
+    let check = |candidate: &unit::MachineUnit| {
+        unit::verify_unit(candidate, &f.whole, &f.unit_raw, &f.raw, target)
+    };
+    assert!(check(&built.unit).is_ok());
+    let mut changed = built.unit.clone();
+    for index in 0..contract.blocks[0].instructions.len() {
+        let instruction = &mut changed.bodies[0].contract.blocks[0].instructions[index];
+        let original = instruction.operation.clone();
+        instruction.operation = MachineOperation::Constant {
+            little_endian: vec![0xab; 8],
+        };
+        assert!(
+            check(&changed).is_err(),
+            "accepted changed operation {index}"
+        );
+        changed.bodies[0].contract.blocks[0].instructions[index].operation = original;
+    }
+    let ctrl = &mut changed.bodies[0].contract.blocks[0].terminator.control;
+    let MachineControl::RestoreContext {
+        stack_pointer,
+        program_counter,
+    } = ctrl
+    else {
+        panic!("missing context")
+    };
+    std::mem::swap(stack_pointer, program_counter);
+    assert!(check(&changed).is_err());
+    assert!(verify::check_fresh_lift(&changed.bodies[0].contract, &inv, target, &[]).is_err());
+}
+
+#[test]
+fn saved_stack_cannot_enter_an_ordinary_return_or_lose_its_source() {
+    let text = example();
+    let f = selected(&text, ExitKind::OrdinaryReturn);
+    assert!(f.construct().is_err());
+    let f = selected(&text, ExitKind::RestoredContinuation);
+    let built = f.construct().unwrap();
+    // A caller cannot hide the stack write by downgrading the selected
+    // interface, replacing the operation, and returning to the same RA.
+    let mut unit = built.unit;
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    inv.interface.exits[0].kind = ExitKind::OrdinaryReturn;
+    let body = &mut unit.bodies[0];
+    body.selected_inventory_json = serde_json::to_vec(&inv).unwrap();
+    floor.bodies[0].inventory = artifact(&body.selected_inventory_json);
+    let raw = serde_json::to_vec(&floor).unwrap();
+    let mut selection = f.whole;
+    selection.inventory = artifact(&raw);
+    unit.selected_inventory = selection.inventory.clone();
+    let contract = &mut body.contract;
+    contract.format = COMPUTED_CONTROL_FORMAT.into();
+    contract.interface = inv.interface.clone();
+    let block = &mut contract.blocks[0];
+    let MachineControl::RestoreContext {
+        program_counter, ..
+    } = block.terminator.control
+    else {
+        unreachable!()
+    };
+    block.terminator.control = MachineControl::ReturnTo {
+        target: program_counter,
+        exit: 0,
+        mechanism: ReturnMechanism::Rv64Jalr,
+    };
+    let sp = block
+        .instructions
+        .iter_mut()
+        .find(|i| matches!(i.operation, MachineOperation::RestoreRv64Stack { .. }))
+        .unwrap();
+    sp.operation = MachineOperation::ReadRegister { view: x(2) };
+    sp.result = Some(Scalar {
+        id: 10000,
+        bits: 64,
+    });
+    assert!(
+        unit::verify_unit(&unit, &selection, &raw, &f.raw, Target::Riscv64UnknownNone).is_err()
+    );
+}
+
+#[test]
+fn restored_profile_refuses_reselected_invalid_dependencies() {
+    let text = example();
+    for (from, to) in [
+        ("ld x2,0(x10)", "ld x2,8(x10)"),
+        ("ld x2,0(x10)", "ld x2,0(a1)"),
+        ("ld x2,0(x10)", "ld x2,1(a0)"),
+        ("ld x2,0(x10)", "ld SP,0(a0)"),
+        ("ld ra,8(a0)", "ld s0,8(a0)"),
+        ("fld f8,24(a0)", "fld f8,16(a0)"),
+        ("fld f8,24(a0)\n", ""),
+        ("addi a0,a1,0", "addi a1,a1,0"),
+        ("addi a0,a1,0", "addi a0,a0,0"),
+        ("ret\n", "sd a1,8(a0)\nret\n"),
+        (".cfi_startproc\n", ""),
+        (".cfi_endproc\n", ""),
+    ] {
+        let altered = text.replace(from, to);
+        assert_ne!(altered, text);
+        assert!(
+            selected(&altered, ExitKind::RestoredContinuation)
+                .construct()
+                .is_err(),
+            "{from} => {to}"
+        );
+    }
 }

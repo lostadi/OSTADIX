@@ -1,0 +1,2631 @@
+{
+  "schema": "ostadix.glibc-assembly-reader-check/v1",
+  "date": "2027-01-01",
+  "status": "BLOCKED",
+  "scope": "Configured glibc assembly on x86-64 Linux with a pinned Rust 1.97.1 host compiler. Each of nine held intermediates was read twice. No target execution.",
+  "command": "python3 -IB tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py --jump-asm CAPTURE --ocorec COMPILER --ocorec-sha256 EXPECTED --output NEW_DIRECTORY",
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "ocorec": {
+    "bytes": 44417408,
+    "sha256": "6a122b0babe26ff02d1dfbb0e8bc9f934a33307d9cb174bb1a59c860311ab916"
+  },
+  "report": {
+    "bytes": 36117,
+    "sha256": "d04034fb0152cecc2a2e7ef58d9cda25e19965ec5781713724c7bcbc436ce865"
+  },
+  "helpers": {
+    "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py": {
+      "bytes": 14055,
+      "sha256": "e4c952de8820c1cc5dea5be01ddf0dcf6d77f707c42c00820ae022be6c68ddcd"
+    },
+    "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py": {
+      "bytes": 29215,
+      "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+    }
+  },
+  "lanes": {
+    "riscv64-lp64d": {
+      "setjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 6354,
+          "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+        },
+        "selection": {
+          "bytes": 975,
+          "sha256": "f5d748428266a51264f41cc1fedadfbd66c4b0a15553102529c7de05a4b75200"
+        },
+        "report_both_reads": {
+          "bytes": 62044,
+          "sha256": "ad8743a503bc781a7673f58dbe4c89221f3eb411778709b0048f87d04014507f"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 165,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": []
+      },
+      "__longjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "selection": {
+          "bytes": 984,
+          "sha256": "834fd6313963dd65906e856ca9f52f21b4a18c5b94985d2b103e82a2929b2c03"
+        },
+        "report_both_reads": {
+          "bytes": 55079,
+          "sha256": "be95ba55a658f81e5728c025f1f287f53d8e7bc904c656c7c8586085e0ab2a55"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 145,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": []
+      }
+    },
+    "x86_64-sysv": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 7622,
+          "sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab"
+        },
+        "selection": {
+          "bytes": 1024,
+          "sha256": "f12c02215c9531720d9f8fc6f292b61c244489183d3720327bed799581905802"
+        },
+        "report_both_reads": {
+          "bytes": 76098,
+          "sha256": "f5c61921390d8701d9e2a36458ca367e8fec5cf90df5ac831ad67dda6987897c"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 202,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedInstruction": 2
+        },
+        "removed_problem_records": []
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 8310,
+          "sha256": "d37ddad6dceeb186961457e27213a28a458dd6fe302f96156fe9dc3d6382ca6b"
+        },
+        "selection": {
+          "bytes": 1033,
+          "sha256": "071aaf0db00c26bb4207adcdb02b8a52434243dee4ca4151d6d52c42da0c54c5"
+        },
+        "report_both_reads": {
+          "bytes": 89654,
+          "sha256": "ecb1e275bd76cd34dce586fd087100e3669ac48ba5ada3a29337353b1a76cb65"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 239,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedInstruction": 6
+        },
+        "removed_problem_records": []
+      },
+      "bsd-_setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6462,
+          "sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848"
+        },
+        "selection": {
+          "bytes": 1039,
+          "sha256": "86a5a2ea9178478a7c39fb9cb79e30d4ff873d101d7d9644e96f3abdf776bde6"
+        },
+        "report_both_reads": {
+          "bytes": 64150,
+          "sha256": "cfedba5791be211cd3d783b2f09b1f8c21e660095f8516d4e7615e7cc6030827"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 169,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 1
+        },
+        "removed_problem_records": []
+      },
+      "bsd-setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6402,
+          "sha256": "c34c755d79dba07b046eb56bf306170a414c6f3f5eb906ff9eec40ad8be53a8b"
+        },
+        "selection": {
+          "bytes": 1036,
+          "sha256": "ed11b36b595ad1f3f5f6fd5a65488b280af4116a62c727da3636f9fe6a9fdceb"
+        },
+        "report_both_reads": {
+          "bytes": 63445,
+          "sha256": "57bc11b9ac904b164f8d7c5a375f6cfd49baa62f81d3d624af2df8922f068d71"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 167,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 1
+        },
+        "removed_problem_records": []
+      }
+    },
+    "aarch64-aapcs64": {
+      "setjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7372,
+          "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+        },
+        "selection": {
+          "bytes": 1004,
+          "sha256": "474d6088d01330ad36b071841b8f54a5dbc766d2c72ad696dd1fdfe513771b07"
+        },
+        "report_both_reads": {
+          "bytes": 69808,
+          "sha256": "f3cc584779d5fb0e38337f92bdfbb5b794268cc1ee8ff0c5cf9737d5d623b940"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 186,
+        "local_label_uses": 2,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": [
+          165,
+          166,
+          175,
+          176
+        ]
+      },
+      "__longjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 8193,
+          "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+        },
+        "selection": {
+          "bytes": 1013,
+          "sha256": "e7ab09fae8ea86d5a3d77d7e6f88873393bb3242c2df586188e4d65290006475"
+        },
+        "report_both_reads": {
+          "bytes": 79567,
+          "sha256": "dbd590bf21e877cae18acdf35024665cfbb1a324089d356c4b4c11481358efef"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 215,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": [
+          174,
+          175,
+          204,
+          205
+        ]
+      },
+      "__arm_za_disable": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7549,
+          "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+        },
+        "selection": {
+          "bytes": 1034,
+          "sha256": "d90b5ef4b7d9670997273f0351b0344142c11f26067cc81286c2b6c006f0d3b1"
+        },
+        "report_both_reads": {
+          "bytes": 74517,
+          "sha256": "d6a03e8e24d919f02a06346ccaa37252a5a0b3b9baa637be42c422e7b84cdade"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 192,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "UnsupportedDirective": 22
+        },
+        "removed_problem_records": [
+          134,
+          135,
+          181,
+          183,
+          184
+        ]
+      }
+    }
+  },
+  "original_source_authenticated": false,
+  "selected_floor_authority_authenticated": false,
+  "original_unit_completeness_qualified": false,
+  "instruction_semantics_lifted": false,
+  "machine_body_admitted": false,
+  "provider_qualified": false,
+  "native_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false,
+  "units": 9,
+  "invocations": 18,
+  "bytes": 64257,
+  "records": 1680,
+  "problems": 32,
+  "local_label_uses": 26,
+  "previous": {
+    "bytes": 36223,
+    "sha256": "97a97209e0b028d4978183f5af8e3c4abbd7564e771201ce45f4f40290e847d6"
+  },
+  "source_sha256": {
+    "ci/architecture-roots.toml": "0559b732cd41ed6bbf5ec5a1aca91c994271787daabee7aeace9b428e0ba0472",
+    "crates/ostadix-api/src/api/aot_source.rs": "6a9bacf51bb43e4bfce2fcd14efe33f2518feaa9191c6d1cfb365cce9251e2e0",
+    "tests/test_ocore_aot_native_source_closure.py": "efe97fb0909ce7941ffff1045d090125b84d7c2e60130e22dc92cf258985223f",
+    "tests/test_architecture_boundaries.py": "982658c72e9797f0653ee01f63a172dcb4f54f5d663cc7fb96bd3d4e72cb5c6b",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs": "c5eeb90da6a31608a86e4915eec0fd85d8d23f8e1d96c7a462ac1f5adc5a5026",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs": "196c85c8cf2e116d10eaa6f2085d3b60483b8c3ce4faba3f280cab31c10fc7d8",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory_tests.rs": "7101a7e96c132d02b329037a693210b11911895e96f7629dee9521a9098758fe",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader_tests.rs": "e9c4df1f68e725eb88f4764bffca6cf33e2b5ab17520709712c6990b7f116f02",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit.rs": "66cb129ae24ec88088ee7c5146d00318b3ab8b9f859751c9102de58a34f42932",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_artifact.rs": "98771f62ed8c1958643bbc38ca7185d10211c124fb6f62d565fc931149a73779",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_artifact_tests.rs": "d82b30ab5e502ffc9a2944d9ae718dc867ab5e3e0e5a4f442e2b82306f7e2dd9",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_rv64_longjmp.rs": "e16a51db12e725eaacfbd9f02d331d00506ed8578eba7f485dcc59bce4865c71",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_tests.rs": "a7c4b2a62565d10300a3534c30b5468d4765f1297c467a4be7ce2ed2a001fad5",
+    "crates/ostadix-api/src/ocore/native_machine_emit.rs": "52848a7ee38dbad8f7af0d5c7195eda995012b45f3dc37483c36ef8f7705177a",
+    "crates/ostadix-api/src/ocore/native_machine_emit_rv64.rs": "fac709272ec9cbd2bff24f4c63cca5002bcb6a8d2962932a2c51d441ff72cca8",
+    "crates/ostadix-api/src/ocore/native_machine_emit_tests.rs": "b53726c0a8cc7f0c30be2b04e9a9487766b767e7440a639d9305b89d358df244",
+    "crates/ostadix-api/src/ocore/native_machine_emit_x86_64.rs": "65e18f49c8233633e22b21ca42b6f944b51492fc518ca2c71d28f957f91704ce",
+    "crates/ostadix-api/src/ocore/native_machine_emit_x86_64_tests.rs": "260f67fa1f9133ba56b5abc69d3b76486bd2b03628cea476098b029217b801da",
+    "crates/ostadix-api/src/ocore/native_machine_ir.rs": "f5f9d27e02c2b6dcb4907e87975edf905ee03b0960a943e7ef21c1754b377952",
+    "crates/ostadix-api/src/ocore/native_machine_lift.rs": "cb48e6af90b6b1a04da325356964858d9528c1a0080187b64205952083082473",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64.rs": "221228719eaf47f1a52c709b83e4a1a1ae8d9c200c66eec5d38aab4cb286e074",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64_csel_oracle.rs": "3a4320938b4cc7b93355f745fda5c2def3398a08df451bbefab383e8f2dcd159",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64_oracle.rs": "b4a08c7b85786d1b59640eaa35a2ddb057f6fd213d8e3d0187dd48d14287629a",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64_tests.rs": "481e8f1e0cd15363f8d040a306ffd3665f92f38bce549c793b31521546871a60",
+    "crates/ostadix-api/src/ocore/native_machine_lift_dispatch.rs": "627e697d1ac33c11be83f6cb751733e34940655d1bbcae2fa284af0e2dc3a0db",
+    "crates/ostadix-api/src/ocore/native_machine_lift_rv64.rs": "a4231db4133ad4038bf2a6d5e8462b91e81b92fc949aab9061ecd3e42b1ef4f6",
+    "crates/ostadix-api/src/ocore/native_machine_lift_rv64_controls.rs": "ac9fb7d0de369ccf6306b4897a9cee18b034c7e75817784f79c52498506131af",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64.rs": "491dd3344afe3c98e06bbdbd77a476219e32b2f39ae1311df4a9b2b7707f8295",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64_tests.rs": "0045ec824c85b6be8bbab4ae65b14523fce83c6ef1e02c33c93c23ca46608381",
+    "crates/ostadix-api/src/ocore/native_machine_rv64_restore.rs": "b70912629539173aa3ca38fb072a95a6ada2c030c345b2a20f761a0c042871f5",
+    "crates/ostadix-api/src/ocore/native_machine_stack.rs": "5fed32533219942cdbfadcc98d890d1ee7f15972ee8634a1480539ea7fe41fac",
+    "crates/ostadix-api/src/ocore/native_machine_transfer.rs": "d8f645277e16676e0488f5159024f8ab1115eac51c66e9f5039eed702f57b0cd",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_layout.rs": "038ebb05e60b33c026cb72c9d29951302f12f282453b0bd90b90f344a8e53fa3",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_result.rs": "f2e3181bee2100550b5e54766ab6459a3c1b6d1fabe4f38c5be71127bc5c8923",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_selection.rs": "6a45009152d659b0ed0bc583740102329dd55d3c1306bd27f0fd744bd3e48d20",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_tests.rs": "537a5d0bba59459e5c7562b721d582e1a4f0e04a2727eec411a27050ea6b21dc",
+    "crates/ostadix-api/src/ocore/native_machine_unit.rs": "ed96e5aafc10f3a8f10cc962ee4a5a3c0f8dac36726786c1544305bbe0b0de48",
+    "crates/ostadix-api/src/ocore/native_machine_verify.rs": "f1813b1970993903eb209d18895801dfe738b0b2b87ab8e56794d0265476a2a1",
+    "crates/ostadix-api/src/ocore/native_machine_verify_tests.rs": "51a546167ebea34dbb7deb22c44d6dee8604408d7276fb3edccf84a738b2c4c3"
+  },
+  "comparison": "All 1,680 records retain their original identities, spans, kinds, target profiles, label uses and source mappings. Six AArch64 address pairs and one VG offset are now typed but unresolved. All 32 remaining diagnostics were present before these changes.",
+  "removed_problems": {
+    "UnsupportedInstruction": 6,
+    "Operand": 6,
+    "UnsupportedDirective": 1
+  },
+  "review": "The independent RV64 and AArch64 checks below describe their respective development snapshots. The integrated build includes both, the generated-source verifier fragment, and explicit refusal of restored stack effects by the separate register-only transfer planner. The full Cargo build first rejected missing match arms in its layout and selection checks. Both now reject that operation. Reconstructed RV64 control is relative to supplied floors. No native stack transfer was attempted.",
+  "rv64": {
+    "schema": "ostadix.rv64-longjmp-reconstructed-restore-review/v1",
+    "scope": "The selected GNU ELF source reconstructed one V10 machine body. Two statically linked guests containing the unchanged GNU function ran under QEMU user mode. A test evaluator compared the typed machine operations with those recorded outcomes. Native O-core emission and execution remain unavailable.",
+    "base_machine_tree": "064117bf1ab178d47caa3baeec5e5f95a48477f1",
+    "reviewed_tree": "ce615087c5d9271cfe8b1d43682bb64b321703cf",
+    "host": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4"
+    },
+    "rust": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "replay": [
+      "python3 -IBO tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py --jump-asm CAPTURE/jump-asm.json --output NEW_DIR",
+      "cargo test --locked -p ostadix-api --lib inspect_rv64_glibc_longjmp -- --ignored --nocapture",
+      "cargo test --locked -p ostadix-api --lib rv64_longjmp",
+      "python3 -IBO tests/test_ocore_aot_native_source_closure.py"
+    ],
+    "prerequisites": "Use the original trusted in-place assembly capture and matching source, helper files, host and cross package trees, toolchain and GNU cross SDK. Set OCORE_RV64_LONGJMP_REPORT to NEW_DIR/reference.json and OCORE_RV64_LONGJMP_SHA256 to the SHA-256 printed by the reference command. Require one matched test. The hashes below identify one run only. A fresh capture has its own pins.",
+    "gates": {
+      "gnu_source_reconstructed": true,
+      "stack_effect_typed": true,
+      "unresolved_rv64_continuations": 1,
+      "source_authority_verified": false,
+      "program_counter_authority_verified": false,
+      "structural_inventory_only": true,
+      "native_stack_restore": false,
+      "ordinary_native_admission": false,
+      "provider_qualified": false,
+      "unwind_qualified": false,
+      "memory_fault_equivalence_qualified": false,
+      "native_execution_qualified": false,
+      "runtime_qualified": false,
+      "all_isa_identity_qualified": false
+    },
+    "reference": {
+      "capture": {
+        "bytes": 610141,
+        "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+      },
+      "script": {
+        "bytes": 11823,
+        "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+      },
+      "helper": {
+        "bytes": 29215,
+        "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+      },
+      "segments": {
+        "bytes": 28788,
+        "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+      },
+      "cpu": "rv64",
+      "execution": "qemu-user",
+      "target": "riscv64-lp64d",
+      "cases": 7,
+      "labels": {
+        "bfd": {
+          "__longjmp": 66068,
+          "_start": 65824,
+          "fell_through": 65854,
+          "landed": 65858,
+          "vectors": 66176,
+          "vectors_end": 67688,
+          "record": 69648,
+          "cursor": 69632,
+          "restore_top": 74000,
+          "entry_top": 78096
+        },
+        "lld": {
+          "__longjmp": 71832,
+          "_start": 71588,
+          "fell_through": 71618,
+          "landed": 71622,
+          "vectors": 65936,
+          "vectors_end": 67448,
+          "record": 76048,
+          "cursor": 76040,
+          "restore_top": 80400,
+          "entry_top": 84496
+        }
+      },
+      "receipt": {
+        "bytes": 9703,
+        "sha256": "765c392abb5ee7c088836a3cdccf2b8c339f58ca523a2aaeb270667fda15358b"
+      },
+      "lock": {
+        "bytes": 5984,
+        "sha256": "2e062822144cfc307b5e8720716f8582f1b69ecc0bf391611b14de90025260e9"
+      },
+      "tools": {
+        "as": {
+          "bytes": 556664,
+          "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+          "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42"
+        },
+        "bfd": {
+          "bytes": 2091488,
+          "sha256": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123",
+          "version": "GNU ld (GNU Binutils for Ubuntu) 2.42"
+        },
+        "lld": {
+          "bytes": 200250304,
+          "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+          "version": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)"
+        },
+        "qemu": {
+          "bytes": 4669656,
+          "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+          "version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+        },
+        "readelf": {
+          "bytes": 818312,
+          "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+          "version": "GNU readelf (GNU Binutils for Ubuntu) 2.46"
+        }
+      },
+      "artifacts": {
+        "source.s": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "original.S": {
+          "bytes": 1767,
+          "sha256": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542"
+        },
+        "original.o": {
+          "bytes": 5672,
+          "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+        },
+        "macros.txt": {
+          "bytes": 44996,
+          "sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317"
+        },
+        "driver.txt": {
+          "bytes": 12239,
+          "sha256": "01dee14d1831bbbd1d0f60b2c88e3e10a60e90074942f27f3bf929b74d7556c6"
+        },
+        "observer.s": {
+          "bytes": 1337,
+          "sha256": "2259f717aa40d3e70c8ad0670960a57df6b7d0598b54ffae5b7800b581e07b84"
+        },
+        "vectors.inc": {
+          "bytes": 3660,
+          "sha256": "4c1a9eb314865582a8222b7a15c62b50c9aae0209cee30ecaadb5b58e287b111"
+        },
+        "observer.o": {
+          "bytes": 4360,
+          "sha256": "b65fe513b6212c9ada35b91b434b3764778d8f8019a0256bd3a73c7e8d023998"
+        },
+        "bfd.elf": {
+          "bytes": 7048,
+          "sha256": "7c3d8b44be5352624564633e167c00c44c3102837565cdbb2b919731c256a624"
+        },
+        "bfd.in": {
+          "bytes": 1512,
+          "sha256": "686cc787118d14fbf33753cdbb635e36d26cd7260b4ef9cc35e330997c387048"
+        },
+        "bfd-run.stdout": {
+          "bytes": 1680,
+          "sha256": "2c7e396173638c579d78054e66580f786aeb0f2277d2edc795159eaea29ca113"
+        },
+        "lld.elf": {
+          "bytes": 6016,
+          "sha256": "b5365a23b322dcdd6f0fc9287e23ecdd0fae6cd07e862678af38d2040b43ebd6"
+        },
+        "lld.in": {
+          "bytes": 1512,
+          "sha256": "0321fa4abc1e9bfc32153c6b9efb5ddf39e3acbef2ea802d82424002c6ab172e"
+        },
+        "lld-run.stdout": {
+          "bytes": 1680,
+          "sha256": "5464af54f5f496af2c43df0037131d307a3c088289b625e991b9ac60f48d7021"
+        }
+      },
+      "commands": [
+        {
+          "tool": "as",
+          "name": "as",
+          "argv": [
+            "--version"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "bfd",
+          "name": "bfd",
+          "argv": [
+            "--version"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "lld",
+          "name": "lld",
+          "argv": [
+            "-flavor",
+            "gnu",
+            "--version"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "qemu",
+          "name": "qemu",
+          "argv": [
+            "--version"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "readelf",
+          "name": "readelf",
+          "argv": [
+            "--version"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "as",
+          "name": "assemble",
+          "argv": [
+            "-march=rv64gc",
+            "-mabi=lp64d",
+            "--noexecstack",
+            "-o",
+            "observer.o",
+            "observer.s"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "bfd",
+          "name": "bfd-link",
+          "argv": [
+            "-m",
+            "elf64lriscv",
+            "-static",
+            "--no-relax",
+            "--build-id=none",
+            "-z",
+            "noexecstack",
+            "-e",
+            "_start",
+            "-o",
+            "bfd.elf",
+            "observer.o",
+            "original.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "readelf",
+          "name": "bfd-symbols",
+          "argv": [
+            "-Ws",
+            "bfd.elf"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "qemu",
+          "name": "bfd-run",
+          "argv": [
+            "-cpu",
+            "rv64",
+            "bfd.elf"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "lld",
+          "name": "lld-link",
+          "argv": [
+            "-flavor",
+            "gnu",
+            "-m",
+            "elf64lriscv",
+            "-static",
+            "--no-relax",
+            "--build-id=none",
+            "-z",
+            "noexecstack",
+            "-e",
+            "_start",
+            "-o",
+            "lld.elf",
+            "observer.o",
+            "original.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "readelf",
+          "name": "lld-symbols",
+          "argv": [
+            "-Ws",
+            "lld.elf"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "qemu",
+          "name": "lld-run",
+          "argv": [
+            "-cpu",
+            "rv64",
+            "lld.elf"
+          ],
+          "status": 0
+        }
+      ],
+      "source": "sysdeps/riscv/__longjmp.S",
+      "object": {
+        "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+        "text_bytes": 108,
+        "function_offset": 2,
+        "function_bytes": 104,
+        "text_relocations": [
+          {
+            "offset": 0,
+            "kind": 43,
+            "index": 0,
+            "symbol": "",
+            "addend": 2
+          }
+        ]
+      },
+      "vectors": [
+        -2147483648,
+        -13,
+        -1,
+        0,
+        1,
+        2,
+        2147483647
+      ],
+      "scope": "Static test inputs only. No signal handling, caller setjmp, real C frame lifetime, unwinding, general continuation safety, hardware RV64 or full-system boot claim. BFD and LLD choose different static addresses. Each guest was checked against its own linked addresses without rewriting its bytes.",
+      "historical_failures": [
+        {
+          "receipt": {
+            "bytes": 2801,
+            "sha256": "ade3023e2d2343450b6134682c5965c69c16e838c4a7e53681173104fba2a131"
+          },
+          "reason": "The prototype expected 106 bytes for .text. Its verified 108 bytes include two bytes of padding on both sides of the symbol. The linked function comparison uses exactly 104 bytes."
+        },
+        {
+          "receipt": {
+            "bytes": 4217,
+            "sha256": "c76efe03af62f88566e105cf6fddf1146fb0b00060022a24a86ae58ce18bfae1"
+          },
+          "reason": "LLD could not load its declared libxml2 compatibility library. The replay uses the toolchain environment for LLD."
+        },
+        {
+          "receipt": {
+            "bytes": 9454,
+            "sha256": "e2a02ae928343fbe9f062d05eca81d1e08053333432c61eef8598fe1779cbc32"
+          },
+          "reason": "Successful pilot, superseded after independent review tightened static entry and stack checks. The later run preserved both linked ELFs and both output streams."
+        }
+      ],
+      "original_action": {
+        "status": "REPRODUCED",
+        "action_sha256": "a6383f83db39ed996a94bf2f98785ee0302845b1b790b6ece1086696a3cb5158",
+        "inputs_sha256": "a402d5e5a00b08611479f18a8401f9f7eda366230418050b81f8ffe518aff59d",
+        "pipeline_sha256": "ef955c1cd4f8781cb0c494451051500a19bea2412b147ed73ea93ac7d4d2e5d6"
+      }
+    },
+    "layout": {
+      "text_section_index": 1,
+      "alignment_request": 4,
+      "alignment_record": 110,
+      "layout_in_machine_unit": null,
+      "source_size_in_machine_unit": null,
+      "object": {
+        "text_extent": 108,
+        "function_range_half_open": [
+          2,
+          106
+        ],
+        "function_sha256": "673e894fda953182d8a9fac824bb0b8f32cd33e140096e5c48a3bcdbb9bb27f4",
+        "function_symbol_index": 55,
+        "leading_bytes": 2,
+        "trailing_bytes": 2,
+        "alignment_relocation": "R_RISCV_ALIGN at .text+0 with addend 2"
+      },
+      "cfi": {
+        "source": [
+          [
+            ".cfi_startproc",
+            113
+          ],
+          [
+            ".cfi_endproc",
+            143
+          ]
+        ],
+        "scope": "The source region contains only boundary markers around the instructions. Source reconstruction retains an unresolved initial CIE. No CFA rule, FDE association, fault behavior or native PC map was derived by the machine verifier.",
+        "independent_elf_inspection": {
+          "commands": [
+            [
+              "readelf",
+              "-wF",
+              "original.o"
+            ],
+            [
+              "readelf",
+              "-WS",
+              "original.o"
+            ],
+            [
+              "readelf",
+              "-Wr",
+              "original.o"
+            ],
+            [
+              "readelf",
+              "-Ws",
+              "original.o"
+            ],
+            [
+              "readelf",
+              "-wf",
+              "original.o"
+            ]
+          ],
+          "elf_machine": 243,
+          "elf_flags": 5,
+          "section_index": 15,
+          "offset": 672,
+          "contents_hex": "1000000000000000037a5200017c01011b0d02001000000018000000000000000000000000000000",
+          "cie": {
+            "offset": 0,
+            "bytes": 20,
+            "version": 3,
+            "augmentation": "zR",
+            "code_alignment": 1,
+            "data_alignment": -4,
+            "return_column": 1,
+            "encoding": 27,
+            "initial_bytes_hex": "0d0200",
+            "raw_rule": "DW_CFA_def_cfa_register r2 followed by DW_CFA_nop",
+            "gnu_interpretation": "sp+0"
+          },
+          "fde": {
+            "offset": 20,
+            "bytes": 20,
+            "cie_backreference": 24,
+            "augmentation_length": 0,
+            "instructions_hex": "000000"
+          },
+          "rela_eh_frame": [
+            {
+              "offset": 28,
+              "kind": "R_RISCV_32_PCREL",
+              "type": 57,
+              "symtab_index": 5,
+              "section": ".text",
+              "symbol_value": 2,
+              "addend": 0
+            },
+            {
+              "offset": 32,
+              "kind": "R_RISCV_ADD32",
+              "type": 35,
+              "symtab_index": 35,
+              "section": ".text",
+              "symbol_value": 106,
+              "addend": 0
+            },
+            {
+              "offset": 32,
+              "kind": "R_RISCV_SUB32",
+              "type": 39,
+              "symtab_index": 5,
+              "section": ".text",
+              "symbol_value": 2,
+              "addend": 0
+            }
+          ],
+          "symbols": "Both local STT_NOTYPE entries have the same name bytes 2e4c3020. Indices and .text values distinguish the two endpoints.",
+          "linked_observations": {
+            "bfd": {
+              "eh_frame": {
+                "bytes": 40,
+                "sha256": "d4335272c8e61c9e43ed532b47c198fe88a9085a9b6147b33c4f88e7bfaa0418"
+              },
+              "eh_frame_address": 67688,
+              "initial_location_displacement": -1648,
+              "fde_pc_range_half_open": [
+                66068,
+                66172
+              ],
+              "zero_terminator_bytes": 0
+            },
+            "lld": {
+              "eh_frame": {
+                "bytes": 44,
+                "sha256": "8cb36bb8e32d20503b203899271192c3325e62f97654e06103cf78c5da3db777"
+              },
+              "eh_frame_address": 67448,
+              "initial_location_displacement": 4356,
+              "fde_pc_range_half_open": [
+                71832,
+                71936
+              ],
+              "zero_terminator_bytes": 4
+            }
+          },
+          "decoding_limit": "The existing olangc decoder requires an explicit CFA before a register update. Reading these bytes and checking the linked guest ranges does not satisfy that rule or associate them with newly emitted code."
+        }
+      }
+    },
+    "machine": {
+      "address_profile": "Target::Riscv64UnknownNone selects the ISA layout only. The machine profile uses the LP64D ABI. The GNU object ran under the Linux user emulator.",
+      "records": 145,
+      "selected_body_record_range_inclusive": [
+        112,
+        143
+      ],
+      "instruction_range_inclusive": [
+        114,
+        142
+      ],
+      "instruction_count": 29,
+      "memory": "The 26 ordered 64-bit loads use entry a0, byte offsets 0 through 200 at intervals of 8. They restore ra, s0 through s11, sp, then fs0 through fs11 as raw bits. The restoration replaces x2 immediately after the load at 104 before any FP loads.",
+      "transfer": "Preserve a1. Set a0 to the wrapping sum of a1 and the zero-test result. Load the continuation through ra and clear its low bit for JALR.",
+      "isolated": {
+        "completed": 28,
+        "failed_record": 127,
+        "operations_including_partial_prefix": 143,
+        "primitive_sequence": {
+          "bytes": 23350,
+          "sha256": "b16901e2359e727ecde0a0e9f777ba4241f2335b8fbfa0215db08335e17d3022"
+        },
+        "scope": "An isolated LD cannot update SP. Four partial address and load operations stay diagnostic only. The comparison checks the loaded stack value while the register retains its entry value."
+      },
+      "profiles": [
+        {
+          "format": "ocore-selected-machine-whole-unit-inventory-v2",
+          "exit": "restored_continuation",
+          "constructed": false,
+          "construction_issues": 37,
+          "body_failures": [
+            {
+              "record": null,
+              "body": 0,
+              "stage": "body",
+              "reason": "RV64 restoration needs the selected GNU text section"
+            }
+          ],
+          "standalone_refusals": [
+            "restored SP/PC exit requires unimplemented semantic/provider proof"
+          ],
+          "missing_explicit_section": 32,
+          "shifted_record_joins": 4
+        },
+        {
+          "format": "ocore-selected-machine-whole-unit-inventory-v2",
+          "exit": "ordinary_return",
+          "constructed": false,
+          "construction_issues": 37,
+          "body_failures": [
+            {
+              "record": 127,
+              "body": 0,
+              "stage": "body",
+              "reason": "SP/PC/zero writes require separate state realization"
+            }
+          ],
+          "standalone_refusals": [
+            "restored SP/PC transfer is unsupported without semantic/provider proof",
+            "SP/PC/zero/flags register writes require an unimplemented state realization"
+          ],
+          "missing_explicit_section": 32,
+          "shifted_record_joins": 4
+        },
+        {
+          "format": "ocore-selected-machine-whole-unit-gnu-elf-text-v1",
+          "exit": "restored_continuation",
+          "constructed": true,
+          "construction_issues": 0
+        },
+        {
+          "format": "ocore-selected-machine-whole-unit-gnu-elf-text-v1",
+          "exit": "ordinary_return",
+          "constructed": false,
+          "construction_issues": 1,
+          "body_failures": [
+            {
+              "record": 127,
+              "body": 0,
+              "stage": "body",
+              "reason": "SP/PC/zero writes require separate state realization"
+            }
+          ],
+          "standalone_refusals": [
+            "restored SP/PC transfer is unsupported without semantic/provider proof",
+            "SP/PC/zero/flags register writes require an unimplemented state realization"
+          ]
+        }
+      ],
+      "reconstructed_restore": {
+        "contract": {
+          "bytes": 27202,
+          "sha256": "336bf9710196b6f9f4d82cd7b0bdca983ca8bd2007b427f874b74aa69f42845e"
+        },
+        "format": "ocore-machine-body-contract-v10",
+        "operation_count": 144,
+        "exit": {
+          "control": "restore_context",
+          "stack_pointer": 55,
+          "program_counter": 115
+        },
+        "standalone_refusal": "machine/inventory contract version differs",
+        "emission_refusal": "machine structural verification: Diagnostic { file: \"<machine-body-contract>\", span: Span { start: 0, end: 0, line: 0, column: 0 }, message: \"machine/inventory contract version differs\" }",
+        "crossed_exit_refusal": "RV64 body differs from configured lift",
+        "unresolved": [
+          {
+            "body": 0,
+            "stack_load": 127,
+            "transfer": 142,
+            "stack_pointer": 55,
+            "program_counter": 115
+          }
+        ],
+        "negative_snapshots": 406,
+        "synthetic_jalr_mask_control": true,
+        "snapshots_matched": 14
+      },
+      "diagnostic_line": {
+        "bytes": 12311,
+        "sha256": "d5629f01dc58cbe19d383bb43743690b0986f948ed33e266107fcb73d2a0e3a6"
+      },
+      "results": "Every linked guest row matched all restored GPR and raw FPR bits, the changed SP, arguments and computed landing address. Only the restored GNU combination constructed a body. The structural profile also accepts other slot layouts and result computations under new selectors."
+    },
+    "checks": {
+      "execution": "A private rustc --test harness used the production machine sources and the same immutable GNU reference as the paired replay. The RV64_LONGJMP result line matched the main run byte for byte.",
+      "machine_default_passed": 376,
+      "machine_default_ignored": 6,
+      "mandatory_reference_test_passed": 1,
+      "portable_fixture_tests": [
+        "saved_stack_cannot_enter_an_ordinary_return_or_lose_its_source",
+        "restored_profile_refuses_reselected_invalid_dependencies",
+        "restore_reconstruction_checks_every_slot_and_both_exit_values"
+      ],
+      "portable_fixture_scope": "A separate authored resume function changes name, buffer layout and result computation. The tests reject changes to each operation and swapped transfer values, downgrade to ordinary return, and twelve malformed dependencies.",
+      "malformed_reference_receipts_rejected": 56,
+      "receipt_controls": [
+        "hash",
+        "cases",
+        "helper",
+        "script",
+        "native_execution_qualified",
+        "runtime_qualified",
+        "failures",
+        "commands",
+        "host",
+        "cpu",
+        "labels",
+        "tools",
+        "bfd.elf-changed",
+        "lld.elf-changed",
+        "bfd.in-changed",
+        "lld.in-changed",
+        "bfd-run.stderr-changed",
+        "lld-run.stderr-changed",
+        "observer.o-changed",
+        "observer.s-changed",
+        "source.s-changed",
+        "driver.txt-changed",
+        "macros.txt-changed",
+        "original.S-changed",
+        "original.o-changed",
+        "vectors.inc-changed",
+        "bfd-repinned-0",
+        "bfd-repinned-1",
+        "bfd-repinned-13",
+        "bfd-repinned-14",
+        "bfd-repinned-25",
+        "bfd-repinned-26",
+        "bfd-repinned-27",
+        "bfd-repinned-28",
+        "bfd-repinned-29",
+        "lld-repinned-0",
+        "lld-repinned-1",
+        "lld-repinned-13",
+        "lld-repinned-14",
+        "lld-repinned-25",
+        "lld-repinned-26",
+        "lld-repinned-27",
+        "lld-repinned-28",
+        "lld-repinned-29",
+        "repinned-original.o",
+        "repinned-vectors.inc",
+        "repinned-macros.txt",
+        "repinned-observer.s",
+        "repinned-bfd.elf",
+        "repinned-lld.elf",
+        "repinned-label-bfd",
+        "repinned-cross-bfd-1",
+        "repinned-cross-bfd-14",
+        "repinned-label-lld",
+        "repinned-cross-lld-1",
+        "repinned-cross-lld-14"
+      ],
+      "original_output_fields_changed_per_case": 29,
+      "original_cases": 14,
+      "isolated_output_mutations_rejected": 406,
+      "reconstructed_output_mutations_rejected": 406,
+      "isolated_mir_control_mismatches": {
+        "saved_gpr_value": 14,
+        "saved_fpr_value": 14,
+        "wrong_zero_test": 4,
+        "cleared_pc": 14
+      },
+      "jalr_mask_control": "The guest PCs are even. A synthetic test toggles bit zero of the saved ra and matching ra snapshot without executing a guest transfer. The checked PC remains even. An all-ones mask fails this test.",
+      "source_closure": {
+        "tests_passed": 11,
+        "dependency": "native_machine_verify.rs includes native_machine_rv64_restore.rs. The generated AOT Rust bundle must contain this fragment.",
+        "prior_failure": "Before registration the generated-source closure rejected a missing native_machine_rv64_restore.rs dependency. The tracked fragment and its omission control now pass.",
+        "scope": "Generated Rust source coverage is independent of emitting the machine body. Both standalone verification and RV64 code selection refused V10."
+      },
+      "review": "The independent observer review checked the single SP effect, every later FP load, the low-bit control, swapped live SSA values, all 29 changed fields in each trace and the separately pinned vector address. The result distinguishes the typed effect from native restoration."
+    },
+    "supplemental_controls": {
+      "scope": "Independent static controls on the configured original and 47 edits. Rebuild the syntax and GNU selection for each altered source. Altered inputs have synthetic producer claims and are neither original captures nor executed workloads.",
+      "procedure": "Apply change_first once to the UTF-8 original configured source.s. Pipe the bytes to the pinned GNU assembler and record the .text SHA-256 on success. Independently use the same machine profile and interface, a fresh identity-mapped selection, and every record from the __longjmp label through the record before .size. With fresh declarations, select the GNU ELF inventory and construct the full unit. For each constructed unit replace each instruction operation individually by a constant of eight 0x42 bytes and rerun verify_unit with the original unmodified floor for that variant. Each substitution must fail.",
+      "assembler_argv": [
+        "riscv64-linux-gnu-as",
+        "-march=rv64gc",
+        "-mabi=lp64d",
+        "-o",
+        "out.o"
+      ],
+      "cases": 48,
+      "as_valid": 39,
+      "as_rejected": 9,
+      "structurally_reconstructed": 12,
+      "structurally_refused": 36,
+      "invalid_gnu_reconstructed": 0,
+      "one_operation_mutations_rejected": 1722,
+      "operation_counts": {
+        "144": 10,
+        "141": 2
+      },
+      "review": "Two li variants use 141 operations. The measured 1,722 mutations replace an earlier estimate of 1,728. No deterministic equality is asserted for changed programs.",
+      "rows": [
+        {
+          "id": 0,
+          "change_first": [
+            "ld sp",
+            "ld sp"
+          ],
+          "source_sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 1,
+          "change_first": [
+            "ld sp",
+            "ld SP"
+          ],
+          "source_sha256": "5d0a7de1479e313ffed8e83bce5de2635bdb108b24923a221b8472a641ff31da",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:36: Error: illegal operands `ld SP,13*8(a0)'",
+          "reconstructed": false,
+          "diagnostic": "RV64 continuation requires canonical lowercase instructions"
+        },
+        {
+          "id": 2,
+          "change_first": [
+            "ld sp",
+            "ld x2"
+          ],
+          "source_sha256": "b0dc9a2b11dce4c4d6499ad20a7601df6e153afb5aaab3d803e8bd91d232000d",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 3,
+          "change_first": [
+            "ld sp",
+            "ld X2"
+          ],
+          "source_sha256": "20cbc0ae1ee00a17e4a06c340055de25df87030fe51be94b9ba6f5917ec456e3",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:36: Error: illegal operands `ld X2,13*8(a0)'",
+          "reconstructed": false,
+          "diagnostic": "RV64 continuation requires canonical lowercase instructions"
+        },
+        {
+          "id": 4,
+          "change_first": [
+            "ld sp",
+            "ld x02"
+          ],
+          "source_sha256": "16e4c02fe5b9794d686ab0a8659f71a8d9b7b21d1d1e6ee109d44ec3fe9ea8d5",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:36: Error: illegal operands `ld x02,13*8(a0)'",
+          "reconstructed": false,
+          "diagnostic": "nonlocal instruction reference facts require V2 selected unit inventory"
+        },
+        {
+          "id": 5,
+          "change_first": [
+            "ld sp",
+            "ld s0"
+          ],
+          "source_sha256": "4c46b4a93289a3ec31922381616e629a5bc83c4d53b42673c56dee2446274f93",
+          "as_exit": 0,
+          "text_sha256": "1606ccb75e2a00a3c28a753a1889b0adb263dc7f72352cc64ed6b8a80a084155",
+          "reconstructed": false,
+          "diagnostic": "RV64 restoration needs one stack load and a JALR exit"
+        },
+        {
+          "id": 6,
+          "change_first": [
+            "ld sp",
+            "lw sp"
+          ],
+          "source_sha256": "cdfa258489d28609f908f08f1adcfbcd88ccc01659344af3c27dfe9b90a92951",
+          "as_exit": 0,
+          "text_sha256": "0fbeb3e2a14adc9cf70edaf7a6934424276f3877021609e92ef069a232341a9d",
+          "reconstructed": false,
+          "diagnostic": "SP/PC/zero writes require separate state realization"
+        },
+        {
+          "id": 7,
+          "change_first": [
+            "ld sp",
+            "ld ra"
+          ],
+          "source_sha256": "dc5ee31c4a7d9c4309273547ec145cef32dfdeff71b03305480e122dd2826094",
+          "as_exit": 0,
+          "text_sha256": "36c0a8bf4ba39b2c280f8e7ef68841199c54c679ace8816a2a02a93c81a61513",
+          "reconstructed": false,
+          "diagnostic": "RV64 restoration needs one stack load and a JALR exit"
+        },
+        {
+          "id": 8,
+          "change_first": [
+            "13*8(a0)",
+            "104(a0)"
+          ],
+          "source_sha256": "40b578baf05d722d49eefd111f3c4bb5ba8919dc71853bb7493271cffe8148ec",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 9,
+          "change_first": [
+            "13*8(a0)",
+            "104(A0)"
+          ],
+          "source_sha256": "8290bfd02f820a36d4c9cec57720fbe03cb91b3f3f70f2a405c3381c08c3a98f",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:36: Error: illegal operands `ld sp,104(A0)'",
+          "reconstructed": false,
+          "diagnostic": "RV64 continuation requires canonical lowercase instructions"
+        },
+        {
+          "id": 10,
+          "change_first": [
+            "13*8(a0)",
+            "104(a1)"
+          ],
+          "source_sha256": "1e88fb2139ade2364e821d16ebb38704c70d45cdb24b61a6132cbb6a475a3228",
+          "as_exit": 0,
+          "text_sha256": "e6ff5337300b170b5a0c5e7dcf6ee2d39d6577dec341bd798a9fe490602445e0",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register address or load differs"
+        },
+        {
+          "id": 11,
+          "change_first": [
+            "13*8(a0)",
+            "104(ra)"
+          ],
+          "source_sha256": "84d49c37152bf8addbd407633fe717d8a1459c9b719d02aa02b7e25925787f9d",
+          "as_exit": 0,
+          "text_sha256": "9a1900a854d6e67456851e0faacdeae883c49da0bbb504f3ff6292f89c6e18e6",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register address or load differs"
+        },
+        {
+          "id": 12,
+          "change_first": [
+            "13*8(a0)",
+            "104(s2)"
+          ],
+          "source_sha256": "6e2b476e3916fa688f3e06a2c0335d729f041c23a69da51b3d406a270d028e87",
+          "as_exit": 0,
+          "text_sha256": "ab40ea6a467ec84cf04739acf25e979075e96075bd56129a0c7555b359dd7033",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register address or load differs"
+        },
+        {
+          "id": 13,
+          "change_first": [
+            "13*8(a0)",
+            "104(sp)"
+          ],
+          "source_sha256": "3911a34a3b60971917ae2beb48df310a4ad1a08e438615ce9ac1686f6cb7b9a3",
+          "as_exit": 0,
+          "text_sha256": "eb9bb0af6745e7c1b13ab6b8f5d8196563c457b1f7ee282e10d1baa29a74bd3f",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register address or load differs"
+        },
+        {
+          "id": 14,
+          "change_first": [
+            "13*8(a0)",
+            "0(a0)"
+          ],
+          "source_sha256": "c854709e015fe6e32f726ab8e7b5450dba079fb17fcd7fd82b7b7cb67c774036",
+          "as_exit": 0,
+          "text_sha256": "946bd796bdc36675877a09d70f91e7ebf8c9c18bb3f779eee4db5910da7ceb07",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register slot overlaps or is not an aligned nonnegative displacement"
+        },
+        {
+          "id": 15,
+          "change_first": [
+            "13*8(a0)",
+            "2040(a0)"
+          ],
+          "source_sha256": "3f5e68332b66778d2a1a46c0a9fb9d1f078d361512b44713c3e5e845f7ba7355",
+          "as_exit": 0,
+          "text_sha256": "7add7af1a0e2897a22db7f8ef41e15d96a5c216901fead906d799d65df4d6d6d",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 16,
+          "change_first": [
+            "13*8(a0)",
+            "2048(a0)"
+          ],
+          "source_sha256": "092606163fd993e3e4278091ea837f6aab7938978d2eb3b926cb23ceabe32eca",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:36: Error: illegal operands `ld sp,2048(a0)'",
+          "reconstructed": false,
+          "diagnostic": "RV64 immediate is outside the signed 12-bit encoding"
+        },
+        {
+          "id": 17,
+          "change_first": [
+            "13*8(a0)",
+            "105(a0)"
+          ],
+          "source_sha256": "5ce420c09960b700c7460551e4aa6c6788e127fb0fc6fd4811cb08d9f137fac1",
+          "as_exit": 0,
+          "text_sha256": "e0ae1ba5734408c02105fe80f1b7ce547c31d0f2fab51e5b5fce49bf6ee7a756",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register slot overlaps or is not an aligned nonnegative displacement"
+        },
+        {
+          "id": 18,
+          "change_first": [
+            "13*8(a0)",
+            "-8(a0)"
+          ],
+          "source_sha256": "94b639896861148bde2dca61a6d74045501a4b3e5847e8656ce6b4c9d2f09234",
+          "as_exit": 0,
+          "text_sha256": "03fedcf5033a105dc0fefd1a6ee34740a0fc4512b92511e98c814747ec98acd0",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register slot overlaps or is not an aligned nonnegative displacement"
+        },
+        {
+          "id": 19,
+          "change_first": [
+            "13*8(a0)",
+            "13*8(a0)\n ld sp, 13*8(a0)"
+          ],
+          "source_sha256": "22da5bd597aa22809af79ce52d932eb731c7004ba3b7be4a6c8e427a1ca2feb0",
+          "as_exit": 0,
+          "text_sha256": "3b4e6661d3b5a8a750aa6a3ae02bb7b60bc45869d689fbef3097e5478714e46b",
+          "reconstructed": false,
+          "diagnostic": "RV64 restoration needs one stack load and a JALR exit"
+        },
+        {
+          "id": 20,
+          "change_first": [
+            "ld sp, 13*8(a0)\n\n\n fld fs0, 14*8 + 0*8(a0)",
+            "fld fs0, 14*8 + 0*8(a0)\n ld sp, 13*8(a0)"
+          ],
+          "source_sha256": "890c6e34dc1dd1387ccd9566b808e0bd6c12fdc8b8574d733bdfa8a60d9f30ab",
+          "as_exit": 0,
+          "text_sha256": "b73680fe3bc65b643b62753b083879a21ed29cf5983bbb3ab6553cd1b2675bb5",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 21,
+          "change_first": [
+            "seqz a0, a1",
+            "seqz a0, a0"
+          ],
+          "source_sha256": "b4604d3235f5c7fe3f003cf0b8856438581fd665ee65c0277fddd3158856e33d",
+          "as_exit": 0,
+          "text_sha256": "f57725996d8ee87ec68e1a31695eb91a337a9550a1f4e766f093042db034d0af",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: unexpected state effect after saved register loads"
+        },
+        {
+          "id": 22,
+          "change_first": [
+            "seqz a0, a1",
+            "seqz a0, ra"
+          ],
+          "source_sha256": "b769b78dcf4e1ae487ff7c576aea61fc9cf9c678785024192c606037bf9eecfa",
+          "as_exit": 0,
+          "text_sha256": "36c2d7eee9f1ed8b89b0cfe152e7a5ca17c26fe3e0b03119156239b3ecd2fdba",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: unexpected state effect after saved register loads"
+        },
+        {
+          "id": 23,
+          "change_first": [
+            "seqz a0, a1",
+            "li a0, 1"
+          ],
+          "source_sha256": "256a597df01276ce460bfa8f949411812f8a6b03e3ae5c46386d4f1e5b92d158",
+          "as_exit": 0,
+          "text_sha256": "88d84864647748e3b2dcded959dd3727879761977040aa649d47ab54d7a508a2",
+          "reconstructed": true,
+          "operation_substitutions_refused": 141
+        },
+        {
+          "id": 24,
+          "change_first": [
+            "seqz a0, a1",
+            "li a0, 0"
+          ],
+          "source_sha256": "85b4f8f871daffc93394e09f6b9a98fd41a8973e67b22be3c108dad665e69a37",
+          "as_exit": 0,
+          "text_sha256": "2985f4fc9c849133678beca776475e54a53197ed51b6a43d018888d388e1e7af",
+          "reconstructed": true,
+          "operation_substitutions_refused": 141
+        },
+        {
+          "id": 25,
+          "change_first": [
+            "seqz a0, a1",
+            "ld a0, 0(a1)"
+          ],
+          "source_sha256": "3bcc3af8b762d809e5c9771a5fb057f54dab5dd7068d03afee14b95c00af3dff",
+          "as_exit": 0,
+          "text_sha256": "8bfad4ff14a94ce730fb82dc209aafad225448a5c6547eb91120090de199a5cb",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: unexpected state effect after saved register loads"
+        },
+        {
+          "id": 26,
+          "change_first": [
+            "seqz a0, a1",
+            "sd a0, 0(a1)"
+          ],
+          "source_sha256": "35e725fa22af18d9b569e1d583f9c49d7f5056e3647dbc84d3e8eacd2210714c",
+          "as_exit": 0,
+          "text_sha256": "d16dbf9420c9d8aa6094ccb88799d8038e7344b4acd11293aabaa003f8eb6d12",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: unexpected state effect after saved register loads"
+        },
+        {
+          "id": 27,
+          "change_first": [
+            "seqz a0, a1",
+            "seqz a0, A1"
+          ],
+          "source_sha256": "6c5695b873f982533bc498ab0629a10130c9bb0788c145e2e427d884d25b6b7d",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:53: Error: illegal operands `seqz a0,A1'",
+          "reconstructed": false,
+          "diagnostic": "RV64 continuation requires canonical lowercase instructions"
+        },
+        {
+          "id": 28,
+          "change_first": [
+            "add a0, a0, a1",
+            "add a0, a1, a0"
+          ],
+          "source_sha256": "5ee1b53780bf53d444d438fff6417c1e349cf427a2ac06d8b3f2b5ae62d4be5c",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 29,
+          "change_first": [
+            "add a0, a0, a1",
+            "add a0, a1, a1"
+          ],
+          "source_sha256": "e288e39f9b259b91fce837dfd2dbe6929206dab9869a5ebc27fccd29c16dd2b6",
+          "as_exit": 0,
+          "text_sha256": "92ab77a9aff6be20661da65f42c908c84309774ef85e915deac6c25749eab411",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 30,
+          "change_first": [
+            "fld fs0",
+            "fld f8"
+          ],
+          "source_sha256": "4999a34180f455e98967b82bf06fcbe4b38f79b2c4148b1371bd52c53a3e6703",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 31,
+          "change_first": [
+            "fld fs0",
+            "fld fs1"
+          ],
+          "source_sha256": "b67f069ff90b79a32d59bb2fc31112a76a2f8475c78e8f97e7727c182e55ab12",
+          "as_exit": 0,
+          "text_sha256": "dfffbce749869bbfbae56e52bcd44ddf5c1666f3e488c36a7176999bbc00c261",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: duplicate or unexpected saved register"
+        },
+        {
+          "id": 32,
+          "change_first": [
+            "fld fs0",
+            "flw fs0"
+          ],
+          "source_sha256": "a5623b19b28215ff8f7cff132f07d8ae0024dd4400377233f339b693db35cce7",
+          "as_exit": 0,
+          "text_sha256": "307a2b56922c94b81b323c80a84a482ca22ce804f46a128fd3e5c64c86a5463d",
+          "reconstructed": false,
+          "diagnostic": "instruction has no supported typed syntax variant"
+        },
+        {
+          "id": 33,
+          "change_first": [
+            "fld fs0",
+            "ld fs0"
+          ],
+          "source_sha256": "1839135aa71cbcc6897ed4f51e3abdee2d6133d9ecc566b04a3a6977ceb817f9",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:39: Error: illegal operands `ld fs0,14*8+0*8(a0)'",
+          "reconstructed": false,
+          "diagnostic": "RV64 operand requires a canonical 64-bit integer register"
+        },
+        {
+          "id": 34,
+          "change_first": [
+            "fld fs0",
+            "fsd fs0"
+          ],
+          "source_sha256": "5773a61dad71edb33c5118cf4d72e46ac5a36d02da1716a468c28accb631176b",
+          "as_exit": 0,
+          "text_sha256": "8695bed1efbae1eb4ef8a9ae78eb15cd778de055f9760da244619f41d8c66ab4",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register address or load differs"
+        },
+        {
+          "id": 35,
+          "change_first": [
+            "fld fs0",
+            "fld a0"
+          ],
+          "source_sha256": "9bc7100241d9eaf755b17cf9363454ab434adb0ad3ec42d9806458ff8847a47c",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:39: Error: illegal operands `fld a0,14*8+0*8(a0)'",
+          "reconstructed": false,
+          "diagnostic": "RV64 operand requires a canonical 64-bit floating register"
+        },
+        {
+          "id": 36,
+          "change_first": [
+            " ret\n",
+            " jr ra\n"
+          ],
+          "source_sha256": "a9b76146cf98f1d41f767c82c59f367f95e3eadaabc4582a8f8e3e777b041ed7",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 37,
+          "change_first": [
+            " ret\n",
+            " jalr zero, ra, 0\n"
+          ],
+          "source_sha256": "2fea0254add075f86b3aa05d3384142ccc21f9d58f4f8a52294632115fad9747",
+          "as_exit": 0,
+          "text_sha256": "f470ffc74ea572ef1934cb40019e66defa53e24aee3c687be91646ad5eb9f5e3",
+          "reconstructed": true,
+          "operation_substitutions_refused": 144
+        },
+        {
+          "id": 38,
+          "change_first": [
+            " ret\n",
+            " jr a0\n"
+          ],
+          "source_sha256": "36e987312e972da30720c5986caaca4e37498937663cfb90a6cef2b403c77d04",
+          "as_exit": 0,
+          "text_sha256": "b1513b96c897304bc68b1bebf3b505706f170f8f6c2569fa38c3b5c01e90f832",
+          "reconstructed": false,
+          "diagnostic": "RV64 indirect jump requires an explicit PC/ABI realization"
+        },
+        {
+          "id": 39,
+          "change_first": [
+            " ret\n",
+            " jalr zero, ra, 1\n"
+          ],
+          "source_sha256": "370346ba78269b45a7c77960d6322bf673a0cc35105fc25502523585b2f50d03",
+          "as_exit": 0,
+          "text_sha256": "3851a2a4e206335c45fe865a28c330e2d51447dd24399013e334f58564df7f95",
+          "reconstructed": false,
+          "diagnostic": "RV64 indirect jump requires an explicit PC/ABI realization"
+        },
+        {
+          "id": 40,
+          "change_first": [
+            " ret\n",
+            " ret\n nop\n"
+          ],
+          "source_sha256": "9856128d7e7527954be06b95943a4bacfac8250534f26776a0e63275710fc670",
+          "as_exit": 0,
+          "text_sha256": "8859011ca87b9157f8488818fbd8df4faaf82bcccebf84f8b93e74dd78a3bbd7",
+          "reconstructed": false,
+          "diagnostic": "zero-operation instruction needs an explicit inventory-preserving machine operation"
+        },
+        {
+          "id": 41,
+          "change_first": [
+            " ret\n",
+            " .cfi_endproc\n ret\n"
+          ],
+          "source_sha256": "8c599da93dcaa881dfcd6554f63f0604df24f2628a53a382c3abd91c7e7bac88",
+          "as_exit": 1,
+          "as_diagnostic": "../sysdeps/riscv/__longjmp.S: Assembler messages:\n../sysdeps/riscv/__longjmp.S:58: Error: .cfi_endproc without corresponding .cfi_startproc",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: RV64 restoration requires exactly the original CFI boundaries"
+        },
+        {
+          "id": 42,
+          "change_first": [
+            " ret\n",
+            " .cfi_def_cfa sp, 0\n ret\n"
+          ],
+          "source_sha256": "e0befd1b8094b0622bc423cd4065e62847976380dd17d9bc29082c8eb11e6899",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: RV64 restoration requires exactly the original CFI boundaries"
+        },
+        {
+          "id": 43,
+          "change_first": [
+            " ret\n",
+            " .cfi_def_cfa_register sp\n ret\n"
+          ],
+          "source_sha256": "4bef0a595cc4cd4bec741fd0db0a19c244363349314fb814cfdac0668cb14358",
+          "as_exit": 0,
+          "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+          "reconstructed": false,
+          "diagnostic": "CFI form requires an unimplemented exact stateful representation"
+        },
+        {
+          "id": 44,
+          "change_first": [
+            " ret\n",
+            " j __longjmp\n"
+          ],
+          "source_sha256": "a829be66b8ac9d5ae9ebed1253d08218cbb9eeb915aa263fc1ec6f9fea8cabea",
+          "as_exit": 0,
+          "text_sha256": "e0e1f214638380cf86b664f2c3b42332b602f14f4b0e9bcc23cafbcdb2f0a79f",
+          "reconstructed": false,
+          "diagnostic": "RV64 restoration needs one stack load and a JALR exit"
+        },
+        {
+          "id": 45,
+          "change_first": [
+            " ld ra, 0*8(a0)",
+            " ld ra, 0*8(a0)\n ld zero, 0(sp)"
+          ],
+          "source_sha256": "7e6a2446d36e47fdc864e9717b1e6bd9288d75128eb0f64c5d05eedb381a2654",
+          "as_exit": 0,
+          "text_sha256": "3f94c32145f09827eef54944cfddc83c2822008b99a2df0feb316912d5b85401",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register needs one complete LD or FLD"
+        },
+        {
+          "id": 46,
+          "change_first": [
+            " ld ra, 0*8(a0)",
+            " ld ra, 0*8(a0)\n add zero, zero, zero"
+          ],
+          "source_sha256": "66d289b00c24a59a3a2cb41ab7c0c45c6b98e847c181eab06a4219440bfbfc42",
+          "as_exit": 0,
+          "text_sha256": "c7fca5bce014581ffbe5ad7ba1cd8527c75636ebf991a1ed4246eca728184a48",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register needs one complete LD or FLD"
+        },
+        {
+          "id": 47,
+          "change_first": [
+            " ld ra, 0*8(a0)",
+            " ld ra, 0*8(a0)\n ld zero, 0(a0)"
+          ],
+          "source_sha256": "010757e33d74af5345ecd7b9934d5905d1b243a195ad8a3408448f50b4bef69b",
+          "as_exit": 0,
+          "text_sha256": "9d750285c1f6cb97d3ddba8c0344428012e61fd1cffa08b9eec93c70953bb644",
+          "reconstructed": false,
+          "diagnostic": "existing body guard: saved register needs one complete LD or FLD"
+        }
+      ]
+    },
+    "limits": [
+      "No validation of saved context lifetime, caller pairing, memory accessibility, target authority, interrupt or fault semantics, thread ownership, signal handling or unwind execution.",
+      "No new object emission, ABI or entry admission, provider resolution, complete language-runtime artifact, hardware RV64 result or cross-ISA comparison."
+    ]
+  },
+  "aarch64_page": {
+    "schema": "ostadix.gnu-aarch64-page-pairs-review/v1",
+    "date": "2027-01-01",
+    "scope": "Configured AArch64 GNU assembly and address-pair syntax in three original glibc source units. The reader preserves all twelve relocation operands. No GOT lookup, address calculation, linkage, execution or provider acceptance follows.",
+    "base": "064117bf1ab178d47caa3baeec5e5f95a48477f1",
+    "capture_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "host": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4"
+    },
+    "assembler": {
+      "bytes": 1054448,
+      "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+      "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42"
+    },
+    "typed_profile": "Adjacent ADRP and LDR with :got: and :got_lo12:, or ADRP and ADD with :lo12:. A single # may prefix the low modifier. Each pair must use one identical lowercase x0 through x30 and exactly the same bare identifier or .L plus identifier. Labels, intervening instructions, addends, writeback and orphan halves are outside this profile.",
+    "relocation_kinds": {
+      "311": "R_AARCH64_ADR_GOT_PAGE",
+      "312": "R_AARCH64_LD64_GOT_LO12_NC",
+      "275": "R_AARCH64_ADR_PREL_PG_HI21",
+      "277": "R_AARCH64_ADD_ABS_LO12_NC"
+    },
+    "assembly": "Reassemble the complete configured original stream via stdin with the captured GNU as flags and working directory, changing the output path. Independently compare ELF relocations, little-endian words, exact register ordinals and source symbols. Retain full source markers and complete objects. Relocation tuples list .text offset, numeric type, symbol or section name, addend and instruction bytes.",
+    "controls": "Toggle the optional # on all GOT loads, rename the GOT symbol consistently, cross only its first load to another symbol or append +8 to that load. For the local .Lmsg pair additionally insert eight zero bytes in .rodata before the label, or append +8 only on the ADD. The inserted data shifts both ELF addends even though the operand spellings and all .text bytes stay unchanged. Therefore the source symbol is preserved and the addresses remain unresolved.",
+    "actions": {
+      "setjmp": {
+        "source": "sysdeps/aarch64/setjmp.S",
+        "configured": {
+          "bytes": 7372,
+          "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+        },
+        "object": {
+          "bytes": 3592,
+          "sha256": "92c224c3a8095d6e06bd7ab287e691157d1f2773dfa53d8d4b8b4f8c7c79b8ff"
+        },
+        "text_sha256": "1e473d0a3ba47b5cc9f5673641164162ea83729eb050e915f605d509188d7a6a",
+        "pipeline_sha256": "6f9e30c86ba8f359ed743869f199b4937f887be0babe740db1165b2e77ca0170",
+        "records": [
+          165,
+          166,
+          175,
+          176
+        ],
+        "relocations": [
+          [
+            152,
+            311,
+            "__pointer_chk_guard",
+            0,
+            "02000090"
+          ],
+          [
+            156,
+            312,
+            "__pointer_chk_guard",
+            0,
+            "420040f9"
+          ],
+          [
+            192,
+            311,
+            "__pointer_chk_guard",
+            0,
+            "02000090"
+          ],
+          [
+            196,
+            312,
+            "__pointer_chk_guard",
+            0,
+            "420040f9"
+          ]
+        ],
+        "controls": {
+          "rename": {
+            "object_sha256": "169a079f22ec499bce4db094d78f87aea97d2034db583b7479e604d0e9f29b8b",
+            "typed_sites": [
+              165,
+              166,
+              175,
+              176
+            ],
+            "changed_relocations": [
+              [
+                152,
+                311,
+                "_altered",
+                0,
+                "02000090"
+              ],
+              [
+                156,
+                312,
+                "_altered",
+                0,
+                "420040f9"
+              ],
+              [
+                192,
+                311,
+                "_altered",
+                0,
+                "02000090"
+              ],
+              [
+                196,
+                312,
+                "_altered",
+                0,
+                "420040f9"
+              ]
+            ]
+          },
+          "cross": {
+            "object_sha256": "cee5e255ee2faf4406b33b0019c2e8982d8f2a5eae8b4b4ce1fa932c70768307",
+            "typed_sites": [
+              175,
+              176
+            ],
+            "changed_relocations": [
+              [
+                156,
+                312,
+                "_changed",
+                0,
+                "420040f9"
+              ]
+            ]
+          },
+          "addend": {
+            "object_sha256": "f579dad2d07ee4154dcc4cfea8d54a134f5783818c632402ba2f0606287737d1",
+            "typed_sites": [
+              175,
+              176
+            ],
+            "changed_relocations": [
+              [
+                156,
+                312,
+                "__pointer_chk_guard",
+                8,
+                "420040f9"
+              ]
+            ]
+          },
+          "toggle": {
+            "object_sha256": "92c224c3a8095d6e06bd7ab287e691157d1f2773dfa53d8d4b8b4f8c7c79b8ff",
+            "typed_sites": [
+              165,
+              166,
+              175,
+              176
+            ],
+            "changed_relocations": []
+          }
+        }
+      },
+      "__longjmp": {
+        "source": "sysdeps/aarch64/__longjmp.S",
+        "configured": {
+          "bytes": 8193,
+          "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+        },
+        "object": {
+          "bytes": 3136,
+          "sha256": "1e2555fdd7e336ffd4f0c9ab08e341440a6d6d498025ecf232e9557aa177e24e"
+        },
+        "text_sha256": "2639a59b7eb1a56fa9cf7d07c6638c665fab989c2936556374c670cd58410627",
+        "pipeline_sha256": "d826faafa317c64ce0b92e9b233373a7d67f420d7debe1d73c095242cd76328e",
+        "records": [
+          174,
+          175,
+          204,
+          205
+        ],
+        "relocations": [
+          [
+            44,
+            311,
+            "__pointer_chk_guard",
+            0,
+            "02000090"
+          ],
+          [
+            48,
+            312,
+            "__pointer_chk_guard",
+            0,
+            "420040f9"
+          ],
+          [
+            80,
+            311,
+            "__pointer_chk_guard",
+            0,
+            "02000090"
+          ],
+          [
+            84,
+            312,
+            "__pointer_chk_guard",
+            0,
+            "420040f9"
+          ]
+        ],
+        "controls": {
+          "rename": {
+            "object_sha256": "9450ae38b91c0b7a5a86ffce1c919930f2a25af8c9a4722aae8f0bbd25ee0ab1",
+            "typed_sites": [
+              174,
+              175,
+              204,
+              205
+            ],
+            "changed_relocations": [
+              [
+                44,
+                311,
+                "_altered",
+                0,
+                "02000090"
+              ],
+              [
+                48,
+                312,
+                "_altered",
+                0,
+                "420040f9"
+              ],
+              [
+                80,
+                311,
+                "_altered",
+                0,
+                "02000090"
+              ],
+              [
+                84,
+                312,
+                "_altered",
+                0,
+                "420040f9"
+              ]
+            ]
+          },
+          "cross": {
+            "object_sha256": "511cfbd50f9386c125c1844bf2ee63b3cf349f27578406e5ea9745a0df396db2",
+            "typed_sites": [
+              204,
+              205
+            ],
+            "changed_relocations": [
+              [
+                48,
+                312,
+                "_changed",
+                0,
+                "420040f9"
+              ]
+            ]
+          },
+          "addend": {
+            "object_sha256": "5cccaf74aa01300d839675fed4a5249727d48db8e69d3b13aa0892f6e0d9ebfc",
+            "typed_sites": [
+              204,
+              205
+            ],
+            "changed_relocations": [
+              [
+                48,
+                312,
+                "__pointer_chk_guard",
+                8,
+                "420040f9"
+              ]
+            ]
+          },
+          "toggle": {
+            "object_sha256": "1e2555fdd7e336ffd4f0c9ab08e341440a6d6d498025ecf232e9557aa177e24e",
+            "typed_sites": [
+              174,
+              175,
+              204,
+              205
+            ],
+            "changed_relocations": []
+          }
+        }
+      },
+      "__arm_za_disable": {
+        "source": "sysdeps/aarch64/__arm_za_disable.S",
+        "configured": {
+          "bytes": 7549,
+          "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+        },
+        "object": {
+          "bytes": 3288,
+          "sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90"
+        },
+        "text_sha256": "7c97475b9a4a5da3e1742a915c03da13ed0fb85ae4e6f2e3287a312be210285e",
+        "pipeline_sha256": "d2d6944a0736cf9a74129c8b35e62626d8db6c04aa7bc0b641901a5ec92424b0",
+        "records": [
+          134,
+          135,
+          183,
+          184
+        ],
+        "relocations": [
+          [
+            4,
+            311,
+            "_rtld_global_ro",
+            0,
+            "0e000090"
+          ],
+          [
+            8,
+            312,
+            "_rtld_global_ro",
+            0,
+            "ce0140f9"
+          ],
+          [
+            172,
+            275,
+            ".rodata",
+            0,
+            "00000090"
+          ],
+          [
+            176,
+            277,
+            ".rodata",
+            0,
+            "00000091"
+          ]
+        ],
+        "controls": {
+          "rename": {
+            "object_sha256": "a9c387521c083f37f093c02fe321bb0d90b2993b8dafc96af1caf481527dbb45",
+            "typed_sites": [
+              134,
+              135,
+              183,
+              184
+            ],
+            "changed_relocations": [
+              [
+                4,
+                311,
+                "_altered",
+                0,
+                "0e000090"
+              ],
+              [
+                8,
+                312,
+                "_altered",
+                0,
+                "ce0140f9"
+              ]
+            ]
+          },
+          "cross": {
+            "object_sha256": "f214ffc7d518ced369fd3197f0283b8c646bcce901a40fe9faa7f964a3da675c",
+            "typed_sites": [
+              183,
+              184
+            ],
+            "changed_relocations": [
+              [
+                8,
+                312,
+                "_changed",
+                0,
+                "ce0140f9"
+              ]
+            ]
+          },
+          "addend": {
+            "object_sha256": "37c8b32c55b9cd7a674bdf9a12f89487599ec28c4cd5f66cd220ff9bc2ead750",
+            "typed_sites": [
+              183,
+              184
+            ],
+            "changed_relocations": [
+              [
+                8,
+                312,
+                "_rtld_global_ro",
+                8,
+                "ce0140f9"
+              ]
+            ]
+          },
+          "toggle": {
+            "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90",
+            "typed_sites": [
+              134,
+              135,
+              183,
+              184
+            ],
+            "changed_relocations": []
+          },
+          "local_shift": {
+            "object_sha256": "df1c763b2b3fd41266f6e658e55ea60a8653068fc1930807bbf10c4900682082",
+            "typed_sites": [
+              134,
+              135,
+              183,
+              184
+            ],
+            "changed_relocations": [
+              [
+                172,
+                275,
+                ".rodata",
+                8,
+                "00000090"
+              ],
+              [
+                176,
+                277,
+                ".rodata",
+                8,
+                "00000091"
+              ]
+            ]
+          },
+          "changed_lo": {
+            "object_sha256": "ca77ae40f253622b9cc9826c47e4fed3209d6e406d7ea7d95d7f6c9f41a6b692",
+            "typed_sites": [
+              134,
+              135
+            ],
+            "changed_relocations": [
+              [
+                176,
+                277,
+                ".rodata",
+                8,
+                "00000091"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "synthetic": {
+      "inputs": 178,
+      "typed_exact_matches": 98,
+      "gnu_success_withheld": 46,
+      "both_refused": 34,
+      "scope": "GNU as --noexecstack with two consecutive instructions where applicable. Test both pair families with eight symbol names, x0, x14 or x30 and both low prefix spellings. Include orphan and cross-family statements, name and register mismatches, register aliases, invalid address forms, labels and addends. The reader also accepts x000 as a symbol in the two symbol positions. That spelling is rejected as a register.",
+      "cases_sha256": "8050d53bcf474ad0960b0fa7b4d629f8a6b2011c201ee4f09890b5f56eee98c4",
+      "accepted_projection_sha256": "f604e87c29b592395cc1710adb76f621a7bb81100ea2264ec8759d70a89c6a57"
+    },
+    "checks": {
+      "isolated": "rustc 1.97.1 --test on native machine modules. Full compiler suites are separate.",
+      "tests_passed": 376,
+      "private_checks_passed": 3,
+      "ignored_by_default": 6,
+      "mandatory_replays_passed": [
+        "replay_pinned_aarch64_csel_observations",
+        "inspect_rv64_glibc_longjmp"
+      ],
+      "prior_units": 9,
+      "prior_records": 1680,
+      "prior_problems": 45,
+      "remaining_problems": 33,
+      "remaining": {
+        "x86_64-sysv": 10,
+        "aarch64-aapcs64": 23,
+        "riscv64-lp64d": 0
+      },
+      "asm_control": "Each recognized site still fails at semantic dispatch without changing the state token or appending primitive operations. The two guest replays are regression checks only."
+    },
+    "independent_review": "A second reviewer checked exact register and modifier spellings, pair formation and rejection of plain operand substitution and unresolved instruction lifting.",
+    "gates": {
+      "semantic_lifting_complete": false,
+      "external_symbols_resolved": false,
+      "artifact_complete": false,
+      "native_execution_qualified": false,
+      "runtime_accepted": false,
+      "all_isa_identity_qualified": false
+    },
+    "source_sha256": {
+      "native_machine_asm_reader_tests.rs": "40687d28e6616b4e4c73d38516860f44c4347475fbf5d9864472df1d3541a9d0",
+      "native_machine_asm_reader.rs": "b7886f635a2e6df8e1c0280e66e5faa3854cfe9124e1a0c103d610e9e8bb0aa2",
+      "native_machine_lift_dispatch.rs": "627e697d1ac33c11be83f6cb751733e34940655d1bbcae2fa284af0e2dc3a0db",
+      "native_machine_lift_aarch64.rs": "221228719eaf47f1a52c709b83e4a1a1ae8d9c200c66eec5d38aab4cb286e074"
+    }
+  },
+  "aarch64_vg": {
+    "schema": "ostadix.gnu-aarch64-vg-review/v1",
+    "date": "2027-01-01",
+    "scope": "The AArch64 assembly reader preserves numeric register 46 and the signed byte slot in .cfi_rel_offset. In the configured glibc helper, GNU encodes this as VG at CFA minus 16. No frame realization, unwind, provider or runtime acceptance follows.",
+    "base": "064117bf1ab178d47caa3baeec5e5f95a48477f1",
+    "adrp_patch_sha256": "2dc8125e13ba2dd2d0f6b8762cf634996011be826bb3fd4c76ec9c3e312adb39",
+    "capture_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "host": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4"
+    },
+    "assembler": {
+      "bytes": 1054448,
+      "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+      "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42"
+    },
+    "readelf": {
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+      "version": "GNU readelf (GNU Binutils for Ubuntu) 2.46",
+      "options": [
+        "-Wwf"
+      ]
+    },
+    "original": {
+      "source": "sysdeps/aarch64/__arm_za_disable.S",
+      "configured": {
+        "bytes": 7549,
+        "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+      },
+      "object": {
+        "bytes": 3288,
+        "sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90"
+      },
+      "text_sha256": "7c97475b9a4a5da3e1742a915c03da13ed0fb85ae4e6f2e3287a312be210285e",
+      "eh_frame_hex": "1000000000000000017a520004781e011b0c1f00180000001800000000000000b800000000670e209d049e0343ae0200",
+      "pipeline_sha256": "d2d6944a0736cf9a74129c8b35e62626d8db6c04aa7bc0b641901a5ec92424b0",
+      "cfi_record": 181,
+      "register": 46,
+      "slot": 16,
+      "pc": 168,
+      "cfa_register": 31,
+      "cfa_offset": 32,
+      "offset_opcode": "ae",
+      "factor": 2,
+      "data_alignment": -8,
+      "effective_displacement": -16
+    },
+    "comparison": "Reassemble configured input via the original GNU assembler vector and environment with a fresh destination. Replace exactly one directive for each control. Decode the CIE and FDE bytes independently and compare every emitted register rule to readelf. Each successful assembly has unchanged .text.",
+    "frame_columns": [
+      "pc",
+      "register",
+      "active_cfa_offset",
+      "displacement_from_cfa"
+    ],
+    "controls": {
+      "original": {
+        "source": ".cfi_rel_offset 46, 16",
+        "status": 0,
+        "input_sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7",
+        "typed_vg_record_slot": [
+          [
+            181,
+            16
+          ]
+        ],
+        "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90",
+        "eh_frame_sha256": "74cc5b8f6b39a8b8f08e9c44d7bb4e96b3ffb1bf8402a8cc16eb6e436979a616",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ],
+          [
+            168,
+            46,
+            32,
+            -16
+          ]
+        ]
+      },
+      "canonical": {
+        "source": ".cfi_offset 46, -16",
+        "status": 0,
+        "input_sha256": "472fba9c3f7f2ed31fd8c520716060a4051670ba0a8c23486305b56aef5e49b6",
+        "typed_vg_record_slot": [],
+        "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90",
+        "eh_frame_sha256": "74cc5b8f6b39a8b8f08e9c44d7bb4e96b3ffb1bf8402a8cc16eb6e436979a616",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ],
+          [
+            168,
+            46,
+            32,
+            -16
+          ]
+        ]
+      },
+      "symbolic": {
+        "source": ".cfi_rel_offset vg, 16",
+        "status": 1,
+        "input_sha256": "07b73ba91b9a532613ea6ffcce770e9f6bf3adc35b9ed350a63020bfa8ebdf8f",
+        "typed_vg_record_slot": [],
+        "diagnostics": "bad register expression"
+      },
+      "offset": {
+        "source": ".cfi_rel_offset 46, 24",
+        "status": 0,
+        "input_sha256": "9e96be2c4e6177fad015129d3419181de8c57a3929c5fe3e5790c755d2178e7d",
+        "typed_vg_record_slot": [
+          [
+            181,
+            24
+          ]
+        ],
+        "object_sha256": "ab37e229e5d652e88ffa98e880aa6998096278296e04448ae6bc006305e18d39",
+        "eh_frame_sha256": "7ed40d6a0860fb111bfedf747ad58c20b0eac2b2e2183e87237809fd8f24e3b1",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ],
+          [
+            168,
+            46,
+            32,
+            -8
+          ]
+        ]
+      },
+      "opposite": {
+        "source": ".cfi_rel_offset 46, -16",
+        "status": 0,
+        "input_sha256": "fd8de4c9aea613704dd95645a0840178a8fc7b72bf2174efd6a403aebc7fb27a",
+        "typed_vg_record_slot": [
+          [
+            181,
+            -16
+          ]
+        ],
+        "object_sha256": "d7d8268b33bd530bec457e40f1731382723676bf49f787ed428d361c2cc3e585",
+        "eh_frame_sha256": "8f6a9f6c002589906703bb2268bf4f881dda4aa22665c303ace263401a2c04ae",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ],
+          [
+            168,
+            46,
+            32,
+            -48
+          ]
+        ]
+      },
+      "register": {
+        "source": ".cfi_rel_offset 45, 16",
+        "status": 0,
+        "input_sha256": "ff040ebcc6c12a935a922ceff958bfc9c86bc160e470601bd95ec5f35dc8a116",
+        "typed_vg_record_slot": [],
+        "object_sha256": "903b0e857790473ff6a737d78c7ea2821606c11535bf2c3fa5595a6640eae672",
+        "eh_frame_sha256": "984a56b0edd75b246f6296c46157bbddf5d8e2380bad856e4059ceac1864b5fd",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ],
+          [
+            168,
+            45,
+            32,
+            -16
+          ]
+        ]
+      },
+      "raw": {
+        "source": ".cfi_offset 46, 16",
+        "status": 0,
+        "input_sha256": "0612d070f55a807c660c6bdb411e31ef71469d086ffbff4ef2651b5e58b18e76",
+        "typed_vg_record_slot": [],
+        "object_sha256": "4920334d238b5d3f22324fbb45575124ccb2241ea549b8a9cce988ea702cb1e9",
+        "eh_frame_sha256": "94f6658c519a93c6d8badcfec892b36ae7aa9c4deb2ec27d5160c3d6b99ce3a5",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ],
+          [
+            168,
+            46,
+            32,
+            16
+          ]
+        ]
+      },
+      "removed": {
+        "source": "",
+        "status": 0,
+        "input_sha256": "dcfaaa3418520abba5cd966c682d1370d58e2cb86fe5307f7f3970d12c0eacff",
+        "typed_vg_record_slot": [],
+        "object_sha256": "99a2f2eb0597dea28b7f38f2817f60a85a1327745a588449173ffbb04af44cb6",
+        "eh_frame_sha256": "75128b5e04f8f9ee5618e68ce7b35f3401dbbd8d256646cb120006f83ac6badc",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ]
+        ]
+      },
+      "adjusted": {
+        "source": ".cfi_adjust_cfa_offset 8\n.cfi_rel_offset 46, 16",
+        "status": 0,
+        "input_sha256": "1ce13ff89f6645926d39f0e85a1d6757d58ce76ae0937038a7c388fbe10a7237",
+        "typed_vg_record_slot": [
+          [
+            182,
+            16
+          ]
+        ],
+        "object_sha256": "c0259a48b42604faf847775d1daeb729655c0a3eb211f298fc348edd61388c16",
+        "eh_frame_sha256": "6ee4b3427cc00ed920138787dc8569e43ac24fbcabde61d6c9d57788734cee85",
+        "frames": [
+          [
+            156,
+            29,
+            32,
+            -32
+          ],
+          [
+            156,
+            30,
+            32,
+            -24
+          ],
+          [
+            168,
+            46,
+            40,
+            -24
+          ]
+        ]
+      },
+      "unaligned": {
+        "source": ".cfi_rel_offset 46, 17",
+        "status": 1,
+        "input_sha256": "5dd05839171e849fb10170e02dc570d5a4d82987e1ada73b849f62685d34c47b",
+        "typed_vg_record_slot": [],
+        "diagnostics": "register save offset not a multiple of 8"
+      }
+    },
+    "matrix": {
+      "cases": 215,
+      "template": ".text\n.cfi_startproc\n.cfi_def_cfa_offset {cfa}\nnop\n{rule}\nret\n.cfi_endproc\n",
+      "gnu_accepted": 155,
+      "gnu_rejected": 60,
+      "vg_slots_matched": 122,
+      "ordinary_sp_control": 1,
+      "gnu_only": 32,
+      "mutual_rejections": 47,
+      "gnu_rejected_with_valid_vg_syntax": 13,
+      "observations": "Thirteen individually aligned VG operands combine with an intentionally misaligned CFA offset of 4. GNU rejects the resulting displacement. The line reader has no CFA state, so the downstream machine guard refuses all VG rules. Future realization also needs checked CFA subtraction, including i64 boundary cases.",
+      "independent_extra": "A second reviewer assembled 55 additional combinations, including signed limits, and observed GNU wraparound on subtracting CFA offset 32 from i64::MIN."
+    },
+    "checks": {
+      "isolated": "rustc 1.97.1 --test on native machine modules. Full compiler suites are separate.",
+      "tests_passed": 378,
+      "private_checks_passed": 2,
+      "ignored_by_default": 6,
+      "mandatory_replays_passed": [
+        "replay_pinned_aarch64_csel_observations",
+        "inspect_rv64_glibc_longjmp"
+      ],
+      "prior_units": 9,
+      "prior_records": 1680,
+      "prior_problems": 33,
+      "remaining_problems": 32,
+      "remaining": {
+        "x86_64-sysv": 10,
+        "aarch64-aapcs64": 22,
+        "riscv64-lp64d": 0
+      },
+      "machine_guard": "All VG rules require verified CFA and vector granule handling. The two guest replays are regression checks only."
+    },
+    "source_sha256": {
+      "native_machine_asm_reader_tests.rs": "e9c4df1f68e725eb88f4764bffca6cf33e2b5ab17520709712c6990b7f116f02",
+      "native_machine_asm_reader.rs": "14919e2bd3871cbfc7306d989c08352acb6147eb50d17a6772d0b23bc0bd533c",
+      "native_machine_asm_unit_tests.rs": "a7c4b2a62565d10300a3534c30b5468d4765f1297c467a4be7ce2ed2a001fad5",
+      "native_machine_asm_unit.rs": "57ce210e189575700fbd892321a7d47c51285980c6c5efaff67407d1cddc3a35"
+    }
+  }
+}

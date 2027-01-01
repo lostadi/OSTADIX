@@ -177,6 +177,7 @@ impl Model {
                     };
                     Some(((r & mask(width)) << width) | (q & mask(width)))
                 }
+                MachineOperation::RestoreRv64Stack { .. } => return Err("RV64 continuation in x86 test".into()),
                 MachineOperation::RestoreX86Frame { value } => {
                     let (bits, address) = self.value(*value)?;
                     assert_eq!(bits, 64);

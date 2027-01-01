@@ -12,6 +12,10 @@ use super::common::{Diagnostic, Span, Target};
 use super::native_machine_ir::*;
 use super::native_machine_ir::X86Gpr as Gpr;
 
+mod rv64_restore {
+    include!("native_machine_rv64_restore.rs");
+}
+
 type Result<T> = std::result::Result<T, Diagnostic>;
 fn fail(message: impl Into<String>) -> Diagnostic {
     Diagnostic { file: "<machine-body-contract>".into(), span: Span::default(), message: message.into() }
@@ -378,7 +382,12 @@ fn cfi(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, ini
                     }
                 }
                 MachineDirective::CfiEnd => {
-                    require(active && matches!(cfa,CfiCfaRule::RegisterOffset {..}) && !ended, "CFI end lacks active CFA state")?;
+                    // A reconstructed LP64D transfer retains the original empty
+                    // CFI region and unresolved initial rule. No CFA is inferred.
+                    let unresolved = body.format == RV64_RESTORE_FORMAT
+                        && initial_cie.is_none() && matches!(cfa, CfiCfaRule::InitialCie);
+                    require(active && (unresolved || matches!(cfa,CfiCfaRule::RegisterOffset {..})) && !ended,
+                        "CFI end lacks active CFA state")?;
                     active = false;
                     ended = true;
                 }
@@ -587,15 +596,17 @@ fn check_frame_aliases(body: &MachineBodyContract, inventory: &SelectedInstructi
 /// separate original-source producer and semantic lift are independently proven.
 fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, target: Target, initial_cie: Option<&CfiInitialCie>, tail_targets: &[DirectTailTarget], reconstructed: bool) -> Result<(StructuralReport,CfiSourceProgram)> {
     let direct_tail_control = body.format == DIRECT_TAIL_CONTROL_FORMAT;
+    let restoring = reconstructed && body.format == RV64_RESTORE_FORMAT;
     let repeat_control = reconstructed && body.format == REPEAT_CONTROL_FORMAT;
     let divide_control = repeat_control || (reconstructed && body.format == DIVIDE_CONTROL_FORMAT);
     let frame_control = divide_control || (reconstructed && body.format == FRAME_CONTROL_FORMAT);
     let unit_rip = frame_control || (reconstructed && body.format == RIP_CONTROL_FORMAT);
     let stack_control = body.format == STACK_CONTROL_FORMAT || unit_rip;
     let computed_control = body.format == COMPUTED_CONTROL_FORMAT || direct_tail_control || stack_control;
-    require((body.format == FORMAT || computed_control) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
+    require((body.format == FORMAT || computed_control || restoring) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
     identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target)?; symbol(&body.symbol)?;
     require(body.selected_inventory == inventory.identity && body.source == inventory.source && body.symbol == inventory.symbol && body.profile == inventory.profile && body.interface == inventory.interface, "body differs from separately selected inventory/source/profile/interface contract")?;
+    if restoring { rv64_restore::verify(body, inventory)?; }
     if let Some(initial)=initial_cie { validate_initial_cie(initial,body)?; }
     if repeat_control {
         require(body.profile.abi == MachineAbi::SysvAmd64
@@ -632,7 +643,7 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     let mut exits = BTreeMap::new(); let mut protected = BTreeMap::<PhysicalRegister,u128>::new();
     for exit in &body.interface.exits {
         require(exits.insert(exit.id,exit).is_none(), "duplicate exit interface")?;
-        require(exit.kind == ExitKind::OrdinaryReturn, "restored SP/PC exit requires unimplemented semantic/provider proof")?;
+        require(restoring == (exit.kind == ExitKind::RestoredContinuation), "restored SP/PC exit requires unimplemented semantic/provider proof")?;
         masks(&body.profile,&exit.preserved)?; masks(&body.profile,&exit.outputs)?;
         for &v in &exit.preserved { initialized(&seed,&body.profile,v)?; let (_,m)=view(&body.profile,v)?; *protected.entry(v.register).or_insert(0) |= m; }
     }
@@ -693,6 +704,11 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                         && available(&values,*high)? == n && available(&values,*divisor)? == n,
                         "x86 division requires reconstructed V8 or V9 and equal 32 or 64-bit words")?;
                     result(i,2*n)?;
+                }
+                MachineOperation::RestoreRv64Stack {value} => {
+                    no_result(i)?;
+                    require(restoring && available(&values,*value)? == 64 && !protected.contains_key(&sp),
+                        "RV64 SP restoration requires a reconstructed full-width load")?;
                 }
                 MachineOperation::RestoreX86Frame {value} => {
                     no_result(i)?;
@@ -789,14 +805,20 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                     initialized(&registers, &body.profile, input)?;
                 }
             }
-            MachineControl::RestoreContext {..} => return Err(fail("restored SP/PC transfer is unsupported without semantic/provider proof")),
+            MachineControl::RestoreContext {stack_pointer,program_counter} => {
+                require(restoring, "restored SP/PC transfer is unsupported without semantic/provider proof")?;
+                require(available(&values,*stack_pointer)? == 64 && available(&values,*program_counter)? == 64,
+                    "restored stack and program counter must have address width")?;
+                let exit = &body.interface.exits[0];
+                for &v in exit.preserved.iter().chain(&exit.outputs) { initialized(&registers,&body.profile,v)?; }
+            }
         }
     }
     require(consumed_tails.len() == selected_tails.len(), "held tail selection has no actual terminal")?;
     for item in items.values() { require(used.get(&item.id).copied().unwrap_or(0)>0,"missing independently selected original instruction/directive/label coverage")?; }
     if stack_control { stack::verify(body, &blocks, &exits)?; }
     let cfi_program=cfi(body,inventory,initial_cie)?;
-    Ok((StructuralReport { format:if repeat_control {"ocore-machine-structure-relative-inventory-v9"} else if divide_control {"ocore-machine-structure-relative-inventory-v8"} else if frame_control {"ocore-machine-structure-relative-inventory-v7"} else if unit_rip {"ocore-machine-structure-relative-inventory-v6"} else if stack_control {"ocore-machine-structure-relative-inventory-v5"} else if direct_tail_control {"ocore-machine-structure-relative-inventory-v4"} else if computed_control {"ocore-machine-structure-relative-inventory-v3"} else {"ocore-machine-structure-relative-inventory-v2"},target:target.id(),checked_inventory_items:items.len(),checked_instruction_sites:sites,structural_coverage_relative_to_supplied_inventory:true,source_custody_verified:false,inventory_authority_verified:false,original_unit_completeness_verified:false,instruction_semantics_verified:false,native_realization_verified:false,cfi_semantics_verified:false,memory_access_validity_verified:false,entry_state_realization_verified:false,provider_qualified:false,runtime_qualified:false,isa_equivalence_qualified:false,ordinary_native_admission:false },cfi_program))
+    Ok((StructuralReport { format:if restoring {"ocore-machine-structure-relative-inventory-v10"} else if repeat_control {"ocore-machine-structure-relative-inventory-v9"} else if divide_control {"ocore-machine-structure-relative-inventory-v8"} else if frame_control {"ocore-machine-structure-relative-inventory-v7"} else if unit_rip {"ocore-machine-structure-relative-inventory-v6"} else if stack_control {"ocore-machine-structure-relative-inventory-v5"} else if direct_tail_control {"ocore-machine-structure-relative-inventory-v4"} else if computed_control {"ocore-machine-structure-relative-inventory-v3"} else {"ocore-machine-structure-relative-inventory-v2"},target:target.id(),checked_inventory_items:items.len(),checked_instruction_sites:sites,structural_coverage_relative_to_supplied_inventory:true,source_custody_verified:false,inventory_authority_verified:false,original_unit_completeness_verified:false,instruction_semantics_verified:false,native_realization_verified:false,cfi_semantics_verified:false,memory_access_validity_verified:false,entry_state_realization_verified:false,provider_qualified:false,runtime_qualified:false,isa_equivalence_qualified:false,ordinary_native_admission:false },cfi_program))
 }
 
 fn verify_with_cfi_input(

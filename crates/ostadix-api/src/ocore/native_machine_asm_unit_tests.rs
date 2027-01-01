@@ -2190,3 +2190,16 @@ fn gnu_text_alignment_preserves_target_boundary_without_claiming_padding() {
         }
     }
 }
+
+#[test]
+fn aarch64_vg_slot_cannot_supply_an_ordinary_register_save() {
+    let target = Target::Aarch64UnknownNone;
+    let f = fixture_for(&[".cfi_rel_offset 46,16", "ret"], target);
+    let mut profile = f.syntax.profile;
+    profile.cfi = CfiPolicy::Required;
+    let parsed = asm::inventory::select_identity_mapped_source(
+        &f.raw, &f.raw, 0, &f.syntax.source, &profile, target,
+    ).unwrap().read(target).unwrap();
+    assert!(parsed.syntax_supported && !parsed.machine_body_admitted);
+    assert!(cfi(&parsed.records[4]).unwrap_err().contains("AArch64 VG"));
+}

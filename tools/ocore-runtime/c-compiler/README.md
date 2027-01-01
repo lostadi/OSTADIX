@@ -822,6 +822,29 @@ stack value. That lift still refused the write to the stack pointer and
 the restored continuation. Live buffer validity, unwinding and provider
 behavior remain open.
 
+The [reconstructed continuation check](../validation/glibc-jump-restore-20270101.json)
+uses the same observation and replay commands above. For the original
+RV64GC input it reconstructs all 29 instructions and their CFI boundaries.
+The stack pointer changes at the successful load, before the floating-point
+loads. The final JALR clears the low bit of the reloaded return address.
+The test checks all 14 register snapshots, including the floating-point
+bit patterns, and rejects 406 individual changes to those snapshots.
+
+A V10 body requires a complete GNU ELF unit with a selected restored
+continuation interface. Verification rereads the configured source and
+checks the whole state chain. The structural check permits other disjoint
+slot layouts. The separately pinned original replay fixes the actual
+208-byte layout, instruction order and return-value calculation.
+The report lists the stack load and transfer in
+`unresolved_rv64_continuations`. The initial unwind rule, buffer lifetime,
+stack and branch validity, faults and native execution still need evidence.
+Standalone body verification and native emission refuse this control path.
+
+On AArch64, the reader recognizes six address pairs and one relative
+unwind offset for register 46. The symbols and addends still need
+relocation checks, and the vector granule rule still needs the active
+frame state. The nine source files retain 32 syntax problems.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with

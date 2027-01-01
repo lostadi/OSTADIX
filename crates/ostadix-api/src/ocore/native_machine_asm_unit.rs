@@ -1499,6 +1499,9 @@ fn cfi(p: &asm::ParsedRecord) -> Check<Option<DirectiveRecord>> {
                 register: *register,
                 offset: *offset,
             },
+            asm::Cfi::Aarch64VgRelativeOffset(_) => {
+                return Err("AArch64 VG requires a verified CFA and vector granule rule".into())
+            }
             asm::Cfi::Restore(register) => MachineDirective::CfiRestore {
                 register: *register,
             },
@@ -1784,7 +1787,13 @@ fn build_body(
             )]);
         }
     }
-    if inv.interface.exits.len() != 1 || inv.interface.exits[0].kind != ExitKind::OrdinaryReturn {
+    let restoring = matches!(inv.interface.exits.as_slice(),
+        [ExitInterface { kind: ExitKind::RestoredContinuation, .. }])
+        && parsed.profile.architecture == Architecture::Rv64;
+    if restoring && !declarations.sections.iter().any(|s| s.name == ".text" && s.flags == b"ax") {
+        return Err(vec![error(None, "RV64 restoration needs the selected GNU text section".into())]);
+    }
+    if !restoring && (inv.interface.exits.len() != 1 || inv.interface.exits[0].kind != ExitKind::OrdinaryReturn) {
         return Err(vec![error(
             None,
             "initial body profile requires exactly one selected OrdinaryReturn exit".into(),
@@ -1879,7 +1888,14 @@ fn build_body(
                 &mut ids,
                 &mut instructions,
             );
-            let lowered = lift_body_instruction(parsed, index, &mut b);
+            let lowered = match &p.syntax {
+                asm::Syntax::Instruction { opcode: asm::Opcode::Riscv(asm::RiscvOpcode::LoadDouble), operands }
+                    if restoring && matches!(operands.as_slice(),
+                        [asm::Operand::Register(RegisterView { register: PhysicalRegister::RiscvGpr { index: 2 },
+                            low_bit: 0, bits: 64 }), asm::Operand::Address(_)]) =>
+                    super::native_machine_lift_rv64::restore_stack(&operands[1], &mut b),
+                _ => lift_body_instruction(parsed, index, &mut b),
+            };
             match lowered {
                 Err(e) => {
                     issues.push(error(Some(p.required.id), e.reason));
@@ -2047,16 +2063,30 @@ fn build_body(
     if divides && !framed {
         return Err(vec![error(None, "division requires a reconstructed fixed frame".into())]);
     }
-    if framed {
-        // Select a contiguous instruction/label sequence starting at the
-        // original function definition. Only unit-owned .loc declarations
-        // can intervene. Their complete typed effects and source order are
+    if restoring {
+        let [block] = blocks.as_mut_slice() else {
+            return Err(vec![error(None, "RV64 restoration needs one block".into())]);
+        };
+        let mut stack = block.instructions.iter().filter_map(|i| match i.operation {
+            MachineOperation::RestoreRv64Stack { value } => Some(value),
+            _ => None,
+        });
+        let (Some(stack_pointer), None, MachineControl::ReturnTo {
+            target: program_counter, mechanism: ReturnMechanism::Rv64Jalr, ..
+        }) = (stack.next(), stack.next(), &block.terminator.control) else {
+            return Err(vec![error(None, "RV64 restoration needs one stack load and a JALR exit".into())]);
+        };
+        block.terminator.control = MachineControl::RestoreContext { stack_pointer, program_counter: *program_counter };
+    }
+    if framed || restoring {
+        // Require contiguous records from the original function definition.
+        // Only x86 frames may contain intervening unit-owned .loc declarations. Their complete typed effects and source order are
         // reconstructed at the whole-unit boundary, never dropped as gaps.
         let range = inv.items.first().zip(inv.items.last()).and_then(|(first,last)| {
             parsed.records.get(*parsed_by_id.get(&first.id)?..=*parsed_by_id.get(&last.id)?)
         });
         let contiguous = range.is_some_and(|records| {
-            let executable = records.iter().filter(|r| !matches!(r.syntax,
+            let executable = records.iter().filter(|r| restoring || !matches!(r.syntax,
                 asm::Syntax::Directive(asm::Directive::Location { .. })));
             matches!(records.first().map(|r| &r.syntax),
                 Some(asm::Syntax::Label(asm::Label::Named(name))) if name == &inv.symbol)
@@ -2064,11 +2094,15 @@ fn build_body(
                 && inv.items.iter().map(|i| i.id).eq(required.record_ids.iter().copied())
         });
         if !contiguous {
-            return Err(vec![error(None, "fixed frame requires contiguous records from its entry label".into())]);
+            return Err(vec![error(None, if restoring {
+                "RV64 restoration requires contiguous records from its entry label"
+            } else { "fixed frame requires contiguous records from its entry label" }.into())]);
         }
     }
     let contract = MachineBodyContract {
-        format: if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
+        format: if restoring {
+            RV64_RESTORE_FORMAT
+        } else if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
             MachineControl::DirectTailTransfer { .. })) {
             DIRECT_TAIL_CONTROL_FORMAT
         } else if repeats {
@@ -2138,10 +2172,10 @@ fn mentions_x86_opcode(text: &str, matches: impl Fn(&str) -> bool) -> bool {
     false
 }
 
-/// Recheck the complete V6 through V9 lift, even for deserialized MachineUnit inputs.
+/// Recheck the complete V6 through V10 lift, even for deserialized MachineUnit inputs.
 /// The consumed unit floor supplies every selector, including nonmonotonic
 /// record IDs. No successful instruction or body chooses its own membership.
-pub(super) fn verify_x86_source(
+pub(super) fn verify_reconstructed_source(
     candidate: &unit::MachineUnit,
     floor: &unit::SelectedUnitInventory,
     configured: &[u8],
@@ -2150,8 +2184,11 @@ pub(super) fn verify_x86_source(
     let replay = candidate.bodies.iter().any(|body| matches!(
         body.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT
     ));
+    let restore = candidate.bodies.iter().any(|body| body.contract.format == RV64_RESTORE_FORMAT);
+    let rv64 = floor.profile.architecture == Architecture::Rv64;
+    let check_stack_load = rv64 && configured.windows(2).any(|w| w.eq_ignore_ascii_case(b"ld"));
     let has_rip = |text: &[u8]| text.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rip"));
-    if !replay && (floor.profile.architecture != Architecture::X86_64
+    if !restore && !check_stack_load && !replay && (floor.profile.architecture != Architecture::X86_64
         || (!has_rip(configured)
             && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rbp"))
             && !configured.windows(3).any(|w| w.eq_ignore_ascii_case(b"div"))
@@ -2161,13 +2198,22 @@ pub(super) fn verify_x86_source(
     // A forged downgrade cannot hide a selected reference or frame restore
     // by substituting a constant or balanced stack adjustment.
     let statements =
-        asm::statements(configured, Architecture::X86_64).map_err(|e| e.to_string())?;
+        asm::statements(configured, floor.profile.architecture).map_err(|e| e.to_string())?;
+    let stack_load = rv64 && statements.iter().any(|(_, text)| asm::mentions_rv64_stack_load(text));
+    if restore || stack_load {
+        require(restore && stack_load && !replay
+            && candidate.format == unit::GNU_ELF_UNIT_FORMAT
+            && statements.len() == floor.required.records.len(),
+            "RV64 stack loads require reconstructed GNU ELF continuation bodies")?;
+    } else if rv64 && !replay {
+        return Ok(Vec::new());
+    }
     let mut rip = false;
     let mut frame = false;
     let mut divide = false;
     let mut repeat = false;
     for (_, text) in &statements {
-        if asm::kind(text) == asm::SyntaxKind::Instruction {
+        if !rv64 && asm::kind(text) == asm::SyntaxKind::Instruction {
             rip |= has_rip(text.as_bytes());
             frame |= frame_restore(text);
             divide |= mentions_x86_divide(text);
@@ -2175,14 +2221,14 @@ pub(super) fn verify_x86_source(
                 "stos" | "stosb" | "stosw" | "stosl" | "stosq"));
         }
     }
-    if !replay && !rip && !frame && !divide && !repeat {
+    if !restore && !replay && !rip && !frame && !divide && !repeat {
         return Ok(Vec::new());
     }
     require(
-        floor.profile.architecture == Architecture::X86_64
+        restore || (floor.profile.architecture == Architecture::X86_64
             && (candidate.format == unit::UNIT_FORMAT_V2
                 || (!rip && candidate.format == unit::UNIT_FORMAT))
-            && statements.len() == floor.required.records.len(),
+            && statements.len() == floor.required.records.len()),
         "x86 RIP references require complete V2 configured records; frames require V1 or V2",
     )?;
     let mut records = Vec::with_capacity(statements.len());
@@ -2190,7 +2236,7 @@ pub(super) fn verify_x86_source(
         let kind = asm::kind(&text);
         require(
             span == row.span && unit_kind(kind) == Some(row.kind),
-            "x86 configured statement differs from selected unit record",
+            if rv64 { "RV64 configured statement differs from selected unit record" } else { "x86 configured statement differs from selected unit record" },
         )?;
         records.push(asm::RequiredRecord {
             id: row.id,
@@ -2217,17 +2263,28 @@ pub(super) fn verify_x86_source(
         .map_err(|e| e.to_string())?;
     require(
         parsed.syntax_supported,
-        "unsupported syntax in x86 unit",
+        if rv64 { "unsupported syntax in RV64 unit" } else { "unsupported syntax in x86 unit" },
     )?;
     let owners: BTreeMap<_, _> = floor
         .bodies
         .iter()
         .flat_map(|body| body.record_ids.iter().map(move |&record| (record, body.id)))
         .collect();
+    if restore {
+        for r in &parsed.records {
+            if r.required.kind != asm::SyntaxKind::Instruction { continue; }
+            let text = std::str::from_utf8(&configured[r.required.span.start as usize..r.required.span.end as usize])
+                .map_err(|_| "invalid RV64 instruction encoding")?;
+            require(!text.bytes().any(|b| b.is_ascii_uppercase()),
+                "RV64 continuation requires canonical lowercase instructions")?;
+            require(!asm::mentions_rv64_stack_load(text) || owners.contains_key(&r.required.id),
+                "unowned RV64 stack load")?;
+        }
+    }
     let (references, issues) = instruction_reference_rows(&parsed, &owners);
     require(
         issues.is_empty(),
-        "x86 source reference resolution failed",
+        if rv64 { "RV64 source reference resolution failed" } else { "x86 source reference resolution failed" },
     )?;
     let mut declarations = Declarations::new(floor)?;
     let mut by_id = BTreeMap::new();
@@ -2242,16 +2299,15 @@ pub(super) fn verify_x86_source(
     }
     require(
         declarations.finish()? == floor.required,
-        "x86 declarations differ from configured source",
+        if rv64 { "RV64 declarations differ from configured source" } else { "x86 declarations differ from configured source" },
     )?;
 
-    // Only a fresh lift can enter the V6 through V9 structural guard. Equality covers the
-    // whole SSA/state chain, including the separate GOT load, destination write,
-    // control flow, and any later uses of the address or loaded value.
+    // Equality covers the complete state chain and every source-selected
+    // operation, including a mid-block stack change and its final transfer.
     let bodies: BTreeMap<_, _> = candidate.bodies.iter().map(|b| (b.id, b)).collect();
     let mut addresses = BTreeMap::new();
     for required in &floor.bodies {
-        let body = bodies.get(&required.id).ok_or("missing x86 body")?;
+        let body = bodies.get(&required.id).ok_or("missing configured machine body")?;
         let rebuilt = build_body(
             &parsed,
             &floor.required,
@@ -2261,10 +2317,10 @@ pub(super) fn verify_x86_source(
             &[],
             &by_id,
         )
-        .map_err(|errors| format!("x86 body reconstruction failed: {errors:?}"))?;
+        .map_err(|errors| format!("{} body reconstruction failed: {errors:?}", if rv64 { "RV64" } else { "x86" }))?;
         require(
             &rebuilt == *body,
-            "x86 body differs from configured lift",
+            if rv64 { "RV64 body differs from configured lift" } else { "x86 body differs from configured lift" },
         )?;
         for op in rebuilt.contract.blocks.iter().flat_map(|b| &b.instructions) {
             if let MachineOperation::X86RipAddress { kind, symbol } = &op.operation {
@@ -2276,6 +2332,12 @@ pub(super) fn verify_x86_source(
                 )?;
             }
         }
+    }
+
+    if restore {
+        require(references.is_empty() && addresses.is_empty(),
+            "RV64 restoration cannot carry unresolved x86 addresses")?;
+        return Ok(Vec::new());
     }
 
     let symbols: BTreeMap<_, _> = floor.required.symbols.iter().map(|s| (s.id, s)).collect();

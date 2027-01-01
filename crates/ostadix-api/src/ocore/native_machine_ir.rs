@@ -30,6 +30,9 @@ pub const DIVIDE_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v8";
 /// V9 adds bounded forward REP STOSB in an explicitly selected SysV
 /// DF-clear frame. Fault delivery and entry realization remain unresolved.
 pub const REPEAT_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v9";
+/// V10 structural coverage requires a source-reconstructed RV64 context
+/// restore. Native continuation and provider admission remain separate.
+pub const RV64_RESTORE_FORMAT: &str = "ocore-machine-body-contract-v10";
 pub const SOURCE_FORMAT: &str = "ocore-machine-original-source-claim-v1";
 pub const INVENTORY_FORMAT: &str = "ocore-selected-machine-inventory-contract-v1";
 pub type StateId = usize;
@@ -254,6 +257,9 @@ pub enum MachineOperation {
     /// V7 through V9 only. Set RSP from the checked full-width RBP read, with no
     /// implicit load, pop, flag change, CFI or return.
     RestoreX86Frame { value: ValueId },
+    /// V10 only. Replace x2 on successful completion of this LD. Later
+    /// loads see the restored x2 even if they fault. JALR stays separate.
+    RestoreRv64Stack { value: ValueId },
     /// V8 and V9 only. Divide high:low by divisor (all three input words are
     /// 32 or 64 bits). Signed division truncates toward zero and remainder
     /// has the dividend's sign or is zero. If divisor is zero or quotient
@@ -312,8 +318,8 @@ pub enum MachineControl {
     /// v3 and later. The target is an actual defined address-width SSA value.
     /// This represents the target without authenticating its original-source meaning.
     ReturnTo { exit: u32, target: ValueId, mechanism: ReturnMechanism },
-    /// Typed future seam, always rejected by this foundation. No ordinary
-    /// epilogue or generic indirectbr is authorized to realize this operation.
+    /// V10 requires the exact installed x2 value and masked JALR target.
+    /// No ordinary epilogue or generic indirect branch may realize it.
     RestoreContext { stack_pointer: ValueId, program_counter: ValueId },
     DirectTailTransfer { target: DirectTailTarget },
 }

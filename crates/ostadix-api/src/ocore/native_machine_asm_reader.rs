@@ -212,8 +212,19 @@ pub enum X86Opcode {
     /// CMOVB (CF set) with two 64-bit GPRs only.
     MoveIfBelow,
 }
+/// Each variant denotes an unresolved instruction relocation, distinct
+/// from a data initializer. GNU may bind a local label to section + addend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aarch64PageRelocation {
+    AdrGotPage,
+    Ld64GotLo12Nc,
+    AdrPrelPgHi21,
+    AddAbsLo12Nc,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Aarch64Opcode {
+    /// One half of a register-matched address pair. No address is resolved.
+    PageAddress(Aarch64PageRelocation),
     Move,
     StorePair,
     LoadPair,
@@ -337,6 +348,9 @@ pub enum Cfi {
     },
     DefCfaRegister(RegisterView),
     DefCfaOffset(i64),
+    /// AArch64 DWARF column 46 (VG). Keep the source byte displacement
+    /// relative to the CFA register. No physical vector register is implied.
+    Aarch64VgRelativeOffset(i64),
     Offset {
         register: RegisterView,
         offset: i64,
@@ -1110,6 +1124,16 @@ fn view(register: PhysicalRegister, bits: u16) -> RegisterView {
         bits,
     }
 }
+
+/// Detect the destination before parsing a possibly unsupported operand.
+pub(super) fn mentions_rv64_stack_load(text: &str) -> bool {
+    text.split_once(char::is_whitespace).is_some_and(|(op, args)| {
+        op.eq_ignore_ascii_case("ld") && args.split_once(',').is_some_and(|(dst, _)|
+            matches!(register(dst.trim(), Architecture::Rv64),
+                Some(RegisterView { register: PhysicalRegister::RiscvGpr { index: 2 }, .. })))
+    })
+}
+
 // A register suffix is a canonical decimal index. Rust integer parsing
 // alone also accepts signs and leading zeros, which can turn symbols and
 // expressions into registers in the selected syntax.
@@ -2132,6 +2156,17 @@ fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> 
             exact(1)?;
             Some(Cfi::DefCfaOffset(signed(p[0])?))
         }
+        ".cfi_rel_offset"
+            if a == Architecture::Aarch64 && p.len() == 2 && unsigned(p[0]) == Ok(46) =>
+        {
+            // Restrict the syntax profile to aligned literal VG slots. The
+            // active CFA rule is still needed to determine the DWARF offset.
+            let bytes = signed(p[1])?;
+            if bytes % 8 != 0 {
+                return Err("AArch64 VG requires an aligned relative slot".into());
+            }
+            Some(Cfi::Aarch64VgRelativeOffset(bytes))
+        }
         ".cfi_offset" | ".cfi_rel_offset" => {
             exact(2)?;
             Some(Cfi::Offset {
@@ -2388,6 +2423,106 @@ fn instruction_operands(
         .map_err(|e| (ProblemKind::Operand, e))
 }
 
+pub(super) fn aarch64_page_spelling(m: &str, text: &str) -> bool {
+    m.eq_ignore_ascii_case("adrp")
+        || ((m.eq_ignore_ascii_case("ldr") || m.eq_ignore_ascii_case("add")) && text.contains(':'))
+}
+
+// Only ADRP + LDR and ADRP + ADD that overwrite the original page
+// register. Keep the low addressing form and every source operand.
+fn page_instruction(m: &str, args: &str) -> Result<Syntax, String> {
+    use Aarch64PageRelocation::*;
+    let fields = split_operands(args)?;
+    let name = *fields.first().ok_or("missing page register")?;
+    let dst = register(name, Architecture::Aarch64)
+        .filter(|v| name.starts_with('x') && v.bits == 64
+            && matches!(v.register, PhysicalRegister::Aarch64Gpr { index: 0..=30 }))
+        .ok_or("page relocation requires x0 through x30")?;
+    let symbol = |s: &str| {
+        if !bare_identifier(s) && !s.strip_prefix(".L").is_some_and(bare_identifier) {
+            return Err("page relocation requires one bare symbol");
+        }
+        Ok(Expression { first: ExprAtom::Symbol(s.into()), rest: vec![] })
+    };
+    let low = |s: &str, tag: &str| {
+        let value = s.strip_prefix('#').unwrap_or(s);
+        symbol(value.strip_prefix(tag).ok_or("wrong low page relocation modifier")?)
+    };
+    let mut operands = vec![Operand::Register(dst)];
+    let relocation = match (m, fields.as_slice()) {
+        ("adrp", [_, target]) => {
+            let (kind, sym) = match target.strip_prefix(":got:") {
+                Some(s) => (AdrGotPage, s),
+                None => (AdrPrelPgHi21, *target),
+            };
+            operands.push(Operand::Expression(symbol(sym)?));
+            kind
+        }
+        ("ldr", [_, memory]) => {
+            let address = memory.strip_prefix('[').and_then(|s| s.strip_suffix(']'))
+                .ok_or("expected non-indexed GOT address")?;
+            let address = split_operands(address)?;
+            let [base, offset] = address.as_slice() else {
+                return Err("expected GOT base and low offset".into());
+            };
+            if *base != name {
+                return Err("GOT load changes page register".into());
+            }
+            operands.push(Operand::Address(Address::Aarch64 {
+                base: dst, offset: Some(low(offset, ":got_lo12:")?), writeback: false,
+            }));
+            Ld64GotLo12Nc
+        }
+        ("add", [_, base, offset]) if *base == name => {
+            operands.push(Operand::Register(dst));
+            operands.push(Operand::Immediate(low(offset, ":lo12:")?));
+            AddAbsLo12Nc
+        }
+        _ => return Err("unsupported AArch64 page relocation operands".into()),
+    };
+    Ok(Syntax::Instruction {
+        opcode: Opcode::Aarch64(Aarch64Opcode::PageAddress(relocation)), operands,
+    })
+}
+
+fn page_half(s: &Syntax) -> Option<(Aarch64PageRelocation, RegisterView, &Expression)> {
+    let Syntax::Instruction {
+        opcode: Opcode::Aarch64(Aarch64Opcode::PageAddress(kind)), operands,
+    } = s else { return None };
+    let Operand::Register(dst) = operands.first()? else { return None };
+    let symbol = match operands.last()? {
+        Operand::Expression(e) | Operand::Immediate(e)
+        | Operand::Address(Address::Aarch64 { offset: Some(e), .. }) => e,
+        _ => return None,
+    };
+    Some((*kind, *dst, symbol))
+}
+
+// An intervening label, directive, unsupported record or instruction
+// invalidates this bounded profile. Never search past the adjacent record.
+fn check_page_pairs(records: &mut [ParsedRecord], problems: &mut Vec<Problem>) {
+    use Aarch64PageRelocation::*;
+    for i in 0..records.len() {
+        let Some((kind, dst, symbol)) = page_half(&records[i].syntax) else { continue };
+        let (delta, partner) = match kind {
+            AdrGotPage => (1, Ld64GotLo12Nc),
+            Ld64GotLo12Nc => (-1, AdrGotPage),
+            AdrPrelPgHi21 => (1, AddAbsLo12Nc),
+            AddAbsLo12Nc => (-1, AdrPrelPgHi21),
+        };
+        let other = i.checked_add_signed(delta)
+            .and_then(|j| records.get(j))
+            .and_then(|p| page_half(&p.syntax));
+        if other != Some((partner, dst, symbol)) {
+            problems.push(Problem {
+                record: i, kind: ProblemKind::Operand,
+                reason: "expected adjacent matching AArch64 page relocation".into(),
+            });
+            records[i].syntax = Syntax::Unsupported;
+        }
+    }
+}
+
 pub(super) fn matches_aarch64_instruction(text: &str, expected: &Syntax) -> bool {
     text.bytes().all(|b| b == b' ' || b == b'\t' || b.is_ascii_graphic())
         && parse(text, SyntaxKind::Instruction, Architecture::Aarch64)
@@ -2497,6 +2632,9 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
                 operands,
             });
         }
+    }
+    if a == Architecture::Aarch64 && aarch64_page_spelling(m, args) {
+        return page_instruction(m, args).map_err(|e| (ProblemKind::Operand, e));
     }
     // The last operand selects a condition, never a symbol reference.
     let ((opcode, min, max), args) = if a == Architecture::Aarch64 && matches!(m, "csinc" | "csel") {
@@ -2699,6 +2837,9 @@ pub fn read_configured_assembly(
             start: end,
             end: bytes.len() as u64,
         }));
+    }
+    if selection.profile.architecture == Architecture::Aarch64 {
+        check_page_pairs(&mut records, &mut problems);
     }
     let mut named = BTreeSet::new();
     let mut numeric: BTreeMap<u64, Vec<usize>> = BTreeMap::new();

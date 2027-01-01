@@ -803,6 +803,9 @@ pub(super) fn lower_aarch64(
                 Err(b.fail("A64 non-LR RET target lacks selected continuation realization"))
             }
         }
+        PageAddress(kind) => Err(b.fail(format!(
+            "A64 {kind:?} needs symbol, addend and page relocation resolution",
+        ))),
         BranchLink => Err(b.fail(
             "A64 BL requires symbol and relocation resolution, callee ABI, LR and return binding",
         )),

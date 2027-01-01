@@ -55,7 +55,7 @@ fn candidate(arch: Architecture, steps: &[Step]) -> Result<String> {
                 X86RipAddress { .. } => bail!("symbolic address outside register transfer profile"),
                 X86RepeatStoreByte { .. } => bail!("unsupported restartable store in nonlocal transfer"),
                 X86Divide { .. } => bail!("unsupported divide fault in nonlocal transfer"),
-                AdjustStack { .. } | RestoreX86Frame { .. } => bail!("unsupported stack effect in nonlocal transfer"),
+                AdjustStack { .. } | RestoreX86Frame { .. } | RestoreRv64Stack { .. } => bail!("unsupported stack effect in nonlocal transfer"),
                 ReadRegister { view } => regs.push(reg_name(*view)?),
                 WriteRegister { view, .. } => writes.push(reg_name(*view)?),
                 Load { .. } => loads += 1,

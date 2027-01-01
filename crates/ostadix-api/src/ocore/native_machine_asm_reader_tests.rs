@@ -888,7 +888,7 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
             (X86_64, ".cfi_register 16, %r15d"), (X86_64, ".cfi_same_value 33"),
             (X86_64, ".cfi_offset %rbp, 4"), (Aarch64, ".cfi_same_value x31"),
             (Aarch64, ".cfi_same_value d08"), (Aarch64, ".cfi_same_value x19, x20"),
-            (Aarch64, ".cfi_rel_offset 46, 16"), (Aarch64, ".cfi_offset d9, -4"),
+            (Aarch64, ".cfi_offset 46, 16"), (Aarch64, ".cfi_offset d9, -4"),
             (Aarch64, ".cfi_offset x7, 1<<2"), (Rv64, ".cfi_same_value A0"),
             (Rv64, ".cfi_register ra, X1"), (Rv64, ".cfi_register s1, 64"),
             (Rv64, ".cfi_offset ra, -1*2"), (Rv64, ".cfi_offset ra, 08*8"),
@@ -1121,4 +1121,148 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
             assert!(matches!(parse(&text, SyntaxKind::Instruction, Architecture::Aarch64),
                              Err((ProblemKind::Operand, _))), "{text}");
         }
+    }
+
+    fn page_pair(hi: &str, lo: &str) -> ParsedAssembly {
+        let raw = format!("{hi}; {lo}\n");
+        read(&raw, Architecture::Aarch64, &[(hi, SyntaxKind::Instruction), (lo, SyntaxKind::Instruction)])
+    }
+
+    fn refuse_page(p: &ParsedAssembly, i: usize, why: &str) {
+        let mut ops = Vec::new();
+        let mut ids = LiftIds::new(1, 1);
+        let mut b = BlockLifter::new(&p.profile, p.records[i].required.id, 0, &mut ids, &mut ops);
+        let error = lift_instruction(p, i, &mut b).unwrap_err();
+        assert!(error.reason.contains(why), "{error}");
+        assert_eq!(b.state(), 0);
+        assert!(ops.is_empty());
+    }
+
+    #[test]
+    fn aarch64_page_pairs_preserve_the_register_symbol_and_unresolved_relocations() {
+        use Aarch64PageRelocation::*;
+        for (hi, lo, index, name, upper, lower) in [
+            ("adrp x2, :got:__pointer_chk_guard", "ldr x2, [x2, #:got_lo12:__pointer_chk_guard]",
+             2, "__pointer_chk_guard", AdrGotPage, Ld64GotLo12Nc),
+            ("adrp x14, :got:_rtld_global_ro", "ldr x14, [x14, :got_lo12:_rtld_global_ro]",
+             14, "_rtld_global_ro", AdrGotPage, Ld64GotLo12Nc),
+            ("adrp x0, .Lmsg", "add x0, x0, :lo12:.Lmsg", 0, ".Lmsg", AdrPrelPgHi21, AddAbsLo12Nc),
+            ("adrp x30, UserData", "add x30, x30, #:lo12:UserData", 30, "UserData", AdrPrelPgHi21, AddAbsLo12Nc),
+        ] {
+            let parsed = page_pair(hi, lo);
+            assert!(parsed.syntax_supported && parsed.problems.is_empty());
+            let x = view(PhysicalRegister::Aarch64Gpr { index }, 64);
+            let e = Expression { first: ExprAtom::Symbol(name.into()), rest: vec![] };
+            for (i, kind) in [upper, lower].into_iter().enumerate() {
+                let syntax = &parsed.records[i].syntax;
+                assert_eq!(page_half(syntax), Some((kind, x, &e)));
+                assert!(matches_aarch64_instruction([hi, lo][i], syntax));
+                refuse_page(&parsed, i, "page relocation resolution");
+            }
+            let expected = if lower == Ld64GotLo12Nc {
+                vec![Operand::Register(x), Operand::Address(Address::Aarch64 {
+                    base: x, offset: Some(e), writeback: false,
+                })]
+            } else {
+                vec![Operand::Register(x), Operand::Register(x), Operand::Immediate(e)]
+            };
+            assert_eq!(parsed.records[1].syntax, Syntax::Instruction {
+                opcode: Opcode::Aarch64(Aarch64Opcode::PageAddress(lower)), operands: expected,
+            });
+            assert!(!parsed.instruction_semantics_lifted && !parsed.machine_body_admitted
+                    && !parsed.provider_qualified && !parsed.native_qualified);
+        }
+    }
+
+    #[test]
+    fn aarch64_page_pairs_withhold_orphaned_crossed_and_noncanonical_halves() {
+        let high = "adrp x2, :got:slot";
+        let low = "ldr x2, [x2, #:got_lo12:slot]";
+        for line in [high, low, "adrp x2, slot", "add x2, x2, :lo12:slot"] {
+            let parsed = read(line, Architecture::Aarch64, &[(line, SyntaxKind::Instruction)]);
+            assert!(!parsed.syntax_supported && parsed.records[0].syntax == Syntax::Unsupported);
+        }
+        for (hi, lo) in [
+            (low, high), (high, high), (low, low),
+            (high, "add x2, x2, :lo12:slot"), ("adrp x2, slot", low),
+            (high, "ldr x2, [x2, :got_lo12:Slot]"), (high, "ldr x2, [x2, :got_lo12:slot+8]"),
+            (high, "ldr x3, [x3, :got_lo12:slot]"), (high, "ldr x3, [x2, :got_lo12:slot]"),
+            (high, "ldr x2, [x3, :got_lo12:slot]"), (high, "ldr x2, [x2, :got_lo12:slot]!"),
+            (high, "ldr x2, [x2, :got_lo12:slot], #8"), (high, "ldr w2, [x2, :got_lo12:slot]"),
+            (high, "ldr x2, [x2, ##:got_lo12:slot]"), (high, "str x2, [x2, #:got_lo12:slot]"),
+            ("adrp x2, slot", "add x3, x2, :lo12:slot"),
+            ("adrp x2, slot", "add x2, x2, :lo12:slot, lsl #12"),
+            ("adrp x2, slot", "adds x2, x2, :lo12:slot"),
+        ] {
+            let p = page_pair(hi, lo);
+            assert!(!p.syntax_supported && p.problems.len() == 2, "{hi}; {lo}");
+            assert!(p.records.iter().all(|r| r.syntax == Syntax::Unsupported));
+        }
+        for name in [".", ".L", "1f", "slot+4", "slot@GOT", "slot-0", "(slot)", "\"slot\"", "_slot.fn"] {
+            let p = page_pair(&format!("adrp x0, {name}"), &format!("add x0, x0, :lo12:{name}"));
+            assert!(!p.syntax_supported, "{name}");
+        }
+        for reg in ["sp", "xzr", "w0", "q0", "x31", "x00", "x+2", "X1"] {
+            let p = page_pair(&format!("adrp {reg}, sym"), &format!("add {reg}, {reg}, :lo12:sym"));
+            assert!(!p.syntax_supported, "{reg}");
+        }
+        for (mid, kind) in [("nop", SyntaxKind::Instruction), ("skip:", SyntaxKind::Label),
+                            ("bad_opcode", SyntaxKind::Instruction)] {
+            let source = format!("{high}\n{mid}\n{low}");
+            let p = read(&source, Architecture::Aarch64,
+                         &[(high, SyntaxKind::Instruction), (mid, kind), (low, SyntaxKind::Instruction)]);
+            assert!(!p.syntax_supported);
+            assert_eq!(p.records[0].syntax, Syntax::Unsupported);
+            assert_eq!(p.records[2].syntax, Syntax::Unsupported);
+        }
+    }
+
+    #[test]
+    fn aarch64_page_operands_cannot_be_rebound_as_plain_load_or_integer_add() {
+        for (hi, lo, plain) in [
+            ("adrp x2, :got:slot", "ldr x2, [x2, #:got_lo12:slot]", "ldr x2, [x2, #0]"),
+            ("adrp x2, slot", "add x2, x2, :lo12:slot", "add x2, x2, #0"),
+        ] {
+            let direct = read(plain, Architecture::Aarch64, &[(plain, SyntaxKind::Instruction)]);
+            assert_eq!(lift_selected_record(&direct, 0).0, LiftFlow::Continue);
+            let mut page = page_pair(hi, lo);
+            page.records[1].syntax = direct.records[0].syntax.clone();
+            refuse_page(&page, 1, "differs");
+            let mut stale = direct;
+            stale.records[0].syntax = page_pair(hi, lo).records.remove(1).syntax;
+            refuse_page(&stale, 0, "differs");
+            let mut crossed = page_pair(hi, lo);
+            crossed.original = String::from_utf8(crossed.original).unwrap().replace("slot", "Slot").into_bytes();
+            for i in 0..2 { refuse_page(&crossed, i, "differs"); }
+        }
+    }
+
+    #[test]
+    fn aarch64_vg_relative_rule_retains_the_numeric_dwarf_column() {
+        for (reg, slot, bytes) in [
+            ("46", "16", 16), ("056", "-8", -8), ("0x2e", "0", 0),
+            ("0b101110", "020", 16), ("+46", "0x10", 16),
+        ] {
+            let line = format!(".cfi_rel_offset {reg}, {slot}");
+            let parsed = read(&line, Architecture::Aarch64, &[(&line, SyntaxKind::Cfi)]);
+            assert!(parsed.syntax_supported && !parsed.machine_body_admitted);
+            assert_eq!(parsed.records[0].syntax, Syntax::Directive(Directive::Cfi(
+                Cfi::Aarch64VgRelativeOffset(bytes)
+            )));
+        }
+        for args in ["vg,16", "VG,16", "046,16", "45,16", "47,16", "x46,16", "46,17",
+                     "46,2*8", "46,slot", "46", "46,8,8", "46,18446744073709551616"] {
+            assert!(directive(".cfi_rel_offset", args, Architecture::Aarch64).is_err(), "{args}");
+        }
+        for (name, args) in [
+            (".cfi_offset", "46,-16"), (".cfi_def_cfa", "46,16"), (".cfi_restore", "46"),
+            (".cfi_same_value", "46"), (".cfi_register", "x1,46"),
+        ] {
+            assert!(directive(name, args, Architecture::Aarch64).is_err(), "{name} {args}");
+        }
+        assert!(directive(".cfi_rel_offset", "46,16", Architecture::X86_64).is_err());
+        assert!(matches!(directive(".cfi_rel_offset", "46,16", Architecture::Rv64),
+            Ok(Directive::Cfi(Cfi::Offset { register: RegisterView {
+                register: PhysicalRegister::RiscvFpr { index: 14 }, ..
+            }, offset: 16, relative: true }))));
     }
