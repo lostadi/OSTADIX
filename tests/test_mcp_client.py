@@ -442,6 +442,7 @@ class PersistentBridgeTests(unittest.TestCase):
         fnmatch = ["--source", "musl source", "--build-root", "three builds", "--llvm-bin", "LLVM bin",
                    "--qemu-bin", "QEMU bin", "--llvm-library", "Rust/libLLVM.so",
                    "--ocorec", "bin/ocorec", "--ocorec-sha256", "34" * 32, "--output", "new fnmatch"]
+        providers = ["--with-providers", *fnmatch[:-1], "new providers λ"]
         replay = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--ocorec", "bin/ocorec",
                   "--llvm-library", "Rust/libLLVM.so", "--llvm-sha256", "56" * 32, "--trust", "trusted λ.json",
                   "--tls-profile", "linux-elf-static-nonpreemptive-v1", "--output", "new TLS"]
@@ -449,6 +450,8 @@ class PersistentBridgeTests(unittest.TestCase):
         calls = [
             (["--background", "--cli", "musl-fnmatch", *fnmatch], "o_cli",
              dict(command="musl-fnmatch", args=fnmatch, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-fnmatch", *providers], "o_cli",
+             dict(command="musl-fnmatch", args=providers, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport", *replay], "o_cli",
              dict(command="musl-reimport", args=replay, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport-check", *audit], "o_cli",

@@ -102,7 +102,7 @@ static COMMANDS: &[Capability] = &[
     script!("musl-abi", "compiler", "Inventory musl LLVM function ABI sites, including byval and sret, from a trusted static capture. Writes reports without running target code.", "tools/ocore-runtime/libc/check_function_abi.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-cookie", "compiler", "Build and run the musl fopencookie callback comparison on native x86-64 Linux with ocorec and the original archive. Writes results for this byval unit only.", "tools/ocore-runtime/libc/compare_cookie.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-errno", "compiler", "Build and run a two-thread comparison of the original musl errno accessor and its O-core object on native x86-64 Linux and QEMU user AArch64 and RV64GC. Writes a report and test programs.", "tools/ocore-runtime/libc/compare_errno.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
-    script!("musl-fnmatch", "compiler", "Build and run a two-locale comparison of the original musl fnmatch and its O-core object on native x86-64 Linux and QEMU user AArch64 and RV64GC. Writes test programs, traces and a report.", "tools/ocore-runtime/libc/compare_fnmatch.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
+    script!("musl-fnmatch", "compiler", "Compare musl fnmatch under two locales on native x86-64 Linux and QEMU user AArch64 and RV64GC. Add --with-providers to include its C dependencies. Builds and runs test programs and writes a report.", "tools/ocore-runtime/libc/compare_fnmatch.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-reimport", "compiler", "Replay trusted musl ABI ledgers with ocorec from the checkout. Writes a default, static TLS (linux-elf-static-nonpreemptive-v1) or raw syscall (linux-user-raw-v1) inventory without running targets.", "tools/ocore-runtime/libc/reimport/reimport.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-reimport-check", "compiler", "Audit a musl replay against trusted inputs and write a new report. Compare a full static TLS or raw syscall run with the matching default.", "tools/ocore-runtime/libc/reimport/check.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
@@ -658,7 +658,7 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows prerequisites without writing reports or executing target code"
         }),
         json!({
-            "id":"musl-fnmatch", "summary":"Show the pinned inputs to compare musl fnmatch under two thread locales on three Linux targets.",
+            "id":"musl-fnmatch", "summary":"Show the pinned inputs for musl fnmatch and the --with-providers option for its C dependencies on three Linux targets.",
             "guide_topic":"musl", "human":"o musl-fnmatch --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-fnmatch","args":["--help"]}},
             "effect":"shows prerequisites without writing reports or executing target code"
@@ -1083,10 +1083,19 @@ Use x86-64 Linux, the pinned LLVM 22.1.6 SDK and QEMU user 10.2.1. BUILDS contai
 This writes and runs static programs on native x86-64 and under QEMU user on AArch64 and RV64GC. ERRNO/report.json records MODULE_MATCH only after all 24 runs agree with the expected values and offsets, including a changed value and two invalid thread pointer controls. For the 12 reference runs alone, use --reference-only with the .ll files and omit --ocorec, --ocorec-sha256 and --llvm-library. Expect REFERENCE_ONLY. The harness supplies thread state and links original musl assembly for setup and clone. The comparison covers only the accessor.
 
 Compare fnmatch in C and C.UTF-8 thread locales
-Use the same trusted x86-64 Linux tools, compiler digest and three static builds as for errno. Use the matching source_inventory.py from the checkout. This test builds and runs both versions on native x86-64 and under QEMU user on AArch64 and RV64GC.
+Use the same trusted x86-64 Linux tools, compiler digest and three static builds as for errno. Use the matching source_inventory.py from the checkout. Choose one of the commands below and a new output directory. Both modes build and run programs on native x86-64 and under QEMU user on AArch64 and RV64GC.
+
+The default run compares the original program with a version built by translating only fnmatch.c through O-core.
   o musl-fnmatch --source MUSL --build-root BUILDS --llvm-bin LLVM_BIN --llvm-library LIBLLVM --qemu-bin QEMU_BIN --ocorec BIN/ocorec --ocorec-sha256 DIGEST --output FNMATCH
   o_cli {"command":"musl-fnmatch","args":["--source","MUSL","--build-root","BUILDS","--llvm-bin","LLVM_BIN","--llvm-library","LIBLLVM","--qemu-bin","QEMU_BIN","--ocorec","BIN/ocorec","--ocorec-sha256","DIGEST","--output","FNMATCH"],"background":true}
-Check FNMATCH/report.json for MODULE_MATCH. It covers 26,686 cases per locale, version and ISA, including errno comparisons and controls with the wrong locale and truncated input. Only fnmatch.c is translated. Original musl supplies startup, locale and thread support.
+Check FNMATCH/report.json for MODULE_MATCH. Each program runs 26,686 cases per locale and ISA. The runner compares return values and errno, then checks controls with the wrong locale and truncated input.
+
+Include the C providers reached by fnmatch
+Add --with-providers to keep both programs and build a third per ISA with the reachable C dependencies translated through O-core. This uses the checkout's fnmatch_provider_pins.json and needs no previous run.
+  o musl-fnmatch --with-providers --source MUSL --build-root BUILDS --llvm-bin LLVM_BIN --llvm-library LIBLLVM --qemu-bin QEMU_BIN --ocorec BIN/ocorec --ocorec-sha256 DIGEST --output PROVIDERS
+  o_cli {"command":"musl-fnmatch","args":["--with-providers","--source","MUSL","--build-root","BUILDS","--llvm-bin","LLVM_BIN","--llvm-library","LIBLLVM","--qemu-bin","QEMU_BIN","--ocorec","BIN/ocorec","--ocorec-sha256","DIGEST","--output","PROVIDERS"],"background":true}
+In PROVIDERS/report.json, MODULE_AND_C_PROVIDERS_MATCH means all nine programs agreed and c_providers_lowered is true. Inspect each lane's with_providers.graph for symbol owners and with_providers.members for the remaining archive members. INCOMPLETE or a missing report means the comparison did not finish successfully.
+Of 23 providers per ISA, 22 are C on x86-64 and AArch64. Both still use original memcpy assembly. RV64GC uses C for all 23. Original musl supplies startup, thread and locale services on every target. The report keeps assembly_lowered, provider_resolution_complete and runtime_accepted false.
 
 For each background job keep its job_id, use o_job_status and o_job_read, and check the exit code. These checks leave complete runtime qualification open."#;
 
@@ -2590,7 +2599,8 @@ mod tests {
                 .iter()
                 .filter_map(|s| s.strip_prefix(&prefix))
                 .collect();
-            assert_eq!(invocations.len(), 2);
+            let providers = name == "musl-fnmatch";
+            assert_eq!(invocations.len(), if providers { 3 } else { 2 });
             assert_eq!(invocations[0], "--help");
             let args: Vec<_> = invocations[1].split_whitespace().collect();
             assert!(args.contains(&flag) && args.contains(&"--output"));
@@ -2600,10 +2610,17 @@ mod tests {
                 .map(|line| serde_json::from_str::<Value>(line).unwrap())
                 .filter(|call| call["command"] == name)
                 .collect();
-            assert_eq!(
-                paired,
-                vec![help, json!({"command":name,"args":args,"background":true})]
-            );
+            let mut expected = vec![help, json!({"command":name,"args":args,"background":true})];
+            if providers {
+                assert!(!args.contains(&"--with-providers"));
+                assert!(args.ends_with(&["--output", "FNMATCH"]));
+                let mut variant = args;
+                variant.insert(0, "--with-providers");
+                *variant.last_mut().unwrap() = "PROVIDERS";
+                assert_eq!(invocations[2], variant.join(" "));
+                expected.push(json!({"command":name,"args":variant,"background":true}));
+            }
+            assert_eq!(paired, expected);
         }
         for detail in [
             "ABI_RECORDED",
@@ -2622,6 +2639,53 @@ mod tests {
             "--reference-only",
             "QEMU user",
             "complete runtime qualification open",
+        ] {
+            assert!(text.contains(detail), "missing {detail}");
+        }
+    }
+
+    #[test]
+    fn musl_fnmatch_provider_discovery_keeps_execution_explicit() {
+        for query in [
+            "musl fnmatch providers",
+            "fnmatch C dependencies",
+            "musl --with-providers",
+        ] {
+            let found = catalog(Path::new("."), Some(query));
+            for collection in ["commands", "recipes"] {
+                let item = found[collection]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == "musl-fnmatch")
+                    .unwrap();
+                assert!(item["summary"]
+                    .as_str()
+                    .unwrap()
+                    .contains("--with-providers"));
+                assert_eq!(item["guide_topic"], "musl");
+            }
+        }
+        let command = guide_response("musl-fnmatch").unwrap();
+        assert!(command["guide"]
+            .as_str()
+            .unwrap()
+            .contains("--with-providers"));
+        assert_eq!(
+            command["help"]["mcp"]["arguments"],
+            json!({"command":"musl-fnmatch","args":["--help"]})
+        );
+        let text = guide("musl").unwrap();
+        for detail in [
+            "PROVIDERS/report.json",
+            "MODULE_AND_C_PROVIDERS_MATCH",
+            "INCOMPLETE",
+            "with_providers.graph",
+            "with_providers.members",
+            "c_providers_lowered",
+            "original memcpy assembly",
+            "startup, thread and locale services",
+            "assembly_lowered, provider_resolution_complete and runtime_accepted false",
         ] {
             assert!(text.contains(detail), "missing {detail}");
         }

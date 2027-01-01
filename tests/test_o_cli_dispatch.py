@@ -158,6 +158,12 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                 help_text = self.run_cli("help", command, environment=environment)
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
                 self.assertEqual(help_text.stdout, self.run_cli(command, "--help", environment=environment).stdout)
+                if command == "musl-fnmatch":
+                    self.assertIn("--with-providers", help_text.stdout)
+                    missing = self.run_cli(command, "--with-providers", "--output", str(output), environment=environment)
+                    self.assertEqual(missing.returncode, 2)
+                    self.assertIn("--source", missing.stderr)
+                    self.assertFalse(output.exists())
                 for prefix in (["help", command], [command], ["tool", command]):
                     response = self.run_cli(*prefix, "--output", str(output), environment=environment)
                     self.assertNotEqual(response.returncode, 0)

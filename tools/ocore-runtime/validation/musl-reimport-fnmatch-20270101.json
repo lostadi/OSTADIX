@@ -1,0 +1,1070 @@
+{
+  "assembly_lowered": false,
+  "compiler_tree": "ad97895018b8bde32ea0ef54b18e9879c578f732",
+  "complete_import": false,
+  "date": "2027-01-01",
+  "default": {
+    "comparison_to_prior": {
+      "same_assembly_refusal": 151,
+      "same_c_input": 6736,
+      "same_direct_import_stderr": 2745,
+      "same_import_stderr": 4703,
+      "same_module": 2033,
+      "same_object_artifact": 2033,
+      "same_preservation": 2033,
+      "same_reader": 6736,
+      "same_receipt": 2033,
+      "units": 6887
+    },
+    "counts": {
+      "IMPORT_REFUSED": 4703,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2033,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2033,
+      "import_exit_1": 1958,
+      "import_exit_2": 2745,
+      "object_exit_0": 2033,
+      "preservation_MATCH": 2033,
+      "reader_RECORDED": 6044,
+      "reader_REFUSED": 692,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2033
+    },
+    "display_sha256": "05d81b387f7cbf9fce4faee30f97c0cb8d5e1134538b3dff03d673d6b811c416",
+    "exit_code": 1,
+    "independent_configure_records": 272,
+    "inputs_sha256": "1d5dfe9b59823700046d39b7c99a02c5974b23d727ac375145c0a5b9f65b0026",
+    "jobs": 1,
+    "log_sha256": "269260c84b713656f11e3b4b7ac3522344ac453d04b5edb51fdec8e6f8402425",
+    "options": [],
+    "pilot": {
+      "audit_sha256": "ff478fd98cfd0969769d42ee4769a27a98db0085dc0b88955532ea5b3b67d5b2",
+      "controls": 13,
+      "log_sha256": "ab5fabe17b3a7e5cc488ad1040383359842a0a8be379e0f076c6cba0fd0eeb9e",
+      "report_sha256": "082df8cd1705a99cf79061727337429179c18cb83c829c7d75ec8f5c8d88be03",
+      "units": 25
+    },
+    "postcheck_log_sha256": "240663b86de4c85c9cd50ebe300ee03628cfef68ed42847906c139356480dee7",
+    "postcheck_sha256": "7e14343bb58891be41804fd4bdcd3158c7b8df82ad32b392b3475043ed4ff200",
+    "prior_record_sha256": "b042de20117b74a4e03f559cb76a49caaf00c989933f025f442979f0b2a4e562",
+    "prior_report_sha256": "72751705c994bc3f8a7a44da026280686587c43150ca8548f6a486c2c9cd9edb",
+    "raw_report_sha256": "80adc92327a8be0ae5ff2ebeadc5901de1f28f5cd61956c479cddba38dc4ceb1",
+    "status": "RED",
+    "targets": {
+      "aarch64": {
+        "comparison_to_prior": {
+          "same_assembly_refusal": 16,
+          "same_c_input": 1334,
+          "same_import_stderr": 680,
+          "same_module": 654,
+          "same_object_artifact": 654,
+          "same_preservation": 654,
+          "same_reader": 1334,
+          "same_receipt": 654,
+          "units": 1350
+        },
+        "configure_units": 53,
+        "counts": {
+          "IMPORT_REFUSED": 680,
+          "UNSUPPORTED_ASSEMBLY": 16,
+          "VERIFIED": 654,
+          "import_exit_0": 654,
+          "import_exit_1": 680,
+          "object_exit_0": 654,
+          "preservation_MATCH": 654,
+          "reader_RECORDED": 1237,
+          "reader_REFUSED": 97,
+          "verification_exit_0": 654
+        },
+        "fnmatch_refusal": {
+          "diagnostic": "unsupported metadata kind 47",
+          "entry": "native-source-0783",
+          "input_sha256": "726874205acecbbfc0fe65f0fa07ed42201cbfcd14b1b282d00c5fe335fbe609"
+        },
+        "object_outcomes": {
+          "ELF_CHECKED": 654,
+          "NOT_ATTEMPTED": 696
+        },
+        "original_abi_sites_sha256": "f861ddf04a8323af28023f2da2db1822523f35c5a0656ded1e65347cddd6f24a",
+        "original_capture_sha256": "7a01ced94f4395863d86614ace9fbc2dd2929ade4a7f78d4e96ec41dddd8c631",
+        "original_inventory_sha256": "a6fd6d86026180640738baf5b999393b17e52240d267919463bd4b129cded762",
+        "prior_results_sha256": "41867c3d00240052a8a571cee05838b72a77af83f58dd0683fdd380754329af2",
+        "results_sha256": "ac9b00a53c49de85198f546cf909c2fba7a2ef4562af0aa13cd3bdd9fe4b3f0c",
+        "target": "aarch64-unknown-linux-musl"
+      },
+      "armv7": {
+        "comparison_to_prior": {
+          "same_assembly_refusal": 19,
+          "same_c_input": 1402,
+          "same_direct_import_stderr": 1402,
+          "same_import_stderr": 1402,
+          "same_reader": 1402,
+          "units": 1421
+        },
+        "configure_units": 55,
+        "counts": {
+          "IMPORT_REFUSED": 1402,
+          "UNSUPPORTED_ASSEMBLY": 19,
+          "direct_import_exit_1": 1402,
+          "import_exit_2": 1402,
+          "reader_RECORDED": 1250,
+          "reader_REFUSED": 152,
+          "unsupported module flag min_enum_size": 1402
+        },
+        "fnmatch_refusal": {
+          "diagnostic": "ocorec: unsupported target `armv7-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none",
+          "entry": "native-source-0787",
+          "input_sha256": "12f956cf7d4d974f4f3aee9298c35cb0b1d29cfbf848c3107fc51094563801ed"
+        },
+        "object_outcomes": {
+          "NOT_ATTEMPTED": 1421
+        },
+        "original_abi_sites_sha256": "95e9acefae3f4f9ecd57d75be69b1e2b4a06d0fa3b6c1a107cf7f973c06e6781",
+        "original_capture_sha256": "7df987971362e43769b1d31ce5463af005da079ec83a70d0f7dec7d546da04e5",
+        "original_inventory_sha256": "c034c36bae589cea917b7636183f31a0489edeb621d22c9755d68d25bf1695da",
+        "prior_results_sha256": "ed5ae41b8dfeadcde819f60b55096dc8f911c7e4457c15a18f48d2d390fb0bf8",
+        "results_sha256": "a0afcb189eb8fc57d13d9d9c93d6c62f05ea58a87b1d857efbcc3c06d6b87dfd",
+        "target": "armv7-unknown-linux-musleabihf"
+      },
+      "i686": {
+        "comparison_to_prior": {
+          "same_assembly_refusal": 72,
+          "same_c_input": 1343,
+          "same_direct_import_stderr": 1343,
+          "same_import_stderr": 1343,
+          "same_reader": 1343,
+          "units": 1415
+        },
+        "configure_units": 54,
+        "counts": {
+          "IMPORT_REFUSED": 1343,
+          "UNSUPPORTED_ASSEMBLY": 72,
+          "direct_import_exit_1": 1343,
+          "import_exit_2": 1343,
+          "reader_RECORDED": 1102,
+          "reader_REFUSED": 241,
+          "unsupported module flag NumRegisterParameters": 1343
+        },
+        "fnmatch_refusal": {
+          "diagnostic": "ocorec: unsupported target `i686-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none",
+          "entry": "native-source-0785",
+          "input_sha256": "fc900153af33117929b9adda21d4be35bd21362cef74d70948966d94cc35b11d"
+        },
+        "object_outcomes": {
+          "NOT_ATTEMPTED": 1415
+        },
+        "original_abi_sites_sha256": "d3f69e0eb253d8b0128d94da4704d17c186fd461665352615ea74a976936a290",
+        "original_capture_sha256": "73de7a3cdb69c3569738b3691bb3567e7d86b91ba8bf91e682e63d20ad436132",
+        "original_inventory_sha256": "d72840567dabbe60bf5a60de98359439d47731ff0a024799a5cbf83c68167196",
+        "prior_results_sha256": "4d906f7c08cddb033eca4ed2247f136bd8ee77e0c0c75a3003c818d5f1311894",
+        "results_sha256": "1c446098ff827285afac63f56262afc70982a9c99dd0154883f41d921161481d",
+        "target": "i686-unknown-linux-musl"
+      },
+      "riscv64": {
+        "comparison_to_prior": {
+          "same_assembly_refusal": 12,
+          "same_c_input": 1339,
+          "same_import_stderr": 630,
+          "same_module": 709,
+          "same_object_artifact": 709,
+          "same_preservation": 709,
+          "same_reader": 1339,
+          "same_receipt": 709,
+          "units": 1351
+        },
+        "configure_units": 54,
+        "counts": {
+          "IMPORT_REFUSED": 630,
+          "UNSUPPORTED_ASSEMBLY": 12,
+          "VERIFIED": 709,
+          "import_exit_0": 709,
+          "import_exit_1": 630,
+          "object_exit_0": 709,
+          "preservation_MATCH": 709,
+          "reader_RECORDED": 1275,
+          "reader_REFUSED": 64,
+          "verification_exit_0": 709
+        },
+        "fnmatch_refusal": {
+          "diagnostic": "unsupported metadata kind 47",
+          "entry": "native-source-0784",
+          "input_sha256": "f2f45c488650184dc2e2a21ddac37366db98d3dbf9fd80ab647fe9d1c84b607b"
+        },
+        "object_outcomes": {
+          "ELF_CHECKED": 709,
+          "NOT_ATTEMPTED": 642
+        },
+        "original_abi_sites_sha256": "2b36dd883727490ee4cc258facb017c20a770ef8576b7c13550ed09372f71383",
+        "original_capture_sha256": "8bb66cf280768bb11edb53ba2b0fe78af0b424c6d7ce8b38b36d462634008430",
+        "original_inventory_sha256": "795f4a2ebb040615189a7583558be75b0bcedc40a7b79a59301daa92ca902a98",
+        "prior_results_sha256": "b064e72b1c5422f295048fd8ff4ffb13fbaa973de7a41056391f5677b303f058",
+        "results_sha256": "bc5ce34bef048beecc1c59962d6028cc6d5dbede9ef6f3a48bf6046527d2bcce",
+        "target": "riscv64-unknown-linux-musl"
+      },
+      "x86_64": {
+        "comparison_to_prior": {
+          "same_assembly_refusal": 32,
+          "same_c_input": 1318,
+          "same_import_stderr": 648,
+          "same_module": 670,
+          "same_object_artifact": 670,
+          "same_preservation": 670,
+          "same_reader": 1318,
+          "same_receipt": 670,
+          "units": 1350
+        },
+        "configure_units": 56,
+        "counts": {
+          "IMPORT_REFUSED": 648,
+          "UNSUPPORTED_ASSEMBLY": 32,
+          "VERIFIED": 670,
+          "import_exit_0": 670,
+          "import_exit_1": 648,
+          "object_exit_0": 670,
+          "preservation_MATCH": 670,
+          "reader_RECORDED": 1180,
+          "reader_REFUSED": 138,
+          "verification_exit_0": 670
+        },
+        "fnmatch_refusal": {
+          "diagnostic": "unsupported metadata kind 47",
+          "entry": "native-source-0783",
+          "input_sha256": "680744b394223b250a57852e15a4ec6ad1d3f4826e419622e496c7f14ef56613"
+        },
+        "object_outcomes": {
+          "ELF_CHECKED": 670,
+          "NOT_ATTEMPTED": 680
+        },
+        "original_abi_sites_sha256": "21bf364c219b0ac88ada4ed70073ccda3929ad53427667aeda9c3162efe1003b",
+        "original_capture_sha256": "c38444bfb50da7cbf2fbd2c909deac4295c4f332e81e311f36263a7b43ed460a",
+        "original_inventory_sha256": "21dff327ef9b61f32c9f5ffc890de1cc8b8b2819681ab4020626191105243ecf",
+        "prior_results_sha256": "30b97cb3e47e1e3c6b8bb4955f25d2bf70e818360e66927119ff8f985f77f6a2",
+        "results_sha256": "f3cf593556347d87c8316707fa2eea674d7d220c1ffb1074586bc0a7232ed464",
+        "target": "x86_64-unknown-linux-musl"
+      }
+    },
+    "units_sha256": "2c29b1993f892204147810dd70bf0909f2116d1de789fef3f990db46bf90949d"
+  },
+  "driver_checks_sha256": {
+    "check.py": "f049a3327340f4ea588b48be332bf4582b5f4144ffa41503ea2f5051aa3d77f8",
+    "controls.py": "3f366e4b2bbb14361f4b1fbc37c959b73116c97b8d2f13f19d73985ad23d0b35",
+    "portable.py": "b25815fda35030570b3dd4c2d533f362e491ec8273ac2cd799379a20f2f5ccea",
+    "reimport.py": "3574cd746107effa4233ae1649973bee45650aa20a27b7621991ee4013ccc2af",
+    "trust.py": "93e90bf2c4b08870c020f6472c11e9aeaa571df4ad33af9db5d3ee90d156b5f3"
+  },
+  "failure_index": "For each ISA take both and either default or tls. Inclusive intervals give native-source-NNNN suffixes in the original ABI ledger. Each failed production input has a primary result. Reader and direct 32-bit diagnostics may overlap those results. Import shows the first reported cause. Every assembly action also needs a target-specific importer.",
+  "failures_by_entry": {
+    "aarch64": {
+      "both": {
+        "IMPORT_REFUSED": {
+          "alias and target require the exact same value type, not merely the same opaque pointer type": "157,1211",
+          "dynamic alloca is unsupported": "1289",
+          "fixed vectors require lane-wise integer casts or exact floating bit transport": "688",
+          "fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64": "573",
+          "intrinsic llvm.bswap.v2i32 requires explicit call lowering": "734",
+          "intrinsic llvm.bswap.v4i32 requires explicit call lowering": "82",
+          "intrinsic llvm.copysign.f32 requires explicit call lowering": "417",
+          "intrinsic llvm.copysign.f64 requires explicit call lowering": "416,543",
+          "intrinsic llvm.cttz.i32 requires explicit call lowering": "321",
+          "intrinsic llvm.experimental.constrained.fadd.f128 requires explicit call lowering": "406,414,510,526",
+          "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering": "400,405,407,413,420,422,459,509,516",
+          "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering": "399,404,412,428,432,458,508",
+          "intrinsic llvm.experimental.constrained.fcmp.f128 requires explicit call lowering": "431,457,972",
+          "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering": "430,456",
+          "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering": "429,455",
+          "intrinsic llvm.experimental.constrained.fcmps.f128 requires explicit call lowering": "445,450-451",
+          "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering": "444",
+          "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering": "443",
+          "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering": "337,453,540,542,550",
+          "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering": "336,452",
+          "intrinsic llvm.experimental.constrained.fmul.f128 requires explicit call lowering": "329,357,435,495,534",
+          "intrinsic llvm.experimental.constrained.fmuladd.f128 requires explicit call lowering": "335,347,351,449",
+          "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering": "327-328,355-356,359,474",
+          "intrinsic llvm.experimental.constrained.fpext.f128.f32 requires explicit call lowering": "506,512,558",
+          "intrinsic llvm.experimental.constrained.fpext.f128.f64 requires explicit call lowering": "360,503,511,548,974",
+          "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering": "350,397-398,403,419,421,433,437,504,514,538-539,549,555-556",
+          "intrinsic llvm.experimental.constrained.fptosi.i64.f128 requires explicit call lowering": "479,500",
+          "intrinsic llvm.experimental.constrained.fptrunc.f32.f128 requires explicit call lowering": "410-411,973,1005,1007",
+          "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering": "408,544",
+          "intrinsic llvm.experimental.constrained.fptrunc.f64.f128 requires explicit call lowering": "395,401,423,427,438,441,477,483,486,491,498,518,545,553,557",
+          "intrinsic llvm.experimental.constrained.fsub.f128 requires explicit call lowering": "340,424,525,541,546,554",
+          "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering": "331,339,502",
+          "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering": "330,338,348,358,501,740",
+          "intrinsic llvm.experimental.constrained.sitofp.f128.i32 requires explicit call lowering": "174,396,402,415,448,454,460,463,524",
+          "intrinsic llvm.experimental.constrained.sitofp.f128.i64 requires explicit call lowering": "478,499",
+          "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering": "392,394,409,426,440,461-462,465,467,469,476,485,489,496,552",
+          "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering": "211,349,391,393,425,439,464,466,468,480,484,487,551",
+          "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering": "1248",
+          "intrinsic llvm.is.fpclass.f32 requires explicit call lowering": "333,447,482,494,523,528",
+          "intrinsic llvm.is.fpclass.f64 requires explicit call lowering": "332,446,481,493,522,527",
+          "intrinsic llvm.stacksave.p0 requires explicit call lowering": "702,751-753,756",
+          "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering": "291,1061",
+          "intrinsic llvm.vector.reduce.or.v16i32 requires explicit call lowering": "88",
+          "intrinsic llvm.vector.reduce.or.v4i32 requires explicit call lowering": "83",
+          "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": "84,86-87,133,135,177,198,306,334,341-344,352-354,418,442,470-473,475,505,507,513,519-521,529-531,536-537,583,585-586,597,646,685,687,692,707,726,760,784-785,787,790,800,805,808-810,883-884,889,894,903,905,914,981-982,988,994-996,1020,1054,1080-1082,1091,1197,1236",
+          "unsupported attribute kind 97 at index 1": "8-75",
+          "unsupported metadata kind 47": "5-7,80,130-131,139-140,151-152,160-161,163-164,183-184,187-194,201,225-227,229-235,238,241-251,253-255,257-267,269-271,273-279,281-282,284-285,293,315,318-319,361-390,562-564,574-578,581,589,591-594,596,598-604,606-609,611,613-614,617,620,642-643,662,667-668,675,677,686,690,713-714,716-717,749,755,757,759,789,791-792,795,798,815-817,821-823,825,839,841,846,852-854,856,861-862,865-866,868-870,872,874-875,877,879,881-882,895,904,907,912,917,923,925,937,939,941,943,949-950,965-967,1003,1014,1098,1101-1103,1106,1122,1124,1138,1140,1144,1146-1147,1149-1150,1156-1157,1163,1167-1168,1172,1174-1176,1179,1181,1183,1187-1191,1202-1203,1205,1208-1210,1216-1218,1221,1226,1231-1232,1241-1243,1245,1262-1267,1272-1273,1275-1276,1279-1285,1288,1290-1293,1297-1307,1310-1311,1318-1319,1321-1322,1326,1332,1334,1336-1338,1341,1345-1346",
+          "unsupported module assembly; assignment requires two ordinary symbols": "0,3-4",
+          "vector div/rem requires nontrapping poison-lane realization": "1234"
+        },
+        "UNSUPPORTED_ASSEMBLY": {
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments": "1-2,166,196-197,750,811-814,1107-1110",
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments | assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING: requires one source, -c, one separate non-stdout -o and exactly -save-temps=obj; other naming profiles are unsupported; no separate -E action is run": "1009-1010"
+        },
+        "reader_REFUSED": {
+          "__do_orphaned_stdio_locks: inline assembly at block 1, instruction 2 requires an SSA result in this inventory": "917",
+          "__pthread_rwlock_timedrdlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1187",
+          "__pthread_rwlock_timedwrlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1188",
+          "__wait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1106",
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "5",
+          "explicit_bzero: inline assembly at block 0, instruction 1 requires an SSA result in this inventory": "1014",
+          "independent vector bitcast requires floating source": "688",
+          "independent vector lane type outside permitted transport site": "573",
+          "pthread_cancel: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": "1144",
+          "pthread_mutexattr_setprotocol: inline assembly at block 3, instruction 6 requires an SSA result in this inventory": "1179",
+          "pthread_mutexattr_setrobust: inline assembly at block 3, instruction 7 requires an SSA result in this inventory": "1181",
+          "pthread_spin_unlock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "1210",
+          "sem_timedwait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1217",
+          "timer_create: inline assembly at block 8, instruction 3 requires an SSA result in this inventory": "1262",
+          "timer_delete: inline assembly at block 1, instruction 5 requires an SSA result in this inventory": "1263",
+          "unsupported raw syscall attribute source witness": "4,6,318-319,361-390,562-564,823,875,895,907,923,925,941,943,1003,1102,1122,1124,1138,1140,1146-1147,1149-1150,1156-1157,1168,1172,1174-1176,1183,1189-1191,1208-1209,1216,1218,1231",
+          "unsupported x86 rotate target or ABI": "140,201,293,1243",
+          "vector call requires a separately supported source operation inventory": "82-83,88,174,349,734,972"
+        }
+      },
+      "default": {
+        "IMPORT_REFUSED": {
+          "unsupported metadata kind 47": "90,141-142,149-150,237,286,296,298,304-305,307,309-311,621,629,632,634-635,639,669,758,783,899,902,909-910,919,969,1083,1105,1164,1166,1196,1198-1199,1204,1230,1258,1270"
+        }
+      },
+      "tls": {
+        "IMPORT_REFUSED": {
+          "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": "296,305,635,1083,1258,1270"
+        }
+      }
+    },
+    "armv7": {
+      "both": {
+        "IMPORT_REFUSED": {
+          "ocorec: unsupported target `armv7-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none": "0,3-166,168-197,200,202-753,755-814,819-1012,1016-1112,1114,1119-1420"
+        },
+        "UNSUPPORTED_ASSEMBLY": {
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -marm": "1-2,198,754,817-818,1013-1014,1113,1115-1118",
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -marm | assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING: requires one source, -c, one separate non-stdout -o and exactly -save-temps=obj; other naming profiles are unsupported; no separate -E action is run": "167,199,201,815-816,1015"
+        },
+        "direct_import": {
+          "unsupported module flag min_enum_size": "0,3-166,168-197,200,202-753,755-814,819-1012,1016-1112,1114,1119-1420"
+        },
+        "reader_REFUSED": {
+          "__aio_suspend_time64: inline assembly at block 15, instruction 0 requires an SSA result in this inventory": "6",
+          "__asctime_r: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": "1247",
+          "__init_libc: inline assembly at block 16, instruction 0 requires an SSA result in this inventory": "140",
+          "__libc_free: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": "322",
+          "__libc_realloc: inline assembly at block 5, instruction 0 requires an SSA result in this inventory": "325",
+          "__libc_sigaction: inline assembly at block 3, instruction 5 requires an SSA result in this inventory": "827",
+          "__lock: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": "1108",
+          "__malloc_donate: inline assembly at block 3, instruction 0 requires an SSA result in this inventory": "321",
+          "__pthread_detach: inline assembly at block 0, instruction 2 requires an SSA result in this inventory": "1165",
+          "__pthread_mutex_lock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": "1180",
+          "__pthread_mutex_timedlock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": "1182",
+          "__pthread_once_full: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": "1191",
+          "__pthread_rwlock_timedrdlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1195",
+          "__pthread_rwlock_timedwrlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1196",
+          "__pthread_rwlock_tryrdlock: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": "1197",
+          "__pthread_rwlock_trywrlock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "1198",
+          "__pthread_rwlock_unlock: inline assembly at block 1, instruction 8 requires an SSA result in this inventory": "1199",
+          "__pthread_timedjoin_np: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": "1173",
+          "__sem_timedwait_time64: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1225",
+          "__vm_lock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "1239",
+          "__wait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1112",
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "5",
+          "aligned_alloc: inline assembly at block 8, instruction 0 requires an SSA result in this inventory": "320",
+          "bindtextdomain: inline assembly at block 15, instruction 19 requires an SSA result in this inventory": "297",
+          "cgt_init: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": "1251",
+          "constant ptrtoint inventory requires integral little-endian AS0 64-bit pointers": "139,142,158,202,300,563,761,819",
+          "explicit_bzero: inline assembly at block 0, instruction 1 requires an SSA result in this inventory": "1019",
+          "malloc_usable_size: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": "324",
+          "mtx_lock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": "1130",
+          "mtx_trylock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": "1132",
+          "pthread_barrier_destroy: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": "1146",
+          "pthread_barrier_wait: inline assembly at block 5, instruction 0 requires an SSA result in this inventory": "1148",
+          "pthread_cond_broadcast: inline assembly at block 3, instruction 1 requires an SSA result in this inventory": "1154",
+          "pthread_cond_destroy: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": "1155",
+          "pthread_cond_signal: inline assembly at block 3, instruction 1 requires an SSA result in this inventory": "1157",
+          "pthread_mutexattr_setprotocol: inline assembly at block 3, instruction 5 requires an SSA result in this inventory": "1187",
+          "pthread_mutexattr_setrobust: inline assembly at block 3, instruction 6 requires an SSA result in this inventory": "1189",
+          "pthread_spin_lock: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": "1216",
+          "pthread_spin_trylock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "1217",
+          "pthread_spin_unlock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "1218",
+          "sem_post: inline assembly at block 2, instruction 6 requires an SSA result in this inventory": "1224",
+          "sem_trywait: inline assembly at block 1, instruction 2 requires an SSA result in this inventory": "1226",
+          "source raw-syscall ConstantRange is not its original i64 slot": "130,161-162,185,189-190,194,248,566-567,606,608,613,617,646,679,681,694,720,858,860,878,908,916,1171,1175,1210-1211,1240,1297,1319,1326-1327",
+          "timer_create: inline assembly at block 8, instruction 3 requires an SSA result in this inventory": "1270",
+          "timer_delete: inline assembly at block 1, instruction 5 requires an SSA result in this inventory": "1271",
+          "unsupported raw syscall attribute source witness": "4,90,141,149-150,152,205,241,246,290,302,308-309,311,313-315,323,371-373,375-376,568,625,633,636,638-639,643,673,753,762,787,825,879,899,903,906,911,913-914,921,923,927,929,945,947,973,1007,1089,1111,1152,1158,1164,1172,1174,1176,1183-1184,1204,1206-1207,1212,1229,1238,1266,1278"
+        }
+      }
+    },
+    "i686": {
+      "both": {
+        "IMPORT_REFUSED": {
+          "ocorec: unsupported target `i686-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none": "0-1,4-170,172-173,175-201,205-413,434-436,440-442,448-450,463-468,472-474,481-483,487-759,761-812,815-816,819-1014,1018-1116,1122-1414"
+        },
+        "UNSUPPORTED_ASSEMBLY": {
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments": "2-3,171,174,202,204,414-433,437-439,443-447,451-462,469-471,475-480,484-486,760,813-814,817-818,1015-1017,1117-1121",
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments | assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING: requires one source, -c, one separate non-stdout -o and exactly -save-temps=obj; other naming profiles are unsupported; no separate -E action is run": "203"
+        },
+        "direct_import": {
+          "unsupported module flag NumRegisterParameters": "0-1,4-170,172-173,175-201,205-413,434-436,440-442,448-450,463-468,472-474,481-483,487-759,761-812,815-816,819-1014,1018-1116,1122-1414"
+        },
+        "reader_REFUSED": {
+          "__asctime_r: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": "1241",
+          "__init_libc: inline assembly at block 16, instruction 0 requires an SSA result in this inventory": "140",
+          "__libc_free: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": "319",
+          "__libc_realloc: inline assembly at block 5, instruction 0 requires an SSA result in this inventory": "322",
+          "__malloc_donate: inline assembly at block 3, instruction 0 requires an SSA result in this inventory": "318",
+          "__pthread_rwlock_timedrdlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1190",
+          "__pthread_rwlock_timedwrlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1191",
+          "__pthread_timedjoin_np: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": "1168",
+          "__sem_timedwait_time64: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1220",
+          "__wait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1108",
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "5",
+          "aligned_alloc: inline assembly at block 8, instruction 0 requires an SSA result in this inventory": "317",
+          "constant ptrtoint inventory requires integral little-endian AS0 64-bit pointers": "139,142,157,196,297,561,758,815",
+          "explicit_bzero: inline assembly at block 0, instruction 1 requires an SSA result in this inventory": "1014",
+          "malloc_usable_size: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": "321",
+          "source raw-syscall ConstantRange is not its original i64 slot": "130,160-161,183,187-188,192,245,320,564-565,604-606,611,615,644,677,679,692,718,856,858,876,906,914,1166,1170,1205-1206,1234,1291,1313,1320-1321",
+          "typed ABI storage: byval requires ordinary x86-64 Linux fixed C ABI": "7-75,787,843",
+          "unsupported raw syscall attribute source witness": "6,90,141,149-150,152,199,238,243,287,294,299,305-306,308,310-312,401,434-436,440-442,448-450,463-468,472-474,481-483,566,623,631,634,636-637,641,671,751,759,785,823,825,877,897,901,904,909,911-912,919,921,925,927,943,945,971,1005,1085,1104,1107,1125,1127,1141,1143,1147,1149-1150,1152-1153,1159-1160,1167,1169,1171,1175,1177-1179,1182,1184,1186,1192-1194,1199,1201-1202,1207,1211-1213,1219,1221,1224,1232-1233,1245,1260,1264-1265,1272",
+          "unsupported source x86 frame stack pointer transfer": "4"
+        }
+      }
+    },
+    "riscv64": {
+      "both": {
+        "IMPORT_REFUSED": {
+          "alias and target require the exact same value type, not merely the same opaque pointer type": "157,1208",
+          "dynamic alloca is unsupported": "1290",
+          "intrinsic llvm.copysign.f64 requires explicit call lowering": "542",
+          "intrinsic llvm.cttz.i32 requires explicit call lowering": "322,563",
+          "intrinsic llvm.cttz.i64 requires explicit call lowering": "564-565,1004",
+          "intrinsic llvm.experimental.constrained.fadd.f128 requires explicit call lowering": "377,385,493,525",
+          "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering": "371,376,378,384,387,391,393,420,432,492,499,524,558",
+          "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering": "370,375,383,399,403,431,491,523",
+          "intrinsic llvm.experimental.constrained.fcmp.f128 requires explicit call lowering": "402,430,973",
+          "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering": "401,429",
+          "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering": "400,428",
+          "intrinsic llvm.experimental.constrained.fcmps.f128 requires explicit call lowering": "416,423-424",
+          "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering": "415",
+          "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering": "414",
+          "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering": "338,426,539,541,549",
+          "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering": "337,425",
+          "intrinsic llvm.experimental.constrained.fmul.f128 requires explicit call lowering": "33,54,330,358,406,472,533",
+          "intrinsic llvm.experimental.constrained.fmuladd.f128 requires explicit call lowering": "336,348,352,422",
+          "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering": "328-329,356-357,360,447",
+          "intrinsic llvm.experimental.constrained.fpext.f128.f32 requires explicit call lowering": "57,487,495,559",
+          "intrinsic llvm.experimental.constrained.fpext.f128.f64 requires explicit call lowering": "27,361,484,494,547,975",
+          "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering": "351,368-369,374,390,392,404,408,485,497,537-538,548,554-555,557",
+          "intrinsic llvm.experimental.constrained.fptosi.i64.f128 requires explicit call lowering": "456,481",
+          "intrinsic llvm.experimental.constrained.fptosi.i64.f32 requires explicit call lowering": "452,455,477,480",
+          "intrinsic llvm.experimental.constrained.fptosi.i64.f64 requires explicit call lowering": "451,454,476,479",
+          "intrinsic llvm.experimental.constrained.fptrunc.f32.f128 requires explicit call lowering": "381-382,974,1006,1008",
+          "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering": "379,543",
+          "intrinsic llvm.experimental.constrained.fptrunc.f64.f128 requires explicit call lowering": "38,42,65,69,74,366,372,394,398,409,412,450,460,463,468,475,501,544,552,556",
+          "intrinsic llvm.experimental.constrained.fsub.f128 requires explicit call lowering": "18,341,395,510,540,545,553",
+          "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering": "9,14,23,29,41,53,332,340,483,509",
+          "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering": "8,13,22,28,40,52,331,339,349,359,482,508,741",
+          "intrinsic llvm.experimental.constrained.sitofp.f128.i32 requires explicit call lowering": "175,367,373,388,421,427,433,436,507",
+          "intrinsic llvm.experimental.constrained.sitofp.f128.i64 requires explicit call lowering": "453,478",
+          "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering": "37,64,68,73,363,365,380,397,411,434-435,438,440,442,449,462,466,473,551",
+          "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering": "36,63,67,72,212,350,362,364,386,396,410,419,437,439,441,457,461,464,550",
+          "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering": "1249",
+          "intrinsic llvm.is.fpclass.f32 requires explicit call lowering": "56,334,418,459,471,506,527",
+          "intrinsic llvm.is.fpclass.f64 requires explicit call lowering": "55,333,417,458,470,505,526",
+          "intrinsic llvm.scmp.i32.i32 requires explicit call lowering": "1062",
+          "intrinsic llvm.stacksave.p0 requires explicit call lowering": "703,751-753,756",
+          "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering": "292",
+          "returned requires a supported scalar fixed parameter/call argument with enum payload zero": "43-44,58-59",
+          "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": "10-12,15-17,19-21,24-26,30-32,34-35,39,45-51,60-62,66,70-71,75,307,335,342-345,353-355,389,413,443-446,448,486,488-490,496,502-504,528-530,535-536,989,995-997",
+          "unsupported metadata kind 47": "5-7,80,130-131,139-140,151-152,160-161,163-164,184-185,188-195,200,225-228,230-236,239,242-252,254-256,258-268,270-272,274-280,282-283,285-286,294,316,319-320,511-522,575-579,582,590,592-595,597,599-605,607-610,612,614-615,618,621,643-644,663,668-669,676,678,687,691,714-715,717-718,750,755,757,759,790,792-793,796,799,814-816,820,823-824,826,840,842,847,853-855,857,862-863,866-867,869-871,873,875-876,878,880,882-883,896,905,908,913,918,924,926,938,940,942,944,950-951,966-968,1013,1099,1102-1104,1107,1119,1121,1135,1137,1141,1143-1144,1146-1147,1153-1154,1160,1164-1165,1169,1171-1173,1176,1178,1180,1184-1188,1199-1200,1202,1205-1207,1217-1219,1222,1227,1232-1233,1242-1244,1246,1263-1268,1273-1274,1276-1277,1280-1286,1289,1291-1294,1298-1308,1311-1312,1319-1320,1322-1323,1327,1333,1335,1337-1339,1342,1346-1347",
+          "unsupported module assembly; assignment requires two ordinary symbols": "0-1,4"
+        },
+        "UNSUPPORTED_ASSEMBLY": {
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments": "203-204,779,821-822,1209-1212",
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments | assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING: requires one source, -c, one separate non-stdout -o and exactly -save-temps=obj; other naming profiles are unsupported; no separate -E action is run": "172,812-813"
+        },
+        "reader_REFUSED": {
+          "__do_orphaned_stdio_locks: inline assembly at block 1, instruction 2 requires an SSA result in this inventory": "918",
+          "__pthread_rwlock_timedrdlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1184",
+          "__pthread_rwlock_timedwrlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1185",
+          "__wait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1107",
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "5",
+          "explicit_bzero: inline assembly at block 0, instruction 1 requires an SSA result in this inventory": "1013",
+          "pthread_cancel: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": "1141",
+          "pthread_mutexattr_setprotocol: inline assembly at block 3, instruction 6 requires an SSA result in this inventory": "1176",
+          "pthread_mutexattr_setrobust: inline assembly at block 3, instruction 7 requires an SSA result in this inventory": "1178",
+          "pthread_spin_unlock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "1207",
+          "sem_timedwait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1218",
+          "timer_create: inline assembly at block 8, instruction 3 requires an SSA result in this inventory": "1263",
+          "timer_delete: inline assembly at block 1, instruction 5 requires an SSA result in this inventory": "1264",
+          "unexpected x86 register attachment": "1171",
+          "unsupported raw syscall attribute source witness": "4,6,200,225,294,319-320,511-522,824,876,896,908,924,926,942,944,1103,1119,1121,1135,1137,1143-1144,1146-1147,1153-1154,1165,1169,1172-1173,1180,1186,1188,1205,1217,1219,1232",
+          "unsupported x86 rotate target or ABI": "140"
+        }
+      },
+      "default": {
+        "IMPORT_REFUSED": {
+          "unsupported metadata kind 47": "90,141-142,149-150,238,287,297,299,305-306,308,310-312,622,630,633,635-636,640,670,758,784,900,903,910-911,920,970,1084,1106,1161,1163,1193,1195-1196,1201,1231,1259,1271"
+        }
+      },
+      "tls": {
+        "IMPORT_REFUSED": {
+          "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": "306"
+        }
+      }
+    },
+    "x86_64": {
+      "both": {
+        "IMPORT_REFUSED": {
+          "alias and target require the exact same value type, not merely the same opaque pointer type": "157,1207",
+          "byval requires x86-64 Linux SysV C, scalar or void result and no sret or intrinsic": "17-18,26-27,32-33,38-39,42,48,51,54,57,65-66,69,74-75",
+          "dynamic alloca is unsupported": "1289",
+          "fixed vectors require lane-wise integer casts or exact floating bit transport": "688",
+          "fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64": "9,11,14,16,20,23,25,29,31,35,37,41,44,47,50,53,56,59,62,64,68,71,73,303,347-348,573",
+          "intrinsic llvm.bswap.v4i32 requires explicit call lowering": "82,734",
+          "intrinsic llvm.copysign.f32 requires explicit call lowering": "383",
+          "intrinsic llvm.copysign.f64 requires explicit call lowering": "382,510",
+          "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering": "368,372-373,378,381,386,388,411,425,475,482,492,525",
+          "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering": "367,371,377,394,398,424,474,491",
+          "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering": "396,422",
+          "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering": "395,421",
+          "intrinsic llvm.experimental.constrained.fcmp.f80 requires explicit call lowering": "972",
+          "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering": "406,414,417",
+          "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering": "405,413,416",
+          "intrinsic llvm.experimental.constrained.fcmps.f80 requires explicit call lowering": "407,415,418",
+          "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering": "336,420,507,509,516",
+          "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering": "335,419",
+          "intrinsic llvm.experimental.constrained.fmul.f80 requires explicit call lowering": "329,356,459",
+          "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering": "327-328,354-355,358,440,539",
+          "intrinsic llvm.experimental.constrained.fmuladd.f80 requires explicit call lowering": "346,412",
+          "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering": "349,365-366,370,385,387,399,402,468,480,505-506,515,521-522,524,540",
+          "intrinsic llvm.experimental.constrained.fpext.f80.f32 requires explicit call lowering": "470,478,523",
+          "intrinsic llvm.experimental.constrained.fpext.f80.f64 requires explicit call lowering": "359,477,974",
+          "intrinsic llvm.experimental.constrained.fptosi.i64.f32 requires explicit call lowering": "445,463",
+          "intrinsic llvm.experimental.constrained.fptosi.i64.f64 requires explicit call lowering": "444,462",
+          "intrinsic llvm.experimental.constrained.fptosi.i64.f80 requires explicit call lowering": "446,464",
+          "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering": "374,511",
+          "intrinsic llvm.experimental.constrained.fptrunc.f32.f80 requires explicit call lowering": "973,1005,1007",
+          "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering": "331,338,466,490",
+          "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering": "8,13,22,28,40,52,330,337,357,465,489,740",
+          "intrinsic llvm.experimental.constrained.fsub.f80 requires explicit call lowering": "339",
+          "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering": "361,363,375,392,404,427-428,431,433,435,442,451,454,460,518",
+          "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering": "36,63,67,72,211,360,362,380,391,403,410,430,432,434,447,450,452,517",
+          "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering": "1248",
+          "intrinsic llvm.experimental.constrained.sitofp.f80.i32 requires explicit call lowering": "174,484",
+          "intrinsic llvm.is.fpclass.f32 requires explicit call lowering": "333,409,449,458,488,495",
+          "intrinsic llvm.is.fpclass.f64 requires explicit call lowering": "55,332,408,448,457,487,494",
+          "intrinsic llvm.scmp.i32.i32 requires explicit call lowering": "1058",
+          "intrinsic llvm.stacksave.p0 requires explicit call lowering": "702,750-752,755",
+          "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering": "291",
+          "intrinsic llvm.vector.reduce.or.v4i32 requires explicit call lowering": "88",
+          "returned requires a supported scalar fixed parameter/call argument with enum payload zero": "43,58",
+          "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": "10,12,15,19,21,24,30,34,46,49,61,70,84,86,177,306,340-343,351-352,436-439,441,469,471-473,479,485-486,496-498,503-504,585-586,597,646,685,726,784-785,787,790,808-809,903,988,994-996,1077-1079,1091,1104,1236",
+          "unsupported integer width i80": "334,350,353,364,369,376,379,384,389-390,393,397,423,426,429,443,467,476,493,501,508,512-513,519-520,553",
+          "unsupported metadata kind 47": "5-7,80,130-131,139-140,142,151-152,160-161,163-164,183-184,187-194,199,222,225-227,229-235,238-251,253-255,257-267,269-271,273-279,281-282,284-285,293,315-321,535-537,541-544,549-552,554-557,562-564,574-578,581,589,591-594,596,598-604,606-609,611,613-614,617,620,642-643,662,667-668,675,677,686,690,713-714,716-717,749,754,756,758,789,791-792,795,798,813-815,819-821,823,837,839,844,852-854,856,861-862,865-866,868-870,872,874-875,877,879,881-882,895,904,907,912,917,923,925,937,939,941,943,949-950,965-967,1003,1012,1098,1101-1103,1106,1118,1120,1134,1136,1140,1142-1143,1145-1146,1152-1153,1159,1161,1163-1164,1168,1170-1172,1175,1177,1179,1183-1187,1198-1199,1201,1204-1206,1212-1214,1217,1222,1227,1232,1239,1241-1243,1245,1262-1267,1272-1273,1275-1276,1279-1285,1288,1290-1293,1297-1307,1310-1311,1318-1319,1321-1322,1326,1332,1334,1336-1338,1341,1345-1346",
+          "unsupported module assembly; assignment requires two ordinary symbols": "0-2"
+        },
+        "UNSUPPORTED_ASSEMBLY": {
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments": "3-4,171,202-203,526-534,538,545-548,558,782,811-812,849-850,1080-1082,1228-1231"
+        },
+        "reader_REFUSED": {
+          "__asctime_r: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": "1239",
+          "__init_libc: inline assembly at block 16, instruction 0 requires an SSA result in this inventory": "140",
+          "__libc_free: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": "318",
+          "__libc_malloc_impl: inline assembly at block 37, instruction 0 requires an SSA result in this inventory": "319",
+          "__libc_realloc: inline assembly at block 5, instruction 0 requires an SSA result in this inventory": "321",
+          "__malloc_donate: inline assembly at block 3, instruction 0 requires an SSA result in this inventory": "317",
+          "__pthread_rwlock_timedrdlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1183",
+          "__pthread_rwlock_timedwrlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1184",
+          "__pthread_timedjoin_np: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": "1161",
+          "__stack_chk_fail: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "142",
+          "__wait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1106",
+          "abort: inline assembly at block 0, instruction 17 requires an SSA result in this inventory": "152",
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": "5",
+          "aligned_alloc: inline assembly at block 8, instruction 0 requires an SSA result in this inventory": "316",
+          "explicit_bzero: inline assembly at block 0, instruction 1 requires an SSA result in this inventory": "1012",
+          "independent vector bitcast requires floating source": "688",
+          "independent vector lane type outside permitted transport site": "9,11,14,16,20,23,25,29,31,35,37,41,44,50,53,59,62,64,68,71,73,303,347,573",
+          "malloc_usable_size: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": "320",
+          "sem_timedwait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": "1213",
+          "static_init_tls: inline assembly at block 23, instruction 0 requires an SSA result in this inventory": "139",
+          "strict FP byval requires integer-only values or an x87 pair projection": "12,21",
+          "typed ABI storage: byval requires ordinary x86-64 Linux fixed C ABI": "17-18,26-27,32-33,38-39,42,48,51,54,57,65-66,69,74-75",
+          "unsupported raw syscall attribute source witness": "6,535-537,539,541-544,549-557,562-564,821,875,895,907,917,923,925,941,943,1003,1102,1118,1120,1134,1136,1140,1142-1143,1145-1146,1152-1153,1164,1168,1170-1172,1175,1177,1179,1185-1187,1204-1206,1212,1214,1227,1262-1263",
+          "unsupported source x86 frame stack pointer transfer": "2",
+          "unsupported x86 rotate target or ABI": "199,293,792,1243",
+          "vector call requires a separately supported source operation inventory": "47,56,82,88,174,348,734,972"
+        }
+      },
+      "default": {
+        "IMPORT_REFUSED": {
+          "unsupported metadata kind 47": "90,141,149-150,237,286,296,298,304-305,307,309-311,621,629,632,634-635,639,669,757,783,899,902,909-910,919,969,1083,1105,1160,1162,1192,1194-1195,1200,1226,1258,1270"
+        }
+      },
+      "tls": {
+        "IMPORT_REFUSED": {
+          "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": "296,305,635,1258,1270",
+          "x87_byval_projection_v1: expected one strict x86-64 SysV component load and return": "45,60"
+        },
+        "INVENTORY_REFUSED": {
+          "unexpected byval target profile": "905"
+        }
+      }
+    }
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "system": "Linux"
+  },
+  "hosted_comparison_sha256": "ed3c16765301d62e9610ce0d87163f8ee5651f3d717918cb0775662a4ab7b110",
+  "interpretation": "Each comparison_to_prior pairs one profile with its own earlier full ledger. Every Reader outcome and original assembly refusal matched. Existing import failures retained identical stderr except the three newly verified entries. All prior emitted MIR, receipts, objects and source comparisons matched byte for byte.",
+  "linked": false,
+  "native_execution_qualified": false,
+  "oracle_observation": "Before running the other variants, the first x86-64 original run contradicted the assumption that every valid UTF-8 pattern preserves the initial errno 4711. Its unmodified stdout became the exact comparison reference. Every rerun matched, including the 175 EILSEQ values.",
+  "paired_totals": {
+    "default_only": 3,
+    "refused_in_both": 4593,
+    "tls_only": 110,
+    "unsupported_assembly": 151,
+    "verified_identical_object_and_proof": 2030
+  },
+  "prior_scope": "Source comparison failures count as refusals even when the verifier and ELF checks pass. The comparison retains the previous source proof or exact diagnostic for every previously emitted module.",
+  "provider_resolution_complete": false,
+  "published_sources": "7137d8a46467db1f7bb3b2636ecc9ea6be8eafe5",
+  "reproduction": "tools/ocore-runtime/libc/reimport/README.md#recheck-internal-thread-readers",
+  "review": "The independent review of the audit accepted all three original fnmatch modules and rejected 72 changes to their helpers, direct calls and address uses. Both pilots also passed all 13 tests. The separate semantic review records the original-source controls, initial verifier gap, correction and rerun.",
+  "runtime_accepted": false,
+  "schema": "ostadix.musl-reimport-fastcc-thread-reader/v1",
+  "scope": "Two separate full diagnostics over the original 6887 production entries in five pinned static musl builds. The prior comparisons use the same source, role, ABI and frontend records. Both new profiles use the same compiler and Reader.",
+  "semantic_review_sha256": "3238b2706887a64c378bb8e4dc73b3d820c33956331b97291e94975859517dfe",
+  "semantics": "The three new object digests match the separately tested fnmatch objects. That hosted comparison used original musl dependencies. These full replays stop at object emission.",
+  "source": "https://git.musl-libc.org/git/musl",
+  "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "storage": "Exact commands, stdout, stderr, ledgers, objects, receipts and source comparison reports are retained separately. Digests cover the original runs, including all failures.",
+  "target_program_executed": false,
+  "tls": {
+    "comparison": "--compare-default",
+    "comparison_to_prior": {
+      "required_platform_interfaces": 110,
+      "same_assembly_refusal": 151,
+      "same_c_input": 6736,
+      "same_direct_import_stderr": 2745,
+      "same_import_stderr": 4595,
+      "same_module": 2138,
+      "same_object_artifact": 2138,
+      "same_preservation": 2138,
+      "same_reader": 6736,
+      "same_receipt": 2138,
+      "thread_read_sites": 117,
+      "units": 6887
+    },
+    "counts": {
+      "IMPORT_REFUSED": 4595,
+      "INVENTORY_REFUSED": 1,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2140,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2141,
+      "import_exit_1": 1850,
+      "import_exit_2": 2745,
+      "object_exit_0": 2141,
+      "preservation_MATCH": 2140,
+      "preservation_REFUSED": 1,
+      "reader_RECORDED": 6044,
+      "reader_REFUSED": 692,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2141
+    },
+    "display_sha256": "5f24d7a5f59eac3620cced73b89e57d2cca0269c9bb5cc4f5dd18d465c123d55",
+    "exit_code": 1,
+    "independent_configure_records": 272,
+    "inputs_sha256": "00635c03d33703f1242533e606aeb6ef62181f8a821860715e6a45d9878334cb",
+    "jobs": 1,
+    "log_sha256": "447237f1ebdd718a4a77ca1c050ef38e43c7f1b712861169202247d6011ca24e",
+    "options": [
+      "--tls-profile",
+      "linux-elf-static-nonpreemptive-v1"
+    ],
+    "pilot": {
+      "audit_sha256": "96d59c68c9f4be8d16a0539f4ba7b3e17f4ceea467d9f174de204a25a82f77f2",
+      "controls": 13,
+      "log_sha256": "fe2a60b7f95be68ed2fa99a8eea1cab7d9425bab4fa8c56f6fac61899994db18",
+      "report_sha256": "b906b58720935639baff15886720481f975c3d7b7aaf88639dccfbab8e9fd61b",
+      "units": 30
+    },
+    "postcheck_log_sha256": "9e343475ade832f752b9c4f63b45214335f14206d7af6540c944e55001069995",
+    "postcheck_sha256": "a6d374f0a00123c5fbd0cffcd2d86f392e3c29c67da89835834472931507cbc7",
+    "prior_record_sha256": "7a734527c56dd25fb6feb98169ba02ac0e0ff16c0e35dbc0949bac094c2e2675",
+    "prior_report_sha256": "5aa0ba10102766c09d190c216e06d706826d4f416059adcc759d08df47d98cf5",
+    "raw_report_sha256": "61abc29acf4f766301502fa34f62b6dca2c2a29f7cde64b3050e56ad05ace969",
+    "status": "RED",
+    "targets": {
+      "aarch64": {
+        "comparison_to_default": {
+          "refused_in_both": 645,
+          "tls_only": 35,
+          "unsupported_assembly": 16,
+          "verified_identical_object_and_proof": 654
+        },
+        "comparison_to_prior": {
+          "required_platform_interfaces": 35,
+          "same_assembly_refusal": 16,
+          "same_c_input": 1334,
+          "same_import_stderr": 645,
+          "same_module": 688,
+          "same_object_artifact": 688,
+          "same_preservation": 688,
+          "same_reader": 1334,
+          "same_receipt": 688,
+          "thread_read_sites": 37,
+          "units": 1350
+        },
+        "configure_units": 53,
+        "counts": {
+          "IMPORT_REFUSED": 645,
+          "UNSUPPORTED_ASSEMBLY": 16,
+          "VERIFIED": 689,
+          "import_exit_0": 689,
+          "import_exit_1": 645,
+          "object_exit_0": 689,
+          "preservation_MATCH": 689,
+          "reader_RECORDED": 1237,
+          "reader_REFUSED": 97,
+          "verification_exit_0": 689
+        },
+        "newly_verified": {
+          "after": "VERIFIED",
+          "before": "IMPORT_REFUSED",
+          "entry": "native-source-0783",
+          "ir_sha256": "726874205acecbbfc0fe65f0fa07ed42201cbfcd14b1b282d00c5fe335fbe609",
+          "module_sha256": "7a3491d9fdbd4e321349de7a19860ad9c36c53f3a25a94a1f642f66b3ef53d9e",
+          "new_refusal": null,
+          "object_artifact_sha256": "384d9657641469d9bf47a927b90ff54d577d93a6550f78921a9239017d6abebb",
+          "old_refusal": "unsupported Linux inline thread read target, signature or assembly",
+          "provider_obligation": {
+            "architecture": "aarch64",
+            "execution_environment": "linux_compatible_user_process_v1",
+            "location": "tpidr_el0",
+            "privilege": "user_mode_only",
+            "provider_qualified": false,
+            "readable_self_word_bytes": 0,
+            "schema": "ocore.linux-thread-reads/v1",
+            "sites": [
+              {
+                "result": 87,
+                "site": {
+                  "block": 28,
+                  "function": "fnmatch_internal",
+                  "source_instruction": 0
+                }
+              }
+            ],
+            "stable_thread_pointer_required": true,
+            "tls_profile": "linux_elf_static_nonpreemptive_v1"
+          },
+          "receipt_sha256": "26e3f588903ed9a3c8a9ca5f2bf8019fa0c6ac5665481a7626c64df6858be96c",
+          "source": "src/regex/fnmatch.c",
+          "source_sha256": "b6b0d4f973210b3c825100a3dd684a3147a588e7e61835919096b432334761fe"
+        },
+        "object_outcomes": {
+          "ELF_CHECKED": 689,
+          "NOT_ATTEMPTED": 661
+        },
+        "original_abi_sites_sha256": "f861ddf04a8323af28023f2da2db1822523f35c5a0656ded1e65347cddd6f24a",
+        "original_capture_sha256": "7a01ced94f4395863d86614ace9fbc2dd2929ade4a7f78d4e96ec41dddd8c631",
+        "original_inventory_sha256": "a6fd6d86026180640738baf5b999393b17e52240d267919463bd4b129cded762",
+        "prior_results_sha256": "5de2303a83364ddcbfd75e65a2b41ea69f59da07cf07222d82c80660226c382d",
+        "results_sha256": "854528532cb350bef25d1c056be04b2e9b6d7167764b3b45cdfe5e0da5f3673d",
+        "target": "aarch64-unknown-linux-musl",
+        "thread_read_modules": 35,
+        "thread_read_sites": 37
+      },
+      "armv7": {
+        "comparison_to_default": {
+          "refused_in_both": 1402,
+          "unsupported_assembly": 19
+        },
+        "comparison_to_prior": {
+          "same_assembly_refusal": 19,
+          "same_c_input": 1402,
+          "same_direct_import_stderr": 1402,
+          "same_import_stderr": 1402,
+          "same_reader": 1402,
+          "units": 1421
+        },
+        "configure_units": 55,
+        "counts": {
+          "IMPORT_REFUSED": 1402,
+          "UNSUPPORTED_ASSEMBLY": 19,
+          "direct_import_exit_1": 1402,
+          "import_exit_2": 1402,
+          "reader_RECORDED": 1250,
+          "reader_REFUSED": 152,
+          "unsupported module flag min_enum_size": 1402
+        },
+        "fnmatch_refusal": {
+          "diagnostic": "ocorec: unsupported target `armv7-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none",
+          "entry": "native-source-0787",
+          "input_sha256": "12f956cf7d4d974f4f3aee9298c35cb0b1d29cfbf848c3107fc51094563801ed"
+        },
+        "object_outcomes": {
+          "NOT_ATTEMPTED": 1421
+        },
+        "original_abi_sites_sha256": "95e9acefae3f4f9ecd57d75be69b1e2b4a06d0fa3b6c1a107cf7f973c06e6781",
+        "original_capture_sha256": "7df987971362e43769b1d31ce5463af005da079ec83a70d0f7dec7d546da04e5",
+        "original_inventory_sha256": "c034c36bae589cea917b7636183f31a0489edeb621d22c9755d68d25bf1695da",
+        "prior_results_sha256": "755a9f5aa5ee31d213ebcb2909611e10e3d00c836a16311d99d35df10dddd816",
+        "results_sha256": "d49a0ac6b0ce075f1ba56b2b8f12052455d6a1b981de81a44c99ca544d3bbbc0",
+        "target": "armv7-unknown-linux-musleabihf",
+        "thread_read_modules": 0,
+        "thread_read_sites": 0
+      },
+      "i686": {
+        "comparison_to_default": {
+          "refused_in_both": 1343,
+          "unsupported_assembly": 72
+        },
+        "comparison_to_prior": {
+          "same_assembly_refusal": 72,
+          "same_c_input": 1343,
+          "same_direct_import_stderr": 1343,
+          "same_import_stderr": 1343,
+          "same_reader": 1343,
+          "units": 1415
+        },
+        "configure_units": 54,
+        "counts": {
+          "IMPORT_REFUSED": 1343,
+          "UNSUPPORTED_ASSEMBLY": 72,
+          "direct_import_exit_1": 1343,
+          "import_exit_2": 1343,
+          "reader_RECORDED": 1102,
+          "reader_REFUSED": 241,
+          "unsupported module flag NumRegisterParameters": 1343
+        },
+        "fnmatch_refusal": {
+          "diagnostic": "ocorec: unsupported target `i686-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none",
+          "entry": "native-source-0785",
+          "input_sha256": "fc900153af33117929b9adda21d4be35bd21362cef74d70948966d94cc35b11d"
+        },
+        "object_outcomes": {
+          "NOT_ATTEMPTED": 1415
+        },
+        "original_abi_sites_sha256": "d3f69e0eb253d8b0128d94da4704d17c186fd461665352615ea74a976936a290",
+        "original_capture_sha256": "73de7a3cdb69c3569738b3691bb3567e7d86b91ba8bf91e682e63d20ad436132",
+        "original_inventory_sha256": "d72840567dabbe60bf5a60de98359439d47731ff0a024799a5cbf83c68167196",
+        "prior_results_sha256": "3eb314d4e5fc69a8cec2d484d841efa79b4f9538784f1e003dd13f0e4292fe41",
+        "results_sha256": "9412800bad41bde89ec071266048abd8bc919c573a830afa10448d9b7dd9c159",
+        "target": "i686-unknown-linux-musl",
+        "thread_read_modules": 0,
+        "thread_read_sites": 0
+      },
+      "riscv64": {
+        "comparison_to_default": {
+          "refused_in_both": 590,
+          "tls_only": 40,
+          "unsupported_assembly": 12,
+          "verified_identical_object_and_proof": 709
+        },
+        "comparison_to_prior": {
+          "required_platform_interfaces": 40,
+          "same_assembly_refusal": 12,
+          "same_c_input": 1339,
+          "same_import_stderr": 590,
+          "same_module": 748,
+          "same_object_artifact": 748,
+          "same_preservation": 748,
+          "same_reader": 1339,
+          "same_receipt": 748,
+          "thread_read_sites": 43,
+          "units": 1351
+        },
+        "configure_units": 54,
+        "counts": {
+          "IMPORT_REFUSED": 590,
+          "UNSUPPORTED_ASSEMBLY": 12,
+          "VERIFIED": 749,
+          "import_exit_0": 749,
+          "import_exit_1": 590,
+          "object_exit_0": 749,
+          "preservation_MATCH": 749,
+          "reader_RECORDED": 1275,
+          "reader_REFUSED": 64,
+          "verification_exit_0": 749
+        },
+        "newly_verified": {
+          "after": "VERIFIED",
+          "before": "IMPORT_REFUSED",
+          "entry": "native-source-0784",
+          "ir_sha256": "f2f45c488650184dc2e2a21ddac37366db98d3dbf9fd80ab647fe9d1c84b607b",
+          "module_sha256": "56b7ec65e885b41b59330023cad54fd1ff7ef9f3058f86cca71a94fc8fd3e514",
+          "new_refusal": null,
+          "object_artifact_sha256": "7399469375ded363db0da2a2e556d72630ccc4353958718ee8eb4f6f1fc5b0ac",
+          "old_refusal": "unsupported Linux inline thread read target, signature or assembly",
+          "provider_obligation": {
+            "architecture": "riscv64",
+            "execution_environment": "linux_compatible_user_process_v1",
+            "location": "tp",
+            "privilege": "user_mode_only",
+            "provider_qualified": false,
+            "readable_self_word_bytes": 0,
+            "schema": "ocore.linux-thread-reads/v1",
+            "sites": [
+              {
+                "result": 86,
+                "site": {
+                  "block": 27,
+                  "function": "fnmatch_internal",
+                  "source_instruction": 0
+                }
+              }
+            ],
+            "stable_thread_pointer_required": true,
+            "tls_profile": "linux_elf_static_nonpreemptive_v1"
+          },
+          "receipt_sha256": "43f504716b8ad539f28d4fca13b744c0f92829069f67029429ef737961b7cdae",
+          "source": "src/regex/fnmatch.c",
+          "source_sha256": "b6b0d4f973210b3c825100a3dd684a3147a588e7e61835919096b432334761fe"
+        },
+        "object_outcomes": {
+          "ELF_CHECKED": 749,
+          "NOT_ATTEMPTED": 602
+        },
+        "original_abi_sites_sha256": "2b36dd883727490ee4cc258facb017c20a770ef8576b7c13550ed09372f71383",
+        "original_capture_sha256": "8bb66cf280768bb11edb53ba2b0fe78af0b424c6d7ce8b38b36d462634008430",
+        "original_inventory_sha256": "795f4a2ebb040615189a7583558be75b0bcedc40a7b79a59301daa92ca902a98",
+        "prior_results_sha256": "547d959b8307c6915c0771630e46c4c4164888fb99f80e586f9dfe5b9f3fa9b5",
+        "results_sha256": "fd58ff8e1d60e71e22a35fd850e53fa41611cb8f56be089755dcc05d1f77ecf2",
+        "target": "riscv64-unknown-linux-musl",
+        "thread_read_modules": 40,
+        "thread_read_sites": 43
+      },
+      "x86_64": {
+        "comparison_to_default": {
+          "default_only": 3,
+          "refused_in_both": 613,
+          "tls_only": 35,
+          "unsupported_assembly": 32,
+          "verified_identical_object_and_proof": 667
+        },
+        "comparison_to_prior": {
+          "required_platform_interfaces": 35,
+          "same_assembly_refusal": 32,
+          "same_c_input": 1318,
+          "same_import_stderr": 615,
+          "same_module": 702,
+          "same_object_artifact": 702,
+          "same_preservation": 702,
+          "same_reader": 1318,
+          "same_receipt": 702,
+          "thread_read_sites": 37,
+          "units": 1350
+        },
+        "configure_units": 56,
+        "counts": {
+          "IMPORT_REFUSED": 615,
+          "INVENTORY_REFUSED": 1,
+          "UNSUPPORTED_ASSEMBLY": 32,
+          "VERIFIED": 702,
+          "import_exit_0": 703,
+          "import_exit_1": 615,
+          "object_exit_0": 703,
+          "preservation_MATCH": 702,
+          "preservation_REFUSED": 1,
+          "reader_RECORDED": 1180,
+          "reader_REFUSED": 138,
+          "verification_exit_0": 703
+        },
+        "newly_verified": {
+          "after": "VERIFIED",
+          "before": "IMPORT_REFUSED",
+          "entry": "native-source-0783",
+          "ir_sha256": "680744b394223b250a57852e15a4ec6ad1d3f4826e419622e496c7f14ef56613",
+          "module_sha256": "911042fc5deacc8ccdc55c04ae41d0cd984e2161b1817eaa095d4a7f51ff3097",
+          "new_refusal": null,
+          "object_artifact_sha256": "e931bd0bb3d5e9c72df9f9de593659fe3936a8f132e35a8907ddcf20357f7e8e",
+          "old_refusal": "unsupported Linux inline thread read target, signature or assembly",
+          "provider_obligation": {
+            "architecture": "x86_64",
+            "execution_environment": "linux_compatible_user_process_v1",
+            "location": "fs:0",
+            "privilege": "user_mode_only",
+            "provider_qualified": false,
+            "readable_self_word_bytes": 8,
+            "schema": "ocore.linux-thread-reads/v1",
+            "sites": [
+              {
+                "result": 87,
+                "site": {
+                  "block": 28,
+                  "function": "fnmatch_internal",
+                  "source_instruction": 0
+                }
+              }
+            ],
+            "stable_thread_pointer_required": true,
+            "tls_profile": "linux_elf_static_nonpreemptive_v1"
+          },
+          "receipt_sha256": "45d5f177fa536e98f883475a16e53008bf1c7092380463c0ec39ec4c7b8f930b",
+          "source": "src/regex/fnmatch.c",
+          "source_sha256": "b6b0d4f973210b3c825100a3dd684a3147a588e7e61835919096b432334761fe"
+        },
+        "object_outcomes": {
+          "ELF_CHECKED": 703,
+          "NOT_ATTEMPTED": 647
+        },
+        "original_abi_sites_sha256": "21bf364c219b0ac88ada4ed70073ccda3929ad53427667aeda9c3162efe1003b",
+        "original_capture_sha256": "c38444bfb50da7cbf2fbd2c909deac4295c4f332e81e311f36263a7b43ed460a",
+        "original_inventory_sha256": "21dff327ef9b61f32c9f5ffc890de1cc8b8b2819681ab4020626191105243ecf",
+        "prior_results_sha256": "183e64a7ecb125006f94ec13ac86c02a9b669341c8ace22e7208f65b61969537",
+        "results_sha256": "84247863d7bcf6934c9f0d6ae8af801b339ab09b29d403b7f5e64566b87325e0",
+        "target": "x86_64-unknown-linux-musl",
+        "thread_read_modules": 35,
+        "thread_read_sites": 37
+      }
+    },
+    "units_sha256": "fc7ad448f15d89c3e2e13ef59857afdd23b772240142149267aad14f31820bdc"
+  },
+  "toolchain": "Clang 22.1.6 source captures. Rust 1.97.1 LLVM 22.1.6 C API.",
+  "tools_sha256": {
+    "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+    "build_inventory.py": "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
+    "check_configure_probes.py": "697aa0d5a7337514479d3e317cbdcab7eebf18c335c86c5d60f668e01729b294",
+    "check_function_abi.py": "c71a75808938d731ceda97470fca32f8d001ade22910d4133faeb985356482d8",
+    "check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+    "clang-22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "ilp32_layout.py": "ee838e4b66a4a99410844ca581748aff849a2251b44f3a3cde78b442d68c25e0",
+    "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109",
+    "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+    "ocore_llvm_import.py": "fc1c155fd5860bd256af56b00a78a26059a8be79892cf9327c5c80c375c5448c",
+    "ocore_llvm_source_inventory.py": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+    "ocore_producer_registry.json": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+    "ocore_runtime_capture.py": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "ocorec": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "reimport.py": "3574cd746107effa4233ae1649973bee45650aa20a27b7621991ee4013ccc2af",
+    "source_inventory.py": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+    "trusted.json": "e18441d074dc56cdb1e90774da5233c496524da92004dbf735ab3c7a6973ca34"
+  },
+  "validations_sha256": {
+    "musl-configure-probes-20270101.json": "53c48f6e36f49f5923f551bf35e8dfe5de09399f918568893ea00b60dbb00989",
+    "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109"
+  }
+}

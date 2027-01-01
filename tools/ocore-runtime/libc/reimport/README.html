@@ -1,4 +1,34 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Recheck internal thread readers</h2>
+<p>The <a href="../../validation/musl-reimport-fnmatch-20270101.json">paired replay</a>
+compares the default and static TLS profiles with their earlier runs.
+Each covers 6,887 production inputs. Commit <code>7137d8a4</code> contains the
+measured compiler sources and audit scripts. To repeat the checks, run the
+<a href="#fresh-capture-and-replay">fresh default replay</a> followed by the
+<a href="#compare-the-static-tls-profile">static TLS comparison</a> in the same
+checkout. Use <code>--jobs 1</code> in <code>options</code> to match this measurement.</p>
+<p>The default results stayed unchanged. With TLS enabled, the compiler
+verified one more original source file on each of x86-64, AArch64 and
+RV64. In <code>src/regex/fnmatch.c</code>, three direct calls use the fixed signature
+of an internal <code>fastcc</code> helper. Its inline thread read keeps the C calling
+convention. The audit checks those distinct conventions and rejects
+calls through an exposed helper address.</p>
+<p>The TLS run verified 2,140 inputs. It retained 4,595 import refusals,
+the x86-64 <code>fopencookie</code> source comparison refusal and 151 unsupported
+assembly entries. The 110 verified modules with thread reads still require
+a provider for 117 sites. All previous objects, verification receipts and
+source comparison outcomes were unchanged. Both full runs remain <code>RED</code>.</p>
+<p>The three new objects matched those in the
+<a href="../../validation/musl-fnmatch-20270101.json">hosted fnmatch comparison</a>
+and its <a href="../../validation/musl-fnmatch-review-20270101.json">independent review</a>.
+That test used original musl dependencies. Neither full inventory linked
+or ran a target program.</p>
+<p>The report groups refusals by target and diagnostic. Read the <code>both</code>
+ranges together with <code>default</code> or <code>tls</code> for each target. These are inclusive
+ranges of the numeric suffixes in the original <code>native-source-NNNN</code> ledger.
+Independent Reader and 32-bit diagnostic rows can refer to the same entry
+as an import refusal. The 151 assembly actions refer to the retained
+captures. A fresh capture can record different assembly diagnostics.</p>
 <h2>Default replay after thread read support</h2>
 <p>The <a href="../../validation/musl-reimport-thread-read-20270101.json">default replay</a>
 rechecked the same 6,887 production entries as the x87 measurement.

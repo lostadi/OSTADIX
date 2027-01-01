@@ -414,6 +414,9 @@ def _run_agent_surface_smoke(
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
         if json.loads(read_all(human_guide_job["job_id"], "stdout")) != guides[topic]:
             raise SmokeError(f"human and MCP {topic} guides disagree")
+    if ("--with-providers" not in guides["musl-fnmatch"]["guide"]
+            or "MODULE_AND_C_PROVIDERS_MATCH" not in guides["musl"]["guide"]):
+        raise SmokeError("musl fnmatch provider option or result missing from discovery")
     ref = guides["ocorec"]
     help_call = {"tool":"o_cli", "arguments":{"command":"ocorec", "args":["--help"]}}
     if (ref.get("guide_topic") != "core" or ref.get("help", {}).get("mcp") != help_call
@@ -454,7 +457,7 @@ def _run_agent_surface_smoke(
     }
     catalog_help = {
         "musl-fnmatch": ("fnmatch", "locales", "--build-root", "--llvm-bin", "--qemu-bin",
-                         "--llvm-library", "--ocorec-sha256", "--reader-root"),
+                         "--llvm-library", "--ocorec-sha256", "--reader-root", "--with-providers"),
         "musl-abi": ("--isa", "--source", "--build", "--capture", "--llvm-library", "--compare", "offline measurement"),
         "musl-cookie": ("x86-64 Linux", "--llvm-bin", "--ocorec", "--llvm-ir-sha256", "ld.bfd", "original object"),
         "musl-errno": ("__errno_location", "--build-root", "--samples", "--llvm-bin", "--qemu-bin",

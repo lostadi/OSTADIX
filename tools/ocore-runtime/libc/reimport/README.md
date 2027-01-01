@@ -1,5 +1,41 @@
 # Recheck every production input in a static musl build
 
+## Recheck internal thread readers
+
+The [paired replay](../../validation/musl-reimport-fnmatch-20270101.json)
+compares the default and static TLS profiles with their earlier runs.
+Each covers 6,887 production inputs. Commit `7137d8a4` contains the
+measured compiler sources and audit scripts. To repeat the checks, run the
+[fresh default replay](#fresh-capture-and-replay) followed by the
+[static TLS comparison](#compare-the-static-tls-profile) in the same
+checkout. Use `--jobs 1` in `options` to match this measurement.
+
+The default results stayed unchanged. With TLS enabled, the compiler
+verified one more original source file on each of x86-64, AArch64 and
+RV64. In `src/regex/fnmatch.c`, three direct calls use the fixed signature
+of an internal `fastcc` helper. Its inline thread read keeps the C calling
+convention. The audit checks those distinct conventions and rejects
+calls through an exposed helper address.
+
+The TLS run verified 2,140 inputs. It retained 4,595 import refusals,
+the x86-64 `fopencookie` source comparison refusal and 151 unsupported
+assembly entries. The 110 verified modules with thread reads still require
+a provider for 117 sites. All previous objects, verification receipts and
+source comparison outcomes were unchanged. Both full runs remain `RED`.
+
+The three new objects matched those in the
+[hosted fnmatch comparison](../../validation/musl-fnmatch-20270101.json)
+and its [independent review](../../validation/musl-fnmatch-review-20270101.json).
+That test used original musl dependencies. Neither full inventory linked
+or ran a target program.
+
+The report groups refusals by target and diagnostic. Read the `both`
+ranges together with `default` or `tls` for each target. These are inclusive
+ranges of the numeric suffixes in the original `native-source-NNNN` ledger.
+Independent Reader and 32-bit diagnostic rows can refer to the same entry
+as an import refusal. The 151 assembly actions refer to the retained
+captures. A fresh capture can record different assembly diagnostics.
+
 ## Default replay after thread read support
 
 The [default replay](../../validation/musl-reimport-thread-read-20270101.json)
