@@ -2664,7 +2664,7 @@ def _assembly_capture_copy(context, source, name, role):
 
 
 
-def _assembly_capture_object_options(args):
+def _assembly_capture_object_options(args, *, capture_only=False):
     """Classify only a declared driver-option grammar, never raw membership.
 
     Shared paired options consume their next token even when that operand
@@ -2691,6 +2691,21 @@ def _assembly_capture_object_options(args):
         *["-g" + str(value) for value in range(4)],
         *["-ggdb" + str(value) for value in range(4)],
         *["-gdwarf-" + str(value) for value in range(2, 6)]}
+    if capture_only:
+        # The separate identity-assembly policy keeps its narrower grammar.
+        no_operand.update({
+            # Complete Clang tokens used by the static musl builds. These flags
+            # consume no separate argument and select neither a mode nor an
+            # output name. Keep the exact spellings, including joined values.
+            "-Qunused-arguments", "-fuse-ld=lld", "-std=c99", "-fexcess-precision=standard",
+            "-fno-strict-aliasing", "-fno-align-functions", "-ffunction-sections", "-fdata-sections",
+            "-marm", "-mfpu=vfpv3-d16", "-mfloat-abi=hard", "-w", "-Wno-pointer-to-int-cast",
+            "-Werror=implicit-function-declaration", "-Werror=implicit-int", "-Werror=pointer-sign",
+            "-Werror=pointer-arith", "-Werror=int-conversion", "-Werror=incompatible-pointer-types",
+            "-Waddress", "-Warray-bounds", "-Wchar-subscripts", "-Wduplicate-decl-specifier",
+            "-Winit-self", "-Wreturn-type", "-Wsequence-point", "-Wstrict-aliasing",
+            "-Wunused-function", "-Wunused-label", "-Wunused-variable",
+        })
     joined_value_options = {"-march", "-mabi", "-mcpu", "-mtune", "-save-temps"}
     index = 0
     while index < len(args):
@@ -2731,7 +2746,7 @@ def _assembly_capture_objects_before(context, args, inputs, cwd):
     selection = record["original_object_selection"]
     selection["argv_grammar"] = "paired-options-and-explicit-no-operand-flags-v1"
     try:
-        modes, output_options = _assembly_capture_object_options(args)
+        modes, output_options = _assembly_capture_object_options(args, capture_only=True)
     except CaptureError as error:
         selection["profile"] = "unsupported-original-object-option-grammar"
         _assembly_capture_problem(context, "OBJECT_OUTPUT_SELECTION_UNSUPPORTED", error)
@@ -2863,6 +2878,7 @@ def _assembly_capture_only_before(session_path, event, args, inputs, cwd, kind, 
             output = Path(args[positions[0] + 1])
             if not output.is_absolute():
                 output = Path(cwd) / output
+            explicit_output = output
             output = output.with_suffix(".s")
         for index, source in enumerate(assembly):
             if not source.is_absolute():
@@ -2892,6 +2908,11 @@ def _assembly_capture_only_before(session_path, event, args, inputs, cwd, kind, 
                 if os.path.abspath(source) == os.path.abspath(output):
                     stage["eligible"] = False
                     _assembly_capture_problem(context, "STAGE_ALIASES_SOURCE", output)
+                elif os.path.realpath(output) == os.path.realpath(explicit_output):
+                    # With -o NAME.s the final object can occupy the expected
+                    # saved stage path even when the driver exits successfully.
+                    stage["eligible"] = False
+                    _assembly_capture_problem(context, "STAGE_ALIASES_OBJECT", output)
                 else:
                     try:
                         stage["before_identity"] = _assembly_capture_identity(os.lstat(output))
@@ -2921,6 +2942,13 @@ def _assembly_capture_only_after(context, native_status, event):
                 stage["consumption_skipped_reason"] = "ORIGINAL_ACTION_TERMINAL_UNKNOWN"
                 stage["fresh_named_file_after_original_action"] = False
                 _assembly_capture_problem(context, "STAGE_OUTPUT_CONSUMPTION_SKIPPED_UNKNOWN", stage["path"])
+                continue
+            # A driver may create or replace a link during the invocation.
+            if any(os.path.realpath(obj["path"]) == os.path.realpath(stage["path"])
+                   for obj in record["original_object_outputs"]):
+                stage["eligible"] = False
+                stage["fresh_named_file_after_original_action"] = False
+                _assembly_capture_problem(context, "STAGE_ALIASES_OBJECT", stage["path"])
                 continue
             try:
                 stage["retained"] = _assembly_capture_copy(context, Path(stage["path"]),

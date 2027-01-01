@@ -4,8 +4,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # Historical provenance only; never a current-loader fallback.
 PAX_PREDECESSOR_WORKER_SHA = "26788e75cfd6906193a759ecf1e207df7369b04adeeb1afe8931e754d514f540"
-EXPECTED = "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f"
-EXPECTED_BYTES = 405487
+EXPECTED = "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459"
+EXPECTED_BYTES = 407507
 WORKER = None
 
 def _native_identity(status):
@@ -192,6 +192,53 @@ class CaptureOnlyControls(unittest.TestCase):
         self.assertEqual(scope["native_code"], 0)
         self.assertIn("FILE_CUSTODY_FAILED", self.codes(record)); self.assertFalse(record["retention_passed"])
         self.assertTrue(any(x["role"] == "original-source" and not x["passed"] for x in record["custody"]))
+    def test_explicit_object_at_stage_path_never_counts_twice(self):
+        self.output = self.stage
+        _, record, scope = self.execute()
+        self.assertEqual(scope["native_code"], 0)
+        self.assertIn("STAGE_ALIASES_OBJECT", self.codes(record))
+        stage = record["sources"][0]["stage_candidate"]
+        self.assertFalse(stage["eligible"])
+        self.assertIsNone(stage["retained"])
+        retained = record["original_object_outputs"][0]["retained"]
+        self.assertEqual(retained["sha256"], hashlib.sha256(self.object_bytes).hexdigest())
+        self.assertFalse(record["retention_passed"])
+        self.assertFalse(record["original_object_bytes_retained"])
+    def test_hardlinked_stage_and_object_are_not_independent_files(self):
+        _, record, _ = self.execute(action=lambda _: self.stage.hardlink_to(self.output))
+        self.assertIn("STAGE_RETENTION_FAILED", self.codes(record))
+        self.assertIn("OBJECT_RETENTION_FAILED", self.codes(record))
+        self.assertIsNone(record["sources"][0]["stage_candidate"]["retained"])
+        self.assertIsNone(record["original_object_outputs"][0]["retained"])
+        self.assertFalse(record["retention_passed"])
+    def test_symlinked_output_parent_cannot_supply_stage_or_object(self):
+        directory = self.root / "actual"
+        directory.mkdir()
+        link = self.root / "link"
+        link.symlink_to(directory, target_is_directory=True)
+        self.output = link / "out.o"
+        _, record, _ = self.execute(action=lambda _: (directory / "out.s").write_bytes(b"saved"))
+        self.assertIn("OBJECT_OUTPUT_PATH_SYMLINK", self.codes(record))
+        self.assertIn("STAGE_RETENTION_FAILED", self.codes(record))
+        self.assertIsNone(record["sources"][0]["stage_candidate"]["retained"])
+        self.assertIsNone(record["original_object_outputs"][0]["retained"])
+        self.assertFalse(record["retention_passed"])
+    def test_dangling_object_symlink_cannot_feed_stage(self):
+        self.output.symlink_to(self.stage.name)
+        _, record, _ = self.execute()
+        self.assertIn("OBJECT_OUTPUT_PATH_SYMLINK", self.codes(record))
+        self.assertIn("STAGE_ALIASES_OBJECT", self.codes(record))
+        self.assertIsNone(record["sources"][0]["stage_candidate"]["retained"])
+        self.assertFalse(record["retention_passed"])
+    def test_object_symlink_created_by_driver_cannot_feed_stage(self):
+        def link_output(_):
+            self.output.rename(self.stage)
+            self.output.symlink_to(self.stage.name)
+        _, record, _ = self.execute(action=link_output)
+        self.assertIn("STAGE_ALIASES_OBJECT", self.codes(record))
+        self.assertIn("OBJECT_RETENTION_FAILED", self.codes(record))
+        self.assertIsNone(record["sources"][0]["stage_candidate"]["retained"])
+        self.assertFalse(record["retention_passed"])
     def test_stage_symlink_refused_without_target_copy(self):
         outside = self.root / "outside"; outside.write_bytes(b"not compiler output")
         _, record, _ = self.execute(action=lambda _: self.stage.symlink_to(outside))
@@ -513,6 +560,54 @@ class CaptureOnlyControls(unittest.TestCase):
                 self.assertIsNone(record["original_object_outputs"][0]["retained"])
                 self.assertFalse(record["original_object_bytes_retained"])
         self.assertEqual(copied, [])
+
+    def test_static_build_flags_only_select_capture_outputs(self):
+        self.plain_source()
+        flags = [
+            "-Qunused-arguments", "-fuse-ld=lld", "-std=c99", "-fexcess-precision=standard",
+            "-fno-strict-aliasing", "-fno-align-functions", "-ffunction-sections", "-fdata-sections",
+            "-w", "-Wno-pointer-to-int-cast", "-Werror=implicit-function-declaration", "-Werror=implicit-int",
+            "-Werror=pointer-sign", "-Werror=pointer-arith", "-Werror=int-conversion",
+            "-Werror=incompatible-pointer-types", "-Qunused-arguments", "-Waddress", "-Warray-bounds",
+            "-Wchar-subscripts", "-Wduplicate-decl-specifier", "-Winit-self", "-Wreturn-type",
+            "-Wsequence-point", "-Wstrict-aliasing", "-Wunused-function", "-Wunused-label", "-Wunused-variable",
+            "-marm", "-mfpu=vfpv3-d16", "-mfloat-abi=hard",
+        ]
+        parse = self.namespace["_assembly_capture_object_options"]
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(self.namespace["CaptureError"]):
+                parse(["-c", flag, str(self.source)])
+        args = ["--target=armv7-unknown-linux-musleabihf", *flags, "-c", "-o", str(self.output), str(self.source)]
+        _, record, _ = self.execute(args=args)
+        self.assertEqual(record["original_argv"], args)
+        self.assertTrue(record["original_object_bytes_retained"])
+        row, = record["original_object_outputs"]
+        self.assertEqual(row["selector"]["explicit_output_argv_index"], args.index("-o"))
+        self.assertEqual(Path(row["retained"]["retained"]["path"]).read_bytes(), self.object_bytes)
+        self.assertFalse(row["producer_attribution_proven"])
+        self.assertFalse(record["target_abi_profile_admitted"])
+
+    def test_static_build_object_does_not_supply_missing_preprocessed_source(self):
+        args = ["-Qunused-arguments", "-std=c99", "-c", "-o", str(self.output), str(self.source)]
+        _, record, _ = self.execute(args=args)
+        self.assertEqual(self.codes(record), ["CONFIGURED_ASSEMBLY_OUTPUT_MISSING"])
+        self.assertFalse(record["original_object_bytes_retained"])
+        output, = record["original_object_outputs"]
+        self.assertEqual(Path(output["retained"]["retained"]["path"]).read_bytes(), self.object_bytes)
+        self.assertFalse(record["retention_passed"])
+        self.assertEqual(record["additional_frontend_invocations"], 0)
+
+    def test_static_build_joined_tokens_never_consume_or_conceal_an_output(self):
+        self.plain_source()
+        for flag in ("-std", "-fuse-ld", "-mfloat-abi", "-mfpu", "-marm=1", "-Qunused-arguments=1",
+                     "-fuse-ld=lld-o", "-Werror=pointer-sign-o", "-Warray-bounds-extra", "-Wa,-o,out.o"):
+            with self.subTest(flag=flag):
+                self.calls.clear()
+                args = ["-Qunused-arguments", flag, "-c", str(self.source), "-o", str(self.output)]
+                _, record, _ = self.execute(args=args, write_objects=False)
+                self.assertIn("OBJECT_OUTPUT_SELECTION_UNSUPPORTED", self.codes(record))
+                self.assertFalse(record["original_object_bytes_retained"])
+                self.assertEqual(record["original_object_outputs"], [])
 
     def test_ambiguous_output_flags_never_fall_back_to_an_invented_default(self):
         self.plain_source()

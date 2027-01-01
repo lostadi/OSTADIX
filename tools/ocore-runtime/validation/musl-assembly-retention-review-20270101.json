@@ -1,0 +1,377 @@
+{
+  "clang": {
+    "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "version": "22.1.6"
+  },
+  "comparison_to_original_draft": {
+    "current_elf_as_stage_acceptances": 0,
+    "identical_input_object_stage_and_problem_records": 302,
+    "initial_elf_as_stage_acceptances": 2,
+    "new_wrapper_events": 302,
+    "review_sha256": "fd0762b3e29f4f5baf6a54a2c568be99ff16e34eb6854ea13e4caadfb9a40a21",
+    "worker": "6659f1eac25a49edc7bfadf6e1e80c96c54b69de1dd87f0b9fb05517a01e417c"
+  },
+  "extra_driver_checks": {
+    "cases": 26,
+    "default_output_without_explicit_stage_refusals": 1,
+    "duplicate_save_mode_refusals": 1,
+    "output_selection_refusals": 9,
+    "paired_option_operands": 3,
+    "stale_or_symlink_refusals": 3,
+    "worker_and_clang_matching_failure_status_and_stderr": 4,
+    "wrong_stage_name_refusals": 1
+  },
+  "freshness_checks": {
+    "observations": {
+      "before-explicit-s": {
+        "case": "explicit-s",
+        "issues": [
+          "STAGE_ALIASES_OBJECT"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": true,
+        "retention_passed": false,
+        "route": "snapshot-wrapper",
+        "stage_is_elf": true,
+        "stage_retained": false
+      },
+      "before-hardlinked-object": {
+        "case": "hardlinked-object",
+        "issues": [
+          "PREEXISTING_OBJECT_NOT_ATTRIBUTED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "snapshot-wrapper",
+        "stage_is_elf": false,
+        "stage_retained": true
+      },
+      "before-hardlinked-pair": {
+        "case": "hardlinked-pair",
+        "issues": [
+          "PREEXISTING_OBJECT_NOT_ATTRIBUTED",
+          "PREEXISTING_STAGE_NOT_ATTRIBUTED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "snapshot-wrapper",
+        "stage_is_elf": false,
+        "stage_retained": false
+      },
+      "before-hardlinked-stage": {
+        "case": "hardlinked-stage",
+        "issues": [
+          "PREEXISTING_STAGE_NOT_ATTRIBUTED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": true,
+        "retention_passed": false,
+        "route": "snapshot-wrapper",
+        "stage_is_elf": false,
+        "stage_retained": false
+      },
+      "before-symlink-object-to-stage": {
+        "case": "symlink-object-to-stage",
+        "issues": [
+          "OBJECT_OUTPUT_PATH_SYMLINK",
+          "STAGE_ALIASES_OBJECT"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "snapshot-wrapper",
+        "stage_is_elf": true,
+        "stage_retained": false
+      },
+      "before-symlink-parent": {
+        "case": "symlink-parent",
+        "issues": [
+          "OBJECT_OUTPUT_PATH_SYMLINK",
+          "STAGE_RETENTION_FAILED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "snapshot-wrapper",
+        "stage_is_elf": false,
+        "stage_retained": false
+      },
+      "before-symlink-stage-to-object": {
+        "case": "symlink-stage-to-object",
+        "issues": [
+          "STAGE_ALIASES_OBJECT"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": true,
+        "retention_passed": false,
+        "route": "snapshot-wrapper",
+        "stage_is_elf": false,
+        "stage_retained": false
+      },
+      "post-hardlinked-object": {
+        "case": "hardlinked-object",
+        "issues": [
+          "OBJECT_RETENTION_FAILED",
+          "FILE_CUSTODY_FAILED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "hooked-after-real-clang",
+        "stage_is_elf": false,
+        "stage_retained": true
+      },
+      "post-hardlinked-pair": {
+        "case": "hardlinked-pair",
+        "issues": [
+          "STAGE_RETENTION_FAILED",
+          "OBJECT_RETENTION_FAILED",
+          "FILE_CUSTODY_FAILED",
+          "FILE_CUSTODY_FAILED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "hooked-after-real-clang",
+        "stage_is_elf": true,
+        "stage_retained": false
+      },
+      "post-hardlinked-stage": {
+        "case": "hardlinked-stage",
+        "issues": [
+          "STAGE_RETENTION_FAILED",
+          "FILE_CUSTODY_FAILED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": true,
+        "retention_passed": false,
+        "route": "hooked-after-real-clang",
+        "stage_is_elf": false,
+        "stage_retained": false
+      },
+      "post-symlink-object-to-stage": {
+        "case": "symlink-object-to-stage",
+        "issues": [
+          "STAGE_ALIASES_OBJECT",
+          "OBJECT_RETENTION_FAILED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "hooked-after-real-clang",
+        "stage_is_elf": true,
+        "stage_retained": false
+      },
+      "post-symlink-parent": {
+        "case": "symlink-parent",
+        "issues": [
+          "STAGE_RETENTION_FAILED",
+          "OBJECT_RETENTION_FAILED"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": false,
+        "retention_passed": false,
+        "route": "hooked-after-real-clang",
+        "stage_is_elf": false,
+        "stage_retained": false
+      },
+      "post-symlink-stage-to-object": {
+        "case": "symlink-stage-to-object",
+        "issues": [
+          "STAGE_ALIASES_OBJECT"
+        ],
+        "native_status": 0,
+        "object_matches_original": true,
+        "object_retained": true,
+        "retention_passed": false,
+        "route": "hooked-after-real-clang",
+        "stage_is_elf": true,
+        "stage_retained": false
+      }
+    },
+    "procedures": [
+      "The seven before cases used frozen wrappers, including preexisting symlinks, hardlinks and lexical path aliases.",
+      "The post cases used the worker hooks directly. Real Clang completed first. Hardlinks or symlinks were then placed before collecting the resulting files."
+    ],
+    "rejected_aggregate_records": 13,
+    "remaining_elf_stage_candidates": [],
+    "scenarios": 13
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "system": "Linux"
+  },
+  "identity": {
+    "capture_only_spellings_tested": 30,
+    "near_spelling_refusals": 90,
+    "rv64_dlsym": {
+      "full": {
+        "admission": false,
+        "identity_capture": false,
+        "issues": [
+          "unsupported or ambiguous original-object option form: -Qunused-arguments"
+        ],
+        "native": 0,
+        "original_object_retained": true
+      },
+      "plain": {
+        "admission": false,
+        "identity_capture": true,
+        "issues": [],
+        "native": 0,
+        "original_object_retained": true
+      },
+      "unused": {
+        "admission": false,
+        "identity_capture": false,
+        "issues": [
+          "unsupported or ambiguous original-object option form: -Qunused-arguments"
+        ],
+        "native": 0,
+        "original_object_retained": true
+      }
+    }
+  },
+  "llvm_nm_sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+  "originals": {
+    "aarch64": {
+      "fresh_objects_matching_original": 32,
+      "independently_matched_stages": 2,
+      "preprocessed_inputs": 2,
+      "raw_inputs": 14,
+      "retention_passed_original": 14,
+      "retention_passed_with_save_temps": 16
+    },
+    "armv7": {
+      "fresh_objects_matching_original": 38,
+      "independently_matched_stages": 6,
+      "preprocessed_inputs": 6,
+      "raw_inputs": 13,
+      "retention_passed_original": 13,
+      "retention_passed_with_save_temps": 19
+    },
+    "i686": {
+      "fresh_objects_matching_original": 144,
+      "independently_matched_stages": 1,
+      "preprocessed_inputs": 1,
+      "raw_inputs": 71,
+      "retention_passed_original": 71,
+      "retention_passed_with_save_temps": 72
+    },
+    "riscv64": {
+      "fresh_objects_matching_original": 24,
+      "independently_matched_stages": 3,
+      "preprocessed_inputs": 3,
+      "raw_inputs": 9,
+      "retention_passed_original": 9,
+      "retention_passed_with_save_temps": 12
+    },
+    "x86_64": {
+      "fresh_objects_matching_original": 64,
+      "independently_matched_stages": 0,
+      "preprocessed_inputs": 0,
+      "raw_inputs": 32,
+      "retention_passed_original": 32,
+      "retention_passed_with_save_temps": 32
+    }
+  },
+  "procedure": [
+    "Checked the clean musl checkout, reference events, source and object SHA-256 pins. Recreated generated headers in separate build directories.",
+    "Invoked the verified frozen cc wrapper on each original argv and again adding -save-temps=obj. Each invocation used a fresh output path in its own build. No identity policy in this sweep.",
+    "Compared retained source and object bytes to the archived originals and checked per-target ELF class, machine and ET_REL. Checked selectors, closes, custody, original return status and explicit translation refusal.",
+    "After the worker runs, ran separate Clang -E comparisons of all saved .s intermediates and assembled them independently with the original flags."
+  ],
+  "producer_registry_sha256": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+  "review_notes": [
+    "Combined object and stage names refuse stage retention while keeping separate object candidates. Neither outcome confers admission.",
+    "The new tests use real filesystem operations around synthetic writes. Separate original Clang runs reproduced these refusal patterns.",
+    "Both preexisting and newly created symlink aliases refused the stage, and distinct names hardlinked to one file failed both file checks."
+  ],
+  "scope": "Frozen Clang compiler wrapper observations and refusal controls on original musl assembly. No assembly importer, provider or runtime qualification.",
+  "source_commit": "0784374d561435f7c787a555aeab8ede699ed298",
+  "stage_object_alias": {
+    "flags": [
+      "-save-temps=obj",
+      "-c"
+    ],
+    "observations": [
+      {
+        "issues": [
+          "STAGE_ALIASES_OBJECT"
+        ],
+        "native": 0,
+        "object_success": false,
+        "retained_object_candidate": true,
+        "retained_stage_candidate": false,
+        "retention_passed": false,
+        "selected_count": 1,
+        "source_sha256": "1ead3716276e8a58e2e015e89fd565d9f33c10b2bc482c303b68b90c9d0f7cef"
+      },
+      {
+        "issues": [
+          "STAGE_ALIASES_OBJECT"
+        ],
+        "native": 0,
+        "object_success": false,
+        "retained_object_candidate": true,
+        "retained_stage_candidate": false,
+        "retention_passed": false,
+        "selected_count": 1,
+        "source_sha256": "1ead3716276e8a58e2e015e89fd565d9f33c10b2bc482c303b68b90c9d0f7cef"
+      }
+    ],
+    "outputs": [
+      "memcpy.s",
+      "other.s"
+    ],
+    "source": "src/string/aarch64/memcpy.S",
+    "unexpected_acceptances": 0
+  },
+  "supporting_hashes": {
+    "driver_checks": "7bf2066ec1e957345540c2e4bf1540534eb48d8ee5ab6013b9467606695f89d4",
+    "freshness_checker": "aa97f6c9209a8d2e7ddbd8342734ca3813ba7549e8d5a8732990e92d5a0dae09",
+    "freshness_checks": "87ff669612b6edecec697e1c9def8ce1cedc392a35df2a7db94917b03b096aee",
+    "postcheck": "45e6b1b34a1c07579f09dfcd32ae91f7f004678e3244328933f64b1717725de4",
+    "rows": "3a340f6000bcbfea2328f61103820a68c215182ca1e3cfb0dc599b733af74275"
+  },
+  "target_execution": false,
+  "tests": {
+    "test_inventory_recipe_worker_contract": 3,
+    "test_ocore_identity_assembly_capture": 31,
+    "test_ocore_owned_cpp_assembly_capture": 32,
+    "test_ocore_runtime_capture_assembly_action": 41
+  },
+  "totals": {
+    "admissions": 0,
+    "byte_identical_objects": 302,
+    "matched_independent_reassemblies": 12,
+    "matched_saved_stages": 12,
+    "missing_intermediate_records_without_save_temps": 12,
+    "preprocessed_inputs": 12,
+    "raw_inputs": 139,
+    "retained_object_candidates": 302,
+    "successful_retention_records": 290,
+    "translation_refusals": 302,
+    "unique_original_actions": 151,
+    "worker_extra_frontend_invocations": 0,
+    "wrapper_invocations": 302
+  },
+  "worker_sha256": "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459"
+}

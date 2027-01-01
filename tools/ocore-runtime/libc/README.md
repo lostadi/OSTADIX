@@ -58,10 +58,10 @@ stdin cases cover byte fidelity and unsupported/ambiguous capture boundaries;
 they do not qualify complete libc import. The older source-build counts and
 failures above remain historical receipts, not a rerun with the merged compiler.
 
-The current inventory helper also admits the exact reviewed capture worker
+An earlier inventory helper also admitted the exact reviewed capture worker
 `303aac632cac6caff5179372811d98081e57eb98bfae34b43db9e1ecf90033b0`,
 which preserves original compiler results while rejecting malformed or unbound
-capture claims. All four revisions are explicit digest pins; a session cannot
+capture claims. That revision pinned four digests. A session cannot
 select an arbitrary self-consistent worker. Every invocation in the three
 static recipes binds the updated helper bytes. Loader and recipe regressions
 cover current-worker loading, mutated/unknown worker refusal and stale helper
@@ -99,6 +99,48 @@ its own refusals and unresolved provider requirements. A full integer atomics
 replay (`--atomic-profile coherent-ram-v1`) remains open.
 
 Linux-compatible syscall semantics—including futex, clone, memory mapping/protection, signals, clocks, thread pointer/TLS, cancellation, files, processes and networking—need compiled dependencies or explicit verified OSTADIX interfaces. Authentic headers alone do not implement those services. Configure probes remain unclassified provenance unless their roles and absence from every runtime output are independently verified. All engine, provider, dependency-closure and native OSTADIX qualification flags remain false.
+
+## Inspect original assembly outputs
+
+Run a trusted source recipe with a freshly built `olangc` and the pinned
+Clang SDK. The example uses the x86-64 profile. Set `MUSL_SOURCE` and
+`MUSL_SDK` as above. Choose a new directory under an existing parent.
+
+```bash
+export PATH="$MUSL_SDK/bin:$PATH"
+o tool olangc tools/ocore-runtime/libc/x86_64.static.recipe.json \
+  --native-runtime --native-runtime-output frontend-diagnostic \
+  --native-isa x86_64-unknown-linux-musl \
+  --native-runtime-source "$MUSL_SOURCE" --native-runtime-jobs 2 \
+  --native-runtime-cc "$MUSL_SDK/bin/clang" \
+  --native-runtime-cxx "$MUSL_SDK/bin/clang++" \
+  --native-runtime-llvm-nm "$MUSL_SDK/bin/llvm-nm" -o "$RUN/x86_64"
+```
+
+Expect exit 1 while assembly import remains open. Check `source-recipe.json`,
+`capture.log` and `capture/report.json` inside the output directory to
+distinguish the expected refusal from a failed build. Each assembly
+invocation in `capture/events/` has an `assembly_capture_only` record.
+Inspect `original_object_outputs` for the copied file and hash.
+`retention_passed` also requires the configured assembly stage for a
+preprocessed source. A fresh object alone cannot satisfy that requirement.
+
+The [independent wrapper review](../validation/musl-assembly-retention-review-20270101.json)
+repeated all 151 original assembly commands on five target profiles.
+Every object matched its original bytes. The 139 plain assembly inputs
+passed retention. The other 12 commands produced an object without
+saving their preprocessed assembly and reported
+`CONFIGURED_ASSEMBLY_OUTPUT_MISSING`. A second run with
+`-save-temps=obj` saved all 12 stages. Independent preprocessing
+and reassembly reproduced their bytes and original objects.
+The additional run leaves the original records unchanged.
+
+The capture worker now recognizes 30 additional exact option spellings
+when identifying object outputs. The identity importer keeps its
+existing option rules. If the saved stage and explicit output name the
+same file, `STAGE_ALIASES_OBJECT` prevents the worker from counting
+the object as assembly. These checks establish byte retention only.
+Assembly lowering and target execution remain unqualified.
 
 ## Original i686 and ARMv7 diagnostics
 
