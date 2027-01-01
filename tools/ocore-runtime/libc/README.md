@@ -282,6 +282,54 @@ proposed partition. The original inventory and report stay unchanged.
 The diagnostic cannot admit source assembly, lower the provider or qualify
 a runtime. A missing, changed or ambiguous input fails the check.
 
+## Recheck original function signatures
+
+The [function ABI measurement](../validation/musl-function-abi-20270101.json)
+records 92,981 definitions, declarations and call sites across all 6,736 C
+modules in the five static builds. This includes intrinsics, indirect calls
+and inline assembly. The 151 source assembly failures remain in the output.
+
+Use the trusted original capture and prerequisites from the preceding section
+and the pinned LLVM 22.1.6 shared library from the typed audit. Each run
+reconstructs the original report and checks the configure partition again.
+Run once per target with the corresponding `isa` and `lane`. The first
+command writes a fresh record. The second reconstructs it independently
+from the original inputs and compares both results.
+
+```bash
+libc=tools/ocore-runtime/libc
+inputs=(--isa "$isa" --source "$MUSL_SOURCE" --build "$lane/build"
+        --capture "$lane/capture" --llvm-library "$LLVM_LIBRARY" --llvm-sha256 "$LLVM_SHA256")
+python3 -IB "$libc/check_function_abi.py" "${inputs[@]}" --output "$lane/abi"
+python3 -IB "$libc/check_function_abi.py" "${inputs[@]}" \
+  --compare "$lane/abi" --output "$lane/abi-replay"
+```
+
+Read `report.json` for counts and original failures, `roles.json` for the
+exact partition and `sites.jsonl` for one row per required production unit.
+Each C row binds the event, source and IR hashes to its LLVM verification
+and bitcode round trip. Function indices and instruction positions are
+zero-based. The first `fixed_count` arguments are the declared prefix.
+At a variadic call the remaining entries are its actual unnamed arguments.
+An absent explicit alignment is recorded as `null`. Typed `byval` and `sret`
+payloads retain their separate natural alignment and allocation size.
+Memory effects and optimization promises remain in the original IR.
+
+The 42 ordinary direct calls with `different_from_target` retain both signatures.
+Five per target in `lookup_name.c` differ only in pointer alignment promises.
+Fourteen calls have a different variadic marker, and three complex arithmetic
+helper calls carry typed return storage absent from their declarations.
+Another 704 intrinsic calls differ from their declarations and remain separate.
+These differences occur in the original inputs. Resolving the calls requires
+a separate ABI check. A C convention number alone cannot decide how to pass
+an aggregate. For example, i686 `conj` takes a return buffer and a by-value
+argument while ARMv7 passes and returns a pair of doubles.
+
+Exit 0 and `ABI_RECORDED` cover only this inventory and any requested
+comparison. The comparison checks the original partition, report and every
+site, allowing only the fresh proposed inventory's output path to differ.
+No backend, import, provider closure or execution profile is admitted.
+
 ## Inventory tests
 
 Run the inventory regression gate with:

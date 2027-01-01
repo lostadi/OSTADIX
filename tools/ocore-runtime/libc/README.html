@@ -309,6 +309,46 @@ the lowering set. Read <code>diagnostic.json</code> for the original failures an
 proposed partition. The original inventory and report stay unchanged.
 The diagnostic cannot admit source assembly, lower the provider or qualify
 a runtime. A missing, changed or ambiguous input fails the check.</p>
+<h2>Recheck original function signatures</h2>
+<p>The <a href="../validation/musl-function-abi-20270101.json">function ABI measurement</a>
+records 92,981 definitions, declarations and call sites across all 6,736 C
+modules in the five static builds. This includes intrinsics, indirect calls
+and inline assembly. The 151 source assembly failures remain in the output.</p>
+<p>Use the trusted original capture and prerequisites from the preceding section
+and the pinned LLVM 22.1.6 shared library from the typed audit. Each run
+reconstructs the original report and checks the configure partition again.
+Run once per target with the corresponding <code>isa</code> and <code>lane</code>. The first
+command writes a fresh record. The second reconstructs it independently
+from the original inputs and compares both results.</p>
+<pre><code class="language-bash">libc=tools/ocore-runtime/libc
+inputs=(--isa &quot;$isa&quot; --source &quot;$MUSL_SOURCE&quot; --build &quot;$lane/build&quot;
+        --capture &quot;$lane/capture&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; --llvm-sha256 &quot;$LLVM_SHA256&quot;)
+python3 -IB &quot;$libc/check_function_abi.py&quot; &quot;${inputs[@]}&quot; --output &quot;$lane/abi&quot;
+python3 -IB &quot;$libc/check_function_abi.py&quot; &quot;${inputs[@]}&quot; \
+  --compare &quot;$lane/abi&quot; --output &quot;$lane/abi-replay&quot;
+</code></pre>
+<p>Read <code>report.json</code> for counts and original failures, <code>roles.json</code> for the
+exact partition and <code>sites.jsonl</code> for one row per required production unit.
+Each C row binds the event, source and IR hashes to its LLVM verification
+and bitcode round trip. Function indices and instruction positions are
+zero-based. The first <code>fixed_count</code> arguments are the declared prefix.
+At a variadic call the remaining entries are its actual unnamed arguments.
+An absent explicit alignment is recorded as <code>null</code>. Typed <code>byval</code> and <code>sret</code>
+payloads retain their separate natural alignment and allocation size.
+Memory effects and optimization promises remain in the original IR.</p>
+<p>The 42 ordinary direct calls with <code>different_from_target</code> retain both signatures.
+Five per target in <code>lookup_name.c</code> differ only in pointer alignment promises.
+Fourteen calls have a different variadic marker, and three complex arithmetic
+helper calls carry typed return storage absent from their declarations.
+Another 704 intrinsic calls differ from their declarations and remain separate.
+These differences occur in the original inputs. Resolving the calls requires
+a separate ABI check. A C convention number alone cannot decide how to pass
+an aggregate. For example, i686 <code>conj</code> takes a return buffer and a by-value
+argument while ARMv7 passes and returns a pair of doubles.</p>
+<p>Exit 0 and <code>ABI_RECORDED</code> cover only this inventory and any requested
+comparison. The comparison checks the original partition, report and every
+site, allowing only the fresh proposed inventory&#39;s output path to differ.
+No backend, import, provider closure or execution profile is admitted.</p>
 <h2>Inventory tests</h2>
 <p>Run the inventory regression gate with:</p>
 <pre><code class="language-bash">python3 -m unittest discover -s tools/ocore-runtime/libc -p &#39;test_*.py&#39; -v

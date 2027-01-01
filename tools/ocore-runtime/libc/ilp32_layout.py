@@ -101,6 +101,10 @@ class Reader:
         finally:
             a.DisposeTargetData(dl)
 
+    def record(self, context, module, isa, source):
+        return {"layout": self.layout(context, module, isa),
+                "flags": flags(self.api, module, isa, source)}
+
     def parse(self, data, isa, source, serialize):
         a = self.api
         context, module, message = a.ContextCreate(), llvm.P(), llvm.P()
@@ -123,8 +127,7 @@ class Reader:
                     or errors or a.VerifyModule(module, 2, C.byref(message)) or errors):
                 detail = C.string_at(message).decode(errors="replace") if message else ""
                 raise ValueError("LLVM parse or verification failed: " + detail + " ".join(errors))
-            record = {"layout": self.layout(context, module, isa),
-                      "flags": flags(a, module, isa, source)}
+            record = self.record(context, module, isa, source)
             if not serialize:
                 return record, None
             serialized = a.WriteBitcodeToMemoryBuffer(module)
