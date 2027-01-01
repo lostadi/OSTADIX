@@ -45,6 +45,8 @@ pub mod native_map;
 pub mod native_module_symbols;
 #[path = "native_nonlocal.rs"]
 pub mod native_nonlocal;
+#[path = "native_thread_read.rs"]
+pub mod native_thread_read;
 #[path = "native_platform.rs"]
 pub mod native_platform;
 #[path = "native_verify.rs"]

@@ -660,3 +660,124 @@ whole-source capture and independent verification are required after actual
 producer integration; historical failed reports cannot be repaired with new text.
 
 Primary source contracts are the pinned original [Makefile](https://git.musl-libc.org/cgit/musl/tree/Makefile?id=0784374d561435f7c787a555aeab8ede699ed298), [configure script](https://git.musl-libc.org/cgit/musl/tree/configure?id=0784374d561435f7c787a555aeab8ede699ed298), [pthread declarations](https://git.musl-libc.org/cgit/musl/tree/include/pthread.h?id=0784374d561435f7c787a555aeab8ede699ed298), [generated type inputs](https://git.musl-libc.org/cgit/musl/tree/include/alltypes.h.in?id=0784374d561435f7c787a555aeab8ede699ed298), and [thread creation implementation](https://git.musl-libc.org/cgit/musl/tree/src/thread/pthread_create.c?id=0784374d561435f7c787a555aeab8ede699ed298).
+
+## Import the current thread read on Linux
+
+With `--tls-profile linux-elf-static-nonpreemptive-v1`, the LLVM importer
+recognizes three exact Clang 22 musl inline assembly contracts in the
+integer-only strict FP profile. The x86-64 operation loads a 64-bit
+word from `FS:0`. AArch64 reads `TPIDR_EL0`. RV64 reads `tp` and keeps
+the original side-effect flag. The emitter uses its own instructions.
+Each object requires a stable thread pointer. The x86-64 self word must
+also be readable and stable. The platform note and verification receipt
+retain these requirements even for an object with no undefined symbols.
+
+The [independent review](../validation/musl-thread-read-review-20270101.json)
+examined 198 original modules containing these reads. The compiler verified
+and emitted 107 objects with 114 reads. Twelve modules required unsupported
+strict floating-point behavior, three used an unsupported calling convention
+and 76 combined a thread read with other inline assembly. The default import
+profile still refuses these thread reads. The source reader checks the original
+LLVM instruction number, including when computing an earlier address required
+extra MIR instructions.
+
+A [separate inventory](../validation/thread-read-inventory-20270101.json)
+checked all 156 Lua and chibicc diagnostic units across x86-64, AArch64
+and RV64. Three Lua `ldo.c` admissions remain blocked. The default chibicc
+cross-target check retains 24 differences in 450 cases. The signed-char run
+has its own profile and results.
+
+## Compare the original musl errno accessor on two Linux threads
+
+`compare_errno.py` checks one unchanged musl source file,
+`src/errno/__errno_location.c`. It invokes the accessor and its hidden
+weak alias in a freestanding Linux process. A second kernel thread gets
+its own thread control block via `CLONE_SETTLS`. The probe checks each
+returned pointer before dereferencing it, writes through the alias and
+reads through the main function. The first thread rereads its original
+pointer and value after the second thread publishes its results.
+
+The harness links the original musl `__set_thread_area.lo` and `clone.lo`
+objects into both programs to set up the test. The harness supplies thread
+storage and makes Linux calls. This comparison covers the accessor only.
+It does not establish lowering of those assembly objects, a full TLS
+provider, libc startup or thread lifecycle support.
+
+| Target | Execution | Byte offset from thread pointer | Byte offset in musl thread structure |
+| --- | --- | ---: | ---: |
+| x86-64 | Native Linux subprocess | 52 | 52 |
+| AArch64 | QEMU user | -164 | 36 |
+| RV64GC | QEMU user | -164 | 36 |
+
+The Linux x86-64 runner needs Python 3.10+, the pinned Clang 22.1.6 SDK,
+QEMU user 10.2.1 with `-cpu max` for AArch64 and RV64, and the exact musl
+source and build trees from the [fresh replay](reimport/README.md#fresh-capture-and-replay).
+Keep `errno_pins.json` and `errno_probe.c` beside the runner. The pins
+include the original build objects, generated headers, IR body and
+tool hashes. Retain the original Clang IR including its source path.
+The path may change between checkouts. The replay requires Clang to
+reproduce the exact bytes of the original build object.
+
+Use the same `RUN`, `MUSL_SOURCE`, `MUSL_SDK`, `OCOREC`, `LLVM_LIBRARY`
+and `LLVM_SHA256` as the fresh replay. Set `QEMU_BIN` to the directory
+containing the two emulators and `OCOREC_SHA256` to the frozen compiler
+digest. Use the pinned Rust 1.97.1 Linux x86-64 LLVM library. All input
+and output directories should be absolute.
+
+```bash
+set -eu
+export PATH="$MUSL_SDK/bin:$PATH"
+test "$(sha256sum "$OCOREC" | cut -d' ' -f1)" = "$OCOREC_SHA256"
+out="$RUN/errno-inputs"
+mkdir "$out"
+python3 -IB - "$RUN/ledgers" "$out" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+root, dest = map(Path, sys.argv[1:])
+for isa in ("x86_64", "aarch64", "riscv64"):
+    with (root / isa / "sites.jsonl").open() as stream:
+        row, = [r for r in map(json.loads, stream)
+                if r["source"] == "src/errno/__errno_location.c"]
+    ir = row["ir"]
+    data = Path(ir["path"]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != ir["sha256"]:
+        raise ValueError("changed original IR")
+    (dest / (isa + ".ll")).write_bytes(data)
+PY
+for isa in x86_64 aarch64 riscv64; do
+  prefix="$out/$isa"
+  "$OCOREC" "$prefix.ll" --input-kind llvm-ir --target "$isa-unknown-none" \
+    --tls-profile linux-elf-static-nonpreemptive-v1 --llvm-library "$LLVM_LIBRARY" \
+    --llvm-sha256 "$LLVM_SHA256" --emit mir -o "$prefix.mir"
+  "$OCOREC" "$prefix.mir" --input-kind native-ir \
+    --verify-native --receipt "$prefix.verification.json"
+  "$OCOREC" "$prefix.mir" --input-kind native-ir --target "$isa-unknown-none" \
+    --emit obj -o "$prefix.o"
+done
+python3 -IB tools/ocore-runtime/libc/compare_errno.py \
+  --source "$MUSL_SOURCE" --build-root "$RUN" --samples "$out" \
+  --llvm-bin "$MUSL_SDK/bin" --llvm-library "$LLVM_LIBRARY" --qemu-bin "$QEMU_BIN" \
+  --ocorec "$OCOREC" --ocorec-sha256 "$OCOREC_SHA256" --output "$RUN/errno-check"
+```
+
+The [measured run](../validation/musl-errno-20270101.json) compares the original
+object with the compiler output on each ISA. The runner repeats import, verification and object
+emission. It compares the complete canonical MIR except the invocation
+path in the module name. Both ELF objects must export the global
+function and co-located weak hidden alias.
+
+`report.json` records each program's status and output. Each normal
+run emits two rows of six signed 32-bit values in little-endian order.
+Each row gives the two layout offsets, initial value, write result, value
+in the other thread and final value. For the main thread these values
+after the offsets are `-1703, 80807, 4491, 80807`. The second thread gives
+`4491, -55191, 80807, -55191`. Only the two architecture-specific offsets
+differ between targets. Each has a separate exact check.
+
+Controls share the first thread's pointer, alter the second thread's
+initial value, and corrupt the x86-64 self word or shift the thread
+pointer on the other targets. Both pointer controls must exit 42 with
+empty output. The changed value must appear at both expected positions.
+`MODULE_MATCH` requires all 24 executions and comparisons. A separate
+`--reference-only` run omits the compiler and LLVM library arguments.
+It can report only `REFERENCE_ONLY`.

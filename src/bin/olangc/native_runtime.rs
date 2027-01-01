@@ -1286,6 +1286,7 @@ fn function_uses(
                 }
                 Operation::Trap {}
                 | Operation::ThreadPointer { .. }
+                | Operation::LinuxThreadRead { .. }
                 | Operation::FrameAddress { .. }
                 | Operation::X86FrameStackPointer { .. }
                 | Operation::X86FsLoad64 { .. }

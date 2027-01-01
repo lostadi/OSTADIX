@@ -2244,7 +2244,7 @@ class Reader:
                         positions[instruction] = {"block": block_id, "source_instruction": ordinal}
                         if self.GetTypeKind(self.TypeOf(instruction)) != 0:
                             values[instruction] = len(values)
-                rotates, frames, tp_read = {}, {}, None
+                rotates, frames, tp_read, thread_reads = {}, {}, None, set()
                 for inst, position in positions.items():
                     if self.GetInstructionOpcode(inst) != 45:
                         continue
@@ -2261,7 +2261,13 @@ class Reader:
                     if kind == 8:
                         size = c.c_size_t()
                         asm = self.GetInlineAsmAsmString(self.GetCalledValue(inst), c.byref(size))
-                        if c.string_at(asm, size.value) == b"ror $$2*8+1, $0":
+                        text = c.string_at(asm, size.value)
+                        if text in (b"mov %fs:0,$0", b"mrs $0,tpidr_el0", b"mv $0, tp"):
+                            site = self.inline_site(inst, callee, name, position["block"],
+                                                    position["source_instruction"], values, strict_register=True)
+                            output.setdefault("linux_thread_reads", []).append(site)
+                            thread_reads.add(inst)
+                        if text == b"ror $$2*8+1, $0":
                             rotates[inst] = self.rotate_source(function, inst, position, values)
                         continue
                     if kind != 12:
@@ -2274,7 +2280,7 @@ class Reader:
                     output.setdefault("x86_pointer_rotates", []).extend(rotates.values())
                     for link in self.fs_rotate_inputs(positions, rotates, params, values):
                         output.setdefault("x86_fs_rotate_inputs", []).append(link)
-                registers = rotates.keys() | frames.keys()
+                registers = rotates.keys() | frames.keys() | thread_reads
                 if tp_read is not None:
                     registers.add(tp_read)
                 policy = self.stack_policy(function, positions, registers=registers,
@@ -3683,6 +3689,70 @@ def check_fs_reads(source, module):
             raise InventoryMismatch("changed x86 FS instruction")
 
 
+def check_linux_thread_reads(source, module):
+    """Bind the original operands, effects, site and target before native emission."""
+    def same(a, b):
+        return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+    original = source.get("linux_thread_reads", [])
+    actual = [(fn, block["id"], i, ins) for fn in module["functions"]
+              for block in fn["blocks"] for i, ins in enumerate(block["instructions"])
+              if ins["operation"]["op"] == "linux_thread_read"]
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("Linux thread read source, effects, site or target changed")
+    require(len(actual) == len(original))
+    if not original:
+        return
+    arch = source["target_triple"].split("-")[0]
+    rv = arch == "riscv64"
+    layout, cpu, features, assembly, constraints = {
+        "x86_64": (X86_LINUX_DATA_LAYOUT, "x86-64", "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87",
+                   b"mov %fs:0,$0", b"=r,~{dirflag},~{fpsr},~{flags}"),
+        "aarch64": ("e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+                    "generic", "+fp-armv8,+neon,+v8a,-fmv", b"mrs $0,tpidr_el0", b"=r"),
+        "riscv64": ("e-m:e-p:64:64-i64:64-i128:128-n32:64-S128", "generic-rv64",
+                    "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc", b"mv $0, tp", b"=r"),
+    }[arch]
+    t = module["target"]
+    require(t["triple"] == source["target_triple"] == arch + "-unknown-linux-musl"
+            and t["data_layout"] == source["data_layout"] == layout
+            and t.get("abi") == ("lp64d" if rv else None) and t.get("little_endian") is True
+            and t["pointer_bits"] == 64 and t.get("strict_fp_profile") == "integer_only_v1"
+            and t.get("tls_profile") == "linux_elf_static_nonpreemptive_v1"
+            and all(t.get(k) is None for k in ("linux_syscall_profile", "atomic_profile", "wide_volatile_profile")))
+    for site, (fn, block, index, ins) in zip(original, actual):
+        abi = fn["source_abi"]
+        observed = abi["target_features"]
+        require(abi == source["functions"][fn["name"]]["source_abi"] and abi["target_cpu"] == cpu
+                and (hashlib.sha256(observed.encode()).hexdigest() if rv else observed) == features)
+        witness = dict(ins["operation"]["source"])
+        sig = witness.pop("signature")
+        ty = ins["result"]["ty"]
+        shape = native_shape(module["types"], ty)
+        before = next(b for b in fn["blocks"] if b["id"] == block)["instructions"][:index]
+        ordinal = sum(item.get("result") is None or item["result"]["id"] < site["result_id"] for item in before)
+        require(witness.pop("schema") == "ocore.llvm-linux-thread-read-source/v1"
+                and same(witness, {k:v for k,v in site.items() if k not in (
+                    "signature", "extension_attributes", "args", "result_id", "result_type")})
+                and same(witness["site"], dict(function=fn["name"], block=block, source_instruction=ordinal))
+                and site["args"] == [] and site["result_id"] == ins["result"]["id"]
+                and same(shape, site["result_type"])
+                and same(site["signature"], dict(kind="function", params=[], result=shape, variadic=False))
+                and native_extension_vectors(sig) == site["extension_attributes"]
+                and same({"return_storage":None, **sig}, dict(abi="c", params=[], result=ty, variadic=False, return_storage=None,
+                                  result_attributes=[], param_attributes=[]))
+                and module["types"][ty] == dict(kind="int",bits=64)
+                and witness["assembly"] == list(assembly) and witness["constraints"] == list(constraints)
+                and witness["side_effects"] is rv and witness["tail_kind"] in (0, 1)
+                and not (witness["dialect"] or witness["calling_convention"]
+                         or witness["align_stack"] or witness["can_unwind"]))
+        slots = ["nounwind","strictfp"] if rv else ["memory","nounwind","strictfp"]
+        location = witness["srcloc"]
+        require(same(witness["attributes"], [dict(index=0xffffffff, name=k, value=0) for k in slots])
+                and location["storage"] == "uniqued" and len(location["operands"]) == 1
+                and location["operands"][0]["width"] == 64)
+
+
 def check_thread_pointers(source, module):
     """A read from a platform register is never an ordinary TLS symbol or a constant."""
     def require(ok):
@@ -4377,6 +4447,7 @@ def check_inventory(source, module):
         raise InventoryMismatch("malformed x86 FS access inventory") from exc
     check_rotate_graphs(source, module)
     try:
+        check_linux_thread_reads(source, module)
         check_thread_pointers(source, module)
         check_frame_stack_pointers(source, module)
         check_frame_address(source, module)

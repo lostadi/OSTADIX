@@ -662,7 +662,7 @@ class Importer:
         "atomic_load", "atomic_store", "atomic_fence", "atomic_compare_exchange", "atomic_rmw",
         "landing_pad", "eh_type_id", "invoke", "resume", "return", "jump", "branch",
         "switch", "unreachable", "integer_count_leading_zeros", "integer_abs",
-        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr", "x86_frame_stack_pointer", "frame_address", "thread_pointer",
+        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr", "x86_frame_stack_pointer", "frame_address", "thread_pointer", "linux_thread_read",
     }
     WIDE_VOLATILE_PROFILE = "ordinary-ram-split-v1"
     ATOMIC_ORDERINGS = {1: "unordered", 2: "monotonic", 4: "acquire", 5: "release",
@@ -2882,6 +2882,73 @@ class Importer:
         self.refinements.add("ordered scalar FP register barrier/v1: exact original AArch64 empty sideeffect tied =w,0 scalar32/64 contract; genuine call attributes/FMF/effects/typed contextual srcloc retained; ordered bit materialization including unused operand computation, not arithmetic, platform authority, a pure leaf, universal flags/traps or a provider")
         return {"op":"fp_register_barrier","value":args[0],"source":source}
 
+    # Capture only the canonical Clang Linux musl spellings. FS:0 reads a
+    # memory word, whereas TPIDR_EL0 and tp are architectural registers.
+    THREAD_READS = {
+        b"x86_64-unknown-linux-musl": (
+            b"mov %fs:0,$0", b"=r,~{dirflag},~{fpsr},~{flags}", False,
+            b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+            "x86-64", "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"),
+        b"aarch64-unknown-linux-musl": (
+            b"mrs $0,tpidr_el0", b"=r", False,
+            b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+            "generic", "+fp-armv8,+neon,+v8a,-fmv"),
+        b"riscv64-unknown-linux-musl": (
+            b"mv $0, tp", b"=r", True, b"e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+            "generic-rv64", "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc"),
+    }
+
+    def inline_thread_read(self, value, callee, signature, args):
+        a = self.a
+        def raw(getter):
+            size = S()
+            ptr = getter(callee, C.byref(size))
+            return C.string_at(ptr, size.value) if size.value else b""
+        template, constraints, side, layout, cpu, features = self.THREAD_READS[a.GetTarget(self.module)]
+        fn = a.GetBasicBlockParent(a.GetInstructionParent(value))
+        abi = self.source_abi_witness(fn) or {}
+        actual = abi.get("target_features") or ""
+        rv = cpu == "generic-rv64"
+        if (self.tls_profile != self.TLS_PROFILE or self.linux_syscall_profile
+                or self.atomic_profile or self.wide_volatile_profile or self.current_abi != "c"
+                or not self.current_strict_fp or a.GetDataLayoutStr(self.module) != layout
+                or abi.get("target_cpu") != cpu or self.target_abi != ("lp64d" if rv else None)
+                or (hashlib.sha256(actual.encode()).hexdigest() if rv else actual) != features
+                or a.GetInstructionOpcode(value) != 45 or a.GetInstructionCallConv(value)
+                or a.GetTailCallKind(value) not in (0, 1) or a.GetNumOperandBundles(value)
+                or a.GetPointerAddressSpace(a.TypeOf(callee)) or a.GetInlineAsmDialect(callee)
+                or a.GetInlineAsmNeedsAlignedStack(callee) or a.GetInlineAsmCanUnwind(callee)
+                or bool(a.GetInlineAsmHasSideEffects(callee)) != side
+                or raw(a.GetInlineAsmAsmString) != template or raw(a.GetInlineAsmConstraintString) != constraints
+                or a.GetInlineAsmFunctionType(callee) != a.GetCalledFunctionType(value)
+                or args or signature["params"] or signature["variadic"] or signature["abi"] != "c"
+                or signature.get("return_storage") is not None or signature.get("argument_storage")
+                or signature.get("result_attributes") or self.types[signature["result"]] != {"kind":"int","bits":64}
+                or self.attribute_records(value, 0, True)):
+            self.reject("unsupported Linux inline thread read target, signature or assembly")
+        attrs = []
+        for attr in self.attribute_records(value, 0xffffffff, True):
+            if not a.IsEnumAttribute(attr) or a.GetEnumAttributeValue(attr):
+                self.reject("unsupported Linux inline thread read attribute")
+            attrs.append(self.attribute_names.get(a.GetEnumAttributeKind(attr)))
+        expected = ["nounwind", "strictfp"] if side else ["memory", "nounwind", "strictfp"]
+        if len(attrs) != len(expected) or set(attrs) != set(expected):
+            self.reject("Linux inline thread read requires exact call effects")
+        location = self.linux_srcloc[value]
+        if (location["storage"] != "uniqued" or len(location["operands"]) != 1
+                or location["operands"][0]["width"] != 64):
+            self.reject("Linux inline thread read requires one uniqued i64 srcloc")
+        site = self.source_sites[value]
+        source = dict(schema="ocore.llvm-linux-thread-read-source/v1",
+                      site={k:site[k] for k in ("function","block","source_instruction")},
+                      assembly=list(template), constraints=list(constraints), side_effects=side,
+                      align_stack=False, dialect=0, can_unwind=False, calling_convention=0,
+                      tail_kind=a.GetTailCallKind(value), signature=signature, srcloc=location,
+                      attributes=[dict(index=0xffffffff, name=name, value=0) for name in expected])
+        self.refinements.add("Linux thread read requires per-thread ABI setup and a stable thread pointer. "
+                             "On x86-64 FS:0 must be a readable, stable 64-bit self word. No provider is supplied.")
+        return dict(op="linux_thread_read", source=source)
+
     def linux_source_location(self, metadata):
         a = self.a
         value = a.MetadataAsValue(self.context, metadata) if metadata else None
@@ -3153,6 +3220,13 @@ class Importer:
                     self.frame_reads[value] = int(fields[0]["bits"])
                     continue
                 if kind == self.srcloc_metadata_kind and value in self.rotate_locations:
+                    continue
+                if (kind == self.srcloc_metadata_kind and not global_value
+                        and self.tls_profile == self.TLS_PROFILE and not self.linux_syscall_profile
+                        and a.GetTarget(self.module) in self.THREAD_READS
+                        and a.GetInstructionOpcode(value) == 45 and a.IsAInlineAsm(a.GetCalledValue(value))
+                        and not a.GetNumArgOperands(value) and a.GetTypeKind(a.TypeOf(value)) == 8):
+                    self.linux_srcloc[value] = self.linux_source_location(a.ValueMetadataEntriesGetMetadata(entries, i))
                     continue
                 if kind == self.srcloc_metadata_kind and self.linux_syscall_profile is not None:
                     if (global_value or a.GetInstructionOpcode(value) != 45
@@ -4448,6 +4522,8 @@ class Importer:
                 operation = {"op": "x86_frame_stack_pointer", "srcloc": self.frame_reads[value]}
             elif value in self.rotate_locations:
                 operation = self.pointer_rotate(value, callee, args, instructions)
+            elif value in self.linux_srcloc and self.linux_syscall_profile is None:
+                operation = self.inline_thread_read(value, callee, signature, args)
             elif a.IsAInlineAsm(callee) and self.linux_syscall_profile is not None:
                 operation = self.linux_syscall(value, callee, signature, args)
             elif a.IsAInlineAsm(callee):
@@ -5216,6 +5292,13 @@ class Importer:
                 target["strict_fp_profile"] = ("scalar_dynamic_mul_v1" if self.constrained_mul_seen else "integer_linux_syscall_v1" if self.linux_syscall_profile else "integer_only_v1")
             if self.byval_signatures and not projection and target.get("strict_fp_profile") not in (None, "integer_only_v1"):
                 self.reject("byval allows only the audited integer-only strict FP profile")
+            inline_reads = any(ins["operation"]["op"] == "linux_thread_read"
+                               for fn in functions for b in fn["blocks"] for ins in b["instructions"])
+            if inline_reads and (target.get("strict_fp_profile") != "integer_only_v1"
+                                 or self.thread_pointer_site is not None or self.x86_fs_reads or self.x86_fs_stores
+                                 or self.aarch64_module_protection or self.x86_module_protection
+                                 or any("tls_model" in g for g in globals_)):
+                self.reject("unsupported Linux thread read profile combination")
             if self.thread_pointer_site is not None:
                 if target.get("strict_fp_profile") not in (None, "integer_only_v1"):
                     self.reject("unsupported thread-pointer strict FP profile")

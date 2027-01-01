@@ -774,6 +774,11 @@ fn audit_operation(
                 _ => out.at(place, "indirect-call", "the callee is not a direct symbol"),
             }
         }
+        Operation::LinuxThreadRead { .. } => out.at(
+            place,
+            "linux-thread-read",
+            "requires initialized Linux thread state and the original ISA",
+        ),
         Operation::ThreadPointer { .. } => out.at(
             place,
             "thread-pointer",

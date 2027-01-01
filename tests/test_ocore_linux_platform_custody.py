@@ -34,6 +34,9 @@ class LinuxPlatformCustodyTests(unittest.TestCase):
 
     def test_thread_register_remains_a_user_dependency_with_no_undefined_symbol(self):
         for item in ({"schema": "ocore.linux-thread-pointer/v1"},
+                     {"schema": "ocore.linux-thread-reads/v1"},
+                     {"schema": "ocore.llvm-linux-thread-read-source/v1"},
+                     {"op": "linux_thread_read"},
                      {"op": "thread_pointer", "source": "aarch64_llvm_thread_pointer"},
                      {"op": "thread_pointer", "source": "riscv64_llvm_read_register_tp"}):
             module = {"format": "ocore-native-module-v1",

@@ -1,0 +1,44 @@
+{
+  "lanes": {
+    "aarch64": {
+      "build": {
+        "obj/include/bits/alltypes.h": "2e643832d88c292c67ed8fa735924b2fb0664eb4c04ab00068c37b35d7d65c71",
+        "obj/include/bits/syscall.h": "05540726feca61490bc55639da604cba005df46de3bc943ce823e95a4d041303",
+        "obj/src/errno/__errno_location.lo": "70eb23724869b21e8784a63fef6bdd441cbafe0768678e686c1f798b0f970d7a",
+        "obj/src/thread/aarch64/__set_thread_area.lo": "46e58cac3d8849bbd40f8d1a4af968590eceef6e16cca4ce81cebf886ac99ccf",
+        "obj/src/thread/aarch64/clone.lo": "15111adfef84aba761568b721e84421e720658d47680a6b71d0a2c4b281cf75c"
+      },
+      "ir_body_sha256": "8065f3d317d41af8349e13b1f1ebff149062ad2e7985b9d2b881b6a272800867",
+      "qemu_sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20"
+    },
+    "riscv64": {
+      "build": {
+        "obj/include/bits/alltypes.h": "56622cb8063355f7ca249c68aa3eeb9c4301337ee4a7f656eb214c608aa00571",
+        "obj/include/bits/syscall.h": "d02c7ed028ab7cbb848e3419cf37334ed5217e34b65307bfdece9bd135cfc508",
+        "obj/src/errno/__errno_location.lo": "d807b8699458ac76c01bff059afc3f67d1fa89b7fe351f4996193603e5d625c2",
+        "obj/src/thread/riscv64/__set_thread_area.lo": "b67f218f39988d9773db42e4e10f2b6f30524626519c548c5f9c1e10fe3c88a0",
+        "obj/src/thread/riscv64/clone.lo": "d01434aead25bbfc6fc8541a652dd07474617af5259986045df249d90229e3c3"
+      },
+      "ir_body_sha256": "85a777fc49f01c82c958951017ba790684afbb3b61a5d64f5e793e7bd5658779",
+      "qemu_sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "x86_64": {
+      "build": {
+        "obj/include/bits/alltypes.h": "a8990c268ef62ec2e6963e757a0efad856ed4fd3611f6c28e7df17962697cc4c",
+        "obj/include/bits/syscall.h": "2575768e9afc64aa3ffe571f3cef3e7696249c943dadf6bf5ad8f98853f8f8fb",
+        "obj/src/errno/__errno_location.lo": "21f4695350e64cd09c74e60a0310214b7cb52b96b86d560ed6c01778410fee8c",
+        "obj/src/thread/x86_64/__set_thread_area.lo": "e7b355fe12fd78e42e54b35b1e8348d6089115860c33cc0616a8229f5048106d",
+        "obj/src/thread/x86_64/clone.lo": "5c6fceaf5839869695f099b189902faec30fab31d0b6e98cfac558f0f8039285"
+      },
+      "ir_body_sha256": "e6b73d5691e9a73035f807fbde26d1c99f4872c4fe7a67b6f5bb8f8459cce769"
+    }
+  },
+  "llvm": {
+    "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "llvm-readelf": "bda81a3a19843085a196a87ccab98a9beca60c0e2e57f91b2952e298d1c9001a"
+  },
+  "musl_commit": "0784374d561435f7c787a555aeab8ede699ed298",
+  "probe_sha256": "cb980fc42fc3187e82005e7e65bfff3e26299852beb8e34dcfa27e117051d7cd",
+  "source_sha256": "8ad0eaf7dc502eabbd68a6e1fb4303293f92d656b6ef9950278fb5d267ff4b60"
+}

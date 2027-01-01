@@ -56,6 +56,10 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
     ),
     ("native_ir.rs", include_str!("../ocore/native_ir.rs")),
     (
+        "native_thread_read.rs",
+        include_str!("../ocore/native_thread_read.rs"),
+    ),
+    (
         "native_platform.rs",
         include_str!("../ocore/native_platform.rs"),
     ),

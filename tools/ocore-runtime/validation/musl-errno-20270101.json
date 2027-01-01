@@ -1,0 +1,496 @@
+{
+  "complete_provider": false,
+  "execution_attempts": [
+    [
+      "x86_64",
+      "reference",
+      "original"
+    ],
+    [
+      "x86_64",
+      "reference",
+      "shared-tp"
+    ],
+    [
+      "x86_64",
+      "reference",
+      "changed-value"
+    ],
+    [
+      "x86_64",
+      "reference",
+      "bad-tp"
+    ],
+    [
+      "x86_64",
+      "owned",
+      "original"
+    ],
+    [
+      "x86_64",
+      "owned",
+      "shared-tp"
+    ],
+    [
+      "x86_64",
+      "owned",
+      "changed-value"
+    ],
+    [
+      "x86_64",
+      "owned",
+      "bad-tp"
+    ],
+    [
+      "aarch64",
+      "reference",
+      "original"
+    ],
+    [
+      "aarch64",
+      "reference",
+      "shared-tp"
+    ],
+    [
+      "aarch64",
+      "reference",
+      "changed-value"
+    ],
+    [
+      "aarch64",
+      "reference",
+      "bad-tp"
+    ],
+    [
+      "aarch64",
+      "owned",
+      "original"
+    ],
+    [
+      "aarch64",
+      "owned",
+      "shared-tp"
+    ],
+    [
+      "aarch64",
+      "owned",
+      "changed-value"
+    ],
+    [
+      "aarch64",
+      "owned",
+      "bad-tp"
+    ],
+    [
+      "riscv64",
+      "reference",
+      "original"
+    ],
+    [
+      "riscv64",
+      "reference",
+      "shared-tp"
+    ],
+    [
+      "riscv64",
+      "reference",
+      "changed-value"
+    ],
+    [
+      "riscv64",
+      "reference",
+      "bad-tp"
+    ],
+    [
+      "riscv64",
+      "owned",
+      "original"
+    ],
+    [
+      "riscv64",
+      "owned",
+      "shared-tp"
+    ],
+    [
+      "riscv64",
+      "owned",
+      "changed-value"
+    ],
+    [
+      "riscv64",
+      "owned",
+      "bad-tp"
+    ]
+  ],
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native"
+  },
+  "inputs": {
+    "import_python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "lanes": {
+      "aarch64": {
+        ".mir": "0339c3f0cca91bf9226edf6e0acf05f5a5fdd6ccc51d7dc76ffc7516a018dad7",
+        ".o": "2c8ea1e522d085eaf03e939378966523ff98c818f9da5ad8d60686d4fb3be096",
+        ".verification.json": "1cd1b0778781d191db8980090eff8ff61e3979db1eff7f0fdf885dd6e000f353",
+        "llvm_ir": "cd07625ead01115b6ee46151b1315d62e1bc8a2842455555402c16d06abb30eb",
+        "obj/include/bits/alltypes.h": "2e643832d88c292c67ed8fa735924b2fb0664eb4c04ab00068c37b35d7d65c71",
+        "obj/include/bits/syscall.h": "05540726feca61490bc55639da604cba005df46de3bc943ce823e95a4d041303",
+        "obj/src/errno/__errno_location.lo": "70eb23724869b21e8784a63fef6bdd441cbafe0768678e686c1f798b0f970d7a",
+        "obj/src/thread/aarch64/__set_thread_area.lo": "46e58cac3d8849bbd40f8d1a4af968590eceef6e16cca4ce81cebf886ac99ccf",
+        "obj/src/thread/aarch64/clone.lo": "15111adfef84aba761568b721e84421e720658d47680a6b71d0a2c4b281cf75c",
+        "qemu": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20"
+      },
+      "riscv64": {
+        ".mir": "32d83e1cf35e68cb7400dda4e5b15c8034626d3569c14d39d5f0606b62ee3d17",
+        ".o": "b6d88a9899fef6971e7b40910c38414223b77c41f1bd9991fe2fd4dab21e36b9",
+        ".verification.json": "766166f7ed633a9b21e8cd0a4447837cb806205ba9532f3dbfd9a94309c782d0",
+        "llvm_ir": "49b49dafe13f203c82993604b40a806aa856f47f6c2b88661b208f50def35a45",
+        "obj/include/bits/alltypes.h": "56622cb8063355f7ca249c68aa3eeb9c4301337ee4a7f656eb214c608aa00571",
+        "obj/include/bits/syscall.h": "d02c7ed028ab7cbb848e3419cf37334ed5217e34b65307bfdece9bd135cfc508",
+        "obj/src/errno/__errno_location.lo": "d807b8699458ac76c01bff059afc3f67d1fa89b7fe351f4996193603e5d625c2",
+        "obj/src/thread/riscv64/__set_thread_area.lo": "b67f218f39988d9773db42e4e10f2b6f30524626519c548c5f9c1e10fe3c88a0",
+        "obj/src/thread/riscv64/clone.lo": "d01434aead25bbfc6fc8541a652dd07474617af5259986045df249d90229e3c3",
+        "qemu": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+      },
+      "x86_64": {
+        ".mir": "ecbb17a96eea9415f2e64fb9ad69be1a6163b626453b3b44f8980ee2fc305340",
+        ".o": "7401771e8b8f27f879c2e277d284c620de732f41fae5466e501c88e331eafb63",
+        ".verification.json": "3fc737549636ba4ef5eacf432e6cdc9ca7f0ba4ba83c329937df1258e25f930e",
+        "llvm_ir": "508f92fc2dcbb86fa35df9b1aa2e913c7ce40e69c750555b5c2847bb166685e7",
+        "obj/include/bits/alltypes.h": "a8990c268ef62ec2e6963e757a0efad856ed4fd3611f6c28e7df17962697cc4c",
+        "obj/include/bits/syscall.h": "2575768e9afc64aa3ffe571f3cef3e7696249c943dadf6bf5ad8f98853f8f8fb",
+        "obj/src/errno/__errno_location.lo": "21f4695350e64cd09c74e60a0310214b7cb52b96b86d560ed6c01778410fee8c",
+        "obj/src/thread/x86_64/__set_thread_area.lo": "e7b355fe12fd78e42e54b35b1e8348d6089115860c33cc0616a8229f5048106d",
+        "obj/src/thread/x86_64/clone.lo": "5c6fceaf5839869695f099b189902faec30fab31d0b6e98cfac558f0f8039285"
+      }
+    },
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "musl_commit": "0784374d561435f7c787a555aeab8ede699ed298",
+    "ocorec": "25684d28bbacccdccf618ba6d3c6ed21281a7b590d80e5b4d8290812cd4d662c",
+    "pins": "3fc687649f5c01f20722362387186566d3dc305a9615318b2eca5d37620b0dc3",
+    "probe": "cb980fc42fc3187e82005e7e65bfff3e26299852beb8e34dcfa27e117051d7cd",
+    "python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "script": "97a963ce771e5a4262cde799ea6a6faab6d8ebbab30a9cfe5ea0abe283b7ff34",
+    "sdk": {
+      "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "llvm-readelf": "bda81a3a19843085a196a87ccab98a9beca60c0e2e57f91b2952e298d1c9001a"
+    },
+    "source": "8ad0eaf7dc502eabbd68a6e1fb4303293f92d656b6ef9950278fb5d267ff4b60"
+  },
+  "lanes": {
+    "aarch64": {
+      "execution": "QEMU user -cpu max",
+      "probe_sha256": "1cf59270f782f1d85ad7f982706984799aa6c188de3301cd5a70fc06f601ff6f",
+      "results": {
+        "owned": {
+          "binary_sha256": "2ea702a3acb9beed6082a0214533d3b10ba9bdc8e322a538f98686870a22a6c2",
+          "object_sha256": "2c8ea1e522d085eaf03e939378966523ff98c818f9da5ad8d60686d4fb3be096",
+          "runs": {
+            "bad-tp": {
+              "exit": 42,
+              "output": []
+            },
+            "changed-value": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4492,
+                80807,
+                -164,
+                36,
+                4492,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "original": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4491,
+                80807,
+                -164,
+                36,
+                4491,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "shared-tp": {
+              "exit": 42,
+              "output": []
+            }
+          }
+        },
+        "reference": {
+          "binary_sha256": "7c59627fff97ed4a83590a254d30d55fcefc22e1a91cf847e89fbfd194589018",
+          "object_sha256": "70eb23724869b21e8784a63fef6bdd441cbafe0768678e686c1f798b0f970d7a",
+          "runs": {
+            "bad-tp": {
+              "exit": 42,
+              "output": []
+            },
+            "changed-value": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4492,
+                80807,
+                -164,
+                36,
+                4492,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "original": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4491,
+                80807,
+                -164,
+                36,
+                4491,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "shared-tp": {
+              "exit": 42,
+              "output": []
+            }
+          }
+        }
+      }
+    },
+    "riscv64": {
+      "execution": "QEMU user -cpu max",
+      "probe_sha256": "37f62c64284305904708be8a5be543de7c21b7349bee8788c529c49a1b9d13c3",
+      "results": {
+        "owned": {
+          "binary_sha256": "75ee046228d40e0c7ded4df711b60a5ce5d55992567d1a596b15518dfebff4c9",
+          "object_sha256": "b6d88a9899fef6971e7b40910c38414223b77c41f1bd9991fe2fd4dab21e36b9",
+          "runs": {
+            "bad-tp": {
+              "exit": 42,
+              "output": []
+            },
+            "changed-value": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4492,
+                80807,
+                -164,
+                36,
+                4492,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "original": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4491,
+                80807,
+                -164,
+                36,
+                4491,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "shared-tp": {
+              "exit": 42,
+              "output": []
+            }
+          }
+        },
+        "reference": {
+          "binary_sha256": "cbbecfe176cb297879617b2f2d93f1084848c768e40afc0e69f3b495c1852980",
+          "object_sha256": "d807b8699458ac76c01bff059afc3f67d1fa89b7fe351f4996193603e5d625c2",
+          "runs": {
+            "bad-tp": {
+              "exit": 42,
+              "output": []
+            },
+            "changed-value": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4492,
+                80807,
+                -164,
+                36,
+                4492,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "original": {
+              "exit": 0,
+              "output": [
+                -164,
+                36,
+                -1703,
+                80807,
+                4491,
+                80807,
+                -164,
+                36,
+                4491,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "shared-tp": {
+              "exit": 42,
+              "output": []
+            }
+          }
+        }
+      }
+    },
+    "x86_64": {
+      "execution": "native subprocess",
+      "probe_sha256": "6c64e252682594d5d26f7ffa8e74970bb8060ba8df7622f2e9a1cdad00cc691d",
+      "results": {
+        "owned": {
+          "binary_sha256": "c83e57b87b75c9ba0b88aad8cc0cc2c5063f13ea6127014d0c88137f948da686",
+          "object_sha256": "7401771e8b8f27f879c2e277d284c620de732f41fae5466e501c88e331eafb63",
+          "runs": {
+            "bad-tp": {
+              "exit": 42,
+              "output": []
+            },
+            "changed-value": {
+              "exit": 0,
+              "output": [
+                52,
+                52,
+                -1703,
+                80807,
+                4492,
+                80807,
+                52,
+                52,
+                4492,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "original": {
+              "exit": 0,
+              "output": [
+                52,
+                52,
+                -1703,
+                80807,
+                4491,
+                80807,
+                52,
+                52,
+                4491,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "shared-tp": {
+              "exit": 42,
+              "output": []
+            }
+          }
+        },
+        "reference": {
+          "binary_sha256": "7073ba9df32b5c2a41e60b7e6df05af872d1163bb05520538a41a792f54e0b2a",
+          "object_sha256": "21f4695350e64cd09c74e60a0310214b7cb52b96b86d560ed6c01778410fee8c",
+          "runs": {
+            "bad-tp": {
+              "exit": 42,
+              "output": []
+            },
+            "changed-value": {
+              "exit": 0,
+              "output": [
+                52,
+                52,
+                -1703,
+                80807,
+                4492,
+                80807,
+                52,
+                52,
+                4492,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "original": {
+              "exit": 0,
+              "output": [
+                52,
+                52,
+                -1703,
+                80807,
+                4491,
+                80807,
+                52,
+                52,
+                4491,
+                -55191,
+                80807,
+                -55191
+              ]
+            },
+            "shared-tp": {
+              "exit": 42,
+              "output": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "runtime_accepted": false,
+  "schema": "ostadix.musl-errno-thread-probe/v1",
+  "scope": "One original C module with harness-supplied Linux thread state. Original musl assembly supplies thread setup and clone.",
+  "status": "MODULE_MATCH",
+  "target_program_executed": true
+}

@@ -1499,6 +1499,11 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_layout: Option<AllocaLayout>,
     },
+    /// Exact inline thread access. Reuse the complete InlineAsm witness
+    /// layout, with a distinct schema and no syscall operands.
+    LinuxThreadRead {
+        source: Box<LinuxSyscallSource>,
+    },
     /// Read the calling thread's Linux ABI register at this instruction.
     ThreadPointer {
         source: ThreadPointerSource,
@@ -1824,7 +1829,7 @@ impl NativeModule {
 
     pub fn has_thread_pointer_read(&self) -> bool {
         self.functions.iter().flat_map(|f| &f.blocks).any(|block| {
-            block.instructions.iter().any(|item| matches!(item.operation, Operation::ThreadPointer { .. }))
+            block.instructions.iter().any(|item| matches!(item.operation, Operation::ThreadPointer { .. } | Operation::LinuxThreadRead { .. }))
         })
     }
 

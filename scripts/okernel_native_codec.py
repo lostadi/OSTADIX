@@ -67,11 +67,12 @@ def require_kernel_platform_record(value) -> None:
         if isinstance(item, dict):
             if (item.get("linux_syscall_profile") is not None
                     or "required_platform_interfaces" in item and (not isinstance(item["required_platform_interfaces"], list) or item["required_platform_interfaces"])
-                    or item.get("op") in ("linux_syscall", "thread_pointer", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr")
+                    or item.get("op") in ("linux_syscall", "linux_thread_read", "thread_pointer", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr")
                     or any(item.get(key, []) != [] for key in ("x86_fs_reads", "x86_fs_stores", "x86_record_callbacks", "linux_record_callbacks"))
                     or "linux_stack_guard_function" in item
                     or item.get("schema") in ("ocore.linux-stack-guard/v1", "ocore.x86-fs-thread-context/v1", "ocore.x86-fs-thread-context/v2",
                                               "ocore.x86-record-callback/v1", "ocore.linux-thread-pointer/v1",
+                                              "ocore.linux-thread-reads/v1", "ocore.llvm-linux-thread-read-source/v1",
                                               "ocore.linux-record-callback/v1")
                     or item.get("profile") in ("linux_glibc_fixed_v1", "x86_64_linux_fs_load64_v1", "x86_64_linux_fs_load_ptr_v1",
                                                "x86_64_linux_fs_store_ptr_v1", "x86_64_linux_record_callback_v1",

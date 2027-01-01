@@ -3800,6 +3800,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::InsertValue { .. }
                     | Operation::Alloca { .. }
                     | Operation::FrameAddress { .. }
+                    | Operation::LinuxThreadRead { .. }
                     | Operation::ThreadPointer { .. }
                     | Operation::X86FrameStackPointer { .. }
                     | Operation::X86FsLoad64 { .. }
@@ -5092,6 +5093,11 @@ impl<'a> Verifier<'a> {
                 .ok_or_else(|| fail(context, "instruction requires an SSA result"))
         };
         match &instruction.operation {
+            Operation::LinuxThreadRead { .. } => {
+                if !matches!(self.ty(result()?, context)?, Type::Int { bits: 64 }) {
+                    return Err(fail(context, "Linux inline thread read requires i64"));
+                }
+            }
             Operation::ThreadPointer { source } => {
                 if !matches!((source, self.ty(result()?, context)?),
                     (ThreadPointerSource::Aarch64LlvmThreadPointer, Type::Pointer { address_space: 0 })
@@ -6325,6 +6331,7 @@ pub(crate) fn instruction_operands(operation: &Operation) -> Vec<&Operand> {
         | Operation::NoAliasScopeDecl { .. }
         | Operation::AtomicFence { .. }
         | Operation::Alloca { .. }
+        | Operation::LinuxThreadRead { .. }
         | Operation::ThreadPointer { .. }
         | Operation::FrameAddress { .. }
         | Operation::X86FrameStackPointer { .. }

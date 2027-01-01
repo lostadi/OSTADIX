@@ -1852,7 +1852,7 @@ jobs:
                         ("x86-64-fs-pointer-execution", ["tests.test_ocore_llvm_fs_access_execution"]),
                         ("x86-64-record-callback", ["tests.test_ocore_native_record_callback"]),
                         ("linux-thread-pointer", ["tests.test_ocore_llvm_thread_pointer", "tests.test_ocore_thread_pointer_contract",
-                                                   "tests.test_ocore_native_thread_pointer"]),
+                                                   "tests.test_ocore_native_thread_pointer", "tests.test_ocore_linux_thread_read"]),
                         ("elf-symbol-versions", ["tests.test_ocore_llvm_symbol_versions"]),
                         ("configured-assembly-syntax", ["tests.test_ocore_configured_syntax"]),
                         ("linux-signal-mask", ["tests.test_ocore_llvm_sigmask_inventory",

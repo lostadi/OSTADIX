@@ -106,6 +106,18 @@ pub enum PlatformRequirement<'a> {
         syscall: Option<LinuxProviderRequirement>,
         provider_qualified: bool,
     },
+    LinuxThreadReads {
+        schema: &'static str,
+        architecture: &'static str,
+        execution_environment: LinuxProviderExecution,
+        privilege: LinuxProviderPrivilege,
+        tls_profile: TlsProfile,
+        location: &'static str,
+        stable_thread_pointer_required: bool,
+        readable_self_word_bytes: usize,
+        sites: Vec<super::native_thread_read::ReadSite<'a>>,
+        provider_qualified: bool,
+    },
     ThreadPointer {
         schema: &'static str,
         architecture: &'static str,
@@ -171,6 +183,9 @@ pub enum PlatformRequirement<'a> {
 }
 
 pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
+    if let Some(reads) = super::native_thread_read::requirement(module)? {
+        return Ok(Some(reads));
+    }
     if module.has_linux_stack_guard() {
         super::native_verify::verify_stack_protection(module)?;
         let arch = architecture(module)?;
@@ -644,6 +659,7 @@ pub(super) fn signal_mask(module: &NativeModule, op: &Operation) -> bool {
 }
 
 pub fn verify(module: &NativeModule) -> Result<()> {
+    super::native_thread_read::requirement(module)?;
     thread_pointer_requirement(module)?;
     if module.has_x86_fs_access() {
         verify_fs_access(module)?;
