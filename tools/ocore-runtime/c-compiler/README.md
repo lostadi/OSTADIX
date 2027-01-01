@@ -754,6 +754,66 @@ covers 252 observations for each of nine pairs and each redirected pair.
 The host provides thread startup. This diagnostic does not establish
 signal delivery, a complete libc link or cross-target behavior.
 
+### Add the original jump cleanup wrapper
+
+Use the same tools, packages and provider inputs with `--with-unwind`
+and a new output directory. This option includes the signal-mask and
+errno actions and adds the original
+[`setjmp/jmp-unwind.os` rule](glibc-jmp-unwind.lock.json).
+
+```sh
+o glibc-jumps --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --with-unwind --output "$RUN/glibc-jumps-unwind"
+```
+
+The [five-action run](../validation/glibc-jump-unwind-actions-20261231.json)
+checks the original Make commands and objects. For the Clang replay of
+`jmp-unwind.c`, the probe spells the forced include of `libc-modules.h`
+relative to the compile directory and verifies that it resolves to the
+same generated file. This keeps Clang's inline assembly source location
+stable across different build directory lengths.
+
+On x86-64 all five source units passed independent readmission. The two
+restore routines and their three aliases resolve `_longjmp_unwind`. This
+wrapper passes the original environment and the sampled stack pointer
+to `__GI___pthread_cleanup_upto`, which still needs a provider. The other
+unresolved declarations are `__GI___pthread_sigmask`, `__longjmp` and
+`__longjmp_cancel`. No stack transfer or cleanup callback ran in this probe.
+
+On both AArch64 and RV64GC, GCC built the five original actions. Clang
+captured the first two and stopped at `jmp-unwind.c` on the glibc 2.39
+`strtod` declaration. The report keeps the two later actions, `errno.c`
+and `sigprocmask.c`, marked `NOT_ATTEMPTED`. All targets remain `BLOCKED`.
+
+### Compare the x86-64 stack pointer at cleanup
+
+Keep the trusted local five-action build and its exact tools manifest.
+On native x86-64 Linux, use GNU `as`, `ld.bfd`, `readelf`, bubblewrap and
+the pinned LLD. The command builds and runs 22 freestanding static images.
+
+```sh
+python3 -IB tools/ocore-runtime/c-compiler/check_glibc_unwind.py \
+  --jumps "$RUN/glibc-jumps-unwind/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/glibc-unwind-traces"
+```
+
+Each linker pairs the GCC, Clang and O-core versions of `_longjmp_unwind`
+with an inert recorder for `__GI___pthread_cleanup_upto`. For incoming
+stack pointer `S`, the recorder expects a stack argument of `S - 8`,
+entry stack pointer `S`, the original return address, restored frame
+pointer and unchanged environment. A regular call can pass the right
+argument while changing the stack and return address. One control tests
+exactly that case. Seven others change the environment pointer, stack
+argument, saved mask, saved flag, frame, cleanup count or use the ignored
+integer argument.
+
+Inspect `traces.json` and the per-image binary outputs. The
+[recorded comparison](../validation/glibc-unwind-traces-20261231.json)
+covers 63 inputs per image, 378 matching observations and 1,008 detected
+differences. No thread cleanup, signal operation or nonlocal transfer runs.
+This test leaves provider closure and cross-target execution open.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

@@ -86,7 +86,7 @@ def linked(text, provider_visibility, redirect):
     return found
 
 
-def cross_failure(lane, base, selected):
+def cross_failure(lane, base, selected, *, with_unwind=False):
     capture = base / "product/capture"
     expect(lane, status="FRONTEND_BLOCKED", capture=pin(capture / "report.json"))
     journal = read(lane["capture"])
@@ -107,17 +107,21 @@ def cross_failure(lane, base, selected):
             require(checked(unit["original_llvm"]) in files, "missing original LLVM")
         else:
             expect(unit["source"], sha256=action["source_sha256"])
-    record = lane["units"][jump.ERRNO]
+    failed = jump.UNWIND if with_unwind else jump.ERRNO
+    if with_unwind:
+        expect(lane["units"][jump.ERRNO], status="NOT_ATTEMPTED")
+    record = lane["units"][failed]
     expect(record, status="FRONTEND_REJECTED", diagnostic="cannot apply asm label to function after its first use",
            log=pin(capture / "build-3.log"), header=pin(capture / "source-origin/source/include/stdlib.h"))
-    expect(record["header"], sha256=selected[jump.ERRNO]["header_sha256"])
+    expect(record["header"], sha256=selected[failed]["header_sha256"])
     expect(journal["build_steps"][-1], log_artifact=record["log"])
     expect(lane["units"][jump.SIGNAL], status="NOT_ATTEMPTED")
     jump.require_signal_diagnostic(checked(record["log"]).read_text(), record["diagnostic"])
 
 
-def held(source, tools, directory):
-    expect(source, schema="ostadix.glibc-jump-errno-probe/v1", status="BLOCKED", toolchain=tools,
+def held(source, tools, directory, *, with_unwind=False):
+    profile = "unwind" if with_unwind else "errno"
+    expect(source, schema=f"ostadix.glibc-jump-{profile}-probe/v1", status="BLOCKED", toolchain=tools,
            tls_profile=jump.TLS, selected_units_readmitted=False, failures=[], **jump.LIMITS)
     require(set(source["lanes"]) == set(p.linux.ROUTES) and
             {a: m for _, a, m in p.linux.ROUTES.values()} == trace.ROUTES, "unexpected target inventory")
@@ -126,18 +130,22 @@ def held(source, tools, directory):
     current = p.linux.isa.registry_catalog(checked(source["source_registry"]).read_text())
     require(not p.linux.isa.catalog_differences(current, catalog)
             and current == p.linux.isa.registry_catalog(p.linux.REGISTRY.read_text()), "changed ISA catalog")
-    for key, local in (("manifest", jump.MANIFEST), ("signal_manifest", jump.SIGNAL_MANIFEST),
-                       ("errno_manifest", jump.ERRNO_MANIFEST)):
-        require(checked(source[key]).read_bytes() == local.read_bytes(), "changed " + key)
+    require(("unwind_manifest" in source) == with_unwind, "wrong unwind profile")
+    require(checked(source["manifest"]).read_bytes() == jump.MANIFEST.read_bytes(), "changed original actions")
     manifests = read(source["manifest"])["targets"]
-    for name, manifest in ((jump.SIGNAL, "signal_manifest"), (jump.ERRNO, "errno_manifest")):
+    extra = [(jump.SIGNAL, "signal_manifest", jump.SIGNAL_MANIFEST),
+             (jump.ERRNO, "errno_manifest", jump.ERRNO_MANIFEST)]
+    if with_unwind:
+        extra.append((jump.UNWIND, "unwind_manifest", jump.UNWIND_MANIFEST))
+    for name, manifest, local in extra:
+        require(checked(source[manifest]).read_bytes() == local.read_bytes(), "changed " + manifest)
         for key, record in read(source[manifest])["targets"].items():
             manifests[key][name] = record
-    names = set(jump.inventory.WITH_ERRNO)
+    names = set(jump.inventory.WITH_UNWIND if with_unwind else jump.inventory.WITH_ERRNO)
     for key, lane in source["lanes"].items():
         require(set(lane["units"]) == set(lane["gcc"]) == names, "missing original actions")
         if key != KEY:
-            cross_failure(lane, directory / key, manifests[key])
+            cross_failure(lane, directory / key, manifests[key], with_unwind=with_unwind)
             continue
         expect(lane, status="SELECTED_UNITS_READMITTED")
         expect(lane, signal_calls=jump.signal_edges({k: read(lane["units"][k]["claimed_module"]) for k in jump.inventory.GROUP}),

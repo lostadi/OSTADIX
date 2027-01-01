@@ -14,6 +14,9 @@ GROUP_NAME = "glibc-shared-jump-signal-actions-"
 ERRNO = "errno"
 WITH_ERRNO = (*UNITS, ERRNO, SIGNAL)
 ERRNO_GROUP = "glibc-shared-jump-errno-actions-"
+UNWIND = "jmp-unwind"
+WITH_UNWIND = (*UNITS, UNWIND, ERRNO, SIGNAL)
+UNWIND_GROUP = "glibc-shared-jump-unwind-actions-"
 
 
 def folder(name):
@@ -22,6 +25,8 @@ def folder(name):
 
 def actions(recipe):
     name = recipe.get("name", "")
+    if name.startswith(UNWIND_GROUP):
+        return WITH_UNWIND
     if name.startswith(ERRNO_GROUP):
         return WITH_ERRNO
     return GROUP if name.startswith(GROUP_NAME) else UNITS
@@ -37,25 +42,29 @@ def pin(path):
     return dict(path=str(path), bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
-def journal(recipe, source, build, events, *, stopped_at_errno=False):
+def journal(recipe, source, build, events, *, stopped_at=None):
     names = actions(recipe)
     expected = recipe["coverage"]["required_units"]
-    if stopped_at_errno:
-        check(names == WITH_ERRNO and [r["id"] for r in expected] == list(WITH_ERRNO),
-              "missing required action after errno")
-        step = "build-" + SIGNAL
-        check(expected[-1] == dict(id=SIGNAL, source="sysdeps/unix/sysv/linux/sigprocmask.c", kind="clang",
-                                   role="runtime", build_step=step), "changed unattempted source rule")
+    if stopped_at is not None:
+        check((names, stopped_at) in ((WITH_ERRNO, ERRNO), (WITH_UNWIND, UNWIND))
+              and [r["id"] for r in expected] == list(names), "changed required action list")
         commands = recipe["commands"]
-        check(len(commands) > len(names) and commands[len(names)].get("name") == step,
-              "missing unattempted signal action")
-        command = commands[len(names)]
-        argv = command.get("argv", [])
-        check(command.get("cwd") == "{source}/signal" and argv[:1] == ["{cc}"]
-              and "../" + expected[-1]["source"] in argv and "-c" in argv
-              and "-o" in argv and argv[argv.index("-o") + 1:argv.index("-o") + 2] == ["{build}/signal/sigprocmask.os"],
-              "changed unattempted signal command")
-        expected, names = expected[:-1], names[:-1]
+        check(len(commands) > len(names), "missing later required action")
+        count = names.index(stopped_at) + 1
+        for index, name in enumerate(names[count:], count + 1):
+            step, subdir = "build-" + name, folder(name)
+            src = "csu/errno.c" if name == ERRNO else "sysdeps/unix/sysv/linux/sigprocmask.c"
+            spelling = "errno.c" if name == ERRNO else "../" + src
+            check(expected[index - 1] == dict(id=name, source=src, kind="clang", role="runtime", build_step=step),
+                  "changed unattempted source rule")
+            command = commands[index]
+            argv = command.get("argv", [])
+            output = "{build}/" + subdir + "/" + name + ".os"
+            check(command.get("name") == step and command.get("cwd") == "{source}/" + subdir
+                  and argv[:1] == ["{cc}"] and spelling in argv and "-c" in argv
+                  and any(pair == ("-o", output) for pair in zip(argv, argv[1:])),
+                  "changed unattempted command")
+        expected, names = expected[:count], names[:count]
     check(len(expected) == len(events) == len(names), "missing or extra shared action")
     check(len({event["id"] for event in events}) == len(names), "duplicate compiler invocation")
     for index, (name, rule) in enumerate(zip(names, expected), 1):
@@ -98,7 +107,7 @@ def inventory(recipe, source, build, events):
         units.append(dict(rule, id="original-" + name))
         outputs.append(obj)
     return dict(schema="ocore-runtime-unit-inventory-v1", complete=True,
-                scope={UNITS: "two", GROUP: "three", WITH_ERRNO: "four"}[actions(recipe)]
+                scope={UNITS: "two", GROUP: "three", WITH_ERRNO: "four", WITH_UNWIND: "five"}[actions(recipe)]
                       + " selected glibc shared C actions, excluding assembly and dependency closure",
                 units=units, runtime_outputs=outputs, non_lowering_units=[])
 

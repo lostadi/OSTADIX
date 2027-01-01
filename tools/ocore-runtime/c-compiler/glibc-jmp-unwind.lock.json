@@ -1,0 +1,33 @@
+{
+  "schema": "ostadix.glibc-jmp-unwind-actions/v1",
+  "targets": {
+    "x86_64-sysv": {
+      "gcc": {
+        "source": "sysdeps/nptl/jmp-unwind.c",
+        "action_sha256": "fd082e7801dd5fd9b3d9a97cf80e513f1f854e40d7f99d57b78480ed2d73dc28",
+        "content_sha256": "f8fe0437c8d745a56d64c59ee59852c4c59d17441e228e020f6fb09723f98a2a"
+      },
+      "llvm_sha256": "e99c659db468a834714a4d3a1f64e4c056ad0b97c37c64fdb45801bec8b604c3",
+      "headers_sha256": "aa855f5de6832ee687a1a6c2a989766f893373ef3a78d1f9780645075004f084",
+      "stack_srcloc": 2149566831
+    },
+    "aarch64-aapcs64": {
+      "gcc": {
+        "source": "sysdeps/nptl/jmp-unwind.c",
+        "action_sha256": "7359c12a82fa23190982e3c1e863958b401c93a3bebef90fcfd761a669cae675",
+        "content_sha256": "541fa88c922d65a28d429e9f2d33fb0b6e22b8a985f96e9fd36afd53db93be55"
+      },
+      "source_sha256": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63",
+      "header_sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+    },
+    "riscv64-lp64d": {
+      "gcc": {
+        "source": "sysdeps/nptl/jmp-unwind.c",
+        "action_sha256": "19914f7ccf80fdd3379e029dd0d7c1bf900d76227b7df3da996ed31749d90f70",
+        "content_sha256": "f8cdefa3b044aab2728a81771a6264310a5f55450c1d817cf52b610cbfaf27db"
+      },
+      "source_sha256": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63",
+      "header_sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+    }
+  }
+}

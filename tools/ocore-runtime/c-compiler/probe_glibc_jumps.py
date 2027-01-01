@@ -32,6 +32,8 @@ inventory = p.imp.load(HELPER)
 UNITS, SIGNAL, ERRNO = inventory.UNITS, inventory.SIGNAL, inventory.ERRNO
 SIGNAL_MANIFEST = HELPER.with_name("glibc-sigprocmask.lock.json")
 ERRNO_MANIFEST = HELPER.with_name("glibc-errno.lock.json")
+UNWIND = inventory.UNWIND
+UNWIND_MANIFEST = HELPER.with_name("glibc-jmp-unwind.lock.json")
 TLS = "linux-elf-static-nonpreemptive-v1"
 
 
@@ -39,6 +41,8 @@ def action_names(selected):
     names = inventory.GROUP if SIGNAL in selected else UNITS
     if ERRNO in selected:
         names = inventory.WITH_ERRNO
+    if UNWIND in selected:
+        names = inventory.WITH_UNWIND
     require(set(selected) == set(names), "missing selected original actions")
     return names
 
@@ -128,7 +132,7 @@ def original_make(lane, directory, roots, held, spec, selected):
     elif spec["id"] == lock.KEY:
         make("csu", "constants", build / "sem_t-align.h")
     # A second Make run in setjmp would consume and rewrite the first .os.dt.
-    lines += make("setjmp", "make-jumps", *(targets[name] for name in UNITS))
+    lines += make("setjmp", "make-jumps", *(targets[name] for name in names if inventory.folder(name) == "setjmp"))
     if SIGNAL in names:
         additional.append(Path("signal"))
         lines += make("signal", "make-signal", targets[SIGNAL])
@@ -149,6 +153,32 @@ def original_make(lane, directory, roots, held, spec, selected):
     new.update(Path(inventory.folder(name), name + suffix) for name in names for suffix in (".os", ".os.dt"))
     lane["generated"] = lock.generated_files(build, mirror, Path("setjmp"), new, *additional)
     lane["private_build"] = tree(mirror)
+
+
+def unwind_include(options, directory):
+    # Clang's inline-asm !srcloc depends on the byte length of the forced
+    # include path. Use the same generated file relative to the staged cwd.
+    header = directory / "configured/libc-modules.h"
+    cwd = directory / "product/capture/source-origin/source/setjmp"
+    pos = p.one(i for i, x in enumerate(options) if x == str(header))
+    require(pos > 0 and options[pos - 1] == "-include", "changed forced include")
+    return [*options[:pos], os.path.relpath(header, cwd), *options[pos + 1:]]
+
+
+def check_unwind_include(event, directory):
+    source = directory / "product/capture/source-origin/source/setjmp"
+    header = directory / "configured/libc-modules.h"
+    expected = pin(header)
+    require(event["cwd"] == str(source) and Path(expected["path"]) == header, "changed unwind include roots")
+    spelling = os.path.relpath(header, source)
+    require((source / spelling).resolve(strict=True) == header, "changed generated header destination")
+    for args in (event["argv"], *(unit["replay_argv"] for unit in event["units"])):
+        forced = [args[i + 1] for i, a in enumerate(args) if a == "-include" and i + 1 < len(args)]
+        require(forced == [spelling, "../include/libc-symbols.h"] and args.count("-include") == len(forced),
+                "changed unwind header argument")
+    for unit in event["units"]:
+        require(expected in unit["dependencies"], "missing generated unwind header")
+    return dict(relative_path=spelling, generated_header=expected)
 
 
 def recipe(lane, roots, directory, spec, config, package):
@@ -175,6 +205,8 @@ def recipe(lane, roots, directory, spec, config, package):
         argv = record["argv"][1:]
         options = [arg.replace(str(build), str(mirror) if i < len(argv) - 8 else "{build}")
                    .replace(str(source), "{source}") for i, arg in enumerate(argv)]
+        if name == UNWIND:
+            options = unwind_include(options, directory)
         steps.append(dict(name="build-" + name, cwd="{source}/" + inventory.folder(name), argv=["{cc}", *prefix, *options]))
         outputs.append(inventory.folder(name) + "/" + name + ".os")
         units.append(dict(id=name, kind="clang", source=record["source"], role="runtime", build_step="build-" + name))
@@ -183,6 +215,8 @@ def recipe(lane, roots, directory, spec, config, package):
     prefix = inventory.GROUP_NAME if SIGNAL in names else "glibc-shared-jump-actions-"
     if ERRNO in names:
         prefix = inventory.ERRNO_GROUP
+    if UNWIND in names:
+        prefix = inventory.UNWIND_GROUP
     return dict(schema="ocore-runtime-recipe-v1", name=prefix + key,
                 source=package, toolchain=dict(llvm_version="22.1.6"), intended_targets=[spec["target"]],
                 source_inventory_helper=pin(HELPER), commands=steps,
@@ -252,7 +286,37 @@ def direct_calls(module, symbol, signature):
     return sorted(sites)
 
 
+def check_unwind(module):
+    """Match the exact x86-64 wrapper and its saved environment and stack operands."""
+    name, cleanup = "_longjmp_unwind", "__GI___pthread_cleanup_upto"
+    expect(module, aliases=[], globals=[],
+           types=[dict(kind="pointer", address_space=0), dict(kind="void"), dict(kind="int", bits=32)],
+           stack_protection=[dict(function=name, kind="sspstrong", buffer_size=8)],
+           x86_branch_protection=dict(cf_protection_return=1, cf_protection_branch=1))
+    expect(module["target"], triple="x86_64-unknown-linux-gnu", tls_profile=TLS.replace("-", "_"),
+           strict_fp_profile="integer_only_v1")
+    require(sorted(f["name"] for f in module["functions"]) == sorted([name, cleanup]), "changed unwind functions")
+    functions = {f["name"]: f for f in module["functions"]}
+    for symbol, arg, visibility in ((name, 2, "default"), (cleanup, 0, "hidden")):
+        signature = dict(params=[0, arg], result=1, abi="c", variadic=False, param_attributes=[[], []],
+                         result_attributes=[], return_storage=None)
+        expect(functions[symbol], linkage="external", visibility=visibility, signature=signature,
+               comdat=None, alignment=0, intrinsic=None, managed_method=None, exception_handling=None,
+               params=[dict(id=0, ty=0), dict(id=1, ty=arg)],
+               source_abi=dict(target_cpu="x86-64", target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"))
+    expect(functions[cleanup], entry=None, blocks=[])
+    location = read(pin(UNWIND_MANIFEST))["targets"][lock.KEY]["stack_srcloc"]
+    sample = dict(result=dict(id=2, ty=0), operation=dict(op="x86_frame_stack_pointer", srcloc=location))
+    call = dict(result=None, operation=dict(op="call", callee=dict(kind="symbol", ty=0, name=cleanup),
+                signature=functions[cleanup]["signature"], args=[dict(kind="value", id=0), dict(kind="value", id=2)]))
+    block = dict(id=0, instructions=[sample, call], terminator=dict(op="return", value=None))
+    expect(functions[name], entry=0, blocks=[block])
+    return dict(definitions=[name], entry_aliases={})
+
+
 def check_module(module, name, host):
+    if name == UNWIND:
+        return check_unwind(module)
     if name == ERRNO:
         expect(module, functions=[], initial_exec_tls_aliases=["__libc_errno"])
         expect(module["target"], tls_profile=TLS.replace("-", "_"), strict_fp_profile="integer_only_v1")
@@ -354,6 +418,9 @@ def symbols(table, name, host, gcc):
                      "sigprocmask": ("WEAK", "DEFAULT")}
         aliases = ["__sigprocmask", "sigprocmask"]
         undefined = {"__GI___pthread_sigmask": "DEFAULT" if gcc else "HIDDEN", "__libc_errno": "DEFAULT"}
+    if name == UNWIND:
+        functions = {"_longjmp_unwind": ("GLOBAL", "DEFAULT")}
+        undefined = {"__GI___pthread_cleanup_upto": "DEFAULT" if gcc else "HIDDEN"}
     entries = {}
     require(sorted(r[7] for r in rows if r[3] == "FUNC" and r[6] != "UND") == sorted(functions),
             "missing or extra ELF entry")
@@ -457,22 +524,10 @@ def errno_resolution(table, ids, consumer):
                 tls_platform_execution_qualified=False)
 
 
-def signal_resolution(coverage, units):
-    """Require actual same-group symbol resolution, including the three restore aliases."""
-    symbol = "__GI___sigprocmask"
-    group = coverage["name"]
-    ids = {k: json.dumps([group, u["id"]], separators=(",", ":")) for k, u in units.items()}
-    owner = ids[SIGNAL]
-    table = coverage["symbol_inventory"]
-    expect(table, closed=False, source_inventory_complete=True, inventory_complete=True)
-    require(table["image_visibility"][symbol] == "hidden", "lost hidden signal visibility")
-
+def function_resolution(table, ids, units, owner, symbol, callers, contract):
     def rows(kind):
         return [r for r in table[kind] if r["symbol"] == symbol]
 
-    integer, pointer = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
-    contract = dict(kind="function", params=[integer, pointer, pointer], result=integer, abi="c",
-                    variadic=False, param_attributes=[[], [], []], result_attributes=[], return_storage=None)
     entry = dict(unit=owner, linkage="external", alias_of=None, comdat=None, retained_group=True,
                  alignment=0, contract=contract)
     definition, = rows("definitions")
@@ -481,26 +536,62 @@ def signal_resolution(coverage, units):
     expect(selection, selected_unit=owner, selected_linkage="external", compatible=True,
            candidates=[dict(ordinal=0, **entry)], rule="strong definition overrides weak definitions")
     declarations = rows("declarations")
-    require(sorted(r["unit"] for r in declarations) == sorted(ids[k] for k in UNITS),
-            "missing or extra signal declaration")
+    require(sorted(r["unit"] for r in declarations) == sorted(ids[k] for k in callers),
+            "changed declarations for " + symbol)
     for row in declarations:
         expect(row, compatible=True, resolved_unit=owner, abi_adaptation=None, storage_refinement=None,
                contract=definition["contract"])
-    expected = sorted((ids[k], name) for k in UNITS for name in (*units[k]["definitions"], *units[k]["entry_aliases"]))
+    expected = sorted((ids[k], name) for k in callers for name in (*units[k]["definitions"], *units[k]["entry_aliases"]))
     references = rows("definition_references")
-    require(sorted((r["unit"], r["definition"]) for r in references) == expected, "changed signal references")
+    require(sorted((r["unit"], r["definition"]) for r in references) == expected, "changed references to " + symbol)
     for row in references:
         expect(row, resolved=True, builtin=False, resolved_unit=owner)
-    missing = sorted(r["symbol"] for r in table["declarations"] if r["compatible"] is False)
-    result = dict(resolved_unit=owner, selection=selection, declarations=declarations,
-                  references=references, outstanding=missing)
-    expected = ["__GI___pthread_sigmask", "__longjmp", "__longjmp_cancel", "_longjmp_unwind"]
+    return dict(resolved_unit=owner, selection=selection, declarations=declarations, references=references)
+
+
+def signal_resolution(coverage, units):
+    """Require actual same-group symbol resolution, including the three restore aliases."""
+    symbol = "__GI___sigprocmask"
+    group = coverage["name"]
+    ids = {k: json.dumps([group, u["id"]], separators=(",", ":")) for k, u in units.items()}
+    table = coverage["symbol_inventory"]
+    expect(table, closed=False, source_inventory_complete=True, inventory_complete=True)
+    require(table["image_visibility"][symbol] == "hidden", "lost hidden signal visibility")
+
+    integer, pointer, void = dict(kind="int", bits=32), dict(kind="pointer", address_space=0), dict(kind="void")
+
+    def signature(params, result):
+        return dict(kind="function", params=params, result=result, abi="c", variadic=False,
+                    param_attributes=[[] for _ in params], result_attributes=[], return_storage=None)
+
+    result = function_resolution(table, ids, units, ids[SIGNAL], symbol, UNITS,
+                                 signature([integer, pointer, pointer], integer))
+    expected = ["__GI___pthread_sigmask", "__longjmp", "__longjmp_cancel"]
     if ERRNO in units:
         result[ERRNO] = errno_resolution(table, ids, units[SIGNAL])
     else:
         expected.append("__libc_errno")
+    if UNWIND in units:
+        owner = ids[UNWIND]
+        symbol, cleanup = "_longjmp_unwind", "__GI___pthread_cleanup_upto"
+        require(table["image_visibility"][symbol] == "default", "changed unwind visibility")
+        result["unwind"] = function_resolution(table, ids, units, owner, symbol, ["longjmp"],
+                                                signature([pointer, integer], void))
+        require(table["image_visibility"][cleanup] == "hidden" and not any(
+            row["symbol"] == cleanup for key in ("definitions", "export_resolutions") for row in table[key]),
+            "unexpected cleanup definition or visibility")
+        declaration, = [r for r in table["declarations"] if r["symbol"] == cleanup]
+        expect(declaration, compatible=False, resolved_unit=None, unit=owner,
+               contract=signature([pointer, pointer], void), abi_adaptation=None, storage_refinement=None)
+        edge, = [r for r in table["definition_references"] if r["symbol"] == cleanup]
+        expect(edge, resolved=False, builtin=False, resolved_unit=None, unit=owner, definition=symbol)
+        result["unwind"].update(unresolved_declaration=declaration, unresolved_reference=edge)
+        expected.append(cleanup)
+    else:
+        expected.append("_longjmp_unwind")
+    missing = sorted(r["symbol"] for r in table["declarations"] if r["compatible"] is False)
     require(missing == sorted(expected), "changed outstanding declarations")
-    return result
+    return dict(result, outstanding=missing)
 
 
 def cross_signal_failure(lane, product, selected, roots, config, spec):
@@ -519,7 +610,8 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
                     (product / "lowered/coverage.json", build / "unit-inventory.json",
                      build / "signal/sigprocmask.os")), "unexpected output from failed signal build")
     recipe_doc = read(lane["recipe"])
-    has_errno = ERRNO in selected
+    names = action_names(selected)
+    failed = names[len(UNITS)]
     require(inventory.actions(recipe_doc) == action_names(selected) and len(cap["build_steps"]) == 4
             and len(cap["units"]) == len(UNITS), "changed failed build actions")
     compiler = config["tools"][spec["frontend_tools"]["--native-runtime-cc"]]
@@ -529,16 +621,18 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
     require(isinstance(issues, list) and "required build did not complete successfully" in issues
             and "required build output missing: signal/sigprocmask.os" in issues,
             "missing signal build failure")
-    if has_errno:
-        # No event exists for the later signal action. Compare its command
+    if failed != SIGNAL:
+        # No event exists for the later actions. Compare its command
         # and the complete coverage manifest with the original Make inputs.
         original = recipe(lane, roots, product.parent, spec, config, recipe_doc["source"])
         expect(recipe_doc, coverage=original["coverage"])
         require(exact(recipe_doc["commands"][:-1]) == exact(original["commands"][:-1]),
-                "changed original actions after failed errno capture")
-        output = build / "csu/errno.os"
-        require("required build output missing: csu/errno.os" in issues
-                and not output.exists() and not output.is_symlink(), "unexpected errno build output")
+                "changed original actions after failed capture")
+        for name in names[len(UNITS):-1]:
+            relative = inventory.folder(name) + "/" + name + ".os"
+            output = build / relative
+            require("required build output missing: " + relative in issues
+                    and not output.exists() and not output.is_symlink(), "unexpected " + name + " output")
     expect(cap["build_steps"][0], cwd=str(build),
            argv=[arg.format(build=build) for arg in recipe_doc["commands"][0]["argv"]])
     files, units, required = [], {}, []
@@ -547,7 +641,7 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
         expect(step, name=recipe_doc["commands"][i]["name"], log=log["path"], log_artifact=log,
                exit_code=int(i == 3))
         files.append(log)
-    journal = inventory.journal(recipe_doc, source, build, cap["invocations"], stopped_at_errno=has_errno)
+    journal = inventory.journal(recipe_doc, source, build, cap["invocations"], stopped_at=failed if failed != SIGNAL else None)
     for name, rule, event, src in journal:
         expect(event, frontend=cap["tools"]["clang"], capture_worker=cap["capture_worker"]["artifact"])
         step = cap["build_steps"][event["build_step"]["index"]]
@@ -572,6 +666,10 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
             files.extend((obj, llvm))
             units[name] = dict(status="CAPTURED_ONLY", source=src, reference_object=obj, original_llvm=llvm)
             continue
+        if name == UNWIND:
+            lane["unwind_include"] = check_unwind_include(event, product.parent)
+            require(lane["unwind_include"]["generated_header"] in lane["gcc"][name]["inputs"],
+                    "changed generated GCC header")
         expect(event, exit_code=1, units=[], outputs=[])
         required.append(dict(rule, captured_unit_ids=[], complete=False, failed_invocation_ids=[event["id"]]))
         header = pin(source / "include/stdlib.h")
@@ -582,16 +680,15 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
         diagnostic = "cannot apply asm label to function after its first use"
         require_signal_diagnostic(checked(log).read_text(), diagnostic)
         units[name] = dict(status="FRONTEND_REJECTED", source=src, header=header, log=log, diagnostic=diagnostic)
-    if has_errno:
-        # The original ordered build stops at errno. Its later signal-mask
-        # action is still required and cannot count as attempted or lowered.
-        source_file = selected[SIGNAL]["gcc"]["source"]
+    # Mark every later required action unattempted, retaining its source.
+    for name in names[names.index(failed) + 1:]:
+        source_file = selected[name]["gcc"]["source"]
         src = pin(source / source_file)
-        expect(src, sha256=selected[SIGNAL]["source_sha256"])
+        expect(src, sha256=selected[name]["source_sha256"])
         files.append(src)
-        required.append(dict(id=SIGNAL, source=source_file, kind="clang", role="runtime",
-                             build_step="build-" + SIGNAL, captured_unit_ids=[], complete=False, failed_invocation_ids=[]))
-        units[SIGNAL] = dict(status="NOT_ATTEMPTED", source=src)
+        required.append(dict(id=name, source=source_file, kind="clang", role="runtime",
+                             build_step="build-" + name, captured_unit_ids=[], complete=False, failed_invocation_ids=[]))
+        units[name] = dict(status="NOT_ATTEMPTED", source=src)
     expect(cap, required_units=required, failed_required_units=required[len(UNITS):])
     lane.update(status="FRONTEND_BLOCKED", units=units, capture_inputs=files, remaining_issues=cap["issues"])
 
@@ -641,6 +738,10 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
         src = pin(source / expected["gcc"]["source"])
         unit, = [u for u in cap["units"] if u["source"] == src]
         action, = [a for a in cap["invocations"] if a["units"] == [unit]]
+        if name == UNWIND:
+            lane["unwind_include"] = check_unwind_include(action, directory)
+            require(lane["unwind_include"]["generated_header"] in lane["gcc"][name]["inputs"],
+                    "changed generated GCC header")
         expect(action, frontend=cap["tools"]["clang"], capture_worker=cap["capture_worker"]["artifact"])
         expect(capture.native_source_output(action, action["outputs"][0]), native_source_owned=True,
                llvm_replay_owned=True, llvm_replay_unit_ids=[unit["id"]])
@@ -780,6 +881,12 @@ def observe(out, directory, archives):
         require(storage["targets"].keys() == context["targets"].keys(), "uncovered errno target")
         for key, selected in frozen["targets"].items():
             selected[ERRNO] = storage["targets"][key]
+    if "unwind_manifest" in out:
+        unwind = read(out["unwind_manifest"])
+        expect(unwind, schema="ostadix.glibc-jmp-unwind-actions/v1")
+        require(unwind["targets"].keys() == context["targets"].keys(), "uncovered unwind target")
+        for key, selected in frozen["targets"].items():
+            selected[UNWIND] = unwind["targets"][key]
     previous = {}
     for key, spec in context["targets"].items():
         lane = out["lanes"][key] = dict(status="FAILED", commands=[])
@@ -811,6 +918,8 @@ def observe(out, directory, archives):
         checked(out["signal_manifest"])
     if "errno_manifest" in out:
         checked(out["errno_manifest"])
+    if "unwind_manifest" in out:
+        checked(out["unwind_manifest"])
     p.gcc.recheck_logs(out["commands"])
     if not out["failures"]:
         out["status"] = "BLOCKED"
@@ -826,6 +935,8 @@ def main():
                         help="include original sigprocmask.c under the static Linux TLS profile")
     parser.add_argument("--with-errno", action="store_true",
                         help="include sigprocmask.c and its original csu/errno.c TLS storage provider")
+    parser.add_argument("--with-unwind", action="store_true",
+                        help="include the signal mask, errno and original setjmp/jmp-unwind.os action")
     args = parser.parse_args()
     directory = args.output.resolve()
     directory.mkdir()
@@ -833,11 +944,13 @@ def main():
                selected_units_readmitted=False, **LIMITS)
     try:
         out.update(provider=pin(args.provider), toolchain=pin(args.tools), manifest=pin(MANIFEST))
-        if args.with_sigprocmask or args.with_errno:
+        if args.with_sigprocmask or args.with_errno or args.with_unwind:
             out.update(schema="ostadix.glibc-jump-signal-probe/v1", signal_manifest=pin(SIGNAL_MANIFEST),
                        tls_profile=TLS)
-        if args.with_errno:
+        if args.with_errno or args.with_unwind:
             out.update(schema="ostadix.glibc-jump-errno-probe/v1", errno_manifest=pin(ERRNO_MANIFEST))
+        if args.with_unwind:
+            out.update(schema="ostadix.glibc-jump-unwind-probe/v1", unwind_manifest=pin(UNWIND_MANIFEST))
         observe(out, directory, dict(host=args.host_archives, cross=args.cross_archives))
     except Exception as error:
         out["failures"].append(f"{type(error).__name__}: {error}")

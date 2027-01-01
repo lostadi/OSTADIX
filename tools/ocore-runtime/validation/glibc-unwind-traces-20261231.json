@@ -1,0 +1,333 @@
+{
+  "schema": "ostadix.glibc-unwind-trace-results/v1",
+  "date": "2026-12-31",
+  "status": "MATCHED",
+  "exit_code": 0,
+  "scope": "Manual x86-64 static links. Inert cleanup observer. No unwind, signal behavior, CET enforcement, runtime or provider qualification.",
+  "source_probe": {
+    "command": "python3 -IBO tools/ocore-runtime/c-compiler/probe_glibc_jumps.py --with-unwind --provider PROVIDER.json --tools TOOLS.json --host-archives HOST_PACKAGE_DIR --cross-archives CROSS_PACKAGE_DIR --output JUMPS",
+    "compiler_source_tree": "cdd17399c994952bfe76b3753b2bb3caee9a6a22",
+    "report": {
+      "bytes": 1388023,
+      "sha256": "e499e656efe4f593d83b42d6ba9298a6ddf0c1820d957ba5864f8822b06d6e99"
+    },
+    "status": "BLOCKED",
+    "exit_code": 1,
+    "selected_units_readmitted": false,
+    "manifests": {
+      "manifest": {
+        "bytes": 5441,
+        "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+      },
+      "unwind_manifest": {
+        "bytes": 1510,
+        "sha256": "8ef0aca104ca06e35ce19d597be9566bca63a7df4903b9acb5a75e8e5d109867"
+      },
+      "errno_manifest": {
+        "bytes": 1828,
+        "sha256": "8b79d394a58c6b5fe888d054c3f99ad1a03d6410afcb30bd7978a3cb85f98bb6"
+      },
+      "signal_manifest": {
+        "bytes": 1513,
+        "sha256": "11dd30375414cf08c151f9f35a6a7e238eec186425e7254be66f31d59df50f34"
+      }
+    },
+    "toolchain": {
+      "bytes": 5024,
+      "sha256": "5a02af03ca43710ba44325845f216ece589426ab4f36721e3b0dda86c0faa68d"
+    },
+    "helper_hashes": {
+      "probe_glibc_jumps.py": "d52ae47216f280ab51ef9fd84ed915736502d8930afcf622c061fe25d724013a",
+      "jump_inventory.py": "aab0a6d89bb4dd5a4c1b2d91ffba42bb7745021792b9ae3925ce40f5f65e274b",
+      "probe_lowlevellock.py": "86b8f0d544fa3d80c3f586a116462ecd3e6f12d2edc6304158bcb73e3191b0d1",
+      "gcc_pipe_inputs.py": "b940f4226292432414c27f6b78aa68079509175f604fd69c800ac4b5909af21c",
+      "probe_cxa_atexit.py": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+      "check_runtime.py": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+      "x86_64-linux-gnu-readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+      "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+      "make": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49"
+    },
+    "source_statuses": {
+      "riscv64-lp64d": "FRONTEND_BLOCKED",
+      "x86_64-sysv": "SELECTED_UNITS_READMITTED",
+      "aarch64-aapcs64": "FRONTEND_BLOCKED"
+    },
+    "units": {
+      "riscv64-lp64d": {
+        "sigjmp": "CAPTURED_ONLY",
+        "longjmp": "CAPTURED_ONLY",
+        "jmp-unwind": "FRONTEND_REJECTED",
+        "errno": "NOT_ATTEMPTED",
+        "sigprocmask": "NOT_ATTEMPTED"
+      },
+      "x86_64-sysv": {
+        "sigjmp": "UNIT_READMITTED",
+        "longjmp": "UNIT_READMITTED",
+        "jmp-unwind": "UNIT_READMITTED",
+        "errno": "UNIT_READMITTED",
+        "sigprocmask": "UNIT_READMITTED"
+      },
+      "aarch64-aapcs64": {
+        "sigjmp": "CAPTURED_ONLY",
+        "longjmp": "CAPTURED_ONLY",
+        "jmp-unwind": "FRONTEND_REJECTED",
+        "errno": "NOT_ATTEMPTED",
+        "sigprocmask": "NOT_ATTEMPTED"
+      }
+    },
+    "cross_failure": "On AArch64 and RV64GC, the original Clang capture of jmp-unwind.c failed at the glibc strtod declaration. No cross-target machine code was executed here.",
+    "x86_64": {
+      "unresolved_declarations": [
+        "__GI___pthread_cleanup_upto",
+        "__GI___pthread_sigmask",
+        "__longjmp",
+        "__longjmp_cancel"
+      ],
+      "source": {
+        "bytes": 1048,
+        "sha256": "ebaf83053382a5993970a9666810ad575489ca9b1bc5220ec129d91baad21b11"
+      },
+      "llvm": {
+        "bytes": 6980,
+        "sha256": "e99c659db468a834714a4d3a1f64e4c056ad0b97c37c64fdb45801bec8b604c3"
+      },
+      "module": {
+        "bytes": 18472,
+        "sha256": "2a498d9e91ce8ca4f19368076fef6b91c459bab75a59190ed09b3101112c8fcb"
+      },
+      "readmission": {
+        "bytes": 6520,
+        "sha256": "ff9dae7170433efcda9e9b7ac5a75869adf67e5087b5a98dd8b8c9accb5c796e"
+      },
+      "original_gcc_sha256": "f8fe0437c8d745a56d64c59ee59852c4c59d17441e228e020f6fb09723f98a2a",
+      "generated_header": {
+        "bytes": 1104,
+        "sha256": "d1635f40d28445a8b8fe237b4c72529ae69718576c979431ca6942100e9e385b"
+      },
+      "wrappers": {
+        "gcc": {
+          "bytes": 7072,
+          "sha256": "4b963368577b6321bfd68f12d84981c09b6505834fef6eace79ad0e4ddbd796b"
+        },
+        "clang": {
+          "bytes": 5448,
+          "sha256": "fda5844f5a350ef9e99139ec63e0eb367f7757bc5c33514c2db44c0bc9b83d40"
+        },
+        "owned": {
+          "bytes": 1752,
+          "sha256": "650123f7241d44e519ce4ac28e7ccd83237b7a5540cc7dbf46e7970ff869a916"
+        }
+      },
+      "cleanup_relocations": {
+        "gcc": {
+          "offset": 13,
+          "kind": "R_X86_64_PLT32",
+          "symbol": "__GI___pthread_cleanup_upto",
+          "addend": -4
+        },
+        "clang": {
+          "offset": 13,
+          "kind": "R_X86_64_PLT32",
+          "symbol": "__GI___pthread_cleanup_upto",
+          "addend": -4
+        },
+        "owned": {
+          "offset": 13,
+          "kind": "R_X86_64_PLT32",
+          "symbol": "__GI___pthread_cleanup_upto",
+          "addend": -4
+        }
+      }
+    }
+  },
+  "command": "python3 -IBO tools/ocore-runtime/c-compiler/check_glibc_unwind.py --jumps JUMPS/jumps.json --tools TOOLS.json --output NEW_DIRECTORY",
+  "report": {
+    "bytes": 204997,
+    "sha256": "e8dac47b30bcaca391a0159373a27757968380941317cdd846ded04d30f98ad7"
+  },
+  "host": {
+    "platform": "Linux-7.0.14-38-ostadix-native-x86_64-with-glibc2.43",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "mode": "native",
+    "toolchain": "GCC 15, Clang and LLD 22.1.6, GNU as and ld.bfd 2.46. Static freestanding links without a host libc."
+  },
+  "helper_hashes": {
+    "check_glibc_unwind.py": "6acdf2162a28b5812e6062d58cbc366bb6038b76c22768cb0d6f03b877361423",
+    "glibc_unwind_observe.s": "0c9a7b70e822d4db948647817e0b509ba7507584a6fc4aabbe8a40c51497ae57",
+    "glibc_unwind_mutant.s": "12cbe44f2175db604f237c02ba2d938b23934abff912d4afee465e8295a9c3ca",
+    "check_glibc_errno.py": "9c54a51df6b1afb5d164b5b15fb5c5a172f001478fc5998e495ccee68b03df91",
+    "check_glibc_jumps.py": "59dcc10cfd6d1510c09fec16b82e438b4943e62f58eeef44c9057dff9c47314e",
+    "probe_glibc_jumps.py": "d52ae47216f280ab51ef9fd84ed915736502d8930afcf622c061fe25d724013a",
+    "jump_inventory.py": "aab0a6d89bb4dd5a4c1b2d91ffba42bb7745021792b9ae3925ce40f5f65e274b",
+    "probe_cxa_atexit.py": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+    "compare_linux.py": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+    "compare_hosted.py": "c3bc6c237583b63e60598c5b874002965d7ea7c3d58f4d0095e57e799d4c00f0",
+    "import_atexit.py": "af3e66ca292cf7c3484e6ac2621279264cc7028f747b9c52e9e08eb22acc2e5e",
+    "x86_64-linux-gnu-readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+    "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+  },
+  "tool_hashes": {
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "ocorec": "abed2245024ebdfe908f5cbcbfe87ab19efd757f530947664276bc19cab6b6cf",
+    "olangc": "89527314ee54f02f7972b115ca8b2e624b90ffeaf262bc1f356e394c99268bbf",
+    "as": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+    "bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+    "producer": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+    "frontend": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+    "assembler": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+  },
+  "inputs": {
+    "cases": {
+      "bytes": 13608,
+      "sha256": "8442be9cbb26dbeb7971ea5113fdf3a851d3940dd7fba0c9a3ea9c2055e74d95"
+    },
+    "observer": {
+      "bytes": 16760,
+      "sha256": "0041e303b874d5ecad6721f487536bdde93d7984035afcb87efb7001373a7cc9"
+    },
+    "stack_depth_bytes": [
+      256,
+      624,
+      4352
+    ],
+    "signed_i32": [
+      0,
+      1,
+      -1,
+      17,
+      -37,
+      2147483647,
+      -2147483648
+    ],
+    "saved_mask_flag": [
+      0,
+      1,
+      -1
+    ],
+    "vectors_per_image": 63,
+    "description": "Each synthetic 200-byte environment, including padding and mask, is compared byte for byte both at cleanup and on return. RSI upper bits vary by case."
+  },
+  "observations": {
+    "stack_origin": "Wrapper incoming RSP. Return PC difference is measured against the instruction after the original call.",
+    "row_bytes": 552,
+    "reference": {
+      "serial": 0,
+      "visits": 1,
+      "stack_argument": -8,
+      "cleanup_rsp": 0,
+      "cleanup_rbp": 248,
+      "return_pc_delta": 0,
+      "environment": 24,
+      "caller_rsp": 8,
+      "caller_rbp": 248
+    },
+    "ordinary": {
+      "serial": 0,
+      "visits": 1,
+      "stack_argument": -8,
+      "cleanup_rsp": -16,
+      "cleanup_rbp": -8,
+      "return_pc_delta": 362,
+      "environment": 24,
+      "caller_rsp": 8,
+      "caller_rbp": 248
+    },
+    "preserved": [
+      "RBX",
+      "R12",
+      "R13",
+      "R14",
+      "R15"
+    ],
+    "comparison": "Require identical full raw traces from both linkers and all three original-source producers. Each negative row must equal its specified altered observation and differ from the unaltered result.",
+    "static_checks": "All three inputs relocate offset 13 to the cleanup symbol. Linked wrappers have exact ENDBR64, fixed frame, RSP sample, restored RBP and direct tail jump to the observer. The hidden stack failure symbol is an ENDBR64 and UD2 tripwire.",
+    "live_controls": {
+      "ORDINARY": "Use an ordinary CALL and restore RBP afterwards. The cleanup receives the same stack argument, but its RSP, RBP and return address differ.",
+      "ARG": "Advance the environment pointer by 8 bytes.",
+      "DEPTH": "Pass a stack pointer 16 bytes below the correct sample.",
+      "VALUE": "Add the signed i32 argument to the shifted sample.",
+      "MASK": "Flip a byte of the saved signal mask in the synthetic buffer.",
+      "FLAG": "Flip the saved-mask flag.",
+      "FRAME": "Advance the restored frame pointer by 8 bytes.",
+      "MISSING": "Return without visiting the observer."
+    },
+    "positive_records": 378,
+    "negative_records": 1008,
+    "images": 22
+  },
+  "image_hashes": {
+    "gcc-bfd": "edbd7895d0eaf6497704eed9e2a6f3ee23f8c68ec96375b82a782df0e0f70f9b",
+    "gcc-lld": "00bdb9e28f37f31d1b8f0e83a98a8865a5f00503910502ff2b85ca5ace909eec",
+    "clang-bfd": "8b2f75bef64da57ef2faffe3c831048ffe4c0e8e9ff3342b815afd8fc2810cbd",
+    "clang-lld": "9e9781eea66e56747bccca17aa3a982e55cbf278a19975a95c746c4192bd52a4",
+    "owned-bfd": "659d263a131764381769a7f895ee17784e6925f014a59beee311875ec52bfc67",
+    "owned-lld": "c8df91be1f3ede9f3257f97ac414e10b1f3ad63d70193255082cba3a7ae916f5",
+    "ORDINARY-bfd": "20f56887fb1851fb10e758a1c2307bbfd0de14de8f957342653ecc687c5c13de",
+    "ORDINARY-lld": "ced6cdfe0b8d486f574a9697e11e94ecd34cc540aa7160262b982129d14a28bb",
+    "ARG-bfd": "9b824ef3dee5e62082c080fc8cbfb78a65d1324486a368924cf3643a87939a13",
+    "ARG-lld": "f1b6744d4dc691d12397cbd82ef434a25c8af5f23715e08a96c4253081a03437",
+    "DEPTH-bfd": "91811dc75cec29dbf4cf6babc7c4599061227823bedf67b88ed4972d75d7efa7",
+    "DEPTH-lld": "e1a85f54b731984fab06f6a4592cf4fa24e00ab0f09c5b46404ce0f37253d60f",
+    "MASK-bfd": "f45df85a21cbedd29b7012efba1f15b5a07f70821fe5680ce99728968c961af6",
+    "MASK-lld": "bdb14cbd8851ab39410bf2c1c4cde6df2c9b82e530cf5f547fe2933d8721aaf0",
+    "FLAG-bfd": "86b91a428ca2ee2af4fe6702fb5ca6118ec4d9d7c5b3dc5bb68689ccd78996a7",
+    "FLAG-lld": "bb9b2dcb68ab4e3bceef3d9defa3d448d6ab8c749206c1f3273a3b6197ee736a",
+    "FRAME-bfd": "45b8a859f77973121ebb2d130f6c6401cb96402f59c22e75740b64c2cfce4630",
+    "FRAME-lld": "0818e19e1664e4c23826e79a75fca4cf8b7b4cf3a5739590b4c3198c77e9a2f5",
+    "MISSING-bfd": "be334e56222c1670cc71da8d96dbb5dbda8c2db3fda332a142c0a6c9f9083bdf",
+    "MISSING-lld": "e4d2ea8d262a32e697cb92db06f62a85c674631e794b44ec8369d941157e0cbd",
+    "VALUE-bfd": "34eeba1195558668271d2febb1fdf741bd4b6e84667728b8efd7b8eddbf3ec59",
+    "VALUE-lld": "1e5e9f9b3e05a65b99fb8daa27cd0743a45428ce294c6507c9183b33a2033000"
+  },
+  "trace_hashes": {
+    "gcc-bfd": "9c09e17967df5aae54053e35e8676fd0769c6cd9a5c0ab2ce5d222c3fdd404e4",
+    "gcc-lld": "9c09e17967df5aae54053e35e8676fd0769c6cd9a5c0ab2ce5d222c3fdd404e4",
+    "clang-bfd": "9c09e17967df5aae54053e35e8676fd0769c6cd9a5c0ab2ce5d222c3fdd404e4",
+    "clang-lld": "9c09e17967df5aae54053e35e8676fd0769c6cd9a5c0ab2ce5d222c3fdd404e4",
+    "owned-bfd": "9c09e17967df5aae54053e35e8676fd0769c6cd9a5c0ab2ce5d222c3fdd404e4",
+    "owned-lld": "9c09e17967df5aae54053e35e8676fd0769c6cd9a5c0ab2ce5d222c3fdd404e4",
+    "ORDINARY-bfd": "56826b3df2274a7f6c22b0cf37cab8b648629c70e8abb3aacb3325e845dd0903",
+    "ORDINARY-lld": "56826b3df2274a7f6c22b0cf37cab8b648629c70e8abb3aacb3325e845dd0903",
+    "ARG-bfd": "a14d156d5738d335625869e4f2a246629161875b70bfe1a9652215653324df64",
+    "ARG-lld": "a14d156d5738d335625869e4f2a246629161875b70bfe1a9652215653324df64",
+    "DEPTH-bfd": "f9bfe96aff00d9aa982e27acfc6f0f5374c6247e104e84f6be91c5f97507eca8",
+    "DEPTH-lld": "f9bfe96aff00d9aa982e27acfc6f0f5374c6247e104e84f6be91c5f97507eca8",
+    "MASK-bfd": "45ad0cb2d1de0de4528e1c37c7da05034981027b1085064e4b7f7304ee760310",
+    "MASK-lld": "45ad0cb2d1de0de4528e1c37c7da05034981027b1085064e4b7f7304ee760310",
+    "FLAG-bfd": "f225c055c606e2479721ffbec2fa8fcf27a7f18da711a041a06f21ce66dfda72",
+    "FLAG-lld": "f225c055c606e2479721ffbec2fa8fcf27a7f18da711a041a06f21ce66dfda72",
+    "FRAME-bfd": "3618e20e4ae6acd896c992ea7e29beffa311260430b3010335bfa8d33896f525",
+    "FRAME-lld": "3618e20e4ae6acd896c992ea7e29beffa311260430b3010335bfa8d33896f525",
+    "MISSING-bfd": "53627cbe306815b7b9717f598b58c5efb30b00c7f1612a95da072a1163a5350e",
+    "MISSING-lld": "53627cbe306815b7b9717f598b58c5efb30b00c7f1612a95da072a1163a5350e",
+    "VALUE-bfd": "7b59f788579b56a732e4fa748f9d411e1dc73c48096b5b38ad445340322e070b",
+    "VALUE-lld": "7b59f788579b56a732e4fa748f9d411e1dc73c48096b5b38ad445340322e070b"
+  },
+  "tests": {
+    "hosted_controls": 284,
+    "portable_unwind_tests": 6,
+    "mutated_source_receipts_rejected": 37,
+    "previous_profiles": "The two-action and four-action x86-64 object pairs still validated with their own readers. The five-action reader rejected both older inputs."
+  },
+  "review": [
+    "The independent five-action review identified missing function attributes and a contradictory unresolved cleanup definition. The source checker now requires those attributes, hidden cleanup visibility and no competing definition. All 17 modified records were rejected.",
+    "Two independent reviews matched the live native observations. The reviewers identified unchecked saved GCC command and ELF metadata as well as the numeric relocation type and symbol index. The comparison now reconstructs the GCC command, dependencies and diagnostic object, and checks the PLT32 encoding against the undefined symbol row."
+  ],
+  "limits": {
+    "runtime_link_performed": false,
+    "provider_qualified": false,
+    "live_handler_proved": false,
+    "runtime_accepted": false,
+    "all_isa_identity_qualified": false,
+    "runtime_complete": false,
+    "native_execution_qualified": false,
+    "dependency_closure_complete": false,
+    "lowering_complete": false,
+    "artifact_complete": false
+  }
+}

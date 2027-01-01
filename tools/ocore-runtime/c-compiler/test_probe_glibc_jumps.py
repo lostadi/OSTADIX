@@ -187,7 +187,7 @@ class JumpInventoryTests(unittest.TestCase):
                                           argv=["{cc}", "../" + path, "-c", "-o", "{build}/signal/sigprocmask.os"])
 
         def captured(recipe):
-            return [r[0] for r in jump.inventory.journal(recipe, self.source, self.build, stopped, stopped_at_errno=True)]
+            return [r[0] for r in jump.inventory.journal(recipe, self.source, self.build, stopped, stopped_at=jump.ERRNO)]
 
         self.assertEqual(captured(self.recipe), ["sigjmp", "longjmp", "errno"])
         for key, changes in (("commands", dict(argv=[])), ("commands", dict(name="other")),
@@ -263,6 +263,115 @@ class JumpInventoryTests(unittest.TestCase):
                 jump.errno_resolution(bad, ids, wrapper)
         with self.assertRaises(ValueError):
             jump.errno_resolution(dict(table, definition_references=refs[:2]), ids, wrapper)
+
+    def test_five_actions_and_both_unattempted_providers(self):
+        self.make_events(jump.inventory.WITH_UNWIND)
+        self.recipe["name"] = jump.inventory.UNWIND_GROUP + jump.lock.KEY
+        self.assertEqual([r["id"] for r in self.collect(self.events)["units"]],
+                         ["original-" + n for n in jump.inventory.WITH_UNWIND])
+        for omitted in range(5):
+            with self.assertRaises(ValueError):
+                self.collect(self.events[:omitted] + self.events[omitted + 1:])
+        events = [*self.events[:2], dict(self.events[2], exit_code=1, units=[], outputs=[])]
+        path = "sysdeps/unix/sysv/linux/sigprocmask.c"
+        self.recipe["coverage"]["required_units"][-1]["source"] = path
+        for i, (folder, src, target) in enumerate([("csu", "errno.c", "errno"),
+                                                    ("signal", "../" + path, "sigprocmask")], 4):
+            output = "{build}/" + folder + "/" + target + ".os"
+            self.recipe["commands"][i].update(cwd="{source}/" + folder, argv=["{cc}", src, "-c", "-o", output])
+
+        def captured(recipe):
+            return [r[0] for r in jump.inventory.journal(recipe, self.source, self.build, events, stopped_at=jump.UNWIND)]
+
+        self.assertEqual(captured(self.recipe), ["sigjmp", "longjmp", "jmp-unwind"])
+        for index in (-1, -2):
+            for key in ("commands", "coverage"):
+                bad = deepcopy(self.recipe)
+                if key == "commands":
+                    bad[key][index]["argv"].pop()
+                else:
+                    bad[key]["required_units"][index]["role"] = "excluded"
+                with self.assertRaises(ValueError):
+                    captured(bad)
+
+    def test_unwind_header_relative_spelling_and_identity(self):
+        spellings = []
+        for length in (3, 41):
+            directory = self.root / ("x" * length)
+            cwd = directory / "product/capture/source-origin/source/setjmp"
+            cwd.mkdir(parents=True)
+            header = directory / "configured/libc-modules.h"
+            header.parent.mkdir()
+            header.write_text("original")
+            options = ["-include", str(header), "-include", "../include/libc-symbols.h"]
+            args = jump.unwind_include(options, directory)
+            self.assertEqual(options[1], str(header))
+            event = dict(argv=args, cwd=str(cwd), units=[dict(replay_argv=args, dependencies=[jump.pin(header)])])
+            spellings.append(jump.check_unwind_include(event, directory)["relative_path"])
+            for altered in (dict(argv=options), dict(cwd=str(header.parent)),
+                            dict(units=[dict(replay_argv=options, dependencies=[jump.pin(header)])])):
+                with self.assertRaises(ValueError):
+                    jump.check_unwind_include(dict(event, **altered), directory)
+            header.write_text("modified")
+            with self.assertRaises(ValueError):
+                jump.check_unwind_include(event, directory)
+        self.assertEqual(spellings[0], spellings[1])
+
+    def test_unwind_stack_and_environment_arguments(self):
+        owner, cleanup = "_longjmp_unwind", "__GI___pthread_cleanup_upto"
+
+        def function(name, arg, hidden):
+            sig = dict(params=[0, arg], result=1, abi="c", variadic=False, param_attributes=[[], []],
+                       result_attributes=[], return_storage=None)
+            return dict(name=name, signature=sig, linkage="external", visibility="hidden" if hidden else "default",
+                        comdat=None, alignment=0, intrinsic=None, managed_method=None, exception_handling=None,
+                        params=[dict(id=0, ty=0), dict(id=1, ty=arg)], entry=None if hidden else 0, blocks=[],
+                        source_abi=dict(target_cpu="x86-64", target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"))
+
+        wrapper, provider = function(owner, 2, False), function(cleanup, 0, True)
+        location = jump.read(jump.pin(jump.UNWIND_MANIFEST))["targets"][jump.lock.KEY]["stack_srcloc"]
+        stack = dict(result=dict(id=2, ty=0), operation=dict(op="x86_frame_stack_pointer", srcloc=location))
+        call = dict(result=None, operation=dict(op="call", callee=dict(kind="symbol", ty=0, name=cleanup),
+                    args=[dict(kind="value", id=0), dict(kind="value", id=2)], signature=provider["signature"]))
+        wrapper["blocks"].append(dict(id=0, instructions=[stack, call], terminator=dict(op="return", value=None)))
+        module = dict(globals=[], aliases=[], functions=[wrapper, provider],
+                      types=[dict(kind="pointer", address_space=0), dict(kind="void"), dict(kind="int", bits=32)],
+                      target=dict(triple="x86_64-unknown-linux-gnu", tls_profile=jump.TLS.replace("-", "_"),
+                                  strict_fp_profile="integer_only_v1"),
+                      stack_protection=[dict(function=owner, kind="sspstrong", buffer_size=8)],
+                      x86_branch_protection=dict(cf_protection_return=1, cf_protection_branch=1))
+        jump.check_module(module, jump.UNWIND, True)
+        for index in range(9):
+            bad = deepcopy(module)
+            sample, invoke = bad["functions"][0]["blocks"][0]["instructions"]
+            if index < 2:
+                invoke["operation"]["args"][index]["id"] = 1
+            elif index == 2:
+                sample["operation"]["srcloc"] += 1
+            elif index == 3:
+                sample["operation"]["op"] = "constant"
+            elif index == 4:
+                bad["functions"][1]["signature"]["params"][1] = 2
+            elif index == 5:
+                bad["functions"][1]["visibility"] = "default"
+            elif index == 6:
+                bad["x86_branch_protection"]["cf_protection_branch"] = False
+            elif index == 7:
+                bad["functions"][0]["intrinsic"] = "replacement"
+            else:
+                bad["target"]["triple"] = "aarch64-unknown-linux-gnu"
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                jump.check_module(bad, jump.UNWIND, True)
+
+    def test_unwind_requires_real_cleanup_reference(self):
+        table = ("1: 0000 17 FUNC GLOBAL DEFAULT 1 _longjmp_unwind\n"
+                 "2: 0000 0 NOTYPE GLOBAL HIDDEN UND __GI___pthread_cleanup_upto")
+        jump.symbols(table, jump.UNWIND, True, False)
+        jump.symbols(table.replace("HIDDEN", "DEFAULT"), jump.UNWIND, True, True)
+        for old, new in (("17 FUNC", "0 FUNC"), ("HIDDEN", "DEFAULT"), ("UND", "1"), ("NOTYPE", "OBJECT"),
+                         ("_upto", "_other"), ("GLOBAL DEFAULT", "WEAK DEFAULT")):
+            with self.assertRaises(ValueError):
+                jump.symbols(table.replace(old, new), jump.UNWIND, True, False)
 
     def test_signal_declaration_and_definition_abi(self):
         abi = dict(target_cpu="x86-64", target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")

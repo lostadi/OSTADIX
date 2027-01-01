@@ -165,9 +165,11 @@ def readmission(item, folder, tools):
             "readmitted module changed")
 
 
-def paired(lane, root, arch, selected, runner, *, with_errno=False):
+def paired(lane, root, arch, selected, runner, *, with_errno=False, with_unwind=False):
     """Join fixed action paths back to original source, object and readmission pins."""
-    names = jump.inventory.WITH_ERRNO if with_errno else jump.UNITS
+    require(not (with_unwind and with_errno), "conflicting jump profiles")
+    names = (jump.inventory.WITH_UNWIND if with_unwind else
+             jump.inventory.WITH_ERRNO if with_errno else jump.UNITS)
     require(set(selected) == set(names) == set(lane["units"]) == set(lane["gcc"]),
             "changed action inventory")
     pairs = {k: [] for k in ("gcc", "clang", "owned")}
@@ -181,7 +183,7 @@ def paired(lane, root, arch, selected, runner, *, with_errno=False):
         source = product / "capture/source-origin/source" / selected[name]["gcc"]["source"]
         pos, row = p.one((i, u) for i, u in enumerate(coverage["units"]) if u["id"] == item["id"])
         folder = product / "lowered" / f"unit-{pos:06}"
-        subdir = jump.inventory.folder(name) if with_errno else "setjmp"
+        subdir = jump.inventory.folder(name) if (with_errno or with_unwind) else "setjmp"
         expect(gcc, object=pin(root / "configured" / subdir / (name + ".os")), **selected[name]["gcc"])
         expect(item, status="UNIT_READMITTED", source=pin(source), consumed_llvm=pin(folder / "original-input.ll"),
                reference_object=pin(product / "build" / subdir / (name + ".os")), object=pin(folder / "module.o"),
@@ -211,8 +213,7 @@ def paired(lane, root, arch, selected, runner, *, with_errno=False):
     return pairs
 
 
-def entries(table, image, host, mask):
-    """Only the weak names can be replaced. Check the linked entries before execution."""
+def static_segments(image, host):
     raw = image.read_bytes()
     offset, = struct.unpack_from("<Q", raw, 32)
     width, count = struct.unpack_from("<HH", raw, 54)
@@ -223,6 +224,12 @@ def entries(table, image, host, mask):
     if host:
         note = struct.pack("<III4sIIII", 4, 16, 5, b"GNU\0", 0xc0000002, 4, 3, 0)
         require(any(note in raw[s[2]:s[2]+s[5]] for s in segments if s[0] == 4), "lost CET property")
+    return raw, segments
+
+
+def entries(table, image, host, mask):
+    """Only the weak names can be replaced. Check the linked entries before execution."""
+    raw, segments = static_segments(image, host)
     rows = [line.split() for line in table.splitlines() if len(line.split()) == 8]
     result = {}
     for i, name in enumerate((*ENTRIES, "__sigjmp_save")):
