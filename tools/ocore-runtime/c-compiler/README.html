@@ -598,6 +598,22 @@ still need providers, including <code>__GI___pthread_sigmask</code>.</p>
 Clang stopped at <code>errno.c</code> with the same <code>strtod</code> header error. The report
 retains both prior captures and marks the later signal-mask action
 <code>NOT_ATTEMPTED</code>. This run remains <code>BLOCKED</code> on all targets.</p>
+<h3>Check TLS storage names on all three Linux targets</h3>
+<p>Use a trusted tools manifest from <code>prepare_linux_tools.py</code> with its matching
+compiler and source inventory helper. The check needs Linux, bubblewrap,
+GNU Make and GNU tar. It creates its own small C source archive in each
+target directory. Choose a new output directory.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/check_tls_storage.py \
+  --tools &quot;$TOOLS&quot; --output &quot;$RUN/tls-storage&quot;
+</code></pre>
+<p>Read <code>storage.json</code> for each target&#39;s Make capture, verified object and
+independent readmission. The fixture gives a hidden alias to each of four
+thread-local integers of 1, 2, 4 and 8 bytes. On AArch64 the assembler also
+emits a local <code>$d</code> marker at the start of <code>.tbss</code>. It occupies zero bytes.
+The compiler records it separately and still requires all eight source names.</p>
+<p>The <a href="../validation/tls-mapping-20261231.json">LP64 fixture results</a> cover
+x86-64, AArch64 and RV64GC. The check does not link or execute a target
+program. The original glibc header failures above remain open.</p>
 <h3>Compare thread-local error handling</h3>
 <p>Use a trusted local four-action report from <code>o glibc-jumps --with-errno</code>.
 Keep the whole run in place. On x86-64 Linux, run the following with the

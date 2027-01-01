@@ -2521,6 +2521,14 @@ fn object_inventory_with_reproduction(
         }
         symbol_tables.insert(table_index, symbols);
     }
+    let storage_marker = tls_inventory::storage_mapping(
+        bytes,
+        arch,
+        module,
+        &sections,
+        &symbol_tables,
+        &mut definitions,
+    )?;
     let expected_count = module
         .functions
         .iter()
@@ -3099,8 +3107,11 @@ fn object_inventory_with_reproduction(
         &definitions,
         &symbol_tables,
     )?;
-    let tls_inventory =
+    let mut tls_inventory =
         tls_inventory::inspect(bytes, arch, module, &sections, &definitions, &symbol_tables)?;
+    if let Some(marker) = storage_marker {
+        tls_inventory["local_mapping_symbols"] = json!([marker]);
+    }
     let mut expected_members: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
     let members = module
         .functions

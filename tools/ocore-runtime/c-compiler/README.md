@@ -731,6 +731,28 @@ Clang stopped at `errno.c` with the same `strtod` header error. The report
 retains both prior captures and marks the later signal-mask action
 `NOT_ATTEMPTED`. This run remains `BLOCKED` on all targets.
 
+### Check TLS storage names on all three Linux targets
+
+Use a trusted tools manifest from `prepare_linux_tools.py` with its matching
+compiler and source inventory helper. The check needs Linux, bubblewrap,
+GNU Make and GNU tar. It creates its own small C source archive in each
+target directory. Choose a new output directory.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/check_tls_storage.py \
+  --tools "$TOOLS" --output "$RUN/tls-storage"
+```
+
+Read `storage.json` for each target's Make capture, verified object and
+independent readmission. The fixture gives a hidden alias to each of four
+thread-local integers of 1, 2, 4 and 8 bytes. On AArch64 the assembler also
+emits a local `$d` marker at the start of `.tbss`. It occupies zero bytes.
+The compiler records it separately and still requires all eight source names.
+
+The [LP64 fixture results](../validation/tls-mapping-20261231.json) cover
+x86-64, AArch64 and RV64GC. The check does not link or execute a target
+program. The original glibc header failures above remain open.
+
 ### Compare thread-local error handling
 
 Use a trusted local four-action report from `o glibc-jumps --with-errno`.

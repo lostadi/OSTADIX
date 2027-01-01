@@ -240,11 +240,10 @@ impl TlsFixture {
     }
 }
 
-#[test]
-fn initial_exec_tls_aliases_never_exempt_code_from_cet() {
-    use o_lang::ocore::native_ir::{StrictFpProfile, TlsModel, X86BranchProtection};
-    let mut m = TlsFixture::new(62, "x86_64").module;
-    m.target.triple = "x86_64-unknown-linux-gnu".into();
+fn initial_exec_storage(machine: u16, arch: &str) -> NativeModule {
+    use o_lang::ocore::native_ir::{StrictFpProfile, TlsModel};
+    let mut m = TlsFixture::new(machine, arch).module;
+    m.target.triple = format!("{arch}-unknown-linux-gnu");
     m.globals[0].tls_model = Some(TlsModel::InitialExec);
     m.target.strict_fp_profile = Some(StrictFpProfile::IntegerOnlyV1);
     m.functions.clear();
@@ -259,6 +258,130 @@ fn initial_exec_tls_aliases_never_exempt_code_from_cet() {
     });
     m.initial_exec_tls_aliases.push("secondary".into());
     assert!(needs_object_reproduction(&m));
+    m
+}
+
+#[test]
+fn aarch64_storage_mapping_is_local_unreferenced_and_never_a_provider() {
+    for case in 0..=27 {
+        let mut m = initial_exec_storage(183, "aarch64");
+        let mut arch = "aarch64";
+        let mut elf = Elf::new(183, 8, 8);
+        put16(&mut elf.bytes, 62, STRINGS as u16);
+        elf.replace_section_payload(STRINGS, b"\0.tbss\0", 1);
+        elf.section32(DATA, 0, 1);
+        let mut sections: Vec<_> = (0..SECTION_COUNT)
+            .map(|_| Section {
+                kind: 0,
+                flags: 0,
+                offset: 0,
+                size: 0,
+                link: 0,
+                info: 0,
+                alignment: 1,
+                stride: 0,
+            })
+            .collect();
+        sections[STRINGS].kind = 3;
+        sections[STRINGS].offset = elf.section_value(STRINGS, 24);
+        sections[STRINGS].size = 7;
+        sections[SYMBOLS].kind = 2;
+        sections[SYMBOLS].info = 2;
+        sections[DATA].kind = 8;
+        sections[DATA].flags = 0x403;
+        sections[DATA].size = 8;
+        sections[DATA].alignment = 8;
+        let marker = || ObjectSymbol {
+            name: "$d".into(),
+            kind: 6,
+            binding: 0,
+            visibility: 0,
+            section: DATA,
+            value: 0,
+            size: 0,
+        };
+        let null = ObjectSymbol {
+            name: String::new(),
+            kind: 0,
+            section: 0,
+            ..marker()
+        };
+        let owner = ObjectSymbol {
+            name: "g".into(),
+            binding: 1,
+            size: 8,
+            ..marker()
+        };
+        let mut rows = vec![null, marker(), owner];
+        match case {
+            0 => (),
+            1 => rows[1].binding = 1,
+            2 => rows[1].visibility = 2,
+            3 => rows[1].size = 1,
+            4 => rows[1].value = 1,
+            5 => rows[1].kind = 0,
+            6 => rows[1].section = 0,
+            7 => rows.push(marker()),
+            8 => sections[DATA].flags |= 4,
+            9 => sections[DATA].flags = 3,
+            10 => sections[DATA].kind = 1,
+            11 => sections[DATA].size = 0,
+            12 => sections[DATA].stride = 1,
+            13 => sections[SYMBOLS].info = 1,
+            14 => elf.section32(DATA, 0, 0),
+            15 => sections[TEXT].kind = 4,
+            16 => sections[TEXT].link = SYMBOLS,
+            17 => m.globals[0].name = "$d".into(),
+            18 => m.aliases[0].aliasee = "$d".into(),
+            19 => {
+                m.initial_exec_tls_aliases[0] = "$d".into();
+                m.aliases[0].name = "$d".into();
+            }
+            20 => arch = "riscv64",
+            21 => arch = "x86_64",
+            22 => m.initial_exec_tls_aliases.clear(),
+            23 => rows[1].name = "$d.1".into(),
+            24 => rows[1].name = "$x".into(),
+            25 => sections[SYMBOLS].info = rows.len() + 1,
+            26 => sections[SYMBOLS].info = rows.len(),
+            27 => sections[TEXT].kind = 11,
+            _ => unreachable!(),
+        }
+        let name = rows[1].name.clone();
+        let def = |size| Definition {
+            kind: 6,
+            binding: 0,
+            visibility: 0,
+            section: DATA,
+            value: 0,
+            size,
+        };
+        let mut defs = BTreeMap::from([(name.clone(), def(0)), ("g".into(), def(8))]);
+        let checked = tls_inventory::storage_mapping(
+            &elf.bytes,
+            arch,
+            &m,
+            &sections,
+            &BTreeMap::from([(SYMBOLS, rows)]),
+            &mut defs,
+        );
+        match case {
+            0 => assert_eq!(
+                checked.unwrap().unwrap(),
+                json!({"name":"$d","kind":6,"binding":0,"visibility":0,"section":DATA,"offset":0,"bytes":0})
+            ),
+            1..=19 | 25..=27 => assert!(checked.is_err(), "mapping case {case}"),
+            _ => assert!(checked.unwrap().is_none()),
+        }
+        assert_eq!(defs.contains_key(&name), case != 0);
+        assert!(defs.contains_key("g"));
+    }
+}
+
+#[test]
+fn initial_exec_tls_aliases_never_exempt_code_from_cet() {
+    use o_lang::ocore::native_ir::X86BranchProtection;
+    let mut m = initial_exec_storage(62, "x86_64");
     m.x86_branch_protection = Some(X86BranchProtection {
         cf_protection_branch: 1,
         cf_protection_return: 1,

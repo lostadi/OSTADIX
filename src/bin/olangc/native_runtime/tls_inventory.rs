@@ -47,6 +47,83 @@ fn word(code: &[u8], offset: u64) -> Result<u32> {
     ))
 }
 
+// The AArch64 assembler marks the start of data with a local $d. In
+// .tbss it has STT_TLS like a source object, but occupies no storage.
+// Only classify it in exactly reproduced initial-exec data-only modules.
+// Keep the symbol table intact for every subsequent check.
+pub(super) fn storage_mapping(
+    bytes: &[u8],
+    arch: &str,
+    module: &NativeModule,
+    sections: &[Section],
+    tables: &BTreeMap<usize, Vec<ObjectSymbol>>,
+    definitions: &mut BTreeMap<String, Definition>,
+) -> Result<Option<Value>> {
+    if arch != "aarch64" || !module.is_initial_exec_tls_storage() {
+        return Ok(None);
+    }
+    let mut candidates = tables.iter().flat_map(|(&table, rows)| {
+        rows.iter()
+            .enumerate()
+            .filter(|(_, row)| row.name == "$d")
+            .map(move |(index, row)| (table, index, row))
+    });
+    let Some((table, index, marker)) = candidates.next() else {
+        return Ok(None);
+    };
+    let section = sections
+        .get(marker.section)
+        .context("missing AArch64 TLS mapping section")?;
+    let symtab = sections
+        .get(table)
+        .context("missing AArch64 mapping symbol table")?;
+    let rows = &tables[&table];
+    if candidates.next().is_some()
+        || tables.len() != 1
+        || table == 0
+        || symtab.kind != 2
+        || index == 0
+        || symtab.info > rows.len()
+        || rows
+            .iter()
+            .enumerate()
+            .any(|(i, s)| (i < symtab.info) != (s.binding == 0))
+        || marker.kind != 6
+        || marker.binding != 0
+        || marker.visibility != 0
+        || marker.value != 0
+        || marker.size != 0
+        || marker.section == 0
+        || section.kind != 8
+        || section.flags != 0x403
+        || section.stride != 0
+        || section.size == 0
+        || section.link != 0
+        || section.info != 0
+        || super::exception_inventory::section_names(bytes, sections)?[marker.section] != ".tbss"
+        || module.globals.iter().any(|g| g.name == marker.name)
+        || module
+            .aliases
+            .iter()
+            .any(|a| a.name == marker.name || a.aliasee == marker.name)
+        || sections
+            .iter()
+            .any(|s| s.link == table || matches!(s.kind, 4 | 9 | 11 | 17 | 19))
+    {
+        bail!("unexpected or ambiguous AArch64 TLS data mapping symbol");
+    }
+    // Ordinary symbol/alias checks and inspect() still require exact source
+    // owners, offsets, sizes, alignment and full coverage of this section.
+    definitions
+        .remove(&marker.name)
+        .context("missing AArch64 TLS mapping entry")?;
+    Ok(Some(
+        json!({"name":marker.name, "section":marker.section, "offset":marker.value,
+        "bytes":marker.size, "kind":marker.kind, "binding":marker.binding,
+        "visibility":marker.visibility}),
+    ))
+}
+
 pub(super) fn inspect(
     bytes: &[u8],
     arch: &str,

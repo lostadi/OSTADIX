@@ -1,0 +1,481 @@
+{
+  "schema": "ostadix.tls-mapping-fixture-results/v1",
+  "date": "2026-12-31",
+  "scope": "Synthetic LP64 C with Linux initial-exec TLS definitions and hidden aliases. Separate original Make captures and independent O-core readmission per target. No target programs were linked or executed.",
+  "command": "python3 -IBO tools/ocore-runtime/c-compiler/check_tls_storage.py --tools TOOLS.json --output NEW",
+  "prerequisites": "Linux, bubblewrap, GNU tar and Make, trusted pinned prepare_linux_tools.py manifest with the compiler checkout’s inventory helper, LLVM 22.1.6.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "status": "OBSERVED",
+  "exit_code": 0,
+  "compiler_tree": "285e64257bf0444c9ed4820d54d4a76e552e20e0",
+  "storage_report": {
+    "sha256": "231f66e907b0637195b556611e9d3324ce8c2cae16101b0a38929c5cf10e208c",
+    "bytes": 103429
+  },
+  "toolchain": {
+    "sha256": "fca49f284a358cd68610ea39a05dd9625dd1ad0df6754b0fb144ad7c16249e36",
+    "bytes": 5044
+  },
+  "previous": {
+    "compiler_tree": "d76f53f308afca2cca8efcd61d3011082f9d59f0",
+    "status": "FAILED",
+    "exit_code": 1,
+    "failures": [
+      "aarch64-aapcs64: olangc exit 1: ELF definition inventory differs from verified module"
+    ],
+    "storage_report": {
+      "sha256": "8c0d1d3f0b68a69c603490c25853078fe750139a053ba41f55da2b577eecb6ba",
+      "bytes": 76329
+    },
+    "toolchain": {
+      "sha256": "ce75d23712fc1ae52bf854018241524b3941a519714353930f003348fc5037bc",
+      "bytes": 5034
+    },
+    "tools": {
+      "olangc": {
+        "sha256": "7b1b82d096157d3255c15772af5063227eb1875eafe63904e32eb911f0af04b5",
+        "bytes": 85124232
+      },
+      "ocorec": {
+        "sha256": "b77b53853494adddd71e3fe5233b0ec5eea2a645385a6b019fd0dfcda3ef9fd4",
+        "bytes": 42930048
+      },
+      "inventory_helper": {
+        "sha256": "9961ada40251a7b00d9f94722dc2d0898b56cff376216a859ced253fcebb3d67",
+        "bytes": 203408
+      },
+      "llvm_library": {
+        "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+        "bytes": 199494192
+      },
+      "cc": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cc_aarch64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cc_x86_64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "dis": {
+        "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+        "bytes": 4875816
+      },
+      "nm": {
+        "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+        "bytes": 54115048
+      }
+    },
+    "helpers": {
+      "check_tls_storage.py": {
+        "sha256": "85b5e81b75774abfa15aac0b18c37ac6dc2f0e3d310c09632324ba94d1f97611",
+        "bytes": 17387
+      },
+      "probe_glibc_jumps.py": {
+        "sha256": "f9e24fef40c9cb33181274320f0190cee3ededa80ecf0595d676f0dd1754ad61",
+        "bytes": 42522
+      },
+      "probe_cxa_atexit.py": {
+        "sha256": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+        "bytes": 30776
+      },
+      "import_atexit.py": {
+        "sha256": "af3e66ca292cf7c3484e6ac2621279264cc7028f747b9c52e9e08eb22acc2e5e",
+        "bytes": 21677
+      },
+      "check_runtime.py": {
+        "sha256": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+        "bytes": 135800
+      },
+      "compare_linux.py": {
+        "sha256": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+        "bytes": 21016
+      },
+      "isa_coverage.py": {
+        "sha256": "c725661d46a53c77891b0910c84772d7f0be09d61fcb4cadae1ddfe5863cfd63",
+        "bytes": 11025
+      },
+      "python3.14": {
+        "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+        "bytes": 7477160
+      },
+      "tar": {
+        "sha256": "f8256720bb8d65ff5b61d085b6fe63e33c9720c8bef6efd65fa82bee349f4f8f",
+        "bytes": 452624
+      },
+      "bwrap": {
+        "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+        "bytes": 80424
+      },
+      "make": {
+        "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+        "bytes": 295120
+      }
+    }
+  },
+  "source_profile": "linux-elf-static-nonpreemptive-v1",
+  "synthetic_source": true,
+  "source_inventory": {
+    "sha256": "2ce16b2f6855d3f84fe976bc1d57ff54bfb4fb31ce8ed3987145fd754405684b",
+    "bytes": 4726
+  },
+  "targets": {
+    "riscv64-lp64d": {
+      "prior_status": "OBSERVED",
+      "prior_capture_complete": true,
+      "prior_verified": true,
+      "prior_lowered": true,
+      "prior_failure": null,
+      "prior_coverage": {
+        "sha256": "c1b821dce17bb9af6ef0d9f46b0abbfb56c707475794c182cfea82b9d3de4c82",
+        "bytes": 99715
+      },
+      "status": "OBSERVED",
+      "target": "riscv64-unknown-none",
+      "frontend_args": [
+        "--target=riscv64-unknown-linux-gnu",
+        "-O2",
+        "-fPIC",
+        "-fno-common",
+        "-march=rv64gc",
+        "-mabi=lp64d"
+      ],
+      "coverage": {
+        "sha256": "da93693bd74d4950e05089b9e9ecb22d27ce3bfdb7669c944342aad6051b8ed9",
+        "bytes": 99603
+      },
+      "captured_units": 1,
+      "lowered_units": 1,
+      "original_clang_object": {
+        "sha256": "0b528a5895a04a1ff662003326807eafe8c499114f15a708aed13cdeabe54eee",
+        "bytes": 1328
+      },
+      "owned_object": {
+        "sha256": "a1d8a84d32d08515d5b03b40699d0187db49039cc1d59f6a0a74efe28b6f9862",
+        "bytes": 1024
+      },
+      "owned_bytes_unchanged_from_previous": true,
+      "object_reproduction_exact": true,
+      "fresh_readmission_status": "GREEN",
+      "original_llvm": {
+        "sha256": "ff93f0ce0e827661dc0454358f5447c17065576acde654ed561da3ee9e41335a",
+        "bytes": 1627
+      },
+      "independent_readmission": {
+        "sha256": "f6a75542b64d768458749e8ab5333aa75a98cf7a0751697e396ea6293ea0ae88",
+        "bytes": 6817
+      },
+      "independent_object_match": true,
+      "typed_definitions": 8,
+      "alias_names": [
+        "hidden0",
+        "hidden1",
+        "hidden2",
+        "hidden3"
+      ],
+      "storage": [
+        {
+          "global": "slot0",
+          "section": 3,
+          "offset": 0,
+          "bytes": 1
+        },
+        {
+          "global": "slot1",
+          "section": 3,
+          "offset": 2,
+          "bytes": 2
+        },
+        {
+          "global": "slot2",
+          "section": 3,
+          "offset": 4,
+          "bytes": 4
+        },
+        {
+          "global": "slot3",
+          "section": 3,
+          "offset": 8,
+          "bytes": 8
+        }
+      ],
+      "local_mapping_symbols": []
+    },
+    "x86_64-sysv": {
+      "prior_status": "OBSERVED",
+      "prior_capture_complete": true,
+      "prior_verified": true,
+      "prior_lowered": true,
+      "prior_failure": null,
+      "prior_coverage": {
+        "sha256": "dd84cb429ffd99d067eb3bc55580c19b6766e12fdca3ae60de691913f0e79eec",
+        "bytes": 99843
+      },
+      "status": "OBSERVED",
+      "target": "x86_64-unknown-none",
+      "frontend_args": [
+        "--target=x86_64-unknown-linux-gnu",
+        "-O2",
+        "-fPIC",
+        "-fno-common",
+        "-fcf-protection=full"
+      ],
+      "coverage": {
+        "sha256": "593dc54229f2238fb5287cf26062db1d2847828983777e610b7227df71dbe0d9",
+        "bytes": 99731
+      },
+      "captured_units": 1,
+      "lowered_units": 1,
+      "original_clang_object": {
+        "sha256": "3b9b64461b40efcbe1dee69123201060876bd17e8bf37dd71a44bd1d346b3cde",
+        "bytes": 1168
+      },
+      "owned_object": {
+        "sha256": "63da66677f96c0d4cd2bbfc9cfa43882879ba5a4257bd440472434a28502d796",
+        "bytes": 880
+      },
+      "owned_bytes_unchanged_from_previous": true,
+      "object_reproduction_exact": true,
+      "fresh_readmission_status": "GREEN",
+      "original_llvm": {
+        "sha256": "8d6cee13d67da09fb30003b5bb4c278f1119c3342c6935b733f4d712829afcbd",
+        "bytes": 1525
+      },
+      "independent_readmission": {
+        "sha256": "efc647c9d636725719db4efb34ecfa82f7010170de3342220ad9be64e06a4b13",
+        "bytes": 6780
+      },
+      "independent_object_match": true,
+      "typed_definitions": 8,
+      "alias_names": [
+        "hidden0",
+        "hidden1",
+        "hidden2",
+        "hidden3"
+      ],
+      "storage": [
+        {
+          "global": "slot0",
+          "section": 3,
+          "offset": 0,
+          "bytes": 1
+        },
+        {
+          "global": "slot1",
+          "section": 3,
+          "offset": 2,
+          "bytes": 2
+        },
+        {
+          "global": "slot2",
+          "section": 3,
+          "offset": 4,
+          "bytes": 4
+        },
+        {
+          "global": "slot3",
+          "section": 3,
+          "offset": 8,
+          "bytes": 8
+        }
+      ],
+      "local_mapping_symbols": []
+    },
+    "aarch64-aapcs64": {
+      "prior_status": "FAILED",
+      "prior_capture_complete": true,
+      "prior_verified": true,
+      "prior_lowered": false,
+      "prior_failure": "ELF definition inventory differs from verified module",
+      "prior_coverage": {
+        "sha256": "454b9a5048b7b309014539165252c0efcdd6b62b2b2815551d180bf09885c384",
+        "bytes": 69337
+      },
+      "status": "OBSERVED",
+      "target": "aarch64-unknown-none",
+      "frontend_args": [
+        "--target=aarch64-unknown-linux-gnu",
+        "-O2",
+        "-fPIC",
+        "-fno-common"
+      ],
+      "coverage": {
+        "sha256": "af44ea9faef849580b1df68f5b17d831a7aef369e346b895779652ca0fe4b5d8",
+        "bytes": 99516
+      },
+      "captured_units": 1,
+      "lowered_units": 1,
+      "original_clang_object": {
+        "sha256": "d763dbd15f49a06642202923b92c4b2b5e2d7d2334ca30b07095ababaf645b49",
+        "bytes": 1104
+      },
+      "owned_object": {
+        "sha256": "8e5a5e5ecdf95ad10b8b5e5228a77ddcee32a4d4f66372114fa5fd610af0a071",
+        "bytes": 792
+      },
+      "owned_bytes_unchanged_from_previous": true,
+      "object_reproduction_exact": true,
+      "fresh_readmission_status": "GREEN",
+      "original_llvm": {
+        "sha256": "fe70b75aebf28ea981e40c0f5e325081c4c929a5ed100dfbaf1a579dccd722af",
+        "bytes": 1487
+      },
+      "independent_readmission": {
+        "sha256": "ad6650c54880f5fdccb7be3c37b5af1500815bed8620f96b9156ca3ee160a5aa",
+        "bytes": 6853
+      },
+      "independent_object_match": true,
+      "typed_definitions": 8,
+      "alias_names": [
+        "hidden0",
+        "hidden1",
+        "hidden2",
+        "hidden3"
+      ],
+      "storage": [
+        {
+          "global": "slot0",
+          "section": 3,
+          "offset": 0,
+          "bytes": 1
+        },
+        {
+          "global": "slot1",
+          "section": 3,
+          "offset": 2,
+          "bytes": 2
+        },
+        {
+          "global": "slot2",
+          "section": 3,
+          "offset": 4,
+          "bytes": 4
+        },
+        {
+          "global": "slot3",
+          "section": 3,
+          "offset": 8,
+          "bytes": 8
+        }
+      ],
+      "local_mapping_symbols": [
+        {
+          "name": "$d",
+          "section": 3,
+          "offset": 0,
+          "bytes": 0,
+          "kind": 6,
+          "binding": 0,
+          "visibility": 0
+        }
+      ]
+    }
+  },
+  "link_performed": false,
+  "target_execution_performed": false,
+  "provider_closure_complete": false,
+  "tls_platform_execution_qualified": false,
+  "signal_handling_tested": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "open_work": "Original glibc errno.c remains blocked by Clang on the pinned AArch64 and RV64 headers. This check does not address thread creation, TLS initialization, dynamic loading or cross-target execution.",
+  "tools": {
+    "olangc": {
+      "sha256": "956634a3742c52678f1f46440d51a016c9746fd90e4b6b4ef76f1c68841c9a2d",
+      "bytes": 85273688
+    },
+    "ocorec": {
+      "sha256": "136950fa9d949d81556a7f4dbf5ee7c71173c84440c1645dd0c51f45e5d6c2ac",
+      "bytes": 42989032
+    },
+    "inventory_helper": {
+      "sha256": "3ee1020b28a09b5f352806b8c2a52f958a0ae22c24f1c2f23a6427c2abb0370f",
+      "bytes": 215171
+    },
+    "llvm_library": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "cc": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "dis": {
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "bytes": 4875816
+    },
+    "nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    }
+  },
+  "helpers": {
+    "check_tls_storage.py": {
+      "sha256": "85b5e81b75774abfa15aac0b18c37ac6dc2f0e3d310c09632324ba94d1f97611",
+      "bytes": 17387
+    },
+    "probe_glibc_jumps.py": {
+      "sha256": "d52ae47216f280ab51ef9fd84ed915736502d8930afcf622c061fe25d724013a",
+      "bytes": 57141
+    },
+    "probe_cxa_atexit.py": {
+      "sha256": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+      "bytes": 30776
+    },
+    "import_atexit.py": {
+      "sha256": "af3e66ca292cf7c3484e6ac2621279264cc7028f747b9c52e9e08eb22acc2e5e",
+      "bytes": 21677
+    },
+    "check_runtime.py": {
+      "sha256": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+      "bytes": 135800
+    },
+    "compare_linux.py": {
+      "sha256": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+      "bytes": 21016
+    },
+    "isa_coverage.py": {
+      "sha256": "c725661d46a53c77891b0910c84772d7f0be09d61fcb4cadae1ddfe5863cfd63",
+      "bytes": 11025
+    },
+    "python3.14": {
+      "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "bytes": 7477160
+    },
+    "tar": {
+      "sha256": "f8256720bb8d65ff5b61d085b6fe63e33c9720c8bef6efd65fa82bee349f4f8f",
+      "bytes": 452624
+    },
+    "bwrap": {
+      "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+      "bytes": 80424
+    },
+    "make": {
+      "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+      "bytes": 295120
+    }
+  },
+  "source_archive": {
+    "sha256": "26b7c149c44eaa66152d8ac5303f6309d263004a4a55dc59b560919dd1669670",
+    "bytes": 10240
+  },
+  "source_c": {
+    "sha256": "77ff6282ce5c8a5457afabb7ec4d5190b0a604336959ce557c94a9bc339182b4",
+    "bytes": 764
+  }
+}
