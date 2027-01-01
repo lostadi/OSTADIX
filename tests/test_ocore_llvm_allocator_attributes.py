@@ -62,6 +62,7 @@ class LlvmAllocatorAttributeTests(unittest.TestCase):
 
     original = eh.LlvmEHImportTests.original
     llvm_shape = eh.LlvmEHImportTests.llvm_shape
+    assert_unused_float = eh.LlvmEHImportTests.assert_unused_float
     write = eh.LlvmEHImportTests.write
     bitcode = eh.LlvmEHImportTests.bitcode
     function = staticmethod(eh.LlvmEHImportTests.function)
@@ -473,10 +474,15 @@ define ptr @use(i64 %size) { %p = call ptr @base(i64 %size) "alloc-variant-zeroe
                       "ordinary supported fixed C function or callsite")
             self.pair('declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)\ndefine void @bad(ptr %p) { call void @llvm.memset.p0.i64(ptr allocptr %p, i8 0, i64 0, i1 false)\nret void }\n', triple, False)
 
-    def test_valid_descriptors_do_not_prune_unused_float_tls_eh_provider_or_abi_blockers_all_three_isas_ll_bc(self):
+    def test_valid_descriptors_keep_unused_double_and_reject_unused_half_tls_gc_and_abi_blockers_all_three_isas_ll_bc(self):
         base = 'declare ptr @allocator(i64 allocalign) allockind("alloc,aligned") "alloc-family"="generic"\n'
         for triple in TRIPLES:
-            for suffix in ("declare double @unused_float(double)\n", "@unused_tls = thread_local global i32 7\n",
+            for module in self.pair(base + "declare double @unused_float(double)\n", triple):
+                self.assert_unused_float(module, declaration=True)
+                self.assertIsNone(self.function(module, "allocator")["entry"])
+            self.pair(base + "declare half @unused_half(half)\n", triple, False,
+                      "unsupported LLVM type kind 1 (half", "unused_half")
+            for suffix in ("@unused_tls = thread_local global i32 7\n",
                            "declare void @unused_byval(ptr byval(i32))\n", 'define void @unused_gc() gc "shadow-stack" { ret void }\n'):
                 self.pair(base + suffix, triple, False)
 
@@ -513,9 +519,11 @@ void *aligned(size_t alignment, size_t n) { return aligned_alloc(alignment, n); 
 size_t cold(size_t n) { return n + 3; }
 '''
 
-    def test_actual_untouched_clang22_allocator_whole_units_and_unused_float_tls_negatives_all_three_isas_ll_bc(self):
+    def test_actual_untouched_clang22_allocator_whole_units_keep_unused_double_and_reject_half_tls_all_three_isas_ll_bc(self):
         clang, version = baseline.LlvmImportTests.clang22_frontend(self)
-        for extra in ("", "double unused_float(size_t n) { return (double)n; }\n", "_Thread_local size_t unused_tls = 7;\n",
+        for extra in ("", "double unused_float(size_t n) { return (double)n; }\n",
+                      "_Float16 unused_half(_Float16 value) { return value; }\n",
+                      "_Thread_local size_t unused_tls = 7;\n",
                       "extern void *aligned_alloc(size_t, size_t);\nvoid *aligned(size_t alignment, size_t n) { return aligned_alloc(alignment, n); }\n"):
             source = self.directory / ("whole-allocator-" + str(len(extra)) + ".c")
             source.write_text(self.clang_aligned_source() if "aligned_alloc" in extra else self.clang_source() + extra)
@@ -528,16 +536,23 @@ size_t cold(size_t n) { return n + 3; }
                     command = [clang, "--target=" + triple, *target_flags, "-x", "c", "-std=c11", "-O1", "-fno-stack-protector",
                                "-fno-pic", "-fno-pie", "-fno-vectorize", "-fno-slp-vectorize", "-emit-llvm", "-S" if suffix == "ll" else "-c", source, "-o", output]
                     path = self.producer(command, source, output)
-                    if extra:
-                        diagnostic = ("unsupported LLVM type kind" if "unused_float" in extra else
-                                      "TLS globals require explicit --tls-profile linux-elf-static-nonpreemptive-v1" if "unused_tls" in extra else "operand bundles")
-                        self.reject(path, diagnostic=diagnostic)
+                    if "unused_half" in extra:
+                        self.reject(path, diagnostic="unsupported LLVM type kind 1 (half", symbol="unused_half")
+                    elif "unused_tls" in extra:
+                        self.reject(path, diagnostic="TLS globals require explicit --tls-profile linux-elf-static-nonpreemptive-v1",
+                                    symbol="unused_tls")
+                    elif "aligned_alloc" in extra:
+                        self.reject(path, diagnostic="operand bundles")
                     else:
                         module = self.accept(path, frontend="Clang C", frontend_version=version)
                         modules.append(module)
                         self.assertEqual(module["target"]["triple"], triple)
                         self.assertTrue(any(r["name"] == "alloc-family" for r in self.descriptors(path)))
-                        self.assertTrue({"allocate", "zero_allocate", "resize", "release", "cold"}.issubset({f["name"] for f in module["functions"]}))
+                        definitions = {f["name"] for f in module["functions"] if f["entry"] is not None}
+                        self.assertTrue({"allocate", "zero_allocate", "resize", "release", "cold"}.issubset(definitions))
+                        self.assertIn("allocator_effect", {g["name"] for g in module["globals"]})
+                        if "unused_float" in extra:
+                            self.assert_unused_float(module)
                 if modules:
                     self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
             self.assertEqual(noundef.artifact(source), before)
@@ -557,7 +572,7 @@ use alloc::alloc::{alloc, alloc_zeroed, realloc, dealloc, Layout};
 
     def test_actual_untouched_rust1971_alloc_family_whole_units_and_unused_float_keep_genuine_targets_all_three_isas_ll_bc(self):
         rustc, version = self.rust_compiler()
-        for extra in ("", '#[no_mangle] pub extern "C" fn unused_float(n: usize) -> f64 { n as f64 }\n'):
+        for extra in ("", '#[no_mangle] pub extern "C" fn unused_float(n: usize) -> f64 { n as f64 }\n', eh.RUST_SATURATING):
             source = self.directory / ("whole-rust-allocator-" + str(len(extra)) + ".rs")
             source.write_text(self.rust_source() + extra)
             before = noundef.artifact(source)
@@ -569,15 +584,20 @@ use alloc::alloc::{alloc, alloc_zeroed, realloc, dealloc, Layout};
                                "--emit=" + ("llvm-ir" if suffix == "ll" else "llvm-bc"), "-Copt-level=1", "-Cpanic=unwind", "-Coverflow-checks=no",
                                "-Ccodegen-units=1", "-Crelocation-model=static", "-o", output]
                     path = self.producer(command, source, output)
-                    if extra:
-                        self.reject(path, diagnostic="unsupported LLVM type kind", symbol="unused_float")
+                    if extra == eh.RUST_SATURATING:
+                        self.reject(path, diagnostic="intrinsic llvm.fptoui.sat.i64.f64 requires explicit call lowering",
+                                    symbol="unused_saturating")
                     else:
                         module = self.accept(path, frontend="Rust", frontend_version=version)
                         modules.append(module)
                         self.assertEqual(module["target"]["triple"], triple)
                         if abi: self.assertEqual(module["target"]["abi"], abi)
                         self.assertTrue(any(r["name"] == "alloc-family" for r in self.descriptors(path)))
-                        self.assertTrue({"rust_allocate", "rust_zeroed", "rust_resize", "rust_free", "cold"}.issubset({f["name"] for f in module["functions"]}))
+                        definitions = {f["name"] for f in module["functions"] if f["entry"] is not None}
+                        self.assertTrue({"rust_allocate", "rust_zeroed", "rust_resize", "rust_free", "cold"}.issubset(definitions))
+                        self.assertIn("allocator_effect", {g["name"] for g in module["globals"]})
+                        if "unused_float" in extra:
+                            self.assert_unused_float(module)
                 if modules:
                     self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
             self.assertEqual(noundef.artifact(source), before)

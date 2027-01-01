@@ -24,6 +24,8 @@ from tests import test_ocore_llvm_noundef_metadata as noundef
 TRIPLES = baseline.TRIPLES
 PERSONALITY = "declare i32 @personality(i32, i32, i64, ptr, ptr)\n"
 TYPEID = "llvm.eh.typeid.for.p0"
+# Rust float-to-integer casts use saturating semantics, unlike LLVM fptoui.
+RUST_SATURATING = '#[no_mangle] pub extern "C" fn unused_saturating(value: f64) -> u64 { value as u64 }\n'
 
 
 def cleanup(personality="@personality", result="{ptr, i32}", clause="cleanup", callee="@may_throw"):
@@ -75,7 +77,6 @@ class LlvmEHImportTests(unittest.TestCase):
             setattr(self.api, name.removeprefix("LLVM"), fn)
 
     original = noundef.LlvmNoundefMetadataTests.original
-    llvm_shape = noundef.LlvmNoundefMetadataTests.llvm_shape
     write = noundef.LlvmNoundefMetadataTests.write
     bitcode = memory.LlvmMemoryImportTests.bitcode
     function = staticmethod(memory.LlvmMemoryImportTests.function)
@@ -98,6 +99,33 @@ class LlvmEHImportTests(unittest.TestCase):
         (self.directory / "eh-source-conformance.json").write_text(json.dumps(report, indent=2) + "\n")
         self.assertEqual(Path(importer.__file__).read_bytes(), self.worker_source)
         self.assertEqual(Path(__file__).read_bytes(), self.test_source)
+
+    def llvm_shape(self, ty):
+        if self.api.GetTypeKind(ty) == 3:  # LLVMDoubleTypeKind
+            return {"kind": "float", "bits": 64}
+        return noundef.LlvmNoundefMetadataTests.llvm_shape(self, ty)
+
+    def assert_unused_float(self, module, *, declaration=False):
+        fn = self.function(module, "unused_float")
+        signature = fn["signature"]
+        self.assertEqual(self.shape(module, signature["result"]), {"kind": "float", "bits": 64})
+        if declaration:
+            self.assertEqual(signature["params"], [signature["result"]])
+            self.assertIsNone(fn["entry"])
+            self.assertEqual(fn["blocks"], [])
+            return
+        param, = fn["params"]
+        self.assertEqual(signature["params"], [param["ty"]])
+        self.assertEqual(self.shape(module, param["ty"]), {"kind": "int", "bits": 64})
+        block, = fn["blocks"]
+        self.assertEqual(fn["entry"], block["id"])
+        cast, = block["instructions"]
+        self.assertEqual(cast["operation"], {"op": "cast", "kind": "ui_to_fp",
+                                             "value": {"kind": "value", "id": param["id"]}})
+        self.assertNotEqual(cast["result"]["id"], param["id"])
+        self.assertEqual(cast["result"]["ty"], signature["result"])
+        self.assertEqual(block["terminator"], {"op": "return",
+                                              "value": {"kind": "value", "id": cast["result"]["id"]}})
 
     def raw_attributes(self, owner, index, call=False):
         a = self.api
@@ -596,15 +624,19 @@ define i32 @second() {
             self.invalid_pair(cleanup(clause="filter [1 x ptr] poison"), triple,
                               "Filter operand is not an array of constants")
 
-    def test_whole_cold_allocalign_preserves_eh_while_float_tls_unsupported_abi_and_other_eh_models_reject_all_three_isas_ll_bc(self):
+    def test_whole_cold_allocalign_and_double_preserve_eh_while_half_tls_unsupported_abi_and_other_eh_models_reject_all_three_isas_ll_bc(self):
         suffixes = (
-            ("declare double @unused_float(double)\n", "unsupported LLVM type kind"),
             ("@unused_tls = thread_local global i32 7\n", "TLS globals require explicit --tls-profile linux-elf-static-nonpreemptive-v1"),
             ("declare void @unused_byval(ptr byval(i32))\n", "unsupported attribute"),
             ("declare ptr @unused_allocator(i64 allocalign)\n", "unsupported attribute"),
             ("define void @unused_funclet() personality ptr @personality {\nentry: invoke i64 @may_throw(i64 7) to label %normal unwind label %pad\nnormal: ret void\npad: %p = cleanuppad within none []\ncleanupret from %p unwind to caller\n}\n", "unsupported"),
         )
         for triple in TRIPLES:
+            for module in self.pair(cleanup() + "declare double @unused_float(double)\n", triple):
+                self.assert_unused_float(module, declaration=True)
+                self.assertIsNotNone(self.function(module, "entry")["exception_handling"])
+            self.pair(cleanup() + "declare half @unused_half(half)\n", triple, False,
+                      "unsupported LLVM type kind 1 (half", "unused_half")
             for suffix, diagnostic in suffixes:
                 if "allocalign" in suffix:
                     for module in self.pair(cleanup() + suffix, triple):
@@ -657,9 +689,11 @@ impl Drop for Guard { fn drop(&mut self) { unsafe { core::ptr::write_volatile(&r
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return output
 
-    def test_actual_untouched_clang22_cpp_raii_typed_catch_whole_units_and_unused_float_tls_guards_all_three_isas_ll_bc(self):
+    def test_actual_untouched_clang22_cpp_raii_typed_catch_keeps_unused_double_and_rejects_half_tls_all_three_isas_ll_bc(self):
         clang, version = baseline.LlvmImportTests.clang22_frontend(self)
-        for extra in ("", 'extern "C" double unused_float(word value) { return (double)value; }\n', 'extern "C" thread_local word unused_tls = 7;\n'):
+        for extra in ("", 'extern "C" double unused_float(word value) { return (double)value; }\n',
+                      'extern "C" _Float16 unused_half(_Float16 value) { return value; }\n',
+                      'extern "C" thread_local word unused_tls = 7;\n'):
             source = self.directory / ("whole-eh" + str(len(extra)) + ".cpp")
             source.write_text(self.cpp_source() + extra)
             before = noundef.artifact(source)
@@ -671,24 +705,29 @@ impl Drop for Guard { fn drop(&mut self) { unsafe { core::ptr::write_volatile(&r
                     command = [clang, "--target=" + triple, *flags, "-x", "c++", "-std=c++17", "-fexceptions", *memory.LlvmMemoryImportTests.clang_flags(),
                                "-S" if suffix == "ll" else "-c", source, "-o", output]
                     path = self.producer(command, source, output)
-                    if extra:
-                        self.reject(path, diagnostic="unsupported LLVM type kind" if "unused_float" in extra else "TLS globals require explicit --tls-profile linux-elf-static-nonpreemptive-v1")
+                    if "unused_half" in extra:
+                        self.reject(path, diagnostic="unsupported LLVM type kind 1 (half", symbol="unused_half")
+                    elif "unused_tls" in extra:
+                        self.reject(path, diagnostic="TLS globals require explicit --tls-profile linux-elf-static-nonpreemptive-v1",
+                                    symbol="unused_tls")
                     else:
                         module = self.accept(path, frontend="Clang C++", frontend_version=version)
                         modules.append(module)
                         self.assertEqual(module["target"]["triple"], triple)
                         self.assertIsNotNone(self.function(module, "cpp_eh")["exception_handling"])
                         self.assertTrue(any(block["terminator"]["op"] == "invoke" for block in self.function(module, "cpp_eh")["blocks"]))
-                        self.assertIn("cold", {fn["name"] for fn in module["functions"]})
+                        self.assertIsNotNone(self.function(module, "cold")["entry"])
                         self.assertIn("cold_marker", {g["name"] for g in module["globals"]})
                         self.assertIn(TYPEID, {fn["name"] for fn in module["functions"]})
+                        if "unused_float" in extra:
+                            self.assert_unused_float(module)
                 if modules:
                     self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
             self.assertEqual(noundef.artifact(source), before)
 
     def test_actual_untouched_rust1971_drop_c_unwind_whole_units_and_unused_float_keep_genuine_targets_all_three_isas_ll_bc(self):
         rustc, version = self.rust_compiler()
-        for extra in ("", '#[no_mangle] pub extern "C" fn unused_float(value: u64) -> f64 { value as f64 }\n'):
+        for extra in ("", '#[no_mangle] pub extern "C" fn unused_float(value: u64) -> f64 { value as f64 }\n', RUST_SATURATING):
             source = self.directory / ("whole-rust-eh" + str(len(extra)) + ".rs")
             source.write_text(self.rust_source() + extra)
             before = noundef.artifact(source)
@@ -700,8 +739,9 @@ impl Drop for Guard { fn drop(&mut self) { unsafe { core::ptr::write_volatile(&r
                                "--emit=" + ("llvm-ir" if suffix == "ll" else "llvm-bc"), "-Copt-level=1", "-Cpanic=unwind", "-Coverflow-checks=no",
                                "-Ccodegen-units=1", "-Crelocation-model=static", "-o", output]
                     path = self.producer(command, source, output)
-                    if extra:
-                        self.reject(path, diagnostic="unsupported LLVM type kind", symbol="unused_float")
+                    if extra == RUST_SATURATING:
+                        self.reject(path, diagnostic="intrinsic llvm.fptoui.sat.i64.f64 requires explicit call lowering",
+                                    symbol="unused_saturating")
                     else:
                         module = self.accept(path, frontend="Rust", frontend_version=version)
                         modules.append(module)
@@ -711,8 +751,10 @@ impl Drop for Guard { fn drop(&mut self) { unsafe { core::ptr::write_volatile(&r
                         self.assertIsNotNone(function["exception_handling"])
                         self.assertTrue(any(block["terminator"]["op"] == "invoke" for block in function["blocks"]))
                         self.assertTrue(any(op["op"] == "store" and op["volatile"] for op in self.operations(function)))
-                        self.assertIn("cold", {fn["name"] for fn in module["functions"]})
+                        self.assertIsNotNone(self.function(module, "cold")["entry"])
                         self.assertIn("effect", {g["name"] for g in module["globals"]})
+                        if "unused_float" in extra:
+                            self.assert_unused_float(module)
                 if modules:
                     self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
             self.assertEqual(noundef.artifact(source), before)
