@@ -82,10 +82,14 @@ Python 3, Cargo and rustc on PATH. Choose a new output directory outside
 the upstream checkout.
 
 ```sh
-python3 -BI tools/ocore-runtime/lua/test_provider_stage.py \
+o lua-provider-stage \
   --report "$RUN/lua/report.json" --olangc "$BIN/olangc" \
   --output "$RUN/lua-provider"
 ```
+
+For a background MCP job, replace `o` with
+`ostadix-mcp-client --background --cli`. Keep the job ID. Use
+`o guide compiler` or `o_guide` with topic `compiler` for the paired calls.
 
 Read `lua-provider/validation.json`. The expected result is
 `RETURNS_TWICE_BLOCKED`. A successful check means the three fresh builds

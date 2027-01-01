@@ -1,0 +1,418 @@
+{
+  "schema": "ostadix.glibc-pthread-sigmask-system-evidence/v1",
+  "date": "2027-01-01",
+  "status": "MATCHED",
+  "scope": "Measured diagnostic observations under separate full-system Linux guests. Reuses exactly the static executables from each retained CLI or MCP user-mode trace. No rebuilding or retargeting the observed libraries or programs.",
+  "host": {
+    "os": "Linux",
+    "release": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "kernel_build": {
+    "status": "BUILT",
+    "source": "linux_7.0.0.orig.tar.gz",
+    "source_identity": {
+      "bytes": 254937830,
+      "sha256": "c6343795c8c7e4feff55f5b309365c8e0eaf49cd6abcb412e32315313f149536"
+    },
+    "source_package": "linux_7.0.0-56.56.dsc",
+    "source_package_metadata": {
+      "bytes": 7845,
+      "sha256": "26b1579f0c6a7f721c1f46314701295d0a5c5b03d41d88856788f35b958460ea"
+    },
+    "manifest": {
+      "bytes": 10208,
+      "sha256": "8e582d7b209e9b307dcb0819403c7609cbc14e7da4edf3a9b043db5c0e88b721"
+    },
+    "builder": {
+      "bytes": 5582,
+      "sha256": "addc51916394ef754a1a578d15a28d0639d553f2c25ed4b1a0fbae1d96d2522b"
+    },
+    "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+    "recipe": "Unmodified Linux 7.0 built with LLVM=1 LLVM_IAS=1 -j2. Separate tinyconfig, scripts/config, olddefconfig and Image for arm64 then riscv. No modules or kernel networking. See build_sigmask_kernels.py for the exact flags and environment.",
+    "kernels": {
+      "aarch64-aapcs64": {
+        "image": {
+          "bytes": 3567624,
+          "sha256": "27bc9673e88f673dc074390c40b4095e1a48ebb2640ea5c98da6f1e9a6fb6583"
+        },
+        "config": {
+          "bytes": 45742,
+          "sha256": "1079ab50c0a38ac86798a4baa1c4ec980f2388b6cccf2952800aad9201be1a9e"
+        }
+      },
+      "riscv64-lp64d": {
+        "image": {
+          "bytes": 2665984,
+          "sha256": "5fa537356ae6c9261c8b43a57a09ee536cc68be4162425de019328315236c376"
+        },
+        "config": {
+          "bytes": 40563,
+          "sha256": "90ac612a06fcfd23dcd045f8cc43e01e5d5d7c18908e4f53bb80ac51ec589ee5"
+        }
+      }
+    },
+    "tools": {
+      "tar": {
+        "bytes": 452624,
+        "sha256": "f8256720bb8d65ff5b61d085b6fe63e33c9720c8bef6efd65fa82bee349f4f8f"
+      },
+      "make": {
+        "bytes": 295120,
+        "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49"
+      },
+      "flex": {
+        "bytes": 423168,
+        "sha256": "380517b969e8c6e6d0ec8bf60b58f29d0779e45f63613f78efaa679de3900153"
+      },
+      "bison": {
+        "bytes": 516408,
+        "sha256": "04ac29615a8e61878e03c6af45add6c24c42de9f6af993c78c851a45c898b1d0"
+      },
+      "bc": {
+        "bytes": 93080,
+        "sha256": "3962bf813e721b70acab9249dd4a16920d24beb90d7098468c5e5c945cf43760"
+      },
+      "clang": {
+        "bytes": 137584,
+        "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932"
+      },
+      "ld.lld": {
+        "bytes": 5873872,
+        "sha256": "6a65863a9eba1af6b6e8969f8e96a5ad4df0e8b705f98491a28b1790ce35718c"
+      },
+      "llvm-ar": {
+        "bytes": 79040,
+        "sha256": "50c8bca73777c6e0543faa844627b893c37d4ced22294bc56ea51ed472002c87"
+      },
+      "llvm-nm": {
+        "bytes": 141168,
+        "sha256": "b7b34e58c3c5c37bd9abe58d8bb9269f6bbe0a2ec6a16f8827315e90b9229ebd"
+      },
+      "llvm-objcopy": {
+        "bytes": 202200,
+        "sha256": "0de5f7adbb648ed88aa04f2d91bd05c08306b99a27741540cc0473cbac0a0b40"
+      },
+      "llvm-objdump": {
+        "bytes": 876224,
+        "sha256": "488163ed1ce6e9dcd82730dd1643e382ea811e835d41d4724b82bd34ccc0af8b"
+      },
+      "llvm-readelf": {
+        "bytes": 1941432,
+        "sha256": "35716d1eaa870ee4a723aa89c843df941d00645e734da803d797f230c31de50b"
+      },
+      "llvm-strip": {
+        "bytes": 202200,
+        "sha256": "0de5f7adbb648ed88aa04f2d91bd05c08306b99a27741540cc0473cbac0a0b40"
+      }
+    },
+    "command_log_sha256": {
+      "llvm": "77467400b91c4cebb6c3e29d8a611af518a2f4078c22baf276b0a1373e996bf5",
+      "extract": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "arm64-tiny": "2ebc81a503967f39b3e9f6c387f76fd0bac595a197dc2dd5f8f8ed119fdedb95",
+      "arm64-config": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "arm64-resolve": "59725190bc19df17f87b6d9f07b7744830098fc3b0a5b5dabba507f7743153fd",
+      "arm64-build": "246a435e219fd57822a17f3b3ac972a469a01178db408768000c421e58bac40e",
+      "riscv-tiny": "ba5469062d7590a5a592399cfa4cb3e8dd49428dc1d54b09cbe342d77e6f0ed1",
+      "riscv-config": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "riscv-resolve": "19ff285c3c6f8ec3d44f0a0efd6f5b724cf537e81426d8d8a6dd7a0cf1426a93",
+      "riscv-build": "0008b4304d8e23f3ab7fcc2358b03711e8fe20e75409af0297b2f4b43d204a45"
+    }
+  },
+  "boot": {
+    "profile": "QEMU TCG single thread, virt, one CPU, 384 MiB RAM, no NIC, no shared folder, 16 MiB private virtio result disk. RV64GC uses OpenSBI 1.8.1 generic fw_dynamic.bin. A freestanding PID 1 runs each mode in its own child. The diagnostics do not send test signals.",
+    "tools": {
+      "aarch64": {
+        "bytes": 36971856,
+        "sha256": "93e5fe433083b02c1b894c77c22ee200d02428a5d11ddf3cb534abb465ff03d4"
+      },
+      "riscv64": {
+        "bytes": 18097304,
+        "sha256": "89a99b20357ac92b2c6a533fe79d6fab6b507784858299f7109651f2d524d274"
+      },
+      "opensbi": {
+        "bytes": 275928,
+        "sha256": "b296d711ecb879489689109c0fd7e0698b5b9550725b4e50fac456bbd3ecbcdf"
+      },
+      "clang": {
+        "bytes": 137584,
+        "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932"
+      },
+      "lld": {
+        "bytes": 5873872,
+        "sha256": "6a65863a9eba1af6b6e8969f8e96a5ad4df0e8b705f98491a28b1790ce35718c"
+      },
+      "readelf": {
+        "bytes": 1941432,
+        "sha256": "35716d1eaa870ee4a723aa89c843df941d00645e734da803d797f230c31de50b"
+      }
+    },
+    "helpers": {
+      "check_glibc_pthread_sigmask_system.py": {
+        "bytes": 22451,
+        "sha256": "8bab08b62beb590580d9cfc1b192e591825d1baf1e97f4a6986013890311997c"
+      },
+      "glibc_sigmask_init.c": {
+        "bytes": 4037,
+        "sha256": "36755e4a4cf1ac89db288157cea549850cc91ad37c164ed0a2fe42bed2f9431f"
+      },
+      "build_sigmask_kernels.py": {
+        "bytes": 5582,
+        "sha256": "addc51916394ef754a1a578d15a28d0639d553f2c25ed4b1a0fbae1d96d2522b"
+      },
+      "check_glibc_pthread_sigmask.py": {
+        "bytes": 16254,
+        "sha256": "cbb92544e2b028f41dc3678bca6c655fcafe7c81ba5c24eed50be5b8c42db052"
+      },
+      "x86_64-linux-gnu-readelf": {
+        "bytes": 818312,
+        "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+      }
+    },
+    "guests": {
+      "aarch64-aapcs64": {
+        "cpu": "max",
+        "machine": "virt",
+        "qemu": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)",
+        "guest_init": {
+          "bytes": 3464,
+          "sha256": "fd0b1ebdc6834db6e02acb869c432b1eb5af67735325a7fa7f7d5d6aab17a81a"
+        },
+        "initramfs": {
+          "bytes": 384000,
+          "sha256": "db98ee9b16fc4c1acc348b3b15039fcfccbd4535c8e611de46afd6cd2b75723f"
+        },
+        "disk": {
+          "bytes": 16777216,
+          "sha256": "f07246d446cc810f5cc044dfcda47c375a2220918c497452ac942fe6228e1fc2"
+        },
+        "num_images": 6,
+        "original_images_sha256": {
+          "gcc-bfd-no-relax": "0b5a57738ae72612d65453914ffed99b489e179e27072a9ab4b56e485384049e",
+          "gcc-lld-no-relax": "fb63ff743d922f0a67202d0fab2419fe4bfb08330c0bdd191937700bd203e52b",
+          "clang-bfd-no-relax": "f87e64a132402a2c31162848f5d338c6eb0179ce9dfb36fbbc0ce477dfe088fc",
+          "clang-lld-no-relax": "7cf9f54c380cb489872e3a465b317d028e86b0847bdbd0cc92f12407ea7ad2d3",
+          "owned-bfd-no-relax": "d90e261c3acf1b771c05319d2a6be8f9a615cc36391ff6b7d305a55163812656",
+          "owned-lld-no-relax": "c9a7dba9b470122a1a4f64e18cd0b3efc7ba852092beece036ac6bc45291135b"
+        }
+      },
+      "riscv64-lp64d": {
+        "cpu": "rv64",
+        "machine": "virt",
+        "qemu": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+        "guest_init": {
+          "bytes": 4256,
+          "sha256": "62c1b8ae4239fcd64779808e73432263ed95af8e1c0fd0453368a59bde14523c"
+        },
+        "initramfs": {
+          "bytes": 708608,
+          "sha256": "aec934e2f6ac6a784b9212acfade927717bc31ef4da60913948e4713de4b5ce8"
+        },
+        "disk": {
+          "bytes": 16777216,
+          "sha256": "fddeb7e80e3ebf1bf64d6bb34268cc9762226657aa63b63a2317aeb643c45c90"
+        },
+        "num_images": 12,
+        "original_images_sha256": {
+          "gcc-bfd-no-relax": "60b324c6c77e65a8fd881eeafd08bbc904432fea98ebce31d32d1a9ce694f10f",
+          "gcc-bfd-relax": "4d99b85aa9a52b6d6ce56f9637a9919d4586e6dfc8e414d8cd8613f775d52b80",
+          "gcc-lld-no-relax": "7cdc812e204377ea90bab79c063fa6b54ff9e7c72617b7f9cc9aa4bfeed3bf3b",
+          "gcc-lld-relax": "9bba6509406e833737ab0fed161660b8b92fc3c3d5ef28627efb45b2ced323be",
+          "clang-bfd-no-relax": "e3056c43e670070c89422c1519cbd66c0405b7a95253c4cbbb72db160ad974bc",
+          "clang-bfd-relax": "916645d84e96c287a389f2d4b813ab3f4751cdfd10340ab495b9dba6d14637a5",
+          "clang-lld-no-relax": "4420eb4a45830277f0f3b6c747a23638a16a709514903ca6b06d4dc5ca02b1ed",
+          "clang-lld-relax": "51ccd8bd79aba8f52eb0d106a0b087e313bc91f170ce903ba5816bc9e608003e",
+          "owned-bfd-no-relax": "be7d7e681960913c3c131f1e3868f35c8e8a4dd07a68e66081e92299899067b0",
+          "owned-bfd-relax": "edf7b617360be6ece643fa73d214586af42121a74fd661b4746d8e0297ec2093",
+          "owned-lld-no-relax": "b581f02daaacc199d8494cec8a5c809864beaa93a190cdb98d98f2a08c2bcf86",
+          "owned-lld-relax": "2c10f38928b95a7132fc0397c581583509d5a3ee2c2869b86b7454b3711ff082"
+        }
+      }
+    }
+  },
+  "prior_attempt": {
+    "status": "FAILED",
+    "system_report": {
+      "bytes": 25796,
+      "sha256": "7d061628b73d118b20bb9d53d05ad9d739325f2af1e1e2bac4e4e3050f77e37f"
+    },
+    "traces": {
+      "bytes": 559072,
+      "sha256": "18ccae907b875794526deda09acf888dd19cd1f2044c7bdc5d0d9a59b61b3887"
+    },
+    "checker_sha256": "2b8197c8ba2c43a72e1b79202a614dbb5d171dfbb10fd14e4b0f481cebf54922",
+    "aarch64": {
+      "status": "MATCHED",
+      "result_disk": {
+        "bytes": 16777216,
+        "sha256": "f07246d446cc810f5cc044dfcda47c375a2220918c497452ac942fe6228e1fc2"
+      }
+    },
+    "riscv64": {
+      "status": "FAILED",
+      "guest_init": {
+        "bytes": 4688,
+        "sha256": "d0b8ce37a1a48a4260d0a0e7f974d5600c9a57eaa6a4ed66221818175127e80b"
+      },
+      "initramfs": {
+        "bytes": 709120,
+        "sha256": "7cb95e4efe46e4ba540d6c73b3f5a31243446fa5d9d277d138db58a5e7cc8270"
+      },
+      "result_disk": {
+        "bytes": 16777216,
+        "sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e"
+      },
+      "serial": {
+        "bytes": 7805,
+        "sha256": "209e6b252b21aa1fb12560ad60a67a19f154b571ab4e5ad86fa26e3b85ba0475"
+      },
+      "qemu_exit_code": 0,
+      "diagnostic": "Linux started PID 1. The default guest init build requested V1.0 and hit SIGILL at 0x1132a on vsetivli (cd817057) before recording any child. QEMU exited zero despite the panic. The missing completion marker failed the check."
+    },
+    "resolution": "Only the guest launcher changed its compilation profile. Explicit -march=rv64gc -mabi=lp64d and -march=armv8-a, linked ELF machine and flag checks and RV64 attribute checks now precede boot. All original ELF images and both kernels stayed unchanged."
+  },
+  "inputs": {
+    "underlying_actions": "glibc-pthread-sigmask-capture-20261231.json",
+    "producers": [
+      "GCC",
+      "Clang",
+      "O-core diagnostic emission"
+    ],
+    "linkers": [
+      "GNU ld.bfd",
+      "LLD"
+    ],
+    "variants": "AArch64 no relaxation and RV64GC with and without relaxation.",
+    "workload": {
+      "bytes": 48160,
+      "sha256": "ef86a84910ee45d185b2785c992a248ec025604a4c931cf8c62dc4ad8b214510"
+    },
+    "native_gnu_elf": {
+      "bytes": 62504,
+      "sha256": "eb25b4ba5c724d9c1b15c97796b5c067a86bddcb1b5c0815355eb284b7b60419"
+    },
+    "raw_reference": {
+      "bytes": 312,
+      "sha256": "d2c52fa8b1e7a03994c8473a1b56cb043175e865ae5441cd0c7255019d9dfb25"
+    },
+    "wrapped_reference": {
+      "bytes": 366016,
+      "sha256": "a48c1726489646d961c9a174885cfd0bfd4cb0834bef67b54189227d23dcd122"
+    }
+  },
+  "runs": {
+    "cli": {
+      "traces": {
+        "bytes": 559072,
+        "sha256": "18ccae907b875794526deda09acf888dd19cd1f2044c7bdc5d0d9a59b61b3887"
+      },
+      "source_capture": {
+        "bytes": 460209,
+        "sha256": "d3484bd5fdff473ece202ef86dd48514127d099be6c8bc95c843362e2e4c3c36"
+      },
+      "system_report": {
+        "bytes": 39907,
+        "sha256": "5d34073bf4ec1a160ac0c0e6e04d3c1b5608b5060e5405054db0f63499408662"
+      },
+      "boot_log_sha256": {
+        "aarch64-aapcs64": "698e83cc7b41447d4604027b6a41f53dc1b244eabdae79b67b85f5c1dc9fc464",
+        "riscv64-lp64d": "dca9584df39e7b9ea6155322605de6b36e2142b83a6e824a95a425f83a5746b5"
+      }
+    },
+    "mcp": {
+      "traces": {
+        "bytes": 559072,
+        "sha256": "aba831422f7aab439042a730bc430cd71abd798fa721c8206ba1867f57753edb"
+      },
+      "source_capture": {
+        "bytes": 460209,
+        "sha256": "d3484bd5fdff473ece202ef86dd48514127d099be6c8bc95c843362e2e4c3c36"
+      },
+      "system_report": {
+        "bytes": 39979,
+        "sha256": "1b7c1d9f92352de66e708e7f5208d933953db9c47ff7b837fb8d9307243c789c"
+      },
+      "boot_log_sha256": {
+        "aarch64-aapcs64": "4fd3de0881417ca8ef9fd98a3c52cb49e67fcab034e73c64bb7436e5b9938190",
+        "riscv64-lp64d": "b4bd05254f0880a4055d943502bfc167de5e876a791cd94967b76020864cd129"
+      }
+    }
+  },
+  "per_replay": {
+    "status": "MATCHED",
+    "images": 18,
+    "children": 36,
+    "raw_records": 702,
+    "wrapper_records": 21672,
+    "raw_per_image": 39,
+    "wrapper_per_image": 1204,
+    "child_wait_status": 0,
+    "child_stderr_bytes": 0,
+    "pairs": [
+      {
+        "first": "x86_64-sysv",
+        "second": "aarch64-aapcs64",
+        "raw_equal": true,
+        "pthread_sigmask_equal": true
+      },
+      {
+        "first": "x86_64-sysv",
+        "second": "riscv64-lp64d",
+        "raw_equal": true,
+        "pthread_sigmask_equal": true
+      },
+      {
+        "first": "aarch64-aapcs64",
+        "second": "riscv64-lp64d",
+        "raw_equal": true,
+        "pthread_sigmask_equal": true
+      }
+    ],
+    "comparison": "Compare complete child byte streams to the corresponding retained native x86-64 GCC plus BFD diagnostic and to the absolute Linux mask oracle. Both runs used identical guest program, launcher, initramfs and result disk bytes. Serial logs are recorded separately. Counts apply once per replay."
+  },
+  "user_mode": {
+    "status": "BLOCKED",
+    "pairs": [
+      {
+        "first": "x86_64",
+        "second": "aarch64",
+        "raw_syscall_equal": false,
+        "pthread_sigmask_equal": false
+      },
+      {
+        "first": "x86_64",
+        "second": "riscv64",
+        "raw_syscall_equal": false,
+        "pthread_sigmask_equal": false
+      },
+      {
+        "first": "aarch64",
+        "second": "riscv64",
+        "raw_syscall_equal": true,
+        "pthread_sigmask_equal": true
+      }
+    ],
+    "signals": [
+      61,
+      62,
+      63,
+      64
+    ],
+    "difference": "In QEMU user mode the high signal bit is missing in four direct probe words and 64 post-call mask words for each guest image compared with the full Linux guest. Both guest targets agree with each other within each execution profile. This separate measurement does not remove the user-mode discrepancy.",
+    "raw_different_words_per_replay": 72,
+    "wrapper_different_words_per_replay": 1152
+  },
+  "review": {
+    "portable_tests": 6,
+    "checked": "Deterministic initramfs, truncation, changed header, status and padding, missing or reordered cases, falsely matching changed reference, network and module settings, changed Kbuild commands and logs, target and ABI mismatch and vector ISA rejection.",
+    "independent": "A second reviewer checked the newc entries, all 18 original ELF byte strings, serial markers, 36 raw disk slots, status and padding, and all mask observations for the CLI trace. The same independent parser was rerun against the MCP-derived disks. Review prompted stricter source and kernel journals, explicit boot ordering, panic detection, exact baseline ISA and an explicit conflict state."
+  },
+  "limitations": "Small static diagnostics with fixture providers only. No signal delivery tests or real thread scheduling coverage. Full-system emulation is distinct from native ARM or RISC-V hardware. Production stack guards, failure handlers, Linux interface and versioned providers remain open. No 32-bit qualification. The English o_claim result was unproved. Observations are empirical.",
+  "selected_units_readmitted": false,
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false
+}

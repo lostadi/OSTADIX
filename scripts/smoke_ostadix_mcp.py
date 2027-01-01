@@ -414,11 +414,14 @@ def _run_agent_surface_smoke(
     for key, command, args in (
         ("runtime-profiles", "runtime-check", ["--list-profiles", "--json"]),
         ("lua-frames", "lua-frames", ["--help"]),
+        ("lua-provider-stage", "lua-provider-stage", ["--help"]),
         ("glibc-jumps", "glibc-jumps", ["--help"]),
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
         ("glibc-sighold", "glibc-sighold", ["--help"]),
         ("glibc-sighold-trace", "glibc-sighold-trace", ["--help"]),
         ("glibc-pthread-sigmask", "glibc-pthread-sigmask", ["--help"]),
+        ("glibc-sigmask-kernels", "glibc-sigmask-kernels", ["--help"]),
+        ("glibc-sigmask-guests", "glibc-sigmask-guests", ["--help"]),
         ("glibc-pthread-sigmask-trace", "glibc-pthread-sigmask-trace", ["--help"]),
         ("musl-process", "musl-process", ["--help"]),
         ("runtime-next", "runtime-report", ["RUN", "--next", "--json"]),
@@ -434,6 +437,10 @@ def _run_agent_surface_smoke(
             results.append(read_all(job["job_id"], "stdout", limit=8192))
         if results[0] != results[1]:
             raise SmokeError(f"native and MCP {key} output differs")
+        if key == "lua-provider-stage":
+            if not all(word in results[0] for word in ("--report", "--olangc", "ocorec", "--output", "trusted")):
+                raise SmokeError("missing Lua provider stage prerequisites")
+            continue
         if key == "lua-frames":
             if not all(word in results[0] for word in ("--require-buffer-layout", "--report", "RUN", "frames.json")):
                 raise SmokeError("missing Lua frame replay requirements")
@@ -456,6 +463,13 @@ def _run_agent_surface_smoke(
             }.get(key, ("--provider", "--host-archives", "--cross-archives"))
             if not all(flag in results[0] for flag in ("--tools", "--output", *flags)):
                 raise SmokeError(f"missing {key} prerequisites")
+            continue
+        if key in ("glibc-sigmask-kernels", "glibc-sigmask-guests"):
+            flags = ["--linux-archive", "--output"]
+            if key == "glibc-sigmask-guests":
+                flags.extend(["--kernels", "--traces", "--opensbi", "--qemu-aarch64", "--qemu-riscv64"])
+            if not all(flag in results[0] for flag in flags):
+                raise SmokeError(f"missing {key} inputs")
             continue
         if key == "musl-process":
             if "--previous-ocorec" not in results[0] or "--qemu-bin" not in results[0]:

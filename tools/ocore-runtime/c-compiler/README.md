@@ -1359,6 +1359,48 @@ objects agree within each target, but direct Linux calls also show
 different masks for signals 61 through 64 on native x86-64 and in QEMU
 user mode. That leaves the cross-target comparison blocked.
 
+### Compare the same signal-mask binaries in Linux guests
+
+Keep the complete trusted source and user-mode trace directories above.
+This separate check boots ordinary Linux under QEMU system emulation and
+uses the **same static executables**. The guest has one CPU, 384 MiB of
+RAM, no network interface and a new private result disk. Each diagnostic
+has its own process. The diagnostics do not send test signals.
+
+Use x86-64 Linux with Python 3.11 or later, GNU tar and Make, flex, bison,
+bc, libc development headers and LLVM including Clang and LLD on PATH.
+Keep the same PATH for both steps. The recorded build used LLVM
+21.1.8 and both QEMU system emulators at 10.2.1. Set `LINUX_ARCHIVE` to the original
+`linux_7.0.0.orig.tar.gz` from Ubuntu's `linux` 7.0.0-56.56 source
+package. The builder checks the SHA-256 and uses unmodified Linux 7.0
+with separate tiny configurations and two build jobs. Use an unused
+build directory without whitespace. Set `OPENSBI` to the generic RV64
+`fw_dynamic.bin` from OpenSBI 1.8.1 with SHA-256
+`b296d711ecb879489689109c0fd7e0698b5b9550725b4e50fac456bbd3ecbcdf`.
+The scripts install nothing.
+
+```sh
+o glibc-sigmask-kernels \
+  --linux-archive "$LINUX_ARCHIVE" --output "$RUN/mask-kernels"
+o glibc-sigmask-guests \
+  --linux-archive "$LINUX_ARCHIVE" --kernels "$RUN/mask-kernels/kernels.json" \
+  --traces "$RUN/mask-traces/traces.json" --opensbi "$OPENSBI" \
+  --qemu-aarch64 "$(command -v qemu-system-aarch64)" \
+  --qemu-riscv64 "$(command -v qemu-system-riscv64)" \
+  --output "$RUN/mask-guests"
+```
+
+For MCP, replace the first `o` with `ostadix-mcp-client --background --cli`
+in each command. Save the job IDs. Wait for a successful kernel build
+before starting the guest comparison.
+
+Inspect `mask-guests/system.json`, the serial logs and each child's raw
+output. The [guest comparison](../validation/glibc-pthread-sigmask-system-20270101.json)
+uses the retained native x86-64 reference and the same absolute Linux
+oracle for all three targets. A match covers only these diagnostic images
+and inputs. The QEMU user-mode differences, production providers and
+whole-runtime qualification remain separate.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

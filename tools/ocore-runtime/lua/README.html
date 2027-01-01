@@ -68,10 +68,13 @@ files, SDKs, tools and source checkout still in place. Build <code>olangc</code>
 <code>ocorec</code> together and keep them in the same directory. The check needs
 Python 3, Cargo and rustc on PATH. Choose a new output directory outside
 the upstream checkout.</p>
-<pre><code class="language-sh">python3 -BI tools/ocore-runtime/lua/test_provider_stage.py \
+<pre><code class="language-sh">o lua-provider-stage \
   --report &quot;$RUN/lua/report.json&quot; --olangc &quot;$BIN/olangc&quot; \
   --output &quot;$RUN/lua-provider&quot;
 </code></pre>
+<p>For a background MCP job, replace <code>o</code> with
+<code>ostadix-mcp-client --background --cli</code>. Keep the job ID. Use
+<code>o guide compiler</code> or <code>o_guide</code> with topic <code>compiler</code> for the paired calls.</p>
 <p>Read <code>lua-provider/validation.json</code>. The expected result is
 <code>RETURNS_TWICE_BLOCKED</code>. A successful check means the three fresh builds
 each inventoried all 34 source units, kept <code>ldo.c</code> out of symbol resolution

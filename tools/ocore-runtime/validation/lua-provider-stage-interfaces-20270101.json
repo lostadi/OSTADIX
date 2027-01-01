@@ -1,0 +1,385 @@
+{
+  "schema": "ostadix.lua-provider-stage-interfaces/v1",
+  "date": "2027-01-01",
+  "status": "RETURNS_TWICE_BLOCKED",
+  "acceptance": "RED",
+  "scope": "One direct CLI check and one MCP background check using the same complete RED Lua report. Both rebuilt each target with the original recipe and verified the expected refusal to publish. The checks did not run Lua.",
+  "blocker": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tool_versions": [
+    "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "git version 2.53.0",
+    "GNU Make 4.4.1",
+    "jq-1.8.1",
+    "Python 3.14.4",
+    "Clang/LLVM 22.1.6"
+  ],
+  "tools_sha256": {
+    "olangc": "c1e375cacd5682a43cfd35e1f1caeec0815b2044e5a95e213ca77fcea1531b47",
+    "ocorec": "b66c1e98e2bdc475bea93a0bbb62675af89c47a1698eb7bae9941703cd1faf0f",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+    "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+    "inventory_helper": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec",
+    "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+    "python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "make": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+    "git": "d568b97d259381d6dc350a67339e62f1043b8136a08783e1a956e0b80907aac7",
+    "jq": "4851726e72510fe121153bbab1e703cb2f83180421a1688bba21681d9b095ff8",
+    "o": "7b47e2f04b87bbb419c844788ded5d45c8a4e92d3ef825c7d3c2efc4f5d5cdcd",
+    "o-cli": "7b47e2f04b87bbb419c844788ded5d45c8a4e92d3ef825c7d3c2efc4f5d5cdcd",
+    "ostadix-mcp": "cdbfeb8687da3699762adfad706029203335472802be69817e1004ac5c65c7cf",
+    "O": "0416a8e185c3a1832add1bc8b1d532368955b8fefaf22060643ae156d91be45a"
+  },
+  "source_trees": {
+    "compiler": "52928fd1f873322c55e64affdda94d03f44037ca",
+    "interfaces": "577f98e67123b9f1551ade4a66819f3843d98d95",
+    "combined": "9e7a6271ecc6b9b4c5cdf66385424185daea0fda"
+  },
+  "source_sha256": {
+    "tools/ocore-runtime/lua/test_provider_stage.py": "d854a16d0e42ed4597e8604b93cddab8df1e13951c03b61d5805219f671b397d",
+    "src/bin/olangc/native_runtime/source_inventory.py": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec",
+    "tools/ocore-runtime/acceptance/lua.profile.json": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+    "tools/ocore-runtime/lua/full.recipe.json": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+    "tools/ocore-runtime/lua/test_nonlocal_inventory.py": "f58e75531fd36fff296fde5b6d0207a64e90616c9b17e892e0e5c4571cc45443",
+    "tools/ocore-runtime/lua/build_inventory.py": "03d9266812abc759c801fa0a1951357af211ef1d8b2a74eed27267da49faa0d5",
+    "tools/ocore-runtime/acceptance/check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+    "scripts/ostadix_mcp_client.py": "bd0df003fcdb25b191d4dc1d441d5a6ee386c550f53cc00b50d6b7cba557ec37",
+    "src/command_catalog.rs": "670a400c8b47e46562018c8aba7248bbb3c95cedb9519c7cd25a1d72ecfc3f22",
+    "src/bin/o-cli/native_dispatch.rs": "2b93d3ef6c53715d9c12af3f3dd016049f824cf362b741de215f9d6b299af8f3"
+  },
+  "upstream": "https://github.com/lua/lua.git",
+  "lua_revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+  "original_sources_sha256": "ed2de6e6bf3f79d0e173bf488ff978c68da498f0501fab03b1c246ce11e95d64",
+  "ldo_c_sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+  "implemented_isa_ids": [
+    "aarch64",
+    "rv64gc",
+    "x86_64"
+  ],
+  "required_isa_ids": [
+    "aarch64",
+    "armv7",
+    "i686",
+    "rv64gc",
+    "x86_64"
+  ],
+  "reproduction": [
+    "Follow tools/ocore-runtime/lua/README.md to prepare the clean checkout, pinned tools, sysroots, completed runtime-check report and retained products. Set REPORT to that trusted report.json. The selected olangc must have its matching ocorec beside it.",
+    "Use the matching o, o-cli, O and ostadix-mcp builds with the same O_LANG_ROOT. Set O_LANG_CLI_BIN and O_LANG_NATIVE_CLI_BIN to o-cli and OSTADIX_MCP to ostadix-mcp using absolute paths. Set OSTADIX_MCP_CLIENT_DIR to one private temporary directory throughout. The client commands use scripts/ostadix_mcp_client.py. Choose new destinations outside the Lua checkout.",
+    "python3 -BI tools/ocore-runtime/lua/test_nonlocal_inventory.py --report \"$REPORT\" --require-bindings --require-transfers --output \"$OUT/control\"",
+    "o capabilities \"Lua provider stage\" --json",
+    "ostadix-mcp-client --compact --find \"Lua provider stage\"",
+    "o guide compiler --json",
+    "ostadix-mcp-client --compact --guide compiler",
+    "o lua-provider-stage --help",
+    "o tool lua-provider-stage --help",
+    "ostadix-mcp-client --compact --cli lua-provider-stage --help",
+    "o lua-provider-stage --report \"$REPORT\" --olangc \"$BIN/olangc\" --output \"$OUT/cli\"",
+    "ostadix-mcp-client --compact --background --cli lua-provider-stage --report \"$REPORT\" --olangc \"$BIN/olangc\" --output \"$OUT/mcp\"",
+    "Save structuredContent.job_id as JID and poll the same job until completion.",
+    "ostadix-mcp-client --compact --job-status \"$JID\" --wait-ms 10000",
+    "ostadix-mcp-client --compact --job-export \"$JID\" \"$OUT/job\"",
+    "ostadix-mcp-client --stop"
+  ],
+  "discovery": {
+    "command": "lua-provider-stage",
+    "query": "Lua provider stage",
+    "guide_topic": "compiler",
+    "script": "tools/ocore-runtime/lua/test_provider_stage.py",
+    "command_and_recipe_records_equal": true,
+    "guide_equal": true,
+    "help_identical": true,
+    "guide_text_sha256": "57f0481c9686e540918376084dd95b95246bc5fa9922f58890ccd98353ef5aec",
+    "help_bytes": 669,
+    "help_sha256": "88064e72322c55c98ffb79320853bef31dcb903b87a9e012a05117111ce30904",
+    "receipts_sha256": {
+      "capabilities.json": "81c5ddb69f4cc351d973555aab3657f8040945a030e8cb7bac3a7c33129966dd",
+      "find.json": "4fce5275f94a8ad78450ec5c1ee9426e3739397f9556e5456729facc781de3a0",
+      "guide.json": "93e2a16f28828f7a8bfbc9dacab35ef707b88e6c2c353a730d724c56cfc1083d",
+      "mcp-guide.json": "1cc0459910ec05743fa725e87779d8470c933badfe2ec3e3ff003bb5d41a8a8a",
+      "mcp-help.json": "29e4a74e0c743f4bca38652855d742f186cc4e28dca3fedecfc4c08a7283f200"
+    }
+  },
+  "reference": {
+    "runtime_check_exit": 1,
+    "validation": "DIAGNOSTIC_MATCH",
+    "controls_per_target": 78,
+    "matrix_controls": 8,
+    "added_backend_omission_rejected": true,
+    "missing_lane_rejected": true,
+    "controls_rejected": 242,
+    "sha256": {
+      "runtime_check": "f68c9d7b219decc5b897695d2183ebae6a5cc8ba3795970eb544145d1d0ca30e",
+      "runtime_check_job": "ac3a4fbd08a11077cd1e4ac5d48e511fcc3641a3081cc9e1eb877b770cd602c2",
+      "toolchain": "ce8f873fa5e904e0c04b843b1263218850134422df82a2536a3c95e77026371b",
+      "reference_controls": "6d74313baa62565b08f44d7dd854aaaf9e350d00eb7ec4ffe3c2f69185893494"
+    }
+  },
+  "cli": {
+    "started_utc": "2027-01-01T05:29:31Z",
+    "ended_utc": "2027-01-01T05:36:07Z",
+    "exit_code": 0,
+    "status": "RETURNS_TWICE_BLOCKED",
+    "targets": 3,
+    "independent_inventories": 102,
+    "missing_inventory_rejections": 3,
+    "controls_rejected": 242,
+    "stdout_sha256": "6be5bb8e570708ac02c7fb2ed2a985bda76b2ad42141582655b68c5dd0bc1a7b",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "validation_sha256": "7ea09df7e864c7d8f4881fc6fa6b381fae22d16cb941713be0c9e639cf3b9da7"
+  },
+  "mcp": {
+    "started_utc": "2027-01-01T05:36:07Z",
+    "ended_utc": "2027-01-01T05:42:20Z",
+    "exit_code": 0,
+    "status": "RETURNS_TWICE_BLOCKED",
+    "targets": 3,
+    "independent_inventories": 102,
+    "missing_inventory_rejections": 3,
+    "controls_rejected": 242,
+    "stdout_sha256": "6be5bb8e570708ac02c7fb2ed2a985bda76b2ad42141582655b68c5dd0bc1a7b",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "validation_sha256": "1227894184c0faac2eb34cd2e71695fa6d0437d853c7381f597633c12fcf5310",
+    "state": "completed",
+    "submitted_state": "running",
+    "session_scoped": true,
+    "child_reaped": true,
+    "logs_drained": true,
+    "matching_job_id": true,
+    "export_hashes_checked": true,
+    "receipts_sha256": {
+      "submit.json": "7986c82265c87815c73d974c5bdaad7628846671a05d66edd21c1b2def7b0393",
+      "last.json": "975d30f02d408a64dbad206c54ab7a6dd9a0ef789b69f400ffaa87d4b4bc3353",
+      "export.json": "cef527849ff5bf3097a8a2bb5a4e69be6379e92edfc3021b46e6d575bfa36748",
+      "job/status.json": "d9e379037c8c2967c09602950f292e575aba3727321d100364ba9f19ae943c51"
+    }
+  },
+  "stdout": "RETURNS_TWICE_BLOCKED 102 inventories, 3 omissions rejected",
+  "comparison": "The command and recipe rows and the compiler guide matched as JSON. Help, check output and strict control validations matched byte for byte. Report paths and staging receipts are specific to each run. The two checks reuse the same controls.",
+  "per_target_each_interface": {
+    "requested_output_kind": "ir",
+    "components": 1,
+    "dependencies_bound": 0,
+    "complete_inventory": {
+      "compiler_exit": 1,
+      "captured": 34,
+      "verified": 34,
+      "lowered": 33,
+      "independently_inventoried": 34,
+      "source_inventory_complete": true,
+      "pending_source": "ldo.c",
+      "pending_ordinal": 33,
+      "pending_control": true,
+      "pending_lowered": false,
+      "pending_in_ordinary_symbols": false,
+      "ordinary_symbol_inventory_complete": false,
+      "ordinary_symbol_source_inventory_complete": false
+    },
+    "omitted_inventory": {
+      "compiler_exit": 1,
+      "captured_units": 34,
+      "unclassified_units": 23,
+      "capture_complete": false,
+      "independently_inventoried": 0,
+      "lowering_started": false,
+      "failure": "full build-generated source-unit inventory is required and unavailable"
+    }
+  },
+  "evidence_rules": [
+    "All original sources and all target-specific LLVM inputs matched the report, including the omission checks. Digests use compact key-sorted JSON mapping C basenames to SHA-256.",
+    "For each normal plan, both control comparison lists matched the corresponding report. Their combined digest covers the exposure list followed by the ordinary list. In each list, unit and candidate_unit are mapped to unique C basenames and rows ordered by compact key-sorted JSON. All other fields and all duplicate rows are retained.",
+    "The comparison requires identical returns_twice attributes. Required noreturn cannot be weakened. Compatible rows alone do not establish control closure. Raw reports and receipts are pinned separately."
+  ],
+  "targets": {
+    "riscv64-lp64d": {
+      "target": "riscv64-unknown-none",
+      "frontend": {
+        "triple": "riscv64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": "lp64d",
+        "tls_profile": null,
+        "atomic_profile": null
+      },
+      "source_llvm_sha256": "bc4d52d816fdcc165339fcc4e15633cb5cd6b1dd59ac15154f8b304fe4436af6",
+      "reference_sha256": {
+        "capture": "e0ee853e478279f2dfa58dea734756cfb35101d5e14ef0e4899e5407aa7a091f",
+        "lowering": "14a8beea4b06f717fe9b13b43573ee3ae1925f98d1551a88550a58d95690de29"
+      },
+      "control_comparisons": {
+        "exposure": 52,
+        "ordinary": 35,
+        "sha256": "2e6e4a26fccf1a07b4ee5235524fad0d29f971ea4176d11cbdfbc8b6578a7f04"
+      },
+      "receipts_sha256": {
+        "cli": {
+          "full": {
+            "plan": "f6a4daff9a87a7186d3ee7c84cb38d1242457a88e787c2c69bc5257db65b202a",
+            "command": "6a95cd91130ec9a35eed8517d23c711facf0309903042043e4cf8c44da63c55d",
+            "group": "fafe89753ad300b4d30b4eb1412d814f1459bc9258001b14bfdf330eb9664ea4",
+            "capture": "d20787d879d6301cbd9b7f071a5e05bdea4fab930e75a8358a305f4f620827aa",
+            "coverage": "82f959b01e42a5abc8928eb0d8407ac1a48d2dd6dda78131c932bbb05390c2bf",
+            "ldo_c_inventory": "1e406d673ec019c63fbb63f78efb3891f9def6970cbc7b6e745bcb1d7f597652"
+          },
+          "missing": {
+            "plan": "fa00904e9e638f92ab3f681a9fcd502ee5b935246073f61618c8e31f99f2b5cf",
+            "command": "15d4f39344eb34b320b97bf770b702eba088e9c5a6c4c40606e178cb718fecbb",
+            "group": "05c14438811c6be94f4d9a6041ac7a0ff8b2943e0637021ca2eeeb8a54b79e00",
+            "capture": "9864d14ed485c6134e1b8c8891b890f4fb8c6c8617efe498a87aeb1feab56e56"
+          }
+        },
+        "mcp": {
+          "full": {
+            "plan": "f6a4daff9a87a7186d3ee7c84cb38d1242457a88e787c2c69bc5257db65b202a",
+            "command": "72ca02bbae125e1ee8e11b00f742a8d669087b08d27a45a91b90ccf4db6acf13",
+            "group": "9319a95696c37b8f3ea9802b21c290068c3eaf50250243161dca3e294ff788a0",
+            "capture": "d27e2ee63557789e4d4b2c4d3987a528e611d48871313a28179798513d629cdb",
+            "coverage": "238567aa85bd4e6c2aa29dcfb41ec84362881587b33211ee3a7915c0b1295576",
+            "ldo_c_inventory": "535f685246bba0ee9e40e169de6ec59dea4c08eee0691d497996d9ebc9dbdcfe"
+          },
+          "missing": {
+            "plan": "fa00904e9e638f92ab3f681a9fcd502ee5b935246073f61618c8e31f99f2b5cf",
+            "command": "6b4e2e92836370942cee3682e4d3ff0966729dd1e46e15ababd6b40749eeceb9",
+            "group": "d11bcfc39135a853060f97d861f94e05706c6422fbddf532bd05b4d9edebb4ab",
+            "capture": "90ac5b14c8110d78c549df77b6b2f385432d9ca992e9ae8d01374ddafd0b3895"
+          }
+        }
+      }
+    },
+    "x86_64-sysv": {
+      "target": "x86_64-unknown-none",
+      "frontend": {
+        "triple": "x86_64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": null,
+        "tls_profile": null,
+        "atomic_profile": null
+      },
+      "source_llvm_sha256": "3a02110c06e729d189ffe024a7831020d1ca65ce620c19b2e38dcca2461303e6",
+      "reference_sha256": {
+        "capture": "2ce5d18cf443fa064b19ebbc5d6ab2edf9f364f32782694e63d7e4ee46fab7e5",
+        "lowering": "3bc7a6eb08cddb8f30be8462ceea01c9bc9c70570e187ac913ffc0aa87792048"
+      },
+      "control_comparisons": {
+        "exposure": 52,
+        "ordinary": 35,
+        "sha256": "2e6e4a26fccf1a07b4ee5235524fad0d29f971ea4176d11cbdfbc8b6578a7f04"
+      },
+      "receipts_sha256": {
+        "cli": {
+          "full": {
+            "plan": "f6a4daff9a87a7186d3ee7c84cb38d1242457a88e787c2c69bc5257db65b202a",
+            "command": "dd417208a6719cd8b0e99fc93ccdcd7863c4f897df1884890e9e4244258365e0",
+            "group": "ac2c94ed93de019c46838228127f639dd7ffb9fe6635a2cad63ff0652925681a",
+            "capture": "17e1fce1ee7aa66f98aa24b7ac68420fa4b9a708f901b4a1dd9e7eb091e9b758",
+            "coverage": "f8773097acb9cde65d80b83ad617a4b592e32b4bc67cce013c6e5651c148e8f2",
+            "ldo_c_inventory": "a1c33190e9f8537e866241b85deb79bc8bf2816693e950c295d2b9e40a22dbe1"
+          },
+          "missing": {
+            "plan": "fa00904e9e638f92ab3f681a9fcd502ee5b935246073f61618c8e31f99f2b5cf",
+            "command": "905a17b47c05db8469dfbb9e5e215063f7c4a268f43baa4fbd298331a69bcb06",
+            "group": "4bad38610d70141d90b932a0377a564367fb5a5696b747be9a62315b4063f3c4",
+            "capture": "a3f509330bc9eb97e8db689f16de262868266486a1992101021ce00945c39c18"
+          }
+        },
+        "mcp": {
+          "full": {
+            "plan": "f6a4daff9a87a7186d3ee7c84cb38d1242457a88e787c2c69bc5257db65b202a",
+            "command": "1f91927f1859817334f14c616aea53421b359633e4a10a6253ea46febc120eea",
+            "group": "97501dcda62d5742b5f1ca01e34556a245cc31b6cf10d007e516d2c3ff7aad38",
+            "capture": "5e18a720e54edb95aa8632c4fc0c60b585f2b0096c4f53ed2561a0fbbb18cdc8",
+            "coverage": "4b1a0f03c7e22383ac6c771f68e3da3d31efe5c4ed6a5eafb0d86a081d39e784",
+            "ldo_c_inventory": "98e7962dc17c0ce179cf5ce22497a975acaff0553c89c6e2c69309842a5a7836"
+          },
+          "missing": {
+            "plan": "fa00904e9e638f92ab3f681a9fcd502ee5b935246073f61618c8e31f99f2b5cf",
+            "command": "c865a2358e782b889c9431c97392d5361308e8e5f3d8ec4d5a3811e62a726082",
+            "group": "f58b772b552d12f0e4761d256f217504c7ee06a77b20af6aa27c07872c890826",
+            "capture": "542c6c2263eaa70086b5351daf108b72dcf49ee1664cd12c8914c891e1ac2d57"
+          }
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "target": "aarch64-unknown-none",
+      "frontend": {
+        "triple": "aarch64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": null,
+        "tls_profile": null,
+        "atomic_profile": null
+      },
+      "source_llvm_sha256": "adbeed6efcc377f75387e3c94dd49583743955e43364849700ca98c44bb039bc",
+      "reference_sha256": {
+        "capture": "c03125ab282cccc143341766f7013fd97554f804be0b54380269d89e8692d816",
+        "lowering": "7956d793d64a247a664a18f269080306fce2e5c62cc152295f7ca254892fef82"
+      },
+      "control_comparisons": {
+        "exposure": 52,
+        "ordinary": 35,
+        "sha256": "2e6e4a26fccf1a07b4ee5235524fad0d29f971ea4176d11cbdfbc8b6578a7f04"
+      },
+      "receipts_sha256": {
+        "cli": {
+          "full": {
+            "plan": "f6a4daff9a87a7186d3ee7c84cb38d1242457a88e787c2c69bc5257db65b202a",
+            "command": "c091125dd8511f484732c9c74928e154ee524989f6b3a94c36b0412b7099b052",
+            "group": "591c6b980dc71b70f1b15b5888fd122e45a7ea224cedb77e78575b1963b7276c",
+            "capture": "e78fdb794a6e8f0007562033e052b53e65a12b8465ec8b70b584cac75a2322b8",
+            "coverage": "8f8aea3587f489465f2319b34949680f630dc23f5f9b06d67cd1f77819469ed5",
+            "ldo_c_inventory": "05ffdcdf3a7f549b643b9c761549f2eef1deddd675444dc1634f2e427e310a31"
+          },
+          "missing": {
+            "plan": "fa00904e9e638f92ab3f681a9fcd502ee5b935246073f61618c8e31f99f2b5cf",
+            "command": "324e2645e3a8201b9cd443809a520faad512a41153bee403db307d3561387d39",
+            "group": "15146bf43e9f8cebdd1398b1a68f03b99cec6fec4d7854f354dabade534c96a2",
+            "capture": "0d1e1e4dd3240515ac2e58cf6f62c9e43fc9bec1f3a9eae8655e13e06c107e2d"
+          }
+        },
+        "mcp": {
+          "full": {
+            "plan": "f6a4daff9a87a7186d3ee7c84cb38d1242457a88e787c2c69bc5257db65b202a",
+            "command": "f39e6e8018adb81f78965ae49dd788ef4660218f4eeef7e7813e4dd13bb9860e",
+            "group": "ef73afe88040969d35334d601dd6fdfe8a4021666ea7ff8043af5198f25cf6bd",
+            "capture": "80026121cee33dc1c450dc63363b467d001ec930a383f5550be464e20d632de8",
+            "coverage": "dd0f549fef8d906a600db71ec2807b5a76c4575361d9e46dd8c055dfbf69958e",
+            "ldo_c_inventory": "754804d258e83a446cd2aae287e15e8b254d12f57369e5537e1c09597d8b22df"
+          },
+          "missing": {
+            "plan": "fa00904e9e638f92ab3f681a9fcd502ee5b935246073f61618c8e31f99f2b5cf",
+            "command": "5248954045dc87daae5734c85e7debe27ac8e4d6b4addcd73f8ec90ca234b5dc",
+            "group": "b02c4fc34ab3e63f844d8e3e56888eec0ab95c5d7569b0b40bc8cc6400440178",
+            "capture": "ac4b7564c513c0debc248048f79787600ef5c33677d6c21ac7fd206f4869a838"
+          }
+        }
+      }
+    }
+  },
+  "provider_qualified": false,
+  "source_group_complete": false,
+  "symbol_closure_complete": false,
+  "dependency_closure_complete": false,
+  "artifact_complete": false,
+  "runtime_accepted": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "semantic_equivalence_qualified": false,
+  "all_isa_identity_qualified": false
+}

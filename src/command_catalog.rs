@@ -72,6 +72,7 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("lua-provider-stage", "compiler", "Use a trusted Lua runtime-check report to rebuild and independently inventory 34 original units on three Linux targets. Check the ldo.c returns_twice blocker before provider group publication.", "tools/ocore-runtime/lua/test_provider_stage.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -79,6 +80,8 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-sighold-trace", "compiler", "Compare glibc sighold stack guard behavior from a trusted sighold.json on native x86-64 Linux and QEMU user mode on AArch64 and RV64GC. Uses controlled test providers.", "tools/ocore-runtime/c-compiler/check_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-pthread-sigmask", "compiler", "Capture the original glibc pthread_sigmask.c actions on x86-64, AArch64 and RV64GC. Signal mask and stack guard providers remain unresolved.", "tools/ocore-runtime/c-compiler/probe_glibc_pthread_sigmask.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-pthread-sigmask-trace", "compiler", "Compare glibc pthread_sigmask signal mask traces from a trusted pthread-sigmask.json on native x86-64 Linux and QEMU user mode for AArch64 and RV64GC. Conflicting profiles keep the comparison BLOCKED.", "tools/ocore-runtime/c-compiler/check_glibc_pthread_sigmask.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-sigmask-kernels", "compiler", "Build two Linux kernels for glibc pthread_sigmask signal mask tests from the pinned original Linux 7.0 archive. Keep the build directories.", "tools/ocore-runtime/c-compiler/build_sigmask_kernels.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-sigmask-guests", "compiler", "Compare original glibc pthread_sigmask signal mask traces in AArch64 and RV64GC Linux guests under QEMU system emulation. Use trusted local inputs.", "tools/ocore-runtime/c-compiler/check_glibc_pthread_sigmask_system.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -403,6 +406,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows the inputs and how to prepare a pinned unit comparison without running it"
         }),
         json!({
+            "id":"lua-provider-stage", "summary":"Show prerequisites for checking Lua's ldo.c returns_twice blocker with a trusted report.json and paired olangc and ocorec.",
+            "guide_topic":"compiler", "human":"o lua-provider-stage --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"lua-provider-stage","args":["--help"]}},
+            "effect":"lists the required inputs without rebuilding Lua or starting a compiler job"
+        }),
+        json!({
             "id":"lua-frames", "summary":"Inspect prerequisites to replay Lua ldo.c jump frames and check the typed setjmp buffer layout from a trusted runtime-check report.",
             "guide_topic":"compiler", "human":"o lua-frames --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"lua-frames","args":["--help"]}},
@@ -443,6 +452,18 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-pthread-sigmask-trace --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-pthread-sigmask-trace","args":["--help"]}},
             "effect":"lists trace prerequisites without linking or executing test images"
+        }),
+        json!({
+            "id":"glibc-sigmask-kernels", "summary":"Build two Linux kernels for glibc pthread_sigmask signal mask tests from the pinned original Linux 7.0 archive. Keep the build directories.",
+            "guide_topic":"compiler", "human":"o glibc-sigmask-kernels --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-sigmask-kernels","args":["--help"]}},
+            "effect":"shows prerequisites without building a kernel or starting a guest"
+        }),
+        json!({
+            "id":"glibc-sigmask-guests", "summary":"Compare original glibc pthread_sigmask signal mask traces in AArch64 and RV64GC Linux guests under QEMU system emulation. Use trusted local inputs.",
+            "guide_topic":"compiler", "human":"o glibc-sigmask-guests --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-sigmask-guests","args":["--help"]}},
+            "effect":"shows prerequisites without building a kernel or starting a guest"
         }),
         json!({
             "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
@@ -746,6 +767,16 @@ Read o guide reports or o_guide(topic="reports") to choose between acceptance, a
 Use o runtime-report RUN to inspect a runtime-check output directory or report.json. With MCP use o_cli with {"command":"runtime-report","args":["RUN","--json"]}. Replace RUN with the actual path. This reads the saved checkpoint, including incomplete runs. Reading a report successfully does not qualify the runtime. Use --details for stage diagnostics.
 For inventory_generated.py output, use o runtime-report INVENTORY --assembly or o_cli with {"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}. Add --source parse.c to inspect a single original input. These probes cover individual instructions. The original comparison status covers every input.
 For a saved Lua inventory, try o runtime-report RUN --trace lua_pcallk or o_cli with {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}. Replace the function name to inspect another caller. These candidate paths describe static calls. Missing paths leave indirect calls and external providers open.
+Check Lua provider staging on three Linux targets
+  o lua-provider-stage --help
+  ostadix-mcp-client --cli lua-provider-stage --help
+  o_cli {"command":"lua-provider-stage","args":["--help"]}
+Use a trusted, finished RED Lua runtime-check report file. Keep its original checkout, build outputs and tools. Select a matching olangc with ocorec beside it and put rustc and cargo on PATH. The check reruns the original Make recipes and compilers. Choose a new output directory outside the Lua checkout.
+  o lua-provider-stage --report RUN/report.json --olangc BIN/olangc --output NEW_DIR
+  ostadix-mcp-client --background --cli lua-provider-stage --report RUN/report.json --olangc BIN/olangc --output NEW_DIR
+  o_cli {"command":"lua-provider-stage","args":["--report","RUN/report.json","--olangc","BIN/olangc","--output","NEW_DIR"],"background":true}
+Keep the job ID. Check the exit code and NEW_DIR/validation.json. Exit 0 with RETURNS_TWICE_BLOCKED means the check independently read all 34 units per target, kept ldo.c out of symbol closure and rejected missing inventories. No provider group was published. Lua acceptance remains RED. A nonzero exit or missing file requires reviewing the error output.
+
 To reproduce the Lua jump frames from a trusted local runtime-check directory or report.json, use the same checkout, tools and files as the original run. Use a fresh output directory. This runs the compiler and requires typed buffer layouts on every recorded target.
   o lua-frames RUN --output NEW_DIR
   ostadix-mcp-client --background --cli lua-frames RUN --output NEW_DIR
@@ -844,6 +875,16 @@ Keep the job ID and inspect RUN/pthread-sigmask.json. The source check exits 1 w
   ostadix-mcp-client --background --cli glibc-pthread-sigmask-trace --pthread-sigmask RUN/pthread-sigmask.json --tools tools.json --output NEW_DIR
   o_cli {"command":"glibc-pthread-sigmask-trace","args":["--pthread-sigmask","RUN/pthread-sigmask.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
 Check the job exit code and NEW_DIR/traces.json. The trace runs on native x86-64 Linux and QEMU user mode for AArch64 and RV64GC. If execution profiles conflict, the trace remains BLOCKED even when the objects agree within each architecture. Retain the conflict and raw results. Signal and stack guard providers remain open.
+
+Compare the same signal mask images in full Linux guests
+Use only trusted inputs. Inspect both help pages first. Build the two kernels from the pinned Linux source in a fresh path without spaces. Keep both build trees, the original glibc-pthread-sigmask-trace output, all referenced files and the matching firmware. Supply absolute QEMU system binary paths.
+  o glibc-sigmask-kernels --help
+  o glibc-sigmask-kernels --linux-archive LINUX.tar.gz --output KERNELS
+  o_cli {"command":"glibc-sigmask-kernels","args":["--linux-archive","LINUX.tar.gz","--output","KERNELS"],"background":true}
+  o glibc-sigmask-guests --help
+  o glibc-sigmask-guests --linux-archive LINUX.tar.gz --kernels KERNELS/kernels.json --traces TRACE/traces.json --opensbi fw_dynamic.bin --qemu-aarch64 QEMU_ARM --qemu-riscv64 QEMU_RISCV --output GUESTS
+  o_cli {"command":"glibc-sigmask-guests","args":["--linux-archive","LINUX.tar.gz","--kernels","KERNELS/kernels.json","--traces","TRACE/traces.json","--opensbi","fw_dynamic.bin","--qemu-aarch64","QEMU_ARM","--qemu-riscv64","QEMU_RISCV","--output","GUESTS"],"background":true}
+Wait for the kernel job to succeed before starting the guest job. Read GUESTS/system.json and retain TRACE/traces.json. A guest match covers those images and inputs only. Preserve any QEMU user-mode conflict.
 
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
@@ -1071,6 +1112,58 @@ mod tests {
     }
 
     #[test]
+    fn lua_provider_stage_pairs_safe_help_with_the_full_background_check() {
+        let command = "lua-provider-stage";
+        for query in [command, "Lua provider stage", "ldo.c returns_twice"] {
+            let found = catalog(Path::new("."), Some(query));
+            for kind in ["commands", "recipes"] {
+                let row = found[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == command)
+                    .unwrap();
+                assert_eq!(row["guide_topic"], "compiler");
+                if kind == "commands" {
+                    assert_eq!(row["help_args"], json!(["--help"]));
+                    assert_eq!(
+                        row["program"],
+                        "tools/ocore-runtime/lua/test_provider_stage.py"
+                    );
+                } else {
+                    assert_eq!(row["human"], "o lua-provider-stage --help");
+                    assert_eq!(
+                        row["mcp"],
+                        json!({"tool":"o_cli","arguments":{"command":command,"args":["--help"]}})
+                    );
+                }
+            }
+        }
+        let guide = guide("compiler").unwrap();
+        let args = [
+            "--report",
+            "RUN/report.json",
+            "--olangc",
+            "BIN/olangc",
+            "--output",
+            "NEW_DIR",
+        ];
+        for prefix in ["o", "ostadix-mcp-client --background --cli"] {
+            assert!(guide.contains(&format!("{prefix} {command} {}", args.join(" "))));
+        }
+        let expected = json!({"command":command,"args":args,"background":true});
+        assert!(guide
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("o_cli "))
+            .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&expected)));
+        assert!(guide.contains("o lua-provider-stage --help"));
+        assert!(guide.contains(r#"o_cli {"command":"lua-provider-stage","args":["--help"]}"#));
+        assert!(guide.contains("Exit 0 with RETURNS_TWICE_BLOCKED"));
+        assert!(guide.contains("NEW_DIR/validation.json"));
+        assert!(guide.contains("Lua acceptance remains RED"));
+    }
+
+    #[test]
     fn lua_frames_discovery_keeps_help_separate_from_the_compiler_job() {
         for query in [
             "lua-frames",
@@ -1222,6 +1315,37 @@ mod tests {
         }
         assert!(guide.contains("STACK_GUARD_BLOCKED"));
         assert!(guide.contains("IMPORT_BLOCKED"));
+    }
+
+    #[test]
+    fn signal_mask_guest_commands_pair_the_same_input_files() {
+        let found = catalog(Path::new("."), Some("signal mask"));
+        let guide = guide("compiler").unwrap();
+        for command in ["glibc-sigmask-kernels", "glibc-sigmask-guests"] {
+            for kind in ["commands", "recipes"] {
+                assert!(found[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|item| item["id"] == command));
+            }
+            let prefix = format!("  o {command} --linux-archive ");
+            let human = guide
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap();
+            let input: serde_json::Value = guide
+                .lines()
+                .filter_map(|line| line.strip_prefix("  o_cli "))
+                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .find(|args| args["command"] == command && args["background"] == true)
+                .unwrap();
+            assert_eq!(
+                input["args"],
+                json!(human.split_whitespace().skip(2).collect::<Vec<_>>())
+            );
+        }
+        assert!(guide.contains("--kernels KERNELS/kernels.json --traces TRACE/traces.json"));
     }
 
     #[test]

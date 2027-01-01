@@ -527,7 +527,7 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
         }
         "runtime-check" | "runtime-report" | "cpython-token" | "cxa-providers" | "glibc-jumps"
         | "glibc-jump-trace" | "glibc-sighold" | "glibc-sighold-trace" | "glibc-pthread-sigmask"
-        | "glibc-pthread-sigmask-trace" | "lua-frames" | "musl-process" => {
+        | "glibc-pthread-sigmask-trace" | "glibc-sigmask-kernels" | "glibc-sigmask-guests" | "lua-frames" | "lua-provider-stage" | "musl-process" => {
             run_catalog_command(command, tail)
         }
         "tags" => {

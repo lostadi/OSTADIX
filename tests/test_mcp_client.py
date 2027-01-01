@@ -323,10 +323,13 @@ class PersistentBridgeTests(unittest.TestCase):
             ("second directory", "o", ["--check", "--timeout", "0", "", "$x", "a | b", "--", "--stop"]),
             ("third directory", "olangc", []),
             ("lua frame help", "lua-frames", ["--help"]),
+            ("lua provider help", "lua-provider-stage", ["--help"]),
             ("jump trace", "glibc-jump-trace", ["--help"]),
             ("signal source", "glibc-sighold", ["--help"]),
             ("signal trace", "glibc-sighold-trace", ["--help"]),
             ("signal mask source", "glibc-pthread-sigmask", ["--help"]),
+            ("signal mask kernels", "glibc-sigmask-kernels", ["--help"]),
+            ("signal mask guests", "glibc-sigmask-guests", ["--help"]),
             ("signal mask trace", "glibc-pthread-sigmask-trace", ["--help"]),
             ("native flags", "o", ["--guide", "start", "--find", "runtime report"]),
         ]:
@@ -348,8 +351,11 @@ class PersistentBridgeTests(unittest.TestCase):
         trace = ["--jumps", "retained run/jumps.json", "--tools", "tools.json", "--output", "trace dir"]
         mask = ["--provider", "retained run/provider.json", "--tools", "tools.json", "--host-archives", "host path",
                 "--cross-archives", "cross path", "--output", "saved path"]
+        lua = ["--report", "Lua check/report.json", "--olangc", "compiler bin/olangc", "--output", "new λ"]
         mask_trace = ["--pthread-sigmask", "saved path/pthread-sigmask.json", *trace[2:]]
         calls = [
+            (["--background", "--cli", "lua-provider-stage", *lua], "o_cli",
+             dict(command="lua-provider-stage", args=lua, cwd=str(origin), background=True)),
             (["--background", "--cli", "lua-frames", "a Lua run", "--output", "new λ"], "o_cli",
              dict(command="lua-frames", args=["a Lua run", "--output", "new λ"], cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-sighold-trace", "--sighold", "saved path/sighold.json", *trace[2:]], "o_cli",

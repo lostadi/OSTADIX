@@ -1085,6 +1085,41 @@ signals. Exit 1 can mean either <code>FAILED</code> or <code>BLOCKED</code>. Rea
 objects agree within each target, but direct Linux calls also show
 different masks for signals 61 through 64 on native x86-64 and in QEMU
 user mode. That leaves the cross-target comparison blocked.</p>
+<h3>Compare the same signal-mask binaries in Linux guests</h3>
+<p>Keep the complete trusted source and user-mode trace directories above.
+This separate check boots ordinary Linux under QEMU system emulation and
+uses the <strong>same static executables</strong>. The guest has one CPU, 384 MiB of
+RAM, no network interface and a new private result disk. Each diagnostic
+has its own process. The diagnostics do not send test signals.</p>
+<p>Use x86-64 Linux with Python 3.11 or later, GNU tar and Make, flex, bison,
+bc, libc development headers and LLVM including Clang and LLD on PATH.
+Keep the same PATH for both steps. The recorded build used LLVM
+21.1.8 and both QEMU system emulators at 10.2.1. Set <code>LINUX_ARCHIVE</code> to the original
+<code>linux_7.0.0.orig.tar.gz</code> from Ubuntu&#39;s <code>linux</code> 7.0.0-56.56 source
+package. The builder checks the SHA-256 and uses unmodified Linux 7.0
+with separate tiny configurations and two build jobs. Use an unused
+build directory without whitespace. Set <code>OPENSBI</code> to the generic RV64
+<code>fw_dynamic.bin</code> from OpenSBI 1.8.1 with SHA-256
+<code>b296d711ecb879489689109c0fd7e0698b5b9550725b4e50fac456bbd3ecbcdf</code>.
+The scripts install nothing.</p>
+<pre><code class="language-sh">o glibc-sigmask-kernels \
+  --linux-archive &quot;$LINUX_ARCHIVE&quot; --output &quot;$RUN/mask-kernels&quot;
+o glibc-sigmask-guests \
+  --linux-archive &quot;$LINUX_ARCHIVE&quot; --kernels &quot;$RUN/mask-kernels/kernels.json&quot; \
+  --traces &quot;$RUN/mask-traces/traces.json&quot; --opensbi &quot;$OPENSBI&quot; \
+  --qemu-aarch64 &quot;$(command -v qemu-system-aarch64)&quot; \
+  --qemu-riscv64 &quot;$(command -v qemu-system-riscv64)&quot; \
+  --output &quot;$RUN/mask-guests&quot;
+</code></pre>
+<p>For MCP, replace the first <code>o</code> with <code>ostadix-mcp-client --background --cli</code>
+in each command. Save the job IDs. Wait for a successful kernel build
+before starting the guest comparison.</p>
+<p>Inspect <code>mask-guests/system.json</code>, the serial logs and each child&#39;s raw
+output. The <a href="../validation/glibc-pthread-sigmask-system-20270101.json">guest comparison</a>
+uses the retained native x86-64 reference and the same absolute Linux
+oracle for all three targets. A match covers only these diagnostic images
+and inputs. The QEMU user-mode differences, production providers and
+whole-runtime qualification remain separate.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests
