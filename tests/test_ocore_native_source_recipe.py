@@ -19,7 +19,10 @@ import sys
 import tempfile
 import unittest
 
-from test_ocore_native_runtime import FLAGS, ROOT, SDK_DEFAULT
+if __package__:
+    from .test_ocore_native_runtime import FLAGS, ROOT, SDK_DEFAULT
+else:
+    from test_ocore_native_runtime import FLAGS, ROOT, SDK_DEFAULT
 
 
 def run(argv, **kwargs):
@@ -178,6 +181,86 @@ class NativeSourceRecipeTests(unittest.TestCase):
             if "bytes" in record:
                 self.assertEqual(len(data), record["bytes"], record)
 
+    def run_frontend(self, requested, emitted, output, *extra):
+        self.target = requested
+        self.import_options = []
+        argv = self.recipe["commands"][0]["argv"]
+        argv[-2] = "CFLAGS=" + " ".join([*FLAGS, "--target=" + emitted])
+        self.write_recipe()
+        return self.invoke(output=self.case / output, kind="frontend-diagnostic", extra=extra)
+
+    def test_frontend_diagnostic_replays_all_units_without_a_native_backend(self):
+        for arch, triple, machine in (("i686", "i686-unknown-linux-musl", 3),
+                                      ("short", "i686", 3),
+                                      ("armv7", "armv7-unknown-linux-musleabihf", 40)):
+            with self.subTest(triple=triple):
+                result, output = self.run_frontend(triple, triple, arch)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                receipt = json.loads((output / "source-recipe.json").read_bytes())
+                self.assertEqual(receipt["schema"], "ocore-source-frontend-diagnostic-v1")
+                self.assertEqual(receipt["stage"], "capture_verified")
+                self.assertEqual(receipt["requested_target"], triple)
+                for key in ("success", "capture_complete", "worker_capture_complete"):
+                    self.assertIs(receipt[key], True, key)
+                for key in ("lowering_complete", "runtime_complete", "native_execution_qualified",
+                            "dependency_closure_complete", "artifact_complete", "link_performed"):
+                    self.assertIs(receipt[key], False, key)
+                self.assertIsNone(receipt["lowering_receipt"])
+                self.assertFalse((output / "lowered").exists())
+                self.assert_bound_receipt_files(receipt)
+                replay = json.loads((output / "capture-reverification.json").read_bytes())
+                self.assertIs(replay["verified"], True)
+                self.assertEqual(replay["admitted_report"], receipt["capture_report"])
+                summary = receipt["frontend"]
+                self.assertEqual(summary["captured_units"], 2)
+                self.assertIs(summary["matches_requested_target"], True)
+                profile, = summary["profiles"]
+                self.assertEqual(profile["target_triple"], triple)
+                self.assertEqual(profile["units"], 2)
+                self.assertIn("p:32:32", profile["data_layout"].split("-"))
+                for name in ("cold.o", "runtime.o"):
+                    data = (output / "build" / name).read_bytes()
+                    self.assertEqual(data[:6], b"\x7fELF\x01\x01")
+                    self.assertEqual(struct.unpack_from("<HH", data, 16), (1, machine))
+                for kind in ("ir", "obj"):
+                    rejected, path = self.invoke(output=self.case / (arch + kind), kind=kind)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn("unsupported native ISA", rejected.stderr)
+                    self.assertFalse(path.exists())
+                self.assert_original_source()
+
+    def test_frontend_diagnostic_retains_mismatch_and_incomplete_capture(self):
+        triple = "i686-unknown-linux-musl"
+        result, output = self.run_frontend("armv7-unknown-linux-musleabihf", triple, "crossed")
+        self.assertNotEqual(result.returncode, 0)
+        receipt = json.loads((output / "source-recipe.json").read_bytes())
+        self.assertIs(receipt["worker_capture_complete"], True)
+        self.assertIs(receipt["frontend"]["matches_requested_target"], False)
+        self.assertEqual(receipt["frontend"]["profiles"][0]["target_triple"], triple)
+        self.assertIs(receipt["success"], False)
+        self.assertIs(receipt["capture_complete"], False)
+        self.recipe["commands"].pop()
+        failed, path = self.run_frontend(triple, triple, "incomplete")
+        self.assertIn(str(path / "source-recipe.json"), failed.stderr)
+        self.assertNotEqual(failed.returncode, 0)
+        receipt = json.loads((path / "source-recipe.json").read_bytes())
+        self.assertIs(receipt["success"], False)
+        self.assertIs(receipt["capture_complete"], False)
+        self.assertFalse((path / "lowered").exists())
+        self.assert_original_source()
+
+    def test_frontend_diagnostic_rejects_invalid_options_before_capture(self):
+        triple = "i686-unknown-linux-musl"
+        for i, (target, extra) in enumerate([
+                ("i686/invalid", []), ("armv7--linux", []),
+                (triple, ["--native-runtime-provider-plan", "unused"]),
+                (triple, ["--native-runtime-dependency", "unused"])]):
+            with self.subTest(target=target, extra=extra):
+                failed, path = self.run_frontend(target, triple, str(i), *extra)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("frontend-diagnostic", failed.stderr)
+                self.assertFalse(path.exists())
+
     def successful_lowering(self, kind, cwd=None):
         result, output = self.invoke(kind=kind, cwd=cwd)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -262,9 +345,20 @@ class NativeSourceRecipeTests(unittest.TestCase):
                      "{output}/../driver/scripts/ocore_producer_registry.json"]})
         self.write_recipe()
         diagnostics = self.capture_failure()
-        self.assertIn("embedded capture implementation changed during orchestration", diagnostics)
+        self.assertIn("producer_registry post-dispatch check", diagnostics)
         receipt = json.loads((self.case / "compiled/source-recipe.json").read_text())
-        self.assertTrue(receipt["worker_capture_complete"])
+        # The worker completed. Its output cannot be trusted after the build
+        # changed a pinned input, so reject it before consuming the report.
+        process = receipt["capture_process"]
+        self.assertEqual(process["exit_code"], 0)
+        self.assertIs(process["success"], True)
+        self.assertIs(process["input_postguards"]["success"], False)
+        error, = process["input_postguards"]["errors"]
+        self.assertIn("producer_registry post-dispatch check", error)
+        self.assertIs(receipt["worker_capture_complete"], False)
+        self.assertIsNone(receipt["capture_report"])
+        raw = json.loads((self.case / "compiled/capture/report.json").read_text())
+        self.assertIs(raw["capture_complete"], True)
         self.assertFalse((self.case / "compiled/lowered").exists())
         snapshot = self.case / "compiled/capture/ocore_producer_registry.json"
         self.assertEqual(snapshot.read_bytes(), (ROOT / "scripts/ocore_producer_registry.json").read_bytes())

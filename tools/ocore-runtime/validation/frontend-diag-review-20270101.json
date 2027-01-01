@@ -1,0 +1,437 @@
+{
+  "source_tree": "2e37f486eda0b38b27dcf742113a94e93aa84fe1",
+  "scope": "Independent compiler frontend diagnostics and unchanged native mode checks on a two-unit archive, plus original musl source and object accounting. No guest or provider execution, ABI qualification or complete runtime admission.",
+  "host": {
+    "architecture": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "os": "Ubuntu 26.04.1 LTS",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "versions": {
+    "O": "0.4.0",
+    "ostadix_mcp": "0.4.0",
+    "clang": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+    "linker": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+    "llvm_nm": "LLVM version 22.1.6",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "tar": "tar (GNU tar) 1.35",
+    "readelf": "GNU readelf (GNU Binutils for Ubuntu) 2.46",
+    "python": "Python 3.14.4"
+  },
+  "tools": {
+    "olangc": {
+      "bytes": 97844248,
+      "sha256": "c53efdf101ce47504b39b6306012d0c3dd133885f981d190670b9414c36ec126"
+    },
+    "ocorec": {
+      "bytes": 45067448,
+      "sha256": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828"
+    },
+    "ostadix-mcp": {
+      "bytes": 38622536,
+      "sha256": "8719076d624e0af7b7b2e083d68bc00a0db4135e872ace85d3adfb1d34f6f600"
+    },
+    "clang": {
+      "bytes": 271541664,
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+    },
+    "llvm-nm": {
+      "bytes": 54115048,
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80"
+    },
+    "ld.lld": {
+      "bytes": 200250304,
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+    },
+    "LLVM_parser": {
+      "bytes": 199494192,
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+    },
+    "python3": {
+      "bytes": 7477160,
+      "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+    },
+    "GNU_tar": {
+      "bytes": 452624,
+      "sha256": "f8256720bb8d65ff5b61d085b6fe63e33c9720c8bef6efd65fa82bee349f4f8f"
+    },
+    "GNU_readelf": {
+      "bytes": 818312,
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+    }
+  },
+  "compiler_sources": {
+    "src/bin/olangc.rs": "646985d694cd0f50b703fedd3caad9385c1c8e20cbfe20350d8229664d6e1b4d",
+    "src/bin/olangc/native_runtime.rs": "1aeae2b64f4df0d92c25e2e0c5ef2fc1eeca4a30aaef36e2794b351690ad76cc",
+    "src/bin/olangc/native_runtime/source_recipe.rs": "71e06cea9db80dcae5dbf39e5cd2bbdf6ab3b63afbd2d041b62c9926f0f2b98e",
+    "scripts/ocore_runtime_capture.py": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f"
+  },
+  "fixture": {
+    "kind": "original-archive-v1",
+    "archive": {
+      "file": "review.tar",
+      "bytes": 10240,
+      "sha256": "daef5f06c59a43d2b307d7647959711c219b699a122fe21654643d1c667cc295"
+    },
+    "expected_tree_sha256": "780172b3267699249ee67e032488b955ddecb1d0e05fbd6df92aad092ae0160e",
+    "authentication": "Caller-pinned synthetic archive. No upstream ownership qualification.",
+    "sources": 2,
+    "original_build": "Two Clang -ffreestanding -O1 invocations. The linked variant additionally used Clang -nostdlib -fuse-ld=lld -r. The inventory generator was part of the archive."
+  },
+  "cli_and_mcp": {
+    "calls_per_interface": {
+      "total": 60,
+      "success": 15,
+      "rejected": 40,
+      "usage_error": 5
+    },
+    "pair_count": 60,
+    "matched_exit_codes_and_expected_mcp_state": true,
+    "discovery": "o_capabilities and o_cli olangc --help, outside the compiler-run counts.",
+    "cli_and_mcp_common_exit_codes": {
+      "aliased-output": 1,
+      "amd": 0,
+      "amd-ir": 0,
+      "amd-obj": 0,
+      "arm": 0,
+      "arm-ir": 1,
+      "arm-mismatch": 1,
+      "arm-obj": 1,
+      "arm64": 0,
+      "arm64-ir": 0,
+      "arm64-obj": 0,
+      "atomic": 1,
+      "capture-input": 1,
+      "crossed": 1,
+      "dependency": 1,
+      "dup-kind": 2,
+      "dup-target": 2,
+      "existing-output": 1,
+      "invalid-char": 1,
+      "inventory": 1,
+      "llvm": 1,
+      "machine-unit": 1,
+      "malformed": 1,
+      "materialize": 2,
+      "materialize-only-path": 2,
+      "mispin": 1,
+      "missing-expected": 1,
+      "missing-source": 1,
+      "mixed": 1,
+      "mixed-diag": 1,
+      "mixed-layout": 1,
+      "mixed_inputs": 1,
+      "one-failed": 1,
+      "partial": 1,
+      "provider": 1,
+      "registry-frontend-diagnostic": 1,
+      "registry-ir": 1,
+      "registry-obj": 1,
+      "relinked": 0,
+      "rv64": 0,
+      "rv64-ir": 0,
+      "rv64-obj": 0,
+      "short": 0,
+      "short-ir": 1,
+      "short-obj": 1,
+      "short-vs-full": 1,
+      "short2": 0,
+      "short64": 0,
+      "source-output": 1,
+      "step-failed": 1,
+      "syscall": 1,
+      "target": 2,
+      "tls": 1,
+      "transfer-objects": 1,
+      "tree-digest": 1,
+      "volatile": 1,
+      "x86": 0,
+      "x86-ir": 1,
+      "x86-mismatch": 1,
+      "x86-obj": 1
+    },
+    "frontend_success_exact_targets": {
+      "amd": "x86_64-unknown-linux-gnu",
+      "arm": "armv7-unknown-linux-gnueabihf",
+      "arm64": "aarch64-unknown-linux-gnu",
+      "relinked": "i686-unknown-linux-gnu",
+      "rv64": "riscv64-unknown-linux-gnu",
+      "short": "i686",
+      "short2": "i386-none",
+      "short64": "x86_64",
+      "x86": "i686-unknown-linux-gnu"
+    },
+    "paired_object_byte_matches": {
+      "reference_unlinked": 30,
+      "reference_linked_relocatable": 1,
+      "owned_relocatables": 6
+    },
+    "native_modes": {
+      "amd-ir": {
+        "status": 0,
+        "lowered": 2,
+        "object_count": 0
+      },
+      "amd-obj": {
+        "status": 0,
+        "lowered": 2,
+        "object_count": 2
+      },
+      "arm64-ir": {
+        "status": 0,
+        "lowered": 2,
+        "object_count": 0
+      },
+      "arm64-obj": {
+        "status": 0,
+        "lowered": 2,
+        "object_count": 2
+      },
+      "rv64-ir": {
+        "status": 0,
+        "lowered": 2,
+        "object_count": 0
+      },
+      "rv64-obj": {
+        "status": 0,
+        "lowered": 2,
+        "object_count": 2
+      },
+      "x86-mismatch": {
+        "status": 1,
+        "lowered": 0,
+        "required": 2
+      },
+      "arm-mismatch": {
+        "status": 1,
+        "lowered": 0,
+        "required": 2
+      }
+    },
+    "conditions": [
+      "No sibling ocorec for the detached frontend runs. The linked reference produced an ELF32 i386 relocatable. All owned output gates stayed false.",
+      "Crossed, mixed, same target with -mabi=apcs-gnu layout mismatch, and abbreviated versus full target strings refused. Equal short strings passed.",
+      "Failed second compile and failed later step retained one unit. Absent inventory and missing required unit retained two. Incorrect archive and tree digests retained zero. Each remained incomplete.",
+      "Changed producer registry refused after worker exit 0, before consuming the inner report, for ir, obj and frontend-diagnostic.",
+      "All three existing 64-bit backends each lowered both original C units in ir and obj modes. Two attempted retargets of held 32-bit captures each lowered zero of two.",
+      "Conflicting output modes, flags, profiles, misplaced inputs, duplicate options, aliased source/output paths and pre-existing output were refused before capture."
+    ]
+  },
+  "stream": {
+    "scope": "Isolated exact final Rust summary reader and report handling branch. Malformed records fail decoding after retaining all bytes. Independent Rust harness RSS covers only this reader process.",
+    "cases": 22,
+    "malformed_refusals": 10,
+    "identities_bound": 22,
+    "pilot_reads": 4,
+    "pilot_replay_peak_rss_kib": 2980,
+    "bytes_per_pilot_read": {
+      "i686": 2219512174,
+      "armv7": 176408947
+    },
+    "pilot_capture_sha256": {
+      "i686": "a3d1e3a222b38f28a859683b708bc94c15b2d6c8dc69d9b52cd8f7f0ceb531b1",
+      "armv7": "2e1a7ab05b51cb2f26a81853419fe46c57b5044967ef8410d0eadeca5245e2a8"
+    }
+  },
+  "review_notes": [
+    "Qualify configured reference links separately from owned linking.",
+    "Allow abbreviated exact LLVM strings where emitted.",
+    "Keep the full report byte identity on malformed summaries.",
+    "Verify the producer-registry refusal at the input postguard before reading a report."
+  ],
+  "boundaries": {
+    "complete_runtime": false,
+    "native_execution": false,
+    "emulated_execution": false,
+    "cross_ISA_functional_identity": false,
+    "backend_registration": false
+  },
+  "musl": {
+    "scope": "Final retained original build via MCP. Independent raw event, Git tree, source SHA, argv, IR, ELF and GNU ar member checks. Recomputed all report digests. native_linkage was hashed and left opaque in the Python reader. The archive reader separately matched raw ordered members and startup copies to the full object multiset. No linker closure claim.",
+    "observations": {
+      "i686": {
+        "triple": "i686-unknown-linux-musl",
+        "unclassified_configure_llvm": 54,
+        "report_bytes": 2219510464,
+        "native_linkage_bytes_opaque": 2161569496,
+        "plan": 1415,
+        "original_kind": {
+          "c": 1343,
+          "assembly": 72
+        },
+        "explicit_llvm_count": 1397,
+        "auxiliary_llvm": {
+          "configure-original-libc": 54
+        },
+        "layout": "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i128:128-f64:32:64-f80:32-n8:16:32-S128",
+        "ELF_machine": 3,
+        "ELF32_relocatables": 1415,
+        "git_blob_matches": 1415,
+        "unique_assembly_missing": 72,
+        "assembly_issues": {
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED": 72,
+          "assembly translation unit requires an explicit target-specific importer": 72,
+          "assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING": 1
+        },
+        "observed_issues": 219,
+        "required_unit_failures": 73,
+        "build_steps": 7,
+        "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+        "recipe_sha256": "3f183949e4c29fe6ce27c3f8cdabc0e278f0d0fb7398e0ab9c23d1b11750c2cb",
+        "receipt_sha256": "c567a7c1df376a7b1d786f6e13d7bdfba0c3286e6b213a45dfc5b337e05d50e9",
+        "capture_sha256": "75a4c41149cda0059e08ca0a592cacf89f9d53a32888da007c6556cd0c4698e3",
+        "capture_exit": 1,
+        "capture_complete": false,
+        "original_artifacts": {
+          "ordered_members": 1410,
+          "startup_copies": 5,
+          "archives": {
+            "libc.a": 1410,
+            "libm.a": 0,
+            "librt.a": 0,
+            "libpthread.a": 0,
+            "libcrypt.a": 0,
+            "libutil.a": 0,
+            "libxnet.a": 0,
+            "libresolv.a": 0,
+            "libdl.a": 0
+          },
+          "object_multiset_matches": 1415,
+          "unaccepted_assembly_options": {
+            "-Qunused-arguments": 72
+          },
+          "overlapping_required_selector_failures": {
+            "libm": 52
+          },
+          "configure_ir": 54
+        },
+        "object_attributes": {
+          "c": {
+            "Class": {
+              "ELF32": 1343
+            },
+            "Machine": {
+              "Intel 80386": 1343
+            },
+            "Flags": {
+              "0x0": 1343
+            }
+          },
+          "assembly": {
+            "Class": {
+              "ELF32": 72
+            },
+            "Machine": {
+              "Intel 80386": 72
+            },
+            "Flags": {
+              "0x0": 72
+            }
+          }
+        }
+      },
+      "armv7": {
+        "triple": "armv7-unknown-linux-musleabihf",
+        "unclassified_configure_llvm": 55,
+        "report_bytes": 176407386,
+        "native_linkage_bytes_opaque": 117332660,
+        "plan": 1421,
+        "original_kind": {
+          "c": 1402,
+          "assembly": 19
+        },
+        "explicit_llvm_count": 1457,
+        "auxiliary_llvm": {
+          "configure-original-libc": 55
+        },
+        "layout": "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64",
+        "ELF_machine": 40,
+        "ELF32_relocatables": 1421,
+        "git_blob_matches": 1421,
+        "unique_assembly_missing": 19,
+        "assembly_issues": {
+          "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED": 19,
+          "assembly translation unit requires an explicit target-specific importer": 19,
+          "assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING": 6
+        },
+        "observed_issues": 64,
+        "required_unit_failures": 19,
+        "build_steps": 7,
+        "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+        "recipe_sha256": "7eaa72447ec9734e09015cb4b22fa65d2a76258f1a8c3e9445d3f4eebe714cbf",
+        "receipt_sha256": "9e52f1e17387f37aa26e6184efcfd169aad806d14c0e2e653516d3e45bbd244a",
+        "capture_sha256": "b36d6f59b3b0ad058ca607bab18804a4e41838f56bb2c391b6a0aa53c530e9e8",
+        "capture_exit": 1,
+        "capture_complete": false,
+        "original_artifacts": {
+          "ordered_members": 1416,
+          "startup_copies": 5,
+          "archives": {
+            "libc.a": 1416,
+            "libm.a": 0,
+            "librt.a": 0,
+            "libpthread.a": 0,
+            "libcrypt.a": 0,
+            "libutil.a": 0,
+            "libxnet.a": 0,
+            "libresolv.a": 0,
+            "libdl.a": 0
+          },
+          "object_multiset_matches": 1421,
+          "unaccepted_assembly_options": {
+            "-marm": 19
+          },
+          "overlapping_required_selector_failures": {},
+          "configure_ir": 55
+        },
+        "object_attributes": {
+          "c": {
+            "Class": {
+              "ELF32": 1402
+            },
+            "Machine": {
+              "ARM": 1402
+            },
+            "Flags": {
+              "0x5000000, Version5 EABI": 1402
+            },
+            "Tag_CPU_arch": {
+              "v7": 1402
+            },
+            "Tag_FP_arch": {
+              "VFPv3-D16": 1402
+            },
+            "Tag_ABI_VFP_args": {
+              "VFP registers": 1402
+            }
+          },
+          "assembly": {
+            "Class": {
+              "ELF32": 19
+            },
+            "Machine": {
+              "ARM": 19
+            },
+            "Flags": {
+              "0x5000000, Version5 EABI": 19
+            },
+            "Tag_CPU_arch": {
+              "v7": 18,
+              "v4T": 1
+            },
+            "Tag_FP_arch": {
+              "VFPv3-D16": 16,
+              "VFPv2": 1,
+              "No": 2
+            },
+            "Tag_ABI_VFP_args": {
+              "absent": 19
+            }
+          }
+        }
+      }
+    },
+    "attribute_limits": "These are cross-compiled reference objects. The i686 ELF machine number identifies the i386 family. All 1,402 ARM C objects carry v7, VFPv3-D16 and VFP register arguments. All 19 ARM assembly objects lack the VFP argument tag. atomics.s sets .eabi_attribute 6,2. fenv-hf.S selects .fpu vfp. setjmp.S and longjmp.S set .eabi_attribute 10,0. Metadata alone does not establish ABI or instruction compatibility.",
+    "status": "Both original reference builds finished. Both compiler captures remained incomplete. Generated configure LLVM units lacked roles and original assembly lacked importer coverage. libm overlaps 52 failing math assembly inputs on i686."
+  }
+}

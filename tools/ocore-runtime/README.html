@@ -188,6 +188,37 @@ This route does not perform the final O-core runtime link, attach <code>.O</code
 provide platform services or qualify native OSTADIX execution. <code>runtime_complete</code>
 and <code>native_execution_qualified</code> remain false. The <a href="lua/README.md">original Lua recipe</a>
 provides a concrete one-command example and its current closure/import blockers.</p>
+<h3>Check a frontend before lowering</h3>
+<p>Use <code>frontend-diagnostic</code> to run a trusted, pinned source recipe and check
+the LLVM target it actually produces. The recipe can run commands and link
+reference products. Put its matching compiler and LLVM tools on <code>PATH</code> or
+use the explicit paths above. Choose one of the following interfaces.</p>
+<pre><code class="language-sh">o tool olangc --native-runtime --native-runtime-output frontend-diagnostic \
+  RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR
+</code></pre>
+<p>For MCP, call <code>o_cli</code> with the following arguments. Keep the returned job ID
+and check the exit status with <code>o_job_status</code>.</p>
+<pre><code class="language-json">{&quot;command&quot;:&quot;olangc&quot;,&quot;args&quot;:[&quot;--native-runtime&quot;,&quot;--native-runtime-output&quot;,&quot;frontend-diagnostic&quot;,&quot;RECIPE.json&quot;,&quot;--native-isa&quot;,&quot;LLVM_TARGET&quot;,&quot;--native-runtime-source&quot;,&quot;CHECKOUT&quot;,&quot;-o&quot;,&quot;NEW_DIR&quot;],&quot;background&quot;:true}
+</code></pre>
+<p>Use the exact emitted target string for <code>LLVM_TARGET</code>, including the vendor,
+OS and ABI when present. Selecting a target checks the capture. The original
+build determines the frontend flags. For example, a recipe emitting
+<code>i686-unknown-linux-musl</code> must use that full string even if the frontend also
+accepts <code>i686</code> as an input option. See <code>o guide compiler</code> or <code>o_guide</code> with
+topic <code>compiler</code> for both command forms.</p>
+<p>Read <code>NEW_DIR/source-recipe.json</code> with schema
+<code>ocore-source-frontend-diagnostic-v1</code>. Success requires an independently
+verified complete capture with a nonempty set of units, the exact requested
+target and one data layout. Look for <code>stage</code> equal to <code>capture_verified</code> and
+<code>capture_complete</code> equal to <code>true</code>. On failure, inspect <code>error</code>, <code>capture.log</code>
+and any <code>capture/report.json</code>. The <code>frontend.profiles</code> counts include all
+captured IR, including configure probes. Even when
+<code>frontend.matches_requested_target</code> is true, required units can be missing.</p>
+<p>This mode creates no <code>lowered/</code> directory. The <code>link_performed</code> field describes
+owned output only. Backend support, O-core verification, dependency closure,
+artifact construction and execution are separate checks. Use <code>ir</code> or <code>obj</code>
+with a supported target for lowering. Provider plans, native dependencies
+and import options have no role in this diagnostic and are rejected.</p>
 <h2>Audit several original source builds</h2>
 <p><code>scripts/check_ocore_source_matrix.py</code> runs the existing whole-unit diagnostic
 for several recorded source-build steps with one frozen O-core compiler. It

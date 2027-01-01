@@ -1867,6 +1867,7 @@ jobs:
                         ("rust-cgu-native-byte-capture", ["tests.test_ocore_runtime_capture_rust_cgu"]),
                         ("rust-native-payload-inventory", ["tools/ocore-runtime/rust/test_payload_inventory.py"]),
                         ("runtime-admission", ["tests.test_ocore_native_runtime"]),
+                        ("runtime-source-recipe", ["tests.test_ocore_native_source_recipe"]),
                         ("weak-elf-and-closure", ["tests.test_ocore_native_weak.WeakNativeTests",
                                                   "tests.test_ocore_native_weak.WeakRuntimeClosureTests"]),
                         ("alias-elf-and-closure", ["tests.test_ocore_native_alias.AliasNativeTests",

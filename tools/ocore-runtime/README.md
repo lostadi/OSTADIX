@@ -152,6 +152,47 @@ provide platform services or qualify native OSTADIX execution. `runtime_complete
 and `native_execution_qualified` remain false. The [original Lua recipe](lua/README.md)
 provides a concrete one-command example and its current closure/import blockers.
 
+### Check a frontend before lowering
+
+Use `frontend-diagnostic` to run a trusted, pinned source recipe and check
+the LLVM target it actually produces. The recipe can run commands and link
+reference products. Put its matching compiler and LLVM tools on `PATH` or
+use the explicit paths above. Choose one of the following interfaces.
+
+```sh
+o tool olangc --native-runtime --native-runtime-output frontend-diagnostic \
+  RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR
+```
+
+For MCP, call `o_cli` with the following arguments. Keep the returned job ID
+and check the exit status with `o_job_status`.
+
+```json
+{"command":"olangc","args":["--native-runtime","--native-runtime-output","frontend-diagnostic","RECIPE.json","--native-isa","LLVM_TARGET","--native-runtime-source","CHECKOUT","-o","NEW_DIR"],"background":true}
+```
+
+Use the exact emitted target string for `LLVM_TARGET`, including the vendor,
+OS and ABI when present. Selecting a target checks the capture. The original
+build determines the frontend flags. For example, a recipe emitting
+`i686-unknown-linux-musl` must use that full string even if the frontend also
+accepts `i686` as an input option. See `o guide compiler` or `o_guide` with
+topic `compiler` for both command forms.
+
+Read `NEW_DIR/source-recipe.json` with schema
+`ocore-source-frontend-diagnostic-v1`. Success requires an independently
+verified complete capture with a nonempty set of units, the exact requested
+target and one data layout. Look for `stage` equal to `capture_verified` and
+`capture_complete` equal to `true`. On failure, inspect `error`, `capture.log`
+and any `capture/report.json`. The `frontend.profiles` counts include all
+captured IR, including configure probes. Even when
+`frontend.matches_requested_target` is true, required units can be missing.
+
+This mode creates no `lowered/` directory. The `link_performed` field describes
+owned output only. Backend support, O-core verification, dependency closure,
+artifact construction and execution are separate checks. Use `ir` or `obj`
+with a supported target for lowering. Provider plans, native dependencies
+and import options have no role in this diagnostic and are rejected.
+
 ## Audit several original source builds
 
 `scripts/check_ocore_source_matrix.py` runs the existing whole-unit diagnostic

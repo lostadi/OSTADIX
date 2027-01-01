@@ -52,7 +52,7 @@ static COMMANDS: &[Capability] = &[
     },
     binary!("O", "runtime", "Evaluate or parse O source; inline expressions, JSON, REPL, graph workers, morphism contracts and crossing evidence.", true, "runtime", "src/main.rs", "README.md"),
     binary!("o-cli", "projects", "Full intent CLI: run, routes, optimize, plan, explain, inspect, computation, objects, operation, realizations, observe and replan.", true, "projects", "src/bin/o-cli.rs", "docs/OPERATION_PLANNING_V1.md"),
-    binary!("olangc", "compiler", "Native AOT, WebAssembly (wasm/WASI), browser bundles, native-runtime source lowering, runtime bundles, generated projects, script execution, IR/DOT and schedules. Reconstruct configured assembly with --native-runtime-output machine-unit.", true, "compiler", "src/bin/olangc.rs", "docs/EMBEDDED_RUNTIME_BUNDLES.md", "docs/LINUX_RUNTIME_ROOTFS.md"),
+    binary!("olangc", "compiler", "Native AOT, WebAssembly (wasm/WASI), browser bundles, native-runtime source lowering, runtime bundles, generated projects, script execution, IR/DOT and schedules. Check original builds for an exact LLVM target with --native-runtime-output frontend-diagnostic. Reconstruct configured assembly with --native-runtime-output machine-unit.", true, "compiler", "src/bin/olangc.rs", "docs/EMBEDDED_RUNTIME_BUNDLES.md", "docs/LINUX_RUNTIME_ROOTFS.md"),
     binary!("ocorec", "core", "Compile O-core modules to AST, HIR, MIR, assembly or objects for x86_64, aarch64 and riscv64 freestanding targets, or to a standalone Linux executable with --emit exe. Inspect configured assembly using --emit assembly-syntax or reconstruct a selected machine unit with --emit machine-unit.", true, "core", "src/bin/ocorec.rs", "docs/OCORE.md"),
     binary!("o-link", "projects", "Literal linking, inert project lifting, route discovery and policies, parallel groups, mesh execution and trace/selection receipts.", true, "projects", "src/bin/olink.rs", "docs/PROJECT_MESH_V1.md"),
     binary!("o-unlink", "projects", "Recover source files from linked O documents or project bundles; dry-run lists files without extraction.", true, "projects", "src/bin/ounlink.rs", "README.md"),
@@ -517,6 +517,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"writes a fresh syntax report, including unsupported records"
         }),
         json!({
+            "id":"frontend-diagnostic", "summary":"Check all captured units of a trusted source recipe against an exact LLVM target before O-core lowering.",
+            "guide_topic":"compiler", "human":"o tool olangc --native-runtime --native-runtime-output frontend-diagnostic RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR",
+            "mcp":{"tool":"o_cli","arguments":{"command":"olangc","args":["--native-runtime","--native-runtime-output","frontend-diagnostic","RECIPE.json","--native-isa","LLVM_TARGET","--native-runtime-source","CHECKOUT","-o","NEW_DIR"],"background":true}},
+            "effect":"runs the original build, including any links, and writes NEW_DIR/source-recipe.json. No O-core output or backend registration"
+        }),
+        json!({
             "id":"machine-unit", "summary":"Reconstruct one configured assembly unit using a trusted olangc recipe.",
             "guide_topic":"compiler", "human":"o tool olangc --native-runtime --native-runtime-output machine-unit RECIPE.json --native-isa riscv64 --native-runtime-source OWNER -o UNIT",
             "mcp":{"tool":"o_cli","arguments":{"command":"olangc","args":["--native-runtime","--native-runtime-output","machine-unit","RECIPE.json","--native-isa","riscv64","--native-runtime-source","OWNER","-o","UNIT"],"background":true}},
@@ -930,6 +936,13 @@ Read o guide reports or o_guide(topic="reports") to choose between acceptance, a
 Use o runtime-report RUN to inspect a runtime-check output directory or report.json. With MCP use o_cli with {"command":"runtime-report","args":["RUN","--json"]}. Replace RUN with the actual path. This reads the saved checkpoint, including incomplete runs. Reading a report successfully does not qualify the runtime. Use --details for stage diagnostics.
 For inventory_generated.py output, use o runtime-report INVENTORY --assembly or o_cli with {"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}. Add --source parse.c to inspect a single original input. These probes cover individual instructions. The original comparison status covers every input.
 For a saved Lua inventory, try o runtime-report RUN --trace lua_pcallk or o_cli with {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}. Replace the function name to inspect another caller. These candidate paths describe static calls. Missing paths leave indirect calls and external providers open.
+Check original sources before O-core lowering
+Choose one command below. Replace LLVM_TARGET with the exact target string emitted by the recipe's frontend. Configure the matching tools on PATH or set the --native-runtime-cc, --native-runtime-cxx and --native-runtime-llvm-nm paths. This runs trusted build commands and may link reference products. Use a new output directory outside the checkout.
+  o tool olangc --native-runtime --native-runtime-output frontend-diagnostic RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR
+  ostadix-mcp-client --background --cli olangc --native-runtime --native-runtime-output frontend-diagnostic RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR
+  o_cli {"command":"olangc","args":["--native-runtime","--native-runtime-output","frontend-diagnostic","RECIPE.json","--native-isa","LLVM_TARGET","--native-runtime-source","CHECKOUT","-o","NEW_DIR"],"background":true}
+Keep the job ID and check its exit code. Read NEW_DIR/source-recipe.json and NEW_DIR/capture/report.json. The frontend profiles count observed IR units, including probes. Check capture_complete and stage capture_verified before relying on coverage. A matching target alone cannot qualify a partial inventory. This creates no lowered module or registered backend.
+
 Check Lua provider staging on three Linux targets
   o lua-provider-stage --help
   ostadix-mcp-client --cli lua-provider-stage --help
@@ -1518,6 +1531,31 @@ mod tests {
             .lines()
             .filter_map(|line| line.trim().strip_prefix("o_cli "))
             .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&expected)));
+    }
+
+    #[test]
+    fn frontend_diagnostic_guide_uses_one_explicit_build_for_both_clients() {
+        let found = catalog(Path::new("."), Some("frontend-diagnostic"));
+        let row = found["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["id"] == "frontend-diagnostic")
+            .unwrap();
+        let args = "--native-runtime --native-runtime-output frontend-diagnostic RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR";
+        let required = json!({"command":"olangc","args":args.split_whitespace().collect::<Vec<_>>(),"background":true});
+        assert_eq!(row["mcp"], json!({"tool":"o_cli","arguments":required}));
+        assert_eq!(row["human"], format!("o tool olangc {args}"));
+        let workflow = guide("compiler").unwrap();
+        for prefix in ["o tool", "ostadix-mcp-client --background --cli"] {
+            assert!(workflow
+                .lines()
+                .any(|line| line.trim() == format!("{prefix} olangc {args}")));
+        }
+        assert!(workflow
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("o_cli "))
+            .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&required)));
     }
 
     #[test]

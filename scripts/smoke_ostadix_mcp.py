@@ -413,6 +413,14 @@ def _run_agent_surface_smoke(
         raise SmokeError("human and MCP compiler guides disagree")
     # Follow only the read-only recipes. A build template must stay inert.
     recipes = {row["id"]: row for row in capabilities["recipes"]}
+    frontend = recipes.get("frontend-diagnostic", {})
+    capture_args = ("--native-runtime --native-runtime-output frontend-diagnostic RECIPE.json "
+                    "--native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR")
+    capture_job = {"command": "olangc", "args": capture_args.split(), "background": True}
+    if (frontend.get("mcp") != {"tool": "o_cli", "arguments": capture_job}
+            or frontend.get("human") != "o tool olangc " + capture_args
+            or frontend["human"] not in compiler_guide["guide"]):
+        raise SmokeError("original frontend capture differs between the CLI and MCP")
     pending = fixture / "pending report"
     pending.mkdir()
     (pending / "report.json").write_text(json.dumps({

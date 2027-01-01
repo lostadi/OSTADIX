@@ -1,0 +1,287 @@
+{
+  "schema": "ostadix.frontend-capture-commands/v1",
+  "scope": "The original musl builds finished all seven commands. Both compiler jobs correctly refused the incomplete captures. Observed LLVM profiles include configure probes. Required assembly remains unsupported.",
+  "compiler_tree": "2e37f486eda0b38b27dcf742113a94e93aa84fe1",
+  "host": {
+    "architecture": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "os": "Ubuntu 26.04.1 LTS",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "versions": {
+    "O": "0.4.0",
+    "ostadix_mcp": "0.4.0",
+    "clang": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+    "linker": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+    "llvm_nm": "LLVM version 22.1.6",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "tar": "tar (GNU tar) 1.35",
+    "readelf": "GNU readelf (GNU Binutils for Ubuntu) 2.46",
+    "python": "Python 3.14.4"
+  },
+  "upstream": {
+    "project": "musl",
+    "revision": "0784374d561435f7c787a555aeab8ede699ed298"
+  },
+  "tools": {
+    "olangc": {
+      "sha256": "c53efdf101ce47504b39b6306012d0c3dd133885f981d190670b9414c36ec126",
+      "bytes": 97844248
+    },
+    "o-cli": {
+      "sha256": "7e00c6a3b3b64df6bca501f470889806a5045c93e38ba75478bce990e47f4385",
+      "bytes": 79752528
+    },
+    "ostadix-mcp": {
+      "sha256": "75cd9b3c9ec59f6d07c8fca8f618180b129f6ad1b486610d7f6589ba04923e0c",
+      "bytes": 38610152
+    },
+    "ocorec": {
+      "sha256": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828",
+      "bytes": 45067448
+    }
+  },
+  "interface": "o_cli with command olangc and background true, completed jobs exported before shutdown",
+  "full_receipt_schema": "ocore-source-frontend-diagnostic-v1",
+  "reproduction": "tools/ocore-runtime/libc/README.md#original-i686-and-armv7-diagnostics",
+  "profiles": {
+    "i686": {
+      "args": [
+        "RUN/i686/recipe/i686.static.recipe.json",
+        "--native-runtime",
+        "--native-runtime-output",
+        "frontend-diagnostic",
+        "--native-runtime-source",
+        "MUSL_SOURCE",
+        "--native-isa",
+        "i686-unknown-linux-musl",
+        "--native-runtime-cc",
+        "LLVM_BIN/clang",
+        "--native-runtime-cxx",
+        "LLVM_BIN/clang++",
+        "--native-runtime-llvm-nm",
+        "LLVM_BIN/llvm-nm",
+        "--native-runtime-llvm-dis",
+        "LLVM_BIN/llvm-dis",
+        "--native-runtime-jobs",
+        "3",
+        "-o",
+        "RUN/i686/capture-build"
+      ],
+      "exit_code": 1,
+      "stage": "capture",
+      "frontend": {
+        "profiles": [
+          {
+            "target_triple": "i686-unknown-linux-musl",
+            "data_layout": "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i128:128-f64:32:64-f80:32-n8:16:32-S128",
+            "units": 1397
+          }
+        ],
+        "captured_units": 1397,
+        "missing_profiles": 0,
+        "matches_requested_target": true
+      },
+      "receipt": {
+        "sha256": "c567a7c1df376a7b1d786f6e13d7bdfba0c3286e6b213a45dfc5b337e05d50e9",
+        "bytes": 12000
+      },
+      "report": {
+        "sha256": "75a4c41149cda0059e08ca0a592cacf89f9d53a32888da007c6556cd0c4698e3",
+        "bytes": 2219510464
+      },
+      "inventory": {
+        "sha256": "71babc3e631b91529e35dddbe551fbc816bd811a0818440622e859376b9eb38c",
+        "bytes": 7157054
+      },
+      "recipe": {
+        "sha256": "3f183949e4c29fe6ce27c3f8cdabc0e278f0d0fb7398e0ab9c23d1b11750c2cb",
+        "bytes": 5959
+      },
+      "job": {
+        "sha256": "feed699bd7b00103dea662836eb89d1f45d50dac2b95cb0a497a77b7a70e78fa",
+        "bytes": 1240
+      },
+      "required_objects": 1415,
+      "c_inputs": 1343,
+      "configure_ir_units": 54,
+      "assembly_capture_failures": 72,
+      "archive_members": 1410,
+      "ordered_hash_definition": "SHA-256 of UTF-8 lines of relative source path, space, lowercase digest, LF in original build order",
+      "ordered_objects_sha256": "0c2e169ec75dae5927836b9ccab55d80f79c01ed9a9346a5469ee067282ce559",
+      "ordered_c_ir_sha256": "94bd92218671974c31b70bdfdb69c210395578e5fed7a44ec94c71a9d1bce54f",
+      "assembly_paths": [
+        "crt/i386/crti.s",
+        "crt/i386/crtn.s",
+        "src/fenv/i386/fenv.s",
+        "src/internal/i386/defsysinfo.s",
+        "src/ldso/i386/dlsym.s",
+        "src/ldso/i386/dlsym_time64.S",
+        "src/ldso/i386/tlsdesc.s",
+        "src/math/i386/__invtrigl.s",
+        "src/math/i386/acos.s",
+        "src/math/i386/acosf.s",
+        "src/math/i386/acosl.s",
+        "src/math/i386/asin.s",
+        "src/math/i386/asinf.s",
+        "src/math/i386/asinl.s",
+        "src/math/i386/atan.s",
+        "src/math/i386/atan2.s",
+        "src/math/i386/atan2f.s",
+        "src/math/i386/atan2l.s",
+        "src/math/i386/atanf.s",
+        "src/math/i386/atanl.s",
+        "src/math/i386/ceil.s",
+        "src/math/i386/ceilf.s",
+        "src/math/i386/ceill.s",
+        "src/math/i386/exp2l.s",
+        "src/math/i386/exp_ld.s",
+        "src/math/i386/expl.s",
+        "src/math/i386/expm1l.s",
+        "src/math/i386/floor.s",
+        "src/math/i386/floorf.s",
+        "src/math/i386/floorl.s",
+        "src/math/i386/hypot.s",
+        "src/math/i386/hypotf.s",
+        "src/math/i386/ldexp.s",
+        "src/math/i386/ldexpf.s",
+        "src/math/i386/ldexpl.s",
+        "src/math/i386/log.s",
+        "src/math/i386/log10.s",
+        "src/math/i386/log10f.s",
+        "src/math/i386/log10l.s",
+        "src/math/i386/log1p.s",
+        "src/math/i386/log1pf.s",
+        "src/math/i386/log1pl.s",
+        "src/math/i386/log2.s",
+        "src/math/i386/log2f.s",
+        "src/math/i386/log2l.s",
+        "src/math/i386/logf.s",
+        "src/math/i386/logl.s",
+        "src/math/i386/remquo.s",
+        "src/math/i386/remquof.s",
+        "src/math/i386/remquol.s",
+        "src/math/i386/scalbln.s",
+        "src/math/i386/scalblnf.s",
+        "src/math/i386/scalblnl.s",
+        "src/math/i386/scalbn.s",
+        "src/math/i386/scalbnf.s",
+        "src/math/i386/scalbnl.s",
+        "src/math/i386/trunc.s",
+        "src/math/i386/truncf.s",
+        "src/math/i386/truncl.s",
+        "src/process/i386/vfork.s",
+        "src/setjmp/i386/longjmp.s",
+        "src/setjmp/i386/setjmp.s",
+        "src/signal/i386/restore.s",
+        "src/signal/i386/sigsetjmp.s",
+        "src/string/i386/memcpy.s",
+        "src/string/i386/memmove.s",
+        "src/string/i386/memset.s",
+        "src/thread/i386/__set_thread_area.s",
+        "src/thread/i386/__unmapself.s",
+        "src/thread/i386/clone.s",
+        "src/thread/i386/syscall_cp.s",
+        "src/thread/i386/tls.s"
+      ],
+      "capture_complete": false
+    },
+    "armv7": {
+      "args": [
+        "RUN/armv7/recipe/armv7.static.recipe.json",
+        "--native-runtime",
+        "--native-runtime-output",
+        "frontend-diagnostic",
+        "--native-runtime-source",
+        "MUSL_SOURCE",
+        "--native-isa",
+        "armv7-unknown-linux-musleabihf",
+        "--native-runtime-cc",
+        "LLVM_BIN/clang",
+        "--native-runtime-cxx",
+        "LLVM_BIN/clang++",
+        "--native-runtime-llvm-nm",
+        "LLVM_BIN/llvm-nm",
+        "--native-runtime-llvm-dis",
+        "LLVM_BIN/llvm-dis",
+        "--native-runtime-jobs",
+        "3",
+        "-o",
+        "RUN/armv7/capture-build"
+      ],
+      "exit_code": 1,
+      "stage": "capture",
+      "frontend": {
+        "profiles": [
+          {
+            "target_triple": "armv7-unknown-linux-musleabihf",
+            "data_layout": "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64",
+            "units": 1457
+          }
+        ],
+        "captured_units": 1457,
+        "missing_profiles": 0,
+        "matches_requested_target": true
+      },
+      "receipt": {
+        "sha256": "9e52f1e17387f37aa26e6184efcfd169aad806d14c0e2e653516d3e45bbd244a",
+        "bytes": 12019
+      },
+      "report": {
+        "sha256": "b36d6f59b3b0ad058ca607bab18804a4e41838f56bb2c391b6a0aa53c530e9e8",
+        "bytes": 176407386
+      },
+      "inventory": {
+        "sha256": "82f80f5425ccabe53b64f815892cef98b84f534494026129f8905b9c57d04c9a",
+        "bytes": 7260100
+      },
+      "recipe": {
+        "sha256": "7eaa72447ec9734e09015cb4b22fa65d2a76258f1a8c3e9445d3f4eebe714cbf",
+        "bytes": 5965
+      },
+      "job": {
+        "sha256": "17f0dc8b3efe3ebc341bb95fc617c09dbbefd0097f77f9a997fa7fd23400a952",
+        "bytes": 1239
+      },
+      "required_objects": 1421,
+      "c_inputs": 1402,
+      "configure_ir_units": 55,
+      "assembly_capture_failures": 19,
+      "archive_members": 1416,
+      "ordered_hash_definition": "SHA-256 of UTF-8 lines of relative source path, space, lowercase digest, LF in original build order",
+      "ordered_objects_sha256": "fdcdb27d822ad4cc48e8dea6c56ceaf614b4ecf9cdf29f59d3b5370182ad4038",
+      "ordered_c_ir_sha256": "d916046402c9902c1066cdcac07597cd4a087eac0b4bf421f7cb5a6c4f161474",
+      "assembly_paths": [
+        "crt/arm/crti.s",
+        "crt/arm/crtn.s",
+        "src/fenv/arm/fenv-hf.S",
+        "src/ldso/arm/dlsym.s",
+        "src/ldso/arm/dlsym_time64.S",
+        "src/ldso/arm/tlsdesc.S",
+        "src/process/arm/vfork.s",
+        "src/setjmp/arm/longjmp.S",
+        "src/setjmp/arm/setjmp.S",
+        "src/signal/arm/restore.s",
+        "src/signal/arm/sigsetjmp.s",
+        "src/string/arm/__aeabi_memcpy.s",
+        "src/string/arm/__aeabi_memset.s",
+        "src/string/arm/memcpy.S",
+        "src/thread/arm/__aeabi_read_tp.s",
+        "src/thread/arm/__unmapself.s",
+        "src/thread/arm/atomics.s",
+        "src/thread/arm/clone.s",
+        "src/thread/arm/syscall_cp.s"
+      ],
+      "capture_complete": false
+    }
+  },
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false,
+  "source_assembly_lowered": false,
+  "dependency_closure_complete": false,
+  "limitations": [
+    "This diagnostic requires a single emitted target and data layout across all captured units. It does not register a target or import any unit.",
+    "The successful capture admission path still needs the complete report in memory for independent reconstruction. Failed build summaries use a streaming reader."
+  ]
+}

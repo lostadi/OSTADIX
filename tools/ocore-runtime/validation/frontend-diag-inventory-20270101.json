@@ -1,0 +1,921 @@
+{
+  "schema": "ostadix.original-input-recheck/v1",
+  "change": "frontend-diag",
+  "base": "578b1bbae59f40362dd21bc8fab6ac4d10002827",
+  "compiler_tree": "2e37f486eda0b38b27dcf742113a94e93aa84fe1",
+  "scope": "After the frontend diagnostic and report reader changes, the compiler reproduced all 156 Lua and chibicc diagnostic objects. The three Lua ldo.c units remain blocked on returns_twice. All three original runtime reports remain RED.",
+  "method": "Compared by original source basename, profile and target. All 102 Lua LLVM inputs matched. Each of 54 chibicc LLVM inputs changed only its DIFile directory line. The default chibicc run retained 24 differences across 450 comparisons. The signed-char run is a separate profile.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "toolchain": "Rust 1.97.1 and LLVM 22.1.6. Native x86-64 Linux and QEMU user mode for AArch64 and RV64GC.",
+  "previous": {
+    "olangc": {
+      "sha256": "aecb25a67473c16a028b76b935f0abc7678f3eca89d4a10e1c2f3afb9def05d8",
+      "bytes": 97578456
+    },
+    "ocorec": {
+      "sha256": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828",
+      "bytes": 45067448
+    },
+    "inventory_helper": {
+      "sha256": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec",
+      "bytes": 304247
+    }
+  },
+  "checks": {
+    "focus": {
+      "passed": 129,
+      "ignored": 0,
+      "log": {
+        "sha256": "08b52b179c599e6826266042c846cb9e71a5e6de4a922380fcd36a945ae8db9f",
+        "bytes": 23762
+      }
+    },
+    "mir": {
+      "passed": 75,
+      "ignored": 0,
+      "log": {
+        "sha256": "78b0b4daeebd2c3fe81177b3444fc967d023500b70f85fae24645c3e5d3f36da",
+        "bytes": 10335
+      }
+    },
+    "token": {
+      "passed": 4,
+      "ignored": 0,
+      "log": {
+        "sha256": "562712161445d5b26cc7e31e306a1ee4c5b181dfc8c52a4c51c68728fcf0481d",
+        "bytes": 960
+      }
+    },
+    "ocorec": {
+      "passed": 18,
+      "ignored": 0,
+      "log": {
+        "sha256": "b76b687adb482dd6e6c8a7574707d58245f459799b9918946936c9b1c86c9bd7",
+        "bytes": 2170
+      }
+    },
+    "native": {
+      "passed": 962,
+      "ignored": 7,
+      "log": {
+        "sha256": "4a09918b51fe9589820043763bc6889132ba2863ebbc1964fa1ff08297608efe",
+        "bytes": 105820
+      }
+    },
+    "olangc": {
+      "passed": 495,
+      "ignored": 4,
+      "log": {
+        "sha256": "6722af1e72c07b7bd13af23d72a32d7dce2f6fb26314dafb0b0c765deb410790",
+        "bytes": 58083
+      }
+    },
+    "source_recipe": {
+      "passed": 16,
+      "ignored": 0,
+      "log": {
+        "sha256": "625854d2925dfac30eb61916f298c693be109fa02c71de7741d5c7efdede703d",
+        "bytes": 3416
+      },
+      "resolution": "The changed registry is correctly rejected before consuming a worker report. The regression test now checks the successful worker exit, failed input check and absence of admission."
+    }
+  },
+  "comparisons": {
+    "lua": {
+      "lanes": {
+        "aarch64-aapcs64": {
+          "counts": {
+            "changed_debug_file_lines": 0,
+            "identical_objects": 34,
+            "identical_llvm_inputs": 34,
+            "nonlocal_units": 1,
+            "call_sites": 282,
+            "declarations": 35,
+            "definitions": 25,
+            "affected_units": 16,
+            "typed_allocas": 1
+          },
+          "unit_object_sha256": {
+            "lapi.c": "cb84293e466c25c3ca7fdb6d9e5146b9f793806f6f2ac02e9cf151dec39dc4c4",
+            "lauxlib.c": "0d9e27af583387d1ecec8602926e7ffb842925d5263e301b6055c6c2f4a52f37",
+            "lbaselib.c": "8a6877489514b2ca0056cd0a07d559d3a01f40dae1cac1bc3b8eecc0a039a04f",
+            "lcode.c": "4f40fa536f0f9e51d6a19dc399c09cb727e510332e5b3e6c8c641a0a98f55644",
+            "lcorolib.c": "fedc956bcae7abb0fcca4fbe3968ae5704c742a466dba200216386499967b49c",
+            "lctype.c": "0e1a7b273f39c764eb0a417ce85f92f7d6441ca1f82db68da2a6793bffa62cac",
+            "ldblib.c": "31051806871801cbe620b49a5895bee5411c360ceaec16d40ddb3368159ede66",
+            "ldebug.c": "fa1e31c84d1538df8fb8ad3a7a4d7ca0d4c928e89e9bd773388532171d44f417",
+            "ldo.c": "08a2e289f92cb50eb7ab80412f734ba083d7db981375d505d509dd81ba34b7d9",
+            "ldump.c": "c2f31d80e70fee47bb2e99d2fb51739932883a5260c9993b68572afc5e05055b",
+            "lfunc.c": "3d55c2972ff1828ca38b3233add650513ec035d48a4721a1c88d2300768214a2",
+            "lgc.c": "37d595fb61e171c7ea09cf96f292f517ab9aaf805a5391ac9115f9fa736a3913",
+            "linit.c": "7761e5b6f847461aaf43529110fb144a5cecabbbcaba1c8207be3884cc162658",
+            "liolib.c": "7faec2ce51bcf166af391efbf204976de7010f3ebffa5e844e88dafd9dda43a6",
+            "llex.c": "e9fa8d486cdd6db6c6f6f16421066722a111b268a1ab15f1b6e08066a3b7c844",
+            "lmathlib.c": "75acee3db794916ed47ba399e8899256e0a0bf4ed9a9c2a92b977346cc7eda2f",
+            "lmem.c": "a1d8dd784303596232af5fca7fec9cbf7bcaf9fe1db92d7c5ed2f84f5523b332",
+            "loadlib.c": "a491ccdc8299b432a9695b3f944226f548159570eb93d06a2ed865f0110eff42",
+            "lobject.c": "ec5c7a1e0f75ca7d0208c68dcadfcc178b96d1062a65c59655bdbffd9bc5f9c9",
+            "lopcodes.c": "ea11407aca289a6785d24c82f18e19a8c1d7931addc88d3cf4c9853a3b34b025",
+            "loslib.c": "2193967011f6d57dd48b939befc858e618fee54be67bcabe564d3b24b14e1b96",
+            "lparser.c": "fa42c679697e0b72837a34a11f38d8e7d056e745316e71cc1e00d6a01a42dadd",
+            "lstate.c": "8c468bb910bb116a8385efdd8cead228f7994138f74f665145016ddfe8547e35",
+            "lstring.c": "23729bd8066648737af2205b5ca38a6d959b44205b80705724dcc76ff92fe6ab",
+            "lstrlib.c": "5847275cc19fbda3f4bd9c287f5f5918e6f808718a4ad5c94eec223ff7327ad7",
+            "ltable.c": "bc65b0f7f47a349ecdd9da4dde6def39350b23e0720abf0281411c3a6d4b2d91",
+            "ltablib.c": "ce662b030e401a1cf7b690c948a2089c1aee5838ff6926638ef4195f4d22bea1",
+            "ltests.c": "eb65508b081232341530c94bafc483a2078175d0fdfc135224facb5778589faa",
+            "ltm.c": "dbe801da3ba0add1f76891d44aad4dfcb47093b6d58609ea1039be4122570c32",
+            "lua.c": "46eb7c24580e8d3602a9a5d9642fc6442c4b04d968f1211ae7677a59957ce71a",
+            "lundump.c": "57ec8626bbf6e24a53007a5d0984db4833116c95111d1e58ab9c8abd29e957f4",
+            "lutf8lib.c": "ecd72956206a0877c214697f516319aa89a69c48b7848fbb6fd149c4579368b5",
+            "lvm.c": "77eaf9b5dc3a81516f442e8aadb7598ae2d1a480ba4b607ca8591bf6700d05ec",
+            "lzio.c": "95cf319fa323821a5dd55770a00832924a9a1fc3b36e0c8decb53420ba31134b"
+          }
+        },
+        "riscv64-lp64d": {
+          "counts": {
+            "changed_debug_file_lines": 0,
+            "identical_objects": 34,
+            "identical_llvm_inputs": 34,
+            "nonlocal_units": 1,
+            "call_sites": 282,
+            "declarations": 35,
+            "definitions": 25,
+            "affected_units": 16,
+            "typed_allocas": 1
+          },
+          "unit_object_sha256": {
+            "lapi.c": "c10072a8b8820038b5622bfb5f09a2ec4ecec12d3eb170d547bb93f4e3189f29",
+            "lauxlib.c": "cbf39ac6a61ce50cdea0d6200e91e92ba6266e712a4439b1f985157fe38fdbae",
+            "lbaselib.c": "8a6004f04b4adfcb422e9fda6151e8884f2f76fb984c087f1b5973d36836ef98",
+            "lcode.c": "064612312079022a812747646c1d4b69cf2f3f1321e88e90c51f39eff9f006b3",
+            "lcorolib.c": "c3abc2feb0aaa1d108b51249acb5188c00558a979103d8c4798d66f367275a93",
+            "lctype.c": "26f371a54fce44f2996a0d0f743e4605acb18c6e3b5c0da3a570f54bce9315ab",
+            "ldblib.c": "4eb8c621349e026c788b9734463d626c0635bf2179224b04f7c669cc4be5c919",
+            "ldebug.c": "7424576258056eaf16378ad129dc40956b491d3d6c36fd98a4ada6f2f68ac2fd",
+            "ldo.c": "d3b10e49647682bb1849a04ba89c35666b9e5b9f22734eaadf3b6253ab3fd768",
+            "ldump.c": "d152768d6d2b663ab8d6f18d8ee5846cc444094246a4b327930011a465a7488d",
+            "lfunc.c": "40d64f8da589967330020f4ca02ed31c3e34156ba11fc864a52e79f554728502",
+            "lgc.c": "0137c4ac71892c3d0142cbde8a389545e4139895ec9585757835ce9eb0f357af",
+            "linit.c": "aa724bd42ccd9703314295e6e40be9345577c803bc288e686fbbec9ac96c4d02",
+            "liolib.c": "dd3378aed123363d4da83865db36e8f76947243093faef0f3603ced4fb221a33",
+            "llex.c": "f4f7c6a708a098d0daee68de461b2f2ec8b48c719cad85e4564a1ee39e5dc7dd",
+            "lmathlib.c": "90a054e9a1b4c9b8a2b273d386c4a27667c8be664b6c710e65803844aef13f62",
+            "lmem.c": "4c688fa1f79867bc3c446c830ab25c1f3469716d67a9a500c86ee2d985e0fdd0",
+            "loadlib.c": "2bb7ded226cd9150d1875347c4fa23b75a214dfec9ed948d2fdfd4019b6d59cd",
+            "lobject.c": "51a4a43e2967a807d59fd524d858f84f3b2b94d1c2535bb151af0dab8f9edef2",
+            "lopcodes.c": "1c642a7f665c5454af039b1698336371414e91928a178e6f23efbc02dcb943dd",
+            "loslib.c": "d774203fddb1abeecb2e987b6374d7a03b29be3b4be9046b8bcaa9576e6b355e",
+            "lparser.c": "17b123b37f80cbfde6f2b3fa320153bd4eae3e43eddd2ac253d2a675e6b0363f",
+            "lstate.c": "2d5c7072b8c14233e16f236672f7874392bfd14610a028292fca7304302207a6",
+            "lstring.c": "d0dc96e8d64636d4ac4b15a077e2ad2b2b82766d97d29c5a4a7c0ec3c69755d5",
+            "lstrlib.c": "cd89a64104a8613af61f7e7acaf65939daaa70bca93e5b73492fccdf22bdbd54",
+            "ltable.c": "257d1efdd5b329157d6c3070c8f88a323217c5930672e71f4fda1c9a5ef09cf0",
+            "ltablib.c": "18c0cb189fdcdc944d5407e720368c679a1b2bf18d09206571574e8d2f75374b",
+            "ltests.c": "ad94df6850095bf9dd238112c8a508318df1e2fd68aae9772c39f9b105c945a1",
+            "ltm.c": "006e165fb12be82f0ea197fdb822efc985ffecc7d9b150ca63e1fda62ba84ad9",
+            "lua.c": "574ce46dd8eb5d05523e94b50d6d8e145a1478cbf7b3b4b6491629e0174078eb",
+            "lundump.c": "e1e0715697cac39642e8009836e8b83d27fab1b543761b08a64a9665f7c22737",
+            "lutf8lib.c": "ac15fff3a907034da7db983c124f24bf30943f1c30179faaf72b0f6cd5b72422",
+            "lvm.c": "878e2def49f404833f9e497ef69c72709b40a318fa667b7f94a9e45f60ab3cba",
+            "lzio.c": "69b77cdc58d97e7497fefa2d6b016dbd92d4d3afa7a5742f80b65e9b11ed4132"
+          }
+        },
+        "x86_64-sysv": {
+          "counts": {
+            "changed_debug_file_lines": 0,
+            "identical_objects": 34,
+            "identical_llvm_inputs": 34,
+            "nonlocal_units": 1,
+            "call_sites": 282,
+            "declarations": 35,
+            "definitions": 25,
+            "affected_units": 16,
+            "typed_allocas": 1
+          },
+          "unit_object_sha256": {
+            "lapi.c": "b4086925b49ea1107d8d0e9fbe47b0f4c8c43101025a7dc8eaca16d4c912198d",
+            "lauxlib.c": "00d35b9e85f77696cd366454d2a2109ed7ca2c9cffe41e992c287ca9fce557f8",
+            "lbaselib.c": "9dd4e45027aea692c67a9276a2cf96528f1fbba1f6980f3f6518272d9059c530",
+            "lcode.c": "e550d110da5196713e819f826a0d86854c43f73d386bc29a2947e44416160fe0",
+            "lcorolib.c": "9d94cd955dad004a18643bb7ddcdca3ef15b0a6de59dc68093b484695966958f",
+            "lctype.c": "08dfd3bb52c5490b496c5b329700bbfbe02b32b6e45de8b79a6483dfea8cc4a1",
+            "ldblib.c": "b3416e8a08de97e0b27f1fadd85e9fe69839b7c5e072a8ff5fcc8ff186bf3454",
+            "ldebug.c": "bf538c1195cbd131e77f3cf8920292eeb5da7091ba1451b92389c1e28f3fda36",
+            "ldo.c": "c4d7de4143dabcc6830ef83da21c4832b4ed0dcb7794b28b3a08604e2f536eae",
+            "ldump.c": "69794c81d2dde8f54d59e68a1ca24890426d042588eca8675fb4cff124fbbce9",
+            "lfunc.c": "ed6dc85a1822925d0f9288e1875cb2549f045d5ab1dd06d4180c93baf17067dc",
+            "lgc.c": "88057c681df26b4c2f87aeb34315a343c2b85c7de23906cc3f4e9a18bd8155fe",
+            "linit.c": "3b16557dedb7f83e48ab97c106f9b806b67c1fdc359c660012f1e4bb221f6fb7",
+            "liolib.c": "ca6f35c48cd7d90f8e78c7752e22c8b5e15c6d34b6f25972622301bcda1535d5",
+            "llex.c": "a7213d8a20f2e9d9cd4c239107222e3f7daafbb7d2913dfa8bd47c07c79005dc",
+            "lmathlib.c": "f9b0b539e67c068122f2adc1eb0419e9f0223e66d05cede901756a2b925ebcf7",
+            "lmem.c": "723e24b563f135da33783e7442a554bd39f2ac64cd90525b114afe2ae9574f95",
+            "loadlib.c": "a5c32fa0044a9d14590bba6515e2a4c864d18964bc2610a2cd8467a3e4c613d2",
+            "lobject.c": "8a019d5f03bf846e5e57b7cca8f87ef925b15fcad09974ba05ba99242345ea3d",
+            "lopcodes.c": "ede54103c97d11d4caf3bcdc207982389df878a0c7ee4b6d860cc7bc3dfca4f4",
+            "loslib.c": "952c8078be7f77c82f14bae5d03343164c26c318e3197ad7ffe05ab43f025501",
+            "lparser.c": "c0e735d2774d364deffe9633853d17dbeea535561cf05b745d2c6570572d0214",
+            "lstate.c": "8ecc19b2db8568b7c9af7d1900d2ca1f4391fcf3a95c9d293362da8faef45123",
+            "lstring.c": "7e5fa0c4dd98b2c6c943bec174d201646b48240a62cb32a35de6c8bde54223a3",
+            "lstrlib.c": "970ec9e6abf323124d25010845cd43b1b8996a9d8a61275bfb641fb638388708",
+            "ltable.c": "6c89a59a75329c884b41977f051e85e334d88120f3e00a47d18ea362071bc956",
+            "ltablib.c": "3ec2943d77f92bb06519557bde643165a9dbd4b6210734060a76309f1aae4f56",
+            "ltests.c": "c949137f988d0f4d0c0711cf284918eca8d081aa55c47d059a7b45f2ba09ebcb",
+            "ltm.c": "c866668b9a88b7b54e2fc954fa2daed18ab33d1b56c976bc7e8586cba06845ea",
+            "lua.c": "2d1c6cc652f041ad21ef18bda042d87ea4e12842897c1d1b584c0629418c2bbd",
+            "lundump.c": "3e7c2fc0970e94f1c933fb09c0ace8c5205b7ee708838cb22f1d9b81692381f6",
+            "lutf8lib.c": "307638775d183b37207d4044cb6569b0e8c9776b45e5f1960ab9bca039649605",
+            "lvm.c": "acba4d243ccddc5b9800e2fba3fed4332018ad10000c9c54f6cb91ac5a557031",
+            "lzio.c": "ee41c323f5e813dd43cb94cc4725caf811bc461a74cee443bc9b9adcac9d992b"
+          }
+        }
+      },
+      "comparison": {
+        "sha256": "7c5aa03c3ecfc45f78853935d71aee11d8e93c2276b1c1be30950dfa265f6c98",
+        "bytes": 42780
+      }
+    },
+    "chibicc": {
+      "lanes": {
+        "aarch64-aapcs64": {
+          "counts": {
+            "changed_debug_file_lines": 9,
+            "identical_objects": 9,
+            "identical_llvm_inputs": 0,
+            "nonlocal_units": 0,
+            "call_sites": 144,
+            "declarations": 16,
+            "affected_units": 8,
+            "definitions": 3
+          },
+          "unit_object_sha256": {
+            "codegen.c": "e8ca2ecd7a4c5a7adebcc129e20ce670e009798ef1d19ee4081f58edceac6534",
+            "hashmap.c": "d7ef33501c9988094b836ccf5991d6e61c9e9d0da77c1f18ebf4efd18a5118da",
+            "main.c": "5fd947af03ab122ee95960bc50d09244d77ec96725c06bdd78321f90e66731db",
+            "parse.c": "23922038385bbcb1731ef55db7a4449ccd58ab9981508db85f9bff894a18ea43",
+            "preprocess.c": "2fd548899eede256b778114b6f11aeff6584c68e27a3b1a76bb0006b302b986b",
+            "strings.c": "7c39aca3f5eaa39e188fc98a1e11eb6445fe7b2f26a9e198e93b04eaa62d0e19",
+            "tokenize.c": "3a503df2eee11f0b24d1629bbeaf4c646e5873c3cec6bae1449bd55b06c74ca0",
+            "type.c": "fde6e748393d1c378bb82827aaaffe802077fe990543a77f50def74b82e190b9",
+            "unicode.c": "b89048f1db29d875dbada448ccacbb9ee7df4db42bfe3b3f6210d06da75065aa"
+          }
+        },
+        "riscv64-lp64d": {
+          "counts": {
+            "changed_debug_file_lines": 9,
+            "identical_objects": 9,
+            "identical_llvm_inputs": 0,
+            "nonlocal_units": 0,
+            "call_sites": 144,
+            "declarations": 16,
+            "affected_units": 8,
+            "definitions": 3
+          },
+          "unit_object_sha256": {
+            "codegen.c": "56cce9e016abe434103f927a0ffdf7c66782c7d8aa93b6e5eaee3d469aee45f5",
+            "hashmap.c": "8fd9093e3f3845a81167cd91a7cf95982634eeec294530075b08c82a4b71e433",
+            "main.c": "31776c93126e351f41a9662f51e944d361c0594c6efeba190e762d29c04e9dd0",
+            "parse.c": "b8d80aaa9de758e6301d4eca9866e615a978078964837987414b86d7ebc5bc0e",
+            "preprocess.c": "a9ad18d61f08efa3c433978211acd87cce1897bfbb9c54d1ea55f91dfbf2cee7",
+            "strings.c": "0a49d6dcb4a51424786c98e1373985d82212448f9101591b7bd0675476c3241e",
+            "tokenize.c": "daaaee1619a316729f625abac1bdff2b2962473843c1b0fc48f34e181612d593",
+            "type.c": "88df7949ef4f0806bf580a52b25d88b2b6e978d00f92bdd888c0d46617c7acb8",
+            "unicode.c": "bf82f43fab1f5cfbcb7a50642ef87450ace2296fbb333806193bcc8b170ac5f5"
+          }
+        },
+        "x86_64-sysv": {
+          "counts": {
+            "changed_debug_file_lines": 9,
+            "identical_objects": 9,
+            "identical_llvm_inputs": 0,
+            "nonlocal_units": 0,
+            "call_sites": 144,
+            "declarations": 16,
+            "affected_units": 8,
+            "definitions": 3
+          },
+          "unit_object_sha256": {
+            "codegen.c": "6d349578e246b706b2f07208d86d92c2949eff553d74475a2ae4e1e8f155f364",
+            "hashmap.c": "81b1d813a54036be9efd6e37d91130a1705892b9cf006296470080f1815c7652",
+            "main.c": "2d2b14f3def07103d09ebbd0cf8f28b253083b2655d59fb9828ad94ec4630fb9",
+            "parse.c": "a2a431eacddfb400fde07020ea984df9259e6a917a24ff623704adbde9063483",
+            "preprocess.c": "9063a968f26b1e614aed1ec73c2e39e9ac1d8f1fdd0e5919ce3f863366182cb4",
+            "strings.c": "c5ec563192c62679fade4c59ecdd8f8b945ecca771673829655fbfe8d9459e39",
+            "tokenize.c": "d82057c05d15236ab2da36fa064f27088209603157f24ab38886d7d9d5ebb27b",
+            "type.c": "07738d75c2277a2b04d92e6a2338890076af354e7c7d6462be6371e811cdbbdc",
+            "unicode.c": "ce20cb5a24ec189603425fdbacce673542b3e9a2fae8c2d6c2d599970905460a"
+          }
+        }
+      },
+      "comparison": {
+        "sha256": "a1fa5a2669942837dcfdb70a7a4e91ae00322a141dd734662be5805e61c77814",
+        "bytes": 11982
+      }
+    },
+    "chibicc-signed": {
+      "lanes": {
+        "aarch64-aapcs64": {
+          "counts": {
+            "changed_debug_file_lines": 9,
+            "identical_objects": 9,
+            "identical_llvm_inputs": 0,
+            "nonlocal_units": 0,
+            "call_sites": 144,
+            "declarations": 16,
+            "affected_units": 8,
+            "definitions": 3
+          },
+          "unit_object_sha256": {
+            "codegen.c": "13ced7bf21edda9b641105a43ab7dd8a1e7719d5f466b74d330d920dc8f24bd0",
+            "hashmap.c": "d7ef33501c9988094b836ccf5991d6e61c9e9d0da77c1f18ebf4efd18a5118da",
+            "main.c": "6ee74e228bd7e86bd0130b6eb8a1ef68118953f417a47f82f5f5722e9f33267a",
+            "parse.c": "c9e622267dd29f48c2a69adbd723cfee4bcd2ebcb6409f308275cb4d618f2792",
+            "preprocess.c": "6c8084eef348f61cac2a44e65721b141d545a73a39cb4cb4b7bfaba27a8bf0fb",
+            "strings.c": "7c39aca3f5eaa39e188fc98a1e11eb6445fe7b2f26a9e198e93b04eaa62d0e19",
+            "tokenize.c": "f94571dfe3db4ddba700b5855de272f904e6c4050f6dcb34ffefc27695899503",
+            "type.c": "fde6e748393d1c378bb82827aaaffe802077fe990543a77f50def74b82e190b9",
+            "unicode.c": "9e5a1299cd306923f0374a73b9d68fadf44aaca47d07b5150f7ba3d08e045ce1"
+          }
+        },
+        "riscv64-lp64d": {
+          "counts": {
+            "changed_debug_file_lines": 9,
+            "identical_objects": 9,
+            "identical_llvm_inputs": 0,
+            "nonlocal_units": 0,
+            "call_sites": 144,
+            "declarations": 16,
+            "affected_units": 8,
+            "definitions": 3
+          },
+          "unit_object_sha256": {
+            "codegen.c": "84acf6744c6b8bb2533e42d38ba6e745416dee8feedc3d464293679f5340f63d",
+            "hashmap.c": "8fd9093e3f3845a81167cd91a7cf95982634eeec294530075b08c82a4b71e433",
+            "main.c": "5d18d608e545c9ad130d73c97a7e29e764d95c66926cd7c361d72ef765c96ed5",
+            "parse.c": "2e43f9f5728fb511f1465c87665089c45651c2243d62f6e083eba73115c191ec",
+            "preprocess.c": "dcf9db379a4d7f03ff6872319f338fc371a9002342aa285f9526081f70707e58",
+            "strings.c": "0a49d6dcb4a51424786c98e1373985d82212448f9101591b7bd0675476c3241e",
+            "tokenize.c": "ad09882e756420762c7680a9c89593a3f5426923361a5f8d8ad0a36ac8dfeffb",
+            "type.c": "88df7949ef4f0806bf580a52b25d88b2b6e978d00f92bdd888c0d46617c7acb8",
+            "unicode.c": "65c55607998eb06d0da1f90d624cfb5c00919ddba5b22102760f5d331c3f69d4"
+          }
+        },
+        "x86_64-sysv": {
+          "counts": {
+            "changed_debug_file_lines": 9,
+            "identical_objects": 9,
+            "identical_llvm_inputs": 0,
+            "nonlocal_units": 0,
+            "call_sites": 144,
+            "declarations": 16,
+            "affected_units": 8,
+            "definitions": 3
+          },
+          "unit_object_sha256": {
+            "codegen.c": "6d349578e246b706b2f07208d86d92c2949eff553d74475a2ae4e1e8f155f364",
+            "hashmap.c": "81b1d813a54036be9efd6e37d91130a1705892b9cf006296470080f1815c7652",
+            "main.c": "2d2b14f3def07103d09ebbd0cf8f28b253083b2655d59fb9828ad94ec4630fb9",
+            "parse.c": "a2a431eacddfb400fde07020ea984df9259e6a917a24ff623704adbde9063483",
+            "preprocess.c": "9063a968f26b1e614aed1ec73c2e39e9ac1d8f1fdd0e5919ce3f863366182cb4",
+            "strings.c": "c5ec563192c62679fade4c59ecdd8f8b945ecca771673829655fbfe8d9459e39",
+            "tokenize.c": "d82057c05d15236ab2da36fa064f27088209603157f24ab38886d7d9d5ebb27b",
+            "type.c": "07738d75c2277a2b04d92e6a2338890076af354e7c7d6462be6371e811cdbbdc",
+            "unicode.c": "ce20cb5a24ec189603425fdbacce673542b3e9a2fae8c2d6c2d599970905460a"
+          }
+        }
+      },
+      "comparison": {
+        "sha256": "12f2cd469e20075d273b6fba4d92cfd6adf23d82ffa1e8612fcf100641a9281a",
+        "bytes": 11982
+      }
+    }
+  },
+  "original_source_inventory": {
+    "host": {
+      "isa": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+    },
+    "tools": {
+      "olangc": {
+        "sha256": "c53efdf101ce47504b39b6306012d0c3dd133885f981d190670b9414c36ec126",
+        "bytes": 97844248
+      },
+      "ocorec": {
+        "sha256": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828",
+        "bytes": 45067448
+      },
+      "llvm_library": {
+        "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+        "bytes": 199494192
+      },
+      "inventory_helper": {
+        "sha256": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec",
+        "bytes": 304247
+      },
+      "capture_verifier": {
+        "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+        "bytes": 405487
+      },
+      "nm": {
+        "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+        "bytes": 54115048
+      },
+      "dis": {
+        "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+        "bytes": 4875816
+      },
+      "lld": {
+        "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "bytes": 200250304
+      },
+      "qemu_aarch64": {
+        "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+        "bytes": 7108312
+      },
+      "qemu_riscv64": {
+        "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+        "bytes": 4669656
+      },
+      "ar": {
+        "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+        "bytes": 52390304
+      },
+      "ranlib": {
+        "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+        "bytes": 52390304
+      },
+      "cc": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cc_aarch64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cc_x86_64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cxx": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cxx_aarch64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "cxx_x86_64": {
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "bytes": 271541664
+      },
+      "sysroot_manifest": {
+        "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+        "bytes": 548307
+      }
+    },
+    "inspected": 156,
+    "independently_checked_bodies": 156,
+    "green_units": 153,
+    "runs": {
+      "lua": {
+        "upstream": "https://github.com/lua/lua.git",
+        "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+        "recipe": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+        "status": "RED",
+        "exit_code": 1,
+        "report": {
+          "sha256": "fb548051c66836cf4247a0b7080a8a71bb68ec7696c50b9016755dcdc7709e58",
+          "bytes": 2565270
+        },
+        "command_count": 620,
+        "profile": {
+          "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+          "bytes": 11543
+        },
+        "targets": {
+          "riscv64-lp64d": {
+            "capture": {
+              "sha256": "8e084afd46520cf7b8e0fb6848b9abecac898a9ab32b12a706bd29f6785f4aef",
+              "bytes": 6648617
+            },
+            "lowering": {
+              "sha256": "936694c4972795d1a12c8bbd10d5a5023b102423dc3ea2072aac01d7790b7b97",
+              "bytes": 32555616
+            },
+            "recorded_units": 34,
+            "checked_bodies": 34,
+            "green_units": 33,
+            "source_stderr": {
+              "sha256": "40c1c7e24cb5f86f28034110c24886f35bbf01027bb9032c6661e26875f1af9c",
+              "bytes": 710
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 20ad302870e04c64a86004b93487ca3e:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "all_original_units_independently_checked",
+              "ordered_olangc_object_inputs",
+              "emitted_object_symbol_inventory",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "x86_64-sysv": {
+            "capture": {
+              "sha256": "cdba5dc6261de909236b49a54774fafae73f205ae9f5b0802465eab28e9394ea",
+              "bytes": 9466609
+            },
+            "lowering": {
+              "sha256": "6a6c3b14d747755c25a452679e381376aecd0bb3fadc7e30521187e1fa8bfbf6",
+              "bytes": 27973443
+            },
+            "recorded_units": 34,
+            "checked_bodies": 34,
+            "green_units": 33,
+            "source_stderr": {
+              "sha256": "03b7ced91565399dd9b0324e0644058ef7d01784474384f84478ff34280713ae",
+              "bytes": 710
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 4a00394424f9439cb28acc91e05771eb:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "all_original_units_independently_checked",
+              "ordered_olangc_object_inputs",
+              "emitted_object_symbol_inventory",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "aarch64-aapcs64": {
+            "capture": {
+              "sha256": "b36f9a220f166bab5b32b3dbcbcf01b7a66c716cf0d3605ffdf24b662aee9fe8",
+              "bytes": 7579122
+            },
+            "lowering": {
+              "sha256": "b67f4073ba37637d42282e407fe746d8b9e122d0154e6a77fdb7ff40227b411e",
+              "bytes": 28308219
+            },
+            "recorded_units": 34,
+            "checked_bodies": 34,
+            "green_units": 33,
+            "source_stderr": {
+              "sha256": "9c86b69ba678b2b32006c35024b1fafbeec39f0ae9e26554cca0d977b53fd436",
+              "bytes": 710
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (33 of 34 required units lowered). Unit 4d36a1f4de134941b08f217b823841cf:0 (ldo.c) failed because returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted. Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "all_original_units_independently_checked",
+              "ordered_olangc_object_inputs",
+              "emitted_object_symbol_inventory",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          }
+        },
+        "hosted": {
+          "matched_pairs": 3,
+          "checks_per_target": 8,
+          "status": "HOSTED_MATCH",
+          "comparison": {
+            "sha256": "1e9a90b8692de48fd5f621c502ce6c4114e07a44bddd975358b33c962cf3c94e",
+            "bytes": 243069
+          }
+        }
+      },
+      "chibicc": {
+        "upstream": "https://github.com/rui314/chibicc.git",
+        "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+        "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+        "status": "RED",
+        "exit_code": 1,
+        "report": {
+          "sha256": "adf73d9285ce37fbcbf383227370c71f5c874636fef2b9adfcc94913eabfe076",
+          "bytes": 1068394
+        },
+        "command_count": 205,
+        "profile": {
+          "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+          "bytes": 4454
+        },
+        "targets": {
+          "riscv64-lp64d": {
+            "capture": {
+              "sha256": "64b0cf2df798b0484de5d06561151b8ae9434cb03f634de6590a7dfa0d0ac0f3",
+              "bytes": 1524330
+            },
+            "lowering": {
+              "sha256": "ef6f943f7223d83e52abad2635f1e8d1bcc0a7ff66a9df3c2fd758372ef8e7dc",
+              "bytes": 17107179
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "bb79edafbaf57f9c8408c55b0821b13c6d50e8b618c5593f2d85815ca122764f",
+              "bytes": 506
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "x86_64-sysv": {
+            "capture": {
+              "sha256": "0288db07bd86d793a50ff5324438c4b07c473705bcb1fb230e6bd8c18ff6211f",
+              "bytes": 4940040
+            },
+            "lowering": {
+              "sha256": "61fe0ff1586ceddbba51e41e2411ba244d5f7e58178d7b7e6e5e1218a9a5f707",
+              "bytes": 15824778
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "af46cf8d586312591c368384ebebf4216be86430d48d09fe1df951919d3aaba6",
+              "bytes": 506
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "aarch64-aapcs64": {
+            "capture": {
+              "sha256": "44e0920c2aa8c3d8ee8eb8aa8532c4f05291561dba8a08e75bbb9f916cf4b8b2",
+              "bytes": 2523055
+            },
+            "lowering": {
+              "sha256": "07106f11504547085af5960f689cccec31d72d7deb8f9d6b4c3cef6ae50d8a27",
+              "bytes": 15965892
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "3cb7ace234fe7e5fbf99002e136fe90e9d08399a27ecd36030efc8ac48264d6a",
+              "bytes": 506
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          }
+        },
+        "hosted": {
+          "cases": 450,
+          "differences": 24,
+          "differing_inputs": [
+            "test/constexpr.c",
+            "test/literal.c",
+            "test/string.c",
+            "test/unicode.c",
+            "tokenize.c",
+            "unicode.c"
+          ],
+          "status": "FAILED",
+          "comparison": {
+            "sha256": "733d0ec604ce06c761136321ffaa2e3a4bf31b735d3910962a5d4d5f22eecdb6",
+            "bytes": 1393949
+          }
+        }
+      },
+      "chibicc-signed": {
+        "upstream": "https://github.com/rui314/chibicc.git",
+        "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+        "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+        "status": "RED",
+        "exit_code": 1,
+        "report": {
+          "sha256": "f7426094b328197dbb09f8752b5ee4b92239de3a0efdce8be5be977ba3aa66ae",
+          "bytes": 1082082
+        },
+        "command_count": 205,
+        "profile": {
+          "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+          "bytes": 4454
+        },
+        "targets": {
+          "riscv64-lp64d": {
+            "capture": {
+              "sha256": "ec16aafd105ae48e97023b5461912ac0119de83bdf2865d0de405621d5328f03",
+              "bytes": 1533044
+            },
+            "lowering": {
+              "sha256": "5fbe78c2368d3a6a0714ef643d73c8b83cd427b20a196b8154990fd35c698fd0",
+              "bytes": 17113597
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "d297a7923160c452630c9a88b1a6a2cbcb5890e84ec456d076b22ef51780bf31",
+              "bytes": 513
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "x86_64-sysv": {
+            "capture": {
+              "sha256": "42a49ce92ffc7725467ac0b00d2c18a8babaabf5061e471cf91df523a2da9ecd",
+              "bytes": 4956458
+            },
+            "lowering": {
+              "sha256": "eb3052f9537e22256f0d2e0ef24f3d75d85a4a38961d76e11e3f9222fcf18a57",
+              "bytes": 15828544
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "b5b17d6d7d366d0b49429f4aff4d719d3c6d960a381fa65c9ad0bc84eb1a524f",
+              "bytes": 513
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          },
+          "aarch64-aapcs64": {
+            "capture": {
+              "sha256": "27a5a8cc13ee44e894240c4b363a6d2ba5634e0c3952c26140ed8869e44b437a",
+              "bytes": 2531379
+            },
+            "lowering": {
+              "sha256": "52b2e150d7223a44a2fe835ffe0a287902c1981cf97999786c98550d0dcf6bd7",
+              "bytes": 15972310
+            },
+            "recorded_units": 9,
+            "checked_bodies": 9,
+            "green_units": 9,
+            "source_stderr": {
+              "sha256": "213e00cbae2ee994c89a285dc8da16191a93d3484a320e339f803f50991ba17b",
+              "bytes": 513
+            },
+            "summary_before_receipt_path": "native runtime lowering incomplete (9 of 9 required units lowered). Provider admission failed because declared source dependency lacks a verified included native module-set",
+            "open_stages": [
+              "olangc_owned_source_pipeline",
+              "original_program_graph",
+              "original_provider_and_native_symbol_closure",
+              "complete_olangc_artifact",
+              "resources_and_reference_vs_owned_behavior",
+              "compiler_output_routing"
+            ]
+          }
+        },
+        "hosted": {
+          "cases": 450,
+          "differences": 0,
+          "differing_inputs": [],
+          "status": "HOSTED_MATCH",
+          "comparison": {
+            "sha256": "2f231aa4bb9a21c7911b924bcadb7803564a2cc505ea8d6707c697e13b421b09",
+            "bytes": 1424749
+          }
+        }
+      }
+    }
+  },
+  "nonlocal_control": {
+    "frame_record": {
+      "sha256": "cfabe90808f0294ffe5fa4d95f562781bf54cfbe9b19bbb56415d4e3eb52bec2",
+      "bytes": 67606
+    },
+    "validation": {
+      "sha256": "7ab27753d70e5e71ce24792da18cf4a0dcfe17e5a169e671c7b7ba85e2effa96",
+      "bytes": 524832
+    },
+    "controls": 242,
+    "frame_test": {
+      "sha256": "67c6a8a2527765f17aea21d1899be54e4eb0b8d42e8136087fb00a70dc3c0b08",
+      "bytes": 186
+    },
+    "altered_frames_rejected_per_target": 381
+  },
+  "runtime_accepted": false,
+  "provider_qualified": false,
+  "all_isa_identity_qualified": false,
+  "native_execution_qualified": false,
+  "caller_and_provider": {
+    "lanes": {
+      "riscv64-lp64d": {
+        "checked_buffer": {
+          "bytes": 344,
+          "alignment": 8,
+          "machine_bytes": 208,
+          "mask_flag_offset": 208,
+          "mask_offset": 216,
+          "mask_bytes": 128
+        },
+        "paired_slots": 26,
+        "unresolved_transfers": 5
+      },
+      "x86_64-sysv": {
+        "checked_buffer": {
+          "bytes": 200,
+          "alignment": 8,
+          "machine_bytes": 64,
+          "mask_flag_offset": 64,
+          "mask_offset": 72,
+          "mask_bytes": 128
+        },
+        "paired_slots": 9,
+        "unresolved_transfers": 4
+      },
+      "aarch64-aapcs64": {
+        "checked_buffer": {
+          "bytes": 312,
+          "alignment": 8,
+          "machine_bytes": 176,
+          "mask_flag_offset": 176,
+          "mask_offset": 184,
+          "mask_bytes": 128
+        },
+        "paired_slots": 11,
+        "unresolved_transfers": 5
+      }
+    },
+    "edge_observations": {
+      "sha256": "3fdbe8689d57b24918140117e0b45f7f96c2b87f370c8582a0b9921545b1c48d",
+      "bytes": 88873
+    },
+    "limits": "Matched typed LLVM allocations, restored frame origins, C layout probes and static instruction slots. No live handler, nonlocal transfer, closure or runtime qualification."
+  },
+  "bridge": {
+    "executables": {
+      "o-cli": "7e00c6a3b3b64df6bca501f470889806a5045c93e38ba75478bce990e47f4385",
+      "ostadix-mcp": "75cd9b3c9ec59f6d07c8fca8f618180b129f6ad1b486610d7f6589ba04923e0c"
+    },
+    "jobs": {
+      "lua": {
+        "sha256": "21daa5e5c0537be04ae7e748a7eee74f916d099f889e5db1f4f120e4e491f498",
+        "bytes": 1307
+      },
+      "chibicc": {
+        "sha256": "83a3ccdf83ce447eb0596eeeb733f3d285e396d3fe56d0cb2b85f3bdc28fac86",
+        "bytes": 1307
+      },
+      "chibicc-signed": {
+        "sha256": "eadf4669336f7c742e9e3f1b67250e4c0594e4ef6449bee98544f4a8d6112b9c",
+        "bytes": 1307
+      }
+    }
+  },
+  "handler_walk": {
+    "riscv64-lp64d": {
+      "resume_flow_sha256": "d4745302d7171adf202528d59fa4af18be566922df75a374dfb8d4d4d5982e32",
+      "rewind_sha256": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+    },
+    "x86_64-sysv": {
+      "resume_flow_sha256": "b5e2a39357f33b120fffabd458adffab8bc2a08de1f13cd7a64dd89bab709e80",
+      "rewind_sha256": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+    },
+    "aarch64-aapcs64": {
+      "resume_flow_sha256": "d383bc3919ba3a48308b0534732ae19bb26808c7b2d6979a58449ee2609a3a35",
+      "rewind_sha256": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+    }
+  },
+  "limits": "These inventories cover three declared 64-bit Linux profiles. The frontend captures for i686 and ARMv7 have their own receipts and remain incomplete. No runtime, provider or cross-ISA identity is qualified."
+}

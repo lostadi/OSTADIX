@@ -3330,6 +3330,12 @@ pub(super) fn compile_runtime(
         .with_context(|| format!("read native runtime input {}", input.display()))?;
     let document: InputSchema = serde_json::from_reader(std::io::BufReader::new(file))
         .context("decode native runtime input schema")?;
+    if output_kind == source_recipe::FRONTEND_DIAGNOSTIC
+        && (document.schema.as_deref() != Some(source_recipe::RECIPE_FORMAT)
+            || source_options.provider_plan.is_some())
+    {
+        bail!("frontend-diagnostic requires a single original source recipe");
+    }
     if output_kind == "machine-unit" || document.schema.as_deref() == Some(assembly_unit::FORMAT) {
         if output_kind != "machine-unit"
             || document.schema.as_deref() != Some(assembly_unit::FORMAT)

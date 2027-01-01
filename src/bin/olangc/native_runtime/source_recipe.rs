@@ -8,6 +8,7 @@ use super::*;
 use std::path::Component;
 
 pub(super) const RECIPE_FORMAT: &str = "ocore-runtime-recipe-v1";
+pub(super) const FRONTEND_DIAGNOSTIC: &str = "frontend-diagnostic";
 const RECEIPT_SCHEMA: &str = "ocore-native-source-recipe-v1";
 const CAPTURE_WORKER: &str = include_str!("../../../../scripts/ocore_runtime_capture.py");
 const PRODUCER_REGISTRY: &str = include_str!("../../../../scripts/ocore_producer_registry.json");
@@ -419,6 +420,86 @@ fn materialized_source_origin_kind(source: &Value) -> Option<&str> {
     }
 }
 
+// A failed build can have gigabytes of repeated command lines and diagnostics.
+// Read the summary and its byte identity in one pass. Admission below still
+// checks the full pinned report and independently replays the capture journal.
+#[derive(serde::Deserialize)]
+struct CaptureSummary {
+    #[serde(default)]
+    capture_complete: bool,
+    #[serde(default)]
+    source: Value,
+    #[serde(default)]
+    units: Vec<CapturedUnit>,
+}
+
+#[derive(serde::Deserialize)]
+struct CapturedUnit {
+    ir: Option<FrontendProfile>,
+}
+
+#[derive(serde::Deserialize)]
+struct FrontendProfile {
+    target_triple: Option<String>,
+    data_layout: Option<String>,
+}
+
+fn read_capture_summary(report: &Path, record: &mut Value) -> Result<CaptureSummary> {
+    use std::io::{BufReader, Read};
+
+    struct ReportReader {
+        file: fs::File,
+        hash: Sha256,
+        bytes: u64,
+    }
+    impl Read for ReportReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.file.read(buf)?;
+            self.hash.update(&buf[..n]);
+            self.bytes += n as u64;
+            Ok(n)
+        }
+    }
+    let mut reader = ReportReader {
+        file: fs::File::open(report)?,
+        hash: Sha256::new(),
+        bytes: 0,
+    };
+    let summary = serde_json::from_reader(BufReader::new(&mut reader));
+    // A malformed report is still evidence. Include any unread tail before
+    // recording its identity, even when the parser stopped at the first byte.
+    if summary.is_err() {
+        std::io::copy(&mut reader, &mut std::io::sink())?;
+    }
+    *record =
+        json!({"path":report,"sha256":hex::encode(reader.hash.finalize()),"bytes":reader.bytes});
+    summary.with_context(|| format!("read capture summary {}", report.display()))
+}
+
+fn frontend_summary(units: &[CapturedUnit], target: &str) -> Value {
+    let mut profiles = BTreeMap::new();
+    let mut missing = 0usize;
+    for unit in units {
+        let profile = unit
+            .ir
+            .as_ref()
+            .and_then(|ir| ir.target_triple.as_deref().zip(ir.data_layout.as_deref()));
+        match profile {
+            Some((triple, layout)) if !triple.is_empty() && !layout.is_empty() => {
+                *profiles.entry((triple, layout)).or_insert(0usize) += 1;
+            }
+            _ => missing += 1,
+        }
+    }
+    let consistent =
+        missing == 0 && profiles.len() == 1 && profiles.keys().all(|(triple, _)| *triple == target);
+    let observations = profiles.into_iter().map(|((triple, layout), count)| {
+        json!({"target_triple":triple, "data_layout":layout, "units":count})
+    }).collect::<Vec<_>>();
+    json!({"profiles":observations, "captured_units":units.len(), "missing_profiles":missing,
+        "matches_requested_target":consistent})
+}
+
 // Keep source bytes, output contract, both option sets, and compiler identity
 // explicit at the shared native-runtime orchestration boundary.
 #[allow(clippy::too_many_arguments)]
@@ -436,9 +517,33 @@ pub(super) fn compile_impl(
 ) -> Result<Option<StagedComponent>> {
     // Reject configuration/path mistakes before creating any output or running
     // the user-selected original build. Pins remain the capture worker's check.
-    architecture(target)?;
-    if !matches!(output_kind, "ir" | "obj") {
-        bail!("native runtime output must be ir or obj");
+    let frontend_only = output_kind == FRONTEND_DIAGNOSTIC;
+    if frontend_only {
+        if stage_only
+            || options.provider_plan.is_some()
+            || import_options.llvm_library.is_some()
+            || import_options.llvm_sha256.is_some()
+            || import_options.tls_profile.is_some()
+            || import_options.atomic_profile.is_some()
+            || import_options.wide_volatile_profile.is_some()
+            || import_options.linux_syscall_profile.is_some()
+            || !import_options.dependencies.is_empty()
+        {
+            bail!("frontend-diagnostic does not accept provider plans, dependencies or import options");
+        }
+        if target.split('-').any(|s| {
+            s.is_empty()
+                || !s
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.'))
+        }) {
+            bail!("frontend-diagnostic requires the exact emitted LLVM target string");
+        }
+    } else {
+        architecture(target)?;
+        if !matches!(output_kind, "ir" | "obj") {
+            bail!("native runtime output must be ir or obj");
+        }
     }
     if import_options.llvm_library.is_some() != import_options.llvm_sha256.is_some() {
         bail!("explicit LLVM parser library and SHA-256 must be supplied together");
@@ -489,6 +594,12 @@ pub(super) fn compile_impl(
         "dependency_closure_complete":false,"artifact_complete":false,"link_performed":false,
         "native_execution_qualified":false,"runtime_complete":false,
         "scope":"original source build capture followed by independently verified O-core unit lowering; reference build products do not qualify owned native runtime execution"});
+    if frontend_only {
+        receipt["schema"] = json!("ocore-source-frontend-diagnostic-v1");
+        receipt["scope"] = json!("Original build and capture evidence only. The original build may link reference products. link_performed applies only to owned output. No O-core import, backend registration, runtime qualification or owned artifact.");
+        receipt["lowered_directory"] = Value::Null;
+        receipt["frontend"] = Value::Null;
+    }
     let source_recipe: Value = serde_json::from_slice(recipe_bytes)?;
     if let Some(kind) = materialized_source_origin_kind(&source_recipe["source"]) {
         receipt["source_input_root"] = json!(source);
@@ -531,13 +642,15 @@ pub(super) fn compile_impl(
         let status = invocation.execute_local(&log_file, &mut receipt["capture_process"])?;
         let report = capture.join("report.json");
         if report.is_file() {
-            receipt["capture_report"] = artifact_record(&report)?;
-            let captured: Value = serde_json::from_slice(&fs::read(&report)?)?;
-            receipt["worker_capture_complete"] = json!(captured["capture_complete"] == true);
-            if materialized_source_origin_kind(&captured["source"]).is_some() {
-                receipt["source"] = captured["source"]["path"].clone();
-                receipt["source_input_root"] = captured["source"]["input_root"].clone();
-                receipt["source_origin"] = captured["source"].clone();
+            let captured = read_capture_summary(&report, &mut receipt["capture_report"])?;
+            receipt["worker_capture_complete"] = json!(captured.capture_complete);
+            if frontend_only {
+                receipt["frontend"] = frontend_summary(&captured.units, target);
+            }
+            if materialized_source_origin_kind(&captured.source).is_some() {
+                receipt["source"] = captured.source["path"].clone();
+                receipt["source_input_root"] = captured.source["input_root"].clone();
+                receipt["source_origin"] = captured.source;
             }
         }
         immutable_driver(&recipe, recipe_bytes, &worker, &helper, &registry)?;
@@ -560,6 +673,26 @@ pub(super) fn compile_impl(
         // Even a valid JSON replacement must not silently rebind this receipt.
         let report_bytes = checked_evidence(&receipt["capture_report"])
             .context("captured source-build report changed before native lowering")?;
+        if frontend_only {
+            receipt["stage"] = json!("capture_verification");
+            write_receipt(&output, &receipt)?;
+            let captured: Value = serde_json::from_slice(&report_bytes)?;
+            capture_admission(&captured)?;
+            if receipt["frontend"]["matches_requested_target"] != true {
+                bail!("captured LLVM units must all match the exact requested triple and one data layout");
+            }
+            reverify_capture_with_python(&report, &report_bytes, &output, &invocation.program)?;
+            immutable_driver(&recipe, recipe_bytes, &worker, &helper, &registry)?;
+            if artifact_record(&report)? != receipt["capture_report"] {
+                bail!("capture report changed during verification");
+            }
+            receipt["capture_verification"] =
+                artifact_record(&output.join("capture-reverification.json"))?;
+            receipt["capture_complete"] = json!(true);
+            receipt["stage"] = json!("capture_verified");
+            receipt["success"] = json!(true);
+            return Ok(());
+        }
         receipt["stage"] = json!("lowering");
         write_receipt(&output, &receipt)?;
         let lowering = lower_held_capture_with_compiler(
@@ -630,8 +763,22 @@ pub(super) fn compile_impl(
         receipt["error"] = json!(format!("{error:#}"));
     }
     write_receipt(&output, &receipt)?;
-    result?;
-    if !stage_only {
+    if frontend_only {
+        result.with_context(|| {
+            format!(
+                "frontend diagnostic failed. See {}",
+                output.join("source-recipe.json").display()
+            )
+        })?;
+    } else {
+        result?;
+    }
+    if frontend_only {
+        eprintln!(
+            "olangc: frontend capture verified without lowering. Receipt {}",
+            output.join("source-recipe.json").display()
+        );
+    } else if !stage_only {
         eprintln!(
             "olangc: original-source recipe completed verified unit lowering; receipt {}",
             output.join("source-recipe.json").display()
@@ -695,6 +842,48 @@ pub(super) fn stage_for_group(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_summary_binds_every_byte_including_malformed_reports() {
+        let directory = tempfile::tempdir().unwrap();
+        let report = directory.path().join("report.json");
+        for (prefix, valid) in [("{}", true), ("!", false), ("{} trailing", false)] {
+            let raw = format!("{prefix}{}", " ".repeat(128 * 1024));
+            fs::write(&report, raw).unwrap();
+            let mut record = Value::Null;
+            assert_eq!(read_capture_summary(&report, &mut record).is_ok(), valid);
+            assert_eq!(record, artifact_record(&report).unwrap());
+        }
+    }
+
+    #[test]
+    fn frontend_profiles_require_all_units_and_one_exact_layout() {
+        let target = "i686-unknown-linux-musl";
+        let good = json!({"ir":{"target_triple": target, "data_layout":"e-p:32:32"}});
+        let other = json!({"ir":{"target_triple": target, "data_layout":"e-p:64:64"}});
+        let profile = |units: Value| {
+            let captured: CaptureSummary = serde_json::from_value(json!({"units":units})).unwrap();
+            frontend_summary(&captured.units, target)
+        };
+        let pair = profile(json!([good, good]));
+        assert_eq!(pair["matches_requested_target"], true);
+        assert_eq!(pair["profiles"][0]["units"], 2);
+        let mixed = profile(json!([good, other]));
+        assert_eq!(mixed["matches_requested_target"], false);
+        assert_eq!(mixed["profiles"].as_array().unwrap().len(), 2);
+        assert_eq!(profile(json!([]))["matches_requested_target"], false);
+        for bad in [
+            json!({}),
+            json!({"ir":null}),
+            json!({"ir":{"target_triple":target}}),
+            json!({"ir":{"data_layout":"e"}}),
+            json!({"ir":{"data_layout":"","target_triple":target}}),
+        ] {
+            let missing = profile(json!([good, bad]));
+            assert_eq!(missing["matches_requested_target"], false);
+            assert_eq!(missing["missing_profiles"], 1);
+        }
+    }
 
     #[test]
     fn materialized_origin_receipt_tags_are_explicit_and_typed() {

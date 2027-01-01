@@ -317,16 +317,20 @@ struct Cli {
     #[arg(long, conflicts_with_all = ["target", "materialize_only", "browser_bundle", "runtime_bundle"])]
     native_runtime: bool,
 
-    /// ISA of the captured frontend units; frontend IR is not blindly retargeted.
+    /// ISA of the captured frontend units. For frontend-diagnostic supply the
+    /// exact target string emitted in the LLVM IR.
     #[arg(long, requires = "native_runtime")]
     native_isa: Option<String>,
 
-    /// Output kind (default ir). machine-unit reconstructs one pinned assembly input
+    /// Output kind (default ir). frontend-diagnostic runs a trusted
+    /// original build, including any configured link commands, and verifies
+    /// capture. No O-core lowering, owned linking or backend registration.
+    /// machine-unit reconstructs one pinned assembly input
     /// for structural verification. A GNU RV64 recipe can also compare a pinned
     /// restore or save object. Pending transfers remain unresolved.
     /// transfer-objects builds paired register transfer leaves
     /// from a pinned assembly recipe. It cannot admit a runtime or execute code.
-    #[arg(long, requires = "native_runtime", value_parser = ["ir", "obj", "mixed-diagnostic", "transfer-objects", "machine-unit"])]
+    #[arg(long, requires = "native_runtime", value_parser = ["ir", "obj", "mixed-diagnostic", "transfer-objects", "machine-unit", "frontend-diagnostic"])]
     native_runtime_output: Option<String>,
 
     /// Include a self-contained verified native module-set for a declared
@@ -335,8 +339,8 @@ struct Cli {
     native_runtime_dependency: Vec<PathBuf>,
 
     /// Clean pinned checkout, or the held selection directory for machine-unit.
-    /// Original-source recipe outputs own
-    /// separate build, capture and lowered subdirectories under -o NEWDIR.
+    /// Original-source recipes create build and capture under -o NEWDIR.
+    /// Only lowering modes also create a lowered directory.
     #[arg(long, requires = "native_runtime")]
     native_runtime_source: Option<PathBuf>,
 
