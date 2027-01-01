@@ -1167,6 +1167,7 @@ mod tests {
             selected,
             admitted_capture: Some(admitted),
             modules: vec![("action-1:0".into(), b"authored MIR DATA".to_vec())],
+            pending_control: BTreeMap::new(),
             original_inputs: BTreeMap::from([(
                 "action-1:0".into(),
                 (capture["units"][0]["ir"].clone(), b"original LLVM".to_vec()),
@@ -1177,6 +1178,62 @@ mod tests {
             coverage_path: PathBuf::from("/capture/coverage.json"),
         }
     }
+    fn pending_fixture() -> StagedComponent {
+        let mut stage = order_stage_fixture();
+        let (id, bytes) = stage.modules.pop().unwrap();
+        stage.pending_control.insert(id, bytes);
+        stage.unit_lowering_complete = false;
+        stage
+    }
+
+    #[test]
+    fn pending_control_bytes_are_inventory_only() {
+        order_stage_fixture().check_inventory_inputs().unwrap();
+        let mut stage = pending_fixture();
+        stage.check_inventory_inputs().unwrap();
+        assert!(stage.admitted_order_capture().is_err());
+        assert!(stage.modules.is_empty());
+        // A completion flag alone cannot move a held unit to the artifact path.
+        stage.unit_lowering_complete = true;
+        assert!(stage.check_inventory_inputs().is_err());
+        assert!(stage.admitted_order_capture().is_err());
+    }
+
+    #[test]
+    fn independent_inventory_requires_complete_bound_inputs() {
+        for change in [
+            "owner",
+            "capture",
+            "selected",
+            "duplicate",
+            "missing",
+            "bytes",
+            "pin",
+            "extra",
+            "status",
+        ] {
+            let mut stage = pending_fixture();
+            match change {
+                "owner" => stage.admitted_capture = None,
+                "capture" => stage.capture["name"] = json!("changed"),
+                "selected" => stage.selected.clear(),
+                "duplicate" => stage.modules.push(("action-1:0".into(), vec![])),
+                "missing" => stage.original_inputs.clear(),
+                "bytes" => stage.original_inputs.get_mut("action-1:0").unwrap().1[0] ^= 1,
+                "pin" => {
+                    stage.original_inputs.get_mut("action-1:0").unwrap().0["path"] =
+                        json!("/changed")
+                }
+                "extra" => {
+                    stage.pending_control.insert("extra".into(), vec![]);
+                }
+                "status" => stage.source_capture_complete = false,
+                _ => unreachable!(),
+            }
+            assert!(stage.check_inventory_inputs().is_err(), "{change}");
+        }
+    }
+
     #[test]
     fn admitted_order_view_borrows_exact_capture_and_required_floor() {
         let stage = order_stage_fixture();

@@ -73,6 +73,34 @@ translation units again from the original inputs. It retains late failures,
 including the cross-module control effects and jump-provider obligations
 of `ldo.c`. That unit remains RED even when object emission succeeds.
 
+### Check every Lua unit before provider resolution
+
+Use the trusted Lua report from `o runtime-check` with its original input
+files, SDKs, tools and source checkout still in place. Build `olangc` and
+`ocorec` together and keep them in the same directory. The check needs
+Python 3, Cargo and rustc on PATH. Choose a new output directory outside
+the upstream checkout.
+
+```sh
+python3 -BI tools/ocore-runtime/lua/test_provider_stage.py \
+  --report "$RUN/lua/report.json" --olangc "$BIN/olangc" \
+  --output "$RUN/lua-provider"
+```
+
+Read `lua-provider/validation.json`. The expected result is
+`RETURNS_TWICE_BLOCKED`. A successful check means the three fresh builds
+each inventoried all 34 source units, kept `ldo.c` out of symbol resolution
+and withheld the artifact. The three runs with missing source inventories
+must stop before lowering.
+
+In each component's `source_inventories`, use `id` to find the source unit
+and `ordinal` to locate the corresponding `inventory-000000` directory.
+This directory order has no link semantics. The independent reader can
+inspect a verified module marked `pending_control` while the compiler
+checks the remaining units. Read `source_inventory_failures` for individual
+errors. Completing those inspections leaves the jump providers, saved
+frame lifetime and runtime execution unqualified.
+
 ### Inspect calls that cross the affected module
 
 `olangc` records a `nonlocal_control_inventory` in `lowered/coverage.json`

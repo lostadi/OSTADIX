@@ -39,7 +39,10 @@ impl SourceComponent {
         compound_dependencies: &provider_membership::CompoundBindings,
         stage: &StagedComponent,
     ) -> Result<Self> {
-        if !stage.source_capture_complete || !stage.unit_lowering_complete {
+        if !stage.source_capture_complete
+            || !stage.unit_lowering_complete
+            || !stage.pending_control.is_empty()
+        {
             bail!("cannot publish an incomplete staged source component");
         }
         if stage.modules.len() != stage.selected.len() {

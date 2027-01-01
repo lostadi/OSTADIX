@@ -3366,6 +3366,9 @@ pub(super) struct StagedComponent {
     // Retain the actual admission owner, not just its serializable receipt.
     admitted_capture: Option<source_action::AdmittedCapture>,
     pub(super) modules: Vec<(String, Vec<u8>)>,
+    // A verified import can still lack a compatible nonlocal control
+    // provider. Keep those bytes outside all artifact and order inputs.
+    pending_control: BTreeMap<String, Vec<u8>>,
     pub(super) original_inputs: BTreeMap<String, (Value, Vec<u8>)>,
     pub(super) source_capture_complete: bool,
     pub(super) unit_lowering_complete: bool,
@@ -3378,10 +3381,61 @@ pub(super) struct StagedComponent {
 }
 
 impl StagedComponent {
+    /// Independent inventory can examine an otherwise complete IR stage
+    /// before jump-provider resolution. This never yields a live order view.
+    fn check_inventory_inputs(&self) -> Result<()> {
+        if !self.source_capture_complete
+            || self.unit_lowering_complete != self.pending_control.is_empty()
+        {
+            bail!("original source component staging is incomplete");
+        }
+        self.admitted_capture
+            .as_ref()
+            .context("independent inventory lacks an admitted capture")?
+            .checked_view(&self.capture_path, &self.capture_bytes, &self.selected)?;
+        let ids: BTreeSet<_> = self
+            .modules
+            .iter()
+            .map(|(id, _)| id)
+            .chain(self.pending_control.keys())
+            .cloned()
+            .collect();
+        if ids.is_empty()
+            || ids != self.selected
+            || ids.len() != self.modules.len() + self.pending_control.len()
+            || self.original_inputs.keys().ne(ids.iter())
+            || serde_json::from_slice::<Value>(&self.capture_bytes)? != self.capture
+        {
+            bail!("independent inventory requires exactly the selected original units");
+        }
+        // Recheck held input identities, never load a replacement from
+        // a receipt path between staging and independent inventory.
+        let mut remaining = ids;
+        for unit in array(&self.capture, "units")? {
+            let id = string(unit, "id")?;
+            if !self.selected.contains(id) {
+                continue;
+            }
+            let (pin, original) = &self.original_inputs[id];
+            if !remaining.remove(id)
+                || *pin != unit["ir"]
+                || pin["sha256"] != digest(original)
+                || pin["bytes"].as_u64() != Some(original.len() as u64)
+            {
+                bail!("changed captured input for independent inventory of {id}");
+            }
+        }
+        if !remaining.is_empty() {
+            bail!("missing captured units for independent inventory");
+        }
+        Ok(())
+    }
+
     fn admitted_order_capture(&self) -> Result<source_action::AdmittedCaptureView<'_>> {
         let module_ids: BTreeSet<_> = self.modules.iter().map(|(id, _)| id.clone()).collect();
         if !self.source_capture_complete
             || !self.unit_lowering_complete
+            || !self.pending_control.is_empty()
             || self.modules.len() != self.selected.len()
             || module_ids != self.selected
             || self
@@ -3764,6 +3818,7 @@ fn lower_held_capture_with_compiler(
         Vec::new()
     };
     let mut observed_nonlocal = false;
+    let mut pending_control = BTreeMap::new();
     let mut consumed_original_inputs = BTreeMap::new();
     for (index, unit) in units.iter().enumerate() {
         let id = unit
@@ -3998,14 +4053,26 @@ fn lower_held_capture_with_compiler(
                     record["nonlocal_buffer_candidates"] = Value::Array(candidates);
                 }
             }
-            collected_symbols.extend(symbols(
-                &artifact::module_identity(string(&capture, "name")?, id),
-                &module,
-            )?);
             if digest(&fs::read(&imported)?) != digest(&imported_bytes) {
                 bail!("imported module changed during lowering");
             }
             metadata_diagnostics_postguard(&record["metadata_diagnostics"])?;
+            if stage_only && output_kind == "ir" && module.has_nonlocal_control_effects() {
+                // The same verified input must also pass every ordinary
+                // symbol check. Do not insert it in the admitted symbol list.
+                verified_symbol_contracts(
+                    &artifact::module_identity(string(&capture, "name")?, id),
+                    &module,
+                )?;
+                consumed_original_inputs.insert(id.to_owned(), (unit["ir"].clone(), input_bytes));
+                pending_control.insert(id.to_owned(), imported_bytes);
+                record["pending_control_verification"] = json!(true);
+                bail!("returns_twice requires verified cross-module control effects and original jump-provider compatibility before symbol closure");
+            }
+            collected_symbols.extend(symbols(
+                &artifact::module_identity(string(&capture, "name")?, id),
+                &module,
+            )?);
             if stage_only {
                 consumed_original_inputs.insert(id.to_owned(), (unit["ir"].clone(), input_bytes));
             }
@@ -4348,13 +4415,21 @@ fn lower_held_capture_with_compiler(
             receipt_path.display()
         );
     }
+    // A compiler substitution invalidates both ordinary and control inputs.
+    if !compiler_stable {
+        pending_control.clear();
+    }
     let mut original_inputs = BTreeMap::new();
     if stage_only {
-        for (id, _) in &imported_modules {
+        for id in imported_modules
+            .iter()
+            .map(|(id, _)| id)
+            .chain(pending_control.keys())
+        {
             let original = consumed_original_inputs
-                .get(id)
+                .remove(id)
                 .context("staged module lost its exact consumed original LLVM bytes")?;
-            original_inputs.insert(id.clone(), original.clone());
+            original_inputs.insert(id.clone(), original);
         }
     }
     Ok(StagedComponent {
@@ -4364,9 +4439,10 @@ fn lower_held_capture_with_compiler(
         selected,
         admitted_capture,
         modules: imported_modules,
+        pending_control,
         original_inputs,
         source_capture_complete,
-        unit_lowering_complete: preflight_ok && unit_complete,
+        unit_lowering_complete: preflight_ok && unit_complete && compiler_stable,
         compiler_sha256: compiler_digest,
         coverage_path: receipt_path,
     })

@@ -1,0 +1,343 @@
+{
+  "schema": "ostadix.original-lua-provider-stage-validation/v1",
+  "date": "2027-01-01",
+  "status": "RETURNS_TWICE_BLOCKED",
+  "acceptance": "RED",
+  "scope": "Provider-plan IR staging rebuilt all original Lua sources and independently read the verified modules. The compiler refused publication before provider finalization. This test did not execute Lua or link an O-core runtime.",
+  "source_tree": "a77fa361fa2ba042637b8584d3602a538633fda5",
+  "source_tree_scope": "Compiler, capture and reader inputs. The standalone test was added separately and is pinned below.",
+  "source_changes": {
+    "tools/ocore-runtime/lua/test_provider_stage.py": "d854a16d0e42ed4597e8604b93cddab8df1e13951c03b61d5805219f671b397d"
+  },
+  "lua_revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+  "upstream": "https://github.com/lua/lua.git",
+  "profile_sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+  "recipe_sha256": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+  "ldo_c_sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+  "original_sources_sha256": "ed2de6e6bf3f79d0e173bf488ff978c68da498f0501fab03b1c246ce11e95d64",
+  "digest_rule": "Source set and per-target LLVM digests use sorted compact JSON objects mapping each C basename to its lowercase SHA-256 digest.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tool_versions": [
+    "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "git version 2.53.0",
+    "GNU Make 4.4.1",
+    "Python 3.14.4",
+    "Clang/LLVM 22.1.6"
+  ],
+  "tools_sha256": {
+    "olangc": "bdbbac1f0b07bd2f3ea93419fe8704eb8d74725e475946cd75dabe796df1a866",
+    "ocorec": "b66c1e98e2bdc475bea93a0bbb62675af89c47a1698eb7bae9941703cd1faf0f",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+    "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+    "inventory_helper": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec",
+    "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+    "python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "make": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+    "git": "d568b97d259381d6dc350a67339e62f1043b8136a08783e1a956e0b80907aac7"
+  },
+  "reproduction": [
+    "Follow tools/ocore-runtime/lua/README.md to prepare the clean checkout, Noble cross sysroot and pinned archive toolchain. The v1 plan also pins rustc and cargo from PATH.",
+    "cargo +1.97.1 build --offline --locked --bin ocorec --bin olangc",
+    "o runtime-check tools/ocore-runtime/acceptance/lua.profile.json --source-checkout \"$RUN/lua\" --tools \"$RUN/tools.json\" --output \"$RUN/acceptance\"",
+    "python3 -BIu tools/ocore-runtime/lua/test_provider_stage.py --report \"$RUN/acceptance/report.json\" --olangc \"$BIN/olangc\" --output \"$RUN/provider-stage\""
+  ],
+  "reports_sha256": {
+    "runtime_check": "babcea353bada0503ca60ded8aa5faf731232e6f77f7e88eca987e0681ccfaf7",
+    "runtime_job": "d80dc4dc8743d4f05627db4737dfa34ae2caa07108d2382bb005efa364d09d5e",
+    "toolchain": "4f7000b4ff9db50318ecb1aa679bc89fce589b1feb274855af0d139f8b8f1306",
+    "reference_controls": "4334e7ec7e06a5e1ff90d52a33afe415f3d06f45a75329316a9f524fe5796137",
+    "provider_stage_validation": "fe97063593ce8b8e44914673878c8136c0626500ba4e0b6e57ed4b6ecb6f0522"
+  },
+  "implemented_isa_ids": [
+    "aarch64",
+    "rv64gc",
+    "x86_64"
+  ],
+  "required_isa_ids": [
+    "aarch64",
+    "armv7",
+    "i686",
+    "rv64gc",
+    "x86_64"
+  ],
+  "provider_plan": {
+    "schema": "ocore-native-provider-plan-v1",
+    "requested_output_kind": "ir",
+    "components": 1,
+    "declared_dependencies": [
+      "libc-and-libm",
+      "libdl-and-dynamic-loader",
+      "compiler-helpers",
+      "Linux-platform-services"
+    ],
+    "bound_dependencies": []
+  },
+  "checks": {
+    "runtime_check_exit": 1,
+    "expected_blocker_test_exit": 0,
+    "verified_ir_units": 102,
+    "independent_inventories": 102,
+    "pending_units": 3,
+    "original_inventory_omissions_rejected": 3,
+    "retained_control_mutations_rejected": 230,
+    "published_groups": 0,
+    "additional_offline_row_mutations_rejected": 816,
+    "additional_offline_symbol_mutations_rejected": 24,
+    "offline_symbol_mutations": "Separately checked that each target rejected three false completion claims, empty ordinary definitions, and the pending ID inserted in a definition, declaration, resolved reference or nested export candidate.",
+    "offline_mutations": "Separately ran inventory_order against each real inventory row with a missing, incremented, floating-point or boolean ordinal, a missing, inverted or integer pending_control, and a different unit ID."
+  },
+  "targets": {
+    "riscv64-lp64d": {
+      "target": "riscv64-unknown-none",
+      "frontend": {
+        "triple": "riscv64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": "lp64d",
+        "tls_profile": null,
+        "atomic_profile": null
+      },
+      "captured_llvm_by_source_sha256": "bc4d52d816fdcc165339fcc4e15633cb5cd6b1dd59ac15154f8b304fe4436af6",
+      "reference": {
+        "verified_original_bodies": 34,
+        "late_failures": 1,
+        "capture_sha256": "fd059b97113f165c6ffac0041ac04d193962b54168ae8fd0e73cdce46e810476",
+        "lowering_sha256": "acb79fabc04ae83de255a24b7eb1706c4f7aff6a86576d85887a8923be82a9eb"
+      },
+      "group": {
+        "compiler_exit": 1,
+        "capture_complete": true,
+        "source_inventory_complete": true,
+        "source_group_complete": false,
+        "inventories": 34,
+        "published": false,
+        "sha256": {
+          "command": "f225beea1ed2099d1493649a06126bb3c8eee1761b7fe07ee337f2463d30ca20",
+          "plan": "90da351e47b70b07797393193cec276fbf323652e474d94b9e180fa2df1f9130",
+          "provider_group": "944c641b0862e9c2d40f62aac9200c964ba581b2af0c9c5a07a2889f3c94a78b",
+          "source_recipe": "ec9a1dc6d762da24acea465a535c462094b0b508cbb59916795a9a9ab93142d4",
+          "capture": "8aac32ca10dab7b143dc26e5894c8f3baa0741ef9acedc9c76c2e1a85a0b6a7e",
+          "coverage": "cc06adf31cef8de88488cfe0ec6e1074b0e80a86d773e0da22d5022e767888b7"
+        },
+        "verified": 34,
+        "lowered": 33,
+        "inventory_fields_checked": 34,
+        "rejected_row_mutations": 272,
+        "ordinary_symbol_source_inventory_complete": false,
+        "ordinary_symbol_inventory_complete": false,
+        "ordinary_symbol_closure_complete": false,
+        "blocker": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "pending": {
+          "source": "ldo.c",
+          "id": "62aa427c05c44068a611477e49232d6d:0",
+          "ordinal": 33,
+          "pending_control": true,
+          "lowered": false,
+          "in_symbol_inventory": false,
+          "sha256": {
+            "llvm": "ea6833a0bdedefe1b4329c554deadb84ca21f2b913ac3246d8ed2b05d0c1a189",
+            "native_ir": "e3b28e7c4549441918c0ad0776819ff8be686c84ee32fde83ab119e4dac0b731",
+            "verification": "452e68603ce1e6c5c52d15d7ddfa68462e3bcf6d63797e61352d4dd618842071",
+            "independent_inventory": "9183bc172a274ce654bfd494c77ca958567ce02251e20a0bb82df9fc99692b98"
+          }
+        }
+      },
+      "omission": {
+        "compiler_exit": 1,
+        "capture_complete": false,
+        "source_inventory_complete": false,
+        "source_group_complete": false,
+        "inventories": 0,
+        "published": false,
+        "sha256": {
+          "command": "6a77bf2ad856748acd38f62b83113955f5eddc09e6a60faece86c1babe5965bf",
+          "plan": "938172cb81bdee5da82489660e3f25b9034b6a249a271851526ef6717a9188e1",
+          "provider_group": "08f4a95daa87ce3abacdb11576a1b6aa21c469c863d2e5a0506f6badba4f5bf9",
+          "source_recipe": "12407f6372a43aa1527adb40f63b367bc0eddfdd5fce577723a8517175a76777",
+          "capture": "0e3728e5a5802074a457501bb0efccd689167ef20c5147efe59d641db5330516"
+        },
+        "missing_input": "absent-inventory.json",
+        "failure": "full build-generated source-unit inventory is required and unavailable",
+        "unclassified_units": 23
+      }
+    },
+    "x86_64-sysv": {
+      "target": "x86_64-unknown-none",
+      "frontend": {
+        "triple": "x86_64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": null,
+        "tls_profile": null,
+        "atomic_profile": null
+      },
+      "captured_llvm_by_source_sha256": "3a02110c06e729d189ffe024a7831020d1ca65ce620c19b2e38dcca2461303e6",
+      "reference": {
+        "verified_original_bodies": 34,
+        "late_failures": 1,
+        "capture_sha256": "aec959f9f57c81291a029b06bb2b6b3faa712bdadac84f34ea985724fb97d1ec",
+        "lowering_sha256": "193daef436c5fb8424780fcea42e8a95c68a53875a3410b193ced9433bab55cc"
+      },
+      "group": {
+        "compiler_exit": 1,
+        "capture_complete": true,
+        "source_inventory_complete": true,
+        "source_group_complete": false,
+        "inventories": 34,
+        "published": false,
+        "sha256": {
+          "command": "f0c563624f007aa0498932fb4b9aeab4d0f3964596cf9a6c8f5692f0789c322f",
+          "plan": "90da351e47b70b07797393193cec276fbf323652e474d94b9e180fa2df1f9130",
+          "provider_group": "10eda079ad8cd0b5318d9057f1b3cf115f20d4e9da2ffcf2bb7954c9b3cecce1",
+          "source_recipe": "9ba9e119bd15ed1009a8d6a53caec8b78dd45c1aacad3c6942cd1a7f70f54154",
+          "capture": "e9601247a5fd8bfb31fc7376053625bf994b9e9f14fbc7c222b1a6e75c1dc09b",
+          "coverage": "addbeb26d4769361e4b151720a4d112db2f338cf03bbbcd299b3bff1190a882c"
+        },
+        "verified": 34,
+        "lowered": 33,
+        "inventory_fields_checked": 34,
+        "rejected_row_mutations": 272,
+        "ordinary_symbol_source_inventory_complete": false,
+        "ordinary_symbol_inventory_complete": false,
+        "ordinary_symbol_closure_complete": false,
+        "blocker": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "pending": {
+          "source": "ldo.c",
+          "id": "788281b70146449193e134dcb5b66704:0",
+          "ordinal": 33,
+          "pending_control": true,
+          "lowered": false,
+          "in_symbol_inventory": false,
+          "sha256": {
+            "llvm": "c70591b44f968b755c50616ca45f63e027aa2f493f1112b9c6b5afc169cd24aa",
+            "native_ir": "00b0893195d03ebaf07ebfe4da5212d74c5189a34453a901db4e0b59ae122bd9",
+            "verification": "15667da33f47ca308d13c93bf5bddf7f01524aaa8cfb0b940856a8328b5b9c7a",
+            "independent_inventory": "eeb4ad9bddc520a64e7a6784f55562e477ea3ecccf2081c61c1475b52327577b"
+          }
+        }
+      },
+      "omission": {
+        "compiler_exit": 1,
+        "capture_complete": false,
+        "source_inventory_complete": false,
+        "source_group_complete": false,
+        "inventories": 0,
+        "published": false,
+        "sha256": {
+          "command": "9ffbe8d4f145292e36ff45f52557ff151765f73f89e5298cf8ef450ae1b1614b",
+          "plan": "938172cb81bdee5da82489660e3f25b9034b6a249a271851526ef6717a9188e1",
+          "provider_group": "27ab4d02430dbf810e2914d1b4fbd7e701ce6e6fa59ebc79da63343261aaff7c",
+          "source_recipe": "d63e40e6b3b4cb8dd68ed7cedb0ff4aa886beb87256a993b748500b608bc2a37",
+          "capture": "4ed8f87a0a9aed090a7eb1b101dd0fdff897d9ea95a2962e6565a4c6f169156b"
+        },
+        "missing_input": "absent-inventory.json",
+        "failure": "full build-generated source-unit inventory is required and unavailable",
+        "unclassified_units": 23
+      }
+    },
+    "aarch64-aapcs64": {
+      "target": "aarch64-unknown-none",
+      "frontend": {
+        "triple": "aarch64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": null,
+        "tls_profile": null,
+        "atomic_profile": null
+      },
+      "captured_llvm_by_source_sha256": "adbeed6efcc377f75387e3c94dd49583743955e43364849700ca98c44bb039bc",
+      "reference": {
+        "verified_original_bodies": 34,
+        "late_failures": 1,
+        "capture_sha256": "46e51ef0e5c6017522280a9754268f71a197a9c3fa923ebe1db60e4930e6450e",
+        "lowering_sha256": "0af05c6b3f850a8e0c65a60a04f9260f9e84ea8f253e994096b44465628ca98c"
+      },
+      "group": {
+        "compiler_exit": 1,
+        "capture_complete": true,
+        "source_inventory_complete": true,
+        "source_group_complete": false,
+        "inventories": 34,
+        "published": false,
+        "sha256": {
+          "command": "6efed17d39a6701a5ea14838a1d607a808fc7bc6cae5449153eb4a62375406e8",
+          "plan": "90da351e47b70b07797393193cec276fbf323652e474d94b9e180fa2df1f9130",
+          "provider_group": "1426d75c65dabe4577c17bb3245e2784fa316124b2cbf649e21c93377b013529",
+          "source_recipe": "25751ee3ce36d3cc052f4ba3dccd986a7c444445329136f02b237f8013d4839c",
+          "capture": "869296e18cdccd38089b73b9a84884a89e57a6b34fa3e992419aefe4c78d338d",
+          "coverage": "754cba0586d96aac797b2af00ddae008836f5fa5a666b742d96d835cef3152a3"
+        },
+        "verified": 34,
+        "lowered": 33,
+        "inventory_fields_checked": 34,
+        "rejected_row_mutations": 272,
+        "ordinary_symbol_source_inventory_complete": false,
+        "ordinary_symbol_inventory_complete": false,
+        "ordinary_symbol_closure_complete": false,
+        "blocker": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "pending": {
+          "source": "ldo.c",
+          "id": "4b9b2d1b30314b30a5db622adfd63aef:0",
+          "ordinal": 33,
+          "pending_control": true,
+          "lowered": false,
+          "in_symbol_inventory": false,
+          "sha256": {
+            "llvm": "2a2c859d24c92a41ab1f064701f79a4c20f4f19798f5c4f62dd273473d058fa6",
+            "native_ir": "5641d7edb50c2928ef379bcb32f77aae5c5c5dc9ca8408fb54ed9cb5fd7b86b3",
+            "verification": "0d953133c7d092250f9bfd7f395b235c2bf5cbdde61144d87de2b82b752e058f",
+            "independent_inventory": "b9b0728bdba585db84f963482ccf690513b840024f4385ab56d5dea9c794ef78"
+          }
+        }
+      },
+      "omission": {
+        "compiler_exit": 1,
+        "capture_complete": false,
+        "source_inventory_complete": false,
+        "source_group_complete": false,
+        "inventories": 0,
+        "published": false,
+        "sha256": {
+          "command": "efb181d8cd7d3a7860a50a46df8e263c107e2ff5c6750916efa24c1705e45670",
+          "plan": "938172cb81bdee5da82489660e3f25b9034b6a249a271851526ef6717a9188e1",
+          "provider_group": "07a6a2ffa2e13e9a585275743701601ed15a5a06b6fe4255aa6d7dc63ef5ab16",
+          "source_recipe": "70d49ca2a6ed65388ae3fe611fa7c23c55fef95078bc73f411bde99c708fa199",
+          "capture": "4eb010b70f27b7c345d29826ed1f4298a53af8c03f911647d20ff46e3fe2b4d7"
+        },
+        "missing_input": "absent-inventory.json",
+        "failure": "full build-generated source-unit inventory is required and unavailable",
+        "unclassified_units": 23
+      }
+    }
+  },
+  "provider_qualified": false,
+  "source_group_complete": false,
+  "symbol_closure_complete": false,
+  "dependency_closure_complete": false,
+  "artifact_complete": false,
+  "runtime_accepted": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "semantic_equivalence_qualified": false,
+  "all_isa_identity_qualified": false,
+  "unfinished": [
+    "Cross-module control effects and binding to original jump providers remain unresolved.",
+    "Frame lifetime, cleanup and platform provider behavior remain unqualified.",
+    "No source group, complete artifact, runtime execution or cross-ISA equivalence was established. i686 and ARMv7 remain required."
+  ]
+}

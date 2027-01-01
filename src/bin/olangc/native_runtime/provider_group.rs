@@ -624,19 +624,44 @@ pub(super) fn compile(
             record["capture_complete"] = json!(component.source_capture_complete);
             record["unit_lowering_complete"] = json!(component.unit_lowering_complete);
             record["coverage"] = json!(component.coverage_path);
-            if !component.source_capture_complete || !component.unit_lowering_complete {
-                bail!("original source component staging is incomplete");
-            }
+            component.check_inventory_inputs()?;
+            let modules = component
+                .modules
+                .iter()
+                .map(|(id, bytes)| (id, bytes))
+                .chain(&component.pending_control);
             let mut inventories = Vec::new();
-            for (ordinal, (id, native)) in component.modules.iter().enumerate() {
-                let (_, original) = component
-                    .original_inputs
-                    .get(id)
-                    .context("staged unit has no original input")?;
-                inventories.push(json!({"id":id,"evidence":inventory(&plan.tools.python,&plan.tools.llvm_library,original,native,&directory.join(format!("inventory-{ordinal:06}")))?}));
+            let mut failures = Vec::new();
+            for (ordinal, (id, native)) in modules.enumerate() {
+                let (_, original) = &component.original_inputs[id];
+                let path = directory.join(format!("inventory-{ordinal:06}"));
+                let pending = component.pending_control.contains_key(id);
+                match inventory(
+                    &plan.tools.python,
+                    &plan.tools.llvm_library,
+                    original,
+                    native,
+                    &path,
+                ) {
+                    Ok(evidence) => inventories.push(json!({"id":id,"ordinal":ordinal,"pending_control":pending,"evidence":evidence})),
+                    Err(error) => {
+                        failures.push(json!({"id":id,"ordinal":ordinal,"pending_control":pending,"path":path,"failure":format!("{error:#}")}))
+                    }
+                }
+            }
+            record["source_inventories"] = Value::Array(inventories);
+            if !component.pending_control.is_empty() {
+                record["pending_control_units"] =
+                    json!(component.pending_control.keys().collect::<Vec<_>>());
+            }
+            if !failures.is_empty() {
+                record["source_inventory_failures"] = Value::Array(failures);
+                bail!("independent source inventory failed for one or more original units");
             }
             record["source_inventory_complete"] = json!(true);
-            record["source_inventories"] = json!(inventories);
+            if !component.pending_control.is_empty() {
+                bail!("returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization");
+            }
             staged.insert(node.id.clone(), component);
             Ok(())
         })();
