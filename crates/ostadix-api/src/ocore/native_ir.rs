@@ -86,6 +86,7 @@ pub struct ElfModuleSymbolProgram {
 #[serde(rename_all = "snake_case")]
 pub enum ElfModuleSymbolProfile {
     UndefinedSymbolsV1,
+    VersionedAliasesV1,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -100,8 +101,19 @@ pub struct ElfModuleSymbolStatement {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ElfModuleSymbolOperation {
-    Assign { alias: String, target: String },
-    Hidden { symbol: String },
+    Assign {
+        alias: String,
+        target: String,
+    },
+    Hidden {
+        symbol: String,
+    },
+    Symver {
+        symbol: String,
+        alias: String,
+        version: String,
+        default: bool,
+    },
 }
 
 /// The two original i32 Min module flags. This profile admits only the

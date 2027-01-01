@@ -1849,6 +1849,7 @@ jobs:
                         ("x86-64-record-callback", ["tests.test_ocore_native_record_callback"]),
                         ("linux-thread-pointer", ["tests.test_ocore_llvm_thread_pointer", "tests.test_ocore_thread_pointer_contract",
                                                    "tests.test_ocore_native_thread_pointer"]),
+                        ("elf-symbol-versions", ["tests.test_ocore_llvm_symbol_versions"]),
                         ("linux-record-callback", ["tests.test_ocore_llvm_linux_record_callback",
                                                    "tests.test_ocore_native_linux_record_callback"]),
                         ("frame-address-sibling", ["tests.test_ocore_native_frame_address"]),

@@ -2,6 +2,55 @@
 //! Fresh owned-object reproduction is additionally required by the caller.
 use super::*;
 
+/// A version directive creates an additional *definition*, never an import.
+/// Check the complete exported spelling and identity against its direct alias.
+fn version_exports(
+    versions: &BTreeMap<String, String>,
+    tables: &BTreeMap<usize, Vec<ObjectSymbol>>,
+) -> Result<()> {
+    if versions.is_empty() {
+        return Ok(());
+    }
+    let mut seen = BTreeSet::new();
+    for symbols in tables.values() {
+        for symbol in symbols {
+            if let Some(source) = versions.get(&symbol.name) {
+                let mut aliases = symbols.iter().filter(|a| a.name == *source);
+                let a = aliases
+                    .next()
+                    .context("missing versioned ELF source alias")?;
+                if !seen.insert(&symbol.name)
+                    || aliases.next().is_some()
+                    || symbol.section == 0
+                    || symbol.section != a.section
+                    || symbol.size == 0
+                    || symbol.size != a.size
+                    || symbol.value != a.value
+                    || [a, symbol]
+                        .iter()
+                        .any(|s| s.kind != 2 || s.binding != 1 || s.visibility != 0)
+                {
+                    bail!(
+                        "versioned ELF export differs from its alias: {}",
+                        symbol.name
+                    );
+                }
+            } else if symbol.name.contains('@')
+                || versions.keys().any(|name| {
+                    name.split_once('@')
+                        .is_some_and(|(base, _)| base == symbol.name)
+                })
+            {
+                bail!("unexpected ELF export or version spelling: {}", symbol.name);
+            }
+        }
+    }
+    if seen.len() != versions.len() {
+        bail!("ELF omitted a versioned alias");
+    }
+    Ok(())
+}
+
 pub(super) fn inspect(
     bytes: &[u8],
     module: &NativeModule,
@@ -13,6 +62,7 @@ pub(super) fn inspect(
     };
     let effects = o_lang::ocore::native_module_symbols::verify(module)
         .map_err(|e| anyhow::anyhow!(e.message))?;
+    version_exports(&effects.versions, tables)?;
     let mut seen = BTreeSet::new();
     for symbol in tables.values().flatten() {
         if effects.assignments.contains_key(&symbol.name) {
@@ -68,6 +118,7 @@ pub(super) fn inspect(
                 .get(usize::try_from(info >> 32)?)
                 .context("module-symbol relocation index is invalid")?;
             if effects.assignments.contains_key(&symbol.name)
+                || effects.versions.contains_key(&symbol.name)
                 || effects
                     .undefined
                     .get(&symbol.name)
@@ -80,7 +131,7 @@ pub(super) fn inspect(
             }
         }
     }
-    Ok(Some(json!({
+    let mut record = json!({
         "profile":program.profile,"raw_assembly_sha256":program.raw_sha256,
         "statement_count":program.statements.len(),"cross_unit_alias_exports":[],
         "undefined_obligations":effects.undefined.values().map(|s| json!({
@@ -88,7 +139,12 @@ pub(super) fn inspect(
             "source_visibility":s.source_visibility,"effective_visibility":s.effective_visibility,
             "untyped_operational_use_admitted":false})).collect::<Vec<_>>(),
         "owned_object_reproduction_required":true,"provider_qualification":false
-    })))
+    });
+    if !effects.versions.is_empty() {
+        record["versioned_definitions"] = json!(effects.versions);
+        record["versioned_provider_resolution"] = json!(false);
+    }
+    Ok(Some(record))
 }
 
 #[cfg(test)]
@@ -303,5 +359,107 @@ mod tests {
         bytes[8..16].copy_from_slice(&(1u64 << 32 | 257).to_le_bytes());
         assert!(inspect(&bytes, &module(true), &sections, &symbols()).is_err());
         assert!(inspect(&bytes[..16], &module(true), &sections, &symbols()).is_err());
+    }
+
+    #[test]
+    fn versions_share_the_original_cet_extent_without_implying_provider_closure() {
+        use o_lang::ocore::native_ir::Alias;
+        let mut source = object_inventory_tests::module();
+        source.target.triple = "x86_64-unknown-linux-gnu".into();
+        source.target.data_layout =
+            "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                .into();
+        source.functions[0].visibility = Visibility::Hidden;
+        source.types.push(Type::Function {
+            signature: source.functions[0].signature.clone(),
+        });
+        for name in ["current", "compat"] {
+            source.aliases.push(Alias {
+                name: name.into(),
+                ty: 2,
+                aliasee: "f".into(),
+                linkage: "external".into(),
+                visibility: Visibility::Default,
+            });
+        }
+        source.provenance.source_alias_count = source.aliases.len();
+        let raw = ".symver current,api@@GLIBC_2.32\n.symver compat,api@GLIBC_2.2.5\n";
+        source.elf_module_symbols = Some(ElfModuleSymbolProgram {
+            profile: ElfModuleSymbolProfile::VersionedAliasesV1,
+            raw_assembly: raw.into(),
+            raw_sha256: digest(raw.as_bytes()),
+            statements: o_lang::ocore::native_module_symbols::parse(raw).unwrap(),
+        });
+        o_lang::ocore::native_verify::verify(&source).unwrap();
+        let err = super::super::symbols("versioned", &source).err().unwrap();
+        assert!(err.to_string().contains("versioned ELF provider"));
+        let code = b"\xf3\x0f\x1e\xfa\xc3\xf3\x0f\x1e\xfa\xc3";
+        let sections = [0, 1].map(|_| Section {
+            kind: 1,
+            flags: 6,
+            offset: 0,
+            size: 10,
+            link: 0,
+            info: 0,
+            alignment: 1,
+            stride: 0,
+        });
+        let entry = |name: &str| ObjectSymbol {
+            name: name.into(),
+            kind: 2,
+            binding: 1,
+            visibility: if name == "f" { 2 } else { 0 },
+            section: 1,
+            value: 0,
+            size: 5,
+        };
+        let rows = || {
+            [
+                "api@@GLIBC_2.32",
+                "api@GLIBC_2.2.5",
+                "compat",
+                "f",
+                "current",
+            ]
+            .into_iter()
+            .map(entry)
+            .collect::<Vec<_>>()
+        };
+        let tables = BTreeMap::from([(2, rows())]);
+        let result = inspect(code, &source, &sections, &tables).unwrap().unwrap();
+        assert_eq!(
+            result["versioned_definitions"]["api@@GLIBC_2.32"],
+            "current"
+        );
+        assert_eq!(result["versioned_definitions"]["api@GLIBC_2.2.5"], "compat");
+        assert_eq!(result["versioned_provider_resolution"], false);
+        let cet = |tables: &BTreeMap<usize, Vec<ObjectSymbol>>| {
+            branch_protection_inventory::x86_entries(code, &source, &sections, tables)
+        };
+        assert_eq!(cet(&tables).unwrap().len(), 5);
+        for change in 0..11 {
+            let mut changed = rows();
+            match change {
+                0 => {
+                    changed.remove(0);
+                }
+                1 => changed[0].name = "api@GLIBC_2.32".into(),
+                2 => changed[1].name = "api".into(),
+                3 => changed[1].value = 5,
+                4 => changed[0].size = 4,
+                5 => changed[0].binding = 2,
+                6 => changed[1].visibility = 2,
+                7 => changed[1].section = 0,
+                8 => changed.push(entry("api@@GLIBC_2.32")),
+                9 => changed.push(entry("api@GLIBC_2.38")),
+                _ => changed[0].kind = 1,
+            }
+            let tables = BTreeMap::from([(2, changed)]);
+            assert!(
+                inspect(code, &source, &sections, &tables).is_err(),
+                "inventory change {change}"
+            );
+            assert!(cet(&tables).is_err(), "CET change {change}");
+        }
     }
 }

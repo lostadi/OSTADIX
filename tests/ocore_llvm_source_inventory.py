@@ -34,6 +34,67 @@ THREAD_POINTERS = {
 }
 
 
+def version_identifier(token):
+    return (len(token) <= 1024 and token.isascii() and token.isidentifier()
+            and token not in ("_GLOBAL_OFFSET_TABLE_", "_GLOBAL_OFFSET_TABLE", "_PROCEDURE_LINKAGE_TABLE_"))
+
+
+def versioned_symbols(assembly):
+    """Independently recover every LF-delimited statement in a versioned program."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("invalid ELF versioned alias program")
+
+    def name(token):
+        require(version_identifier(token))
+        return token
+
+    require(len(assembly) <= 1024 * 1024 and re.fullmatch(rb"[\t\r\n -~]+", assembly))
+    raw = assembly.decode("ascii")
+    rows, versions, assignments, hidden = [], [], {}, set()
+    for line in re.finditer(r"[^\n]*\n|[^\n]+$", raw):
+        text = line.group().strip(" \t\r\n")
+        if not text:
+            continue
+        if text.startswith(".symver"):
+            tokens = re.split(r"[ \t]+", text)
+            require(len(tokens) == 2 and tokens[0] == ".symver")
+            left, comma, destination = tokens[1].partition(",")
+            alias, at, tag = destination.partition("@")
+            require(comma and at)
+            default = tag.startswith("@")
+            version = tag[1:] if default else tag
+            require(len(version) <= 64 and version.startswith("GLIBC_"))
+            numbers = version[6:].split(".")
+            require(len(numbers) in (2, 3) and all(n.isdecimal() and str(int(n)) == n for n in numbers))
+            op = dict(kind="symver", symbol=name(left), alias=name(alias), version=version, default=default)
+            versions.append(op)
+        elif text.startswith(".hidden"):
+            tokens = re.split(r"[ \t]+", text)
+            require(not versions and len(tokens) == 2 and tokens[0] == ".hidden")
+            hidden.add(name(tokens[1]))
+            op = dict(kind="hidden", symbol=tokens[1])
+        else:
+            left, equal, right = text.partition("=")
+            require(not versions and equal)
+            alias, target = name(left.strip(" \t")), name(right.strip(" \t"))
+            require(assignments.setdefault(alias, target) == target)
+            op = dict(kind="assign", alias=alias, target=target)
+        rows.append(dict(source_start=line.start(), source_end=line.end(), operation=op))
+        require(len(rows) <= 65536)
+    require(len(versions) == 2)
+    first, second = versions
+    export = first["alias"]
+    require(first["default"] and not second["default"] and export == second["alias"]
+            and first["version"] != second["version"])
+    names = {first["symbol"], second["symbol"], export}
+    targets = set(assignments.values())
+    require(len(names) == 3 and hidden <= targets and not targets.intersection(assignments)
+            and not names.intersection(assignments) and not names.intersection(targets))
+    return dict(profile="versioned_aliases_v1", raw_assembly=raw,
+                raw_sha256=hashlib.sha256(assembly).hexdigest(), statements=rows)
+
+
 class Reader:
     def __init__(self, library, expected_sha256):
         self.library = artifact(library)
@@ -1286,6 +1347,16 @@ class Reader:
             if entries:
                 self.DisposeValueMetadataEntries(entries)
 
+        self.check_linux_abi_flag(module, rv)
+        source, key = THREAD_POINTERS[name]
+        return dict(function=self.name(function), **position, instruction=0, result=values[inst],
+                    source=source, intrinsic=name, register=key)
+
+    def check_linux_abi_flag(self, module, rv):
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("invalid target ABI module flag")
+
         def text(item):
             length = c.c_uint()
             ptr = self.GetMDString(item, c.byref(length))
@@ -1305,9 +1376,57 @@ class Reader:
                         and self.integer(items[0]) == 1 and self.IsAMDString(items[2]))
                 abi.append(text(items[2]))
         require(abi == ([b"lp64d"] if rv else []))
-        source, key = THREAD_POINTERS[name]
-        return dict(function=self.name(function), **position, instruction=0, result=values[inst],
-                    source=source, intrinsic=name, register=key)
+
+    def versioned_alias_source(self, module):
+        length = c.c_size_t()
+        ptr = self.GetModuleInlineAsm(module, c.byref(length))
+        if not length.value:
+            return None
+        raw = c.string_at(ptr, length.value)
+        if b".symver" not in raw.lower():
+            return None
+        program = versioned_symbols(raw)
+
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported versioned ELF source binding")
+
+        layouts = {
+            "x86_64-unknown-linux-gnu": X86_LINUX_DATA_LAYOUT,
+            "aarch64-unknown-linux-gnu": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+            "riscv64-unknown-linux-gnu": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        }
+        require(layouts.get(self.source_target) == self.source_data_layout)
+        self.check_linux_abi_flag(module, self.source_target == "riscv64-unknown-linux-gnu")
+        aliases = {self.name(a): a for a in self.sequence(self.GetFirstGlobalAlias, self.GetNextGlobalAlias, module)}
+        symbols = set(aliases)
+        for first, following in ((self.GetFirstFunction, self.GetNextFunction), (self.GetFirstGlobal, self.GetNextGlobal)):
+            symbols.update(self.name(s) for s in self.sequence(first, following, module))
+        require(not any("@" in name or chr(1) in name for name in symbols))
+        owner = None
+        for row in program["statements"]:
+            op = row["operation"]
+            if op["kind"] == "assign":
+                require(op["alias"] not in symbols and op["target"] not in aliases)
+            if op["kind"] != "symver":
+                continue
+            require(op["alias"] not in symbols and op["symbol"] in aliases)
+            link = aliases[op["symbol"]]
+            require(self.GetVisibility(link) == 0)
+            seen = set()
+            while self.IsAGlobalAlias(link):
+                require(link not in seen and self.GetLinkage(link) == 0)
+                seen.add(link)
+                dest = self.AliasGetAliasee(link)
+                require(dest and (self.IsAFunction(dest) or self.IsAGlobalAlias(dest))
+                        and self.GlobalGetValueType(link) == self.GlobalGetValueType(dest))
+                link = dest
+            require((owner is None or owner == link) and self.GetFirstBasicBlock(link) and not self.GetComdat(link)
+                    and version_identifier(self.name(link)) and self.GetLinkage(link) == 0 and self.GetVisibility(link) == 1
+                    and not self.GetIntrinsicID(link) and not self.GetFunctionCallConv(link)
+                    and not self.IsFunctionVarArg(self.GlobalGetValueType(link)))
+            owner = link
+        return program
 
     def frame_address_source(self, module, function, positions, params, values):
         """Independently recover a fixed frame observation and its only transfer."""
@@ -1672,6 +1791,9 @@ class Reader:
             output = {"source": source, "llvm_library": self.library, "data_layout": self.GetDataLayoutStr(module).decode(),
                       "target_triple": (self.GetTarget(module) or b"").decode(),
                       "functions": {}, "globals": {}, "aliases": {}, "strict_fp_required": False}
+            program = self.versioned_alias_source(module)
+            if program is not None:
+                output["elf_module_symbols"] = program
             tp_register = self.tp_metadata(module)
             cet = self.x86_protection(module)
             if cet:
@@ -3528,6 +3650,44 @@ def check_record_callback(source, module):
     return call
 
 
+def check_symbol_versions(source, module):
+    """Version bindings are source obligations, never provider or linker evidence."""
+    original = source.get("elf_module_symbols")
+    current = module.get("elf_module_symbols")
+    if original is None:
+        if current is not None and (current["profile"] != "undefined_symbols_v1"
+                                    or ".symver" in current["raw_assembly"].lower()
+                                    or any(r["operation"]["kind"] == "symver" for r in current["statements"])):
+            raise InventoryMismatch("invented ELF symbol versions")
+        return
+
+    def same(left, right):
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+    target = module["target"]
+    rv = source["target_triple"] == "riscv64-unknown-linux-gnu"
+    if (not same(original, current) or not same(original, versioned_symbols(original["raw_assembly"].encode()))
+            or target["triple"] != source["target_triple"] or target["data_layout"] != source["data_layout"]
+            or target.get("abi") != ("lp64d" if rv else None)
+            or target["little_endian"] is not True or not same(target["pointer_bits"], 64)):
+        raise InventoryMismatch("changed ELF versioned symbol program or target")
+    # Generic symbol checks below also verify each source alias and any
+    # intermediate edge. Check the shared NativeIR entry and export namespace.
+    symbols = [row["operation"] for row in original["statements"][-2:]]
+    a, b = (row["symbol"] for row in symbols)
+    aliases = {row["name"]: row for row in module["aliases"]}
+    owner = aliases[a]["aliasee"]
+    functions = {row["name"]: row for row in module["functions"]}
+    name = symbols[0]["alias"]
+    fields = {"name", "ty", "aliasee", "linkage", "visibility"}
+    if (any(set(aliases[key]) != fields for key in (a, b))
+            or owner != aliases[b]["aliasee"] or not same(aliases[a]["ty"], aliases[b]["ty"])
+            or type(aliases[a]["ty"]) is not int or functions[owner].get("comdat") is not None
+            or any(row["name"] in (name, a, b, owner) or "@" in row["name"] or chr(1) in row["name"]
+                   for row in module["comdats"])):
+        raise InventoryMismatch("changed versioned ELF alias owner, type or group")
+
+
 def check_inventory(source, module):
     """Fail closed on a missing or changed source interface/static datum.
 
@@ -3538,6 +3698,10 @@ def check_inventory(source, module):
     def require(condition, message):
         if not condition:
             raise InventoryMismatch(message)
+    try:
+        check_symbol_versions(source, module)
+    except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
+        raise InventoryMismatch("malformed ELF versioned symbols") from exc
     try:
         check_fs_reads(source, module)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:

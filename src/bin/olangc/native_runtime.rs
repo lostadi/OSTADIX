@@ -959,6 +959,9 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
     }
     let module_symbols = o_lang::ocore::native_module_symbols::verify(module)
         .map_err(|e| anyhow::anyhow!(e.message))?;
+    if !module_symbols.versions.is_empty() {
+        bail!("symbol closure requires explicit versioned ELF provider resolution");
+    }
     let mut result = Vec::new();
     let metadata_personalities =
         o_lang::ocore::native_eh::metadata_personality_declarations(module);
@@ -2555,7 +2558,8 @@ fn object_inventory_with_reproduction(
             .iter()
             .filter(|g| g.initializer.is_some())
             .count()
-        + module.aliases.len();
+        + module.aliases.len()
+        + module_symbol_effects.versions.len();
     if definitions.len() != expected_count {
         bail!("ELF definition inventory differs from verified module");
     }

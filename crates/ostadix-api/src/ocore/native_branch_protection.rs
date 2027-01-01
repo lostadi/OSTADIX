@@ -407,8 +407,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
     {
         return Err(reject("expected fixed definitions, data storage and direct entry aliases without nonlocal effects"));
     }
-    // Only the existing typed, disjoint undefined-symbol assignments can
-    // accompany the code. They cannot introduce a new internal entry point.
+    // Module directives cannot introduce a new internal entry point.
     if let Some(program) = &module.elf_module_symbols {
         super::native_module_symbols::verify(module)?;
         for statement in &program.statements {
@@ -417,6 +416,11 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     x86_symbol(alias) && x86_symbol(target)
                 }
                 ElfModuleSymbolOperation::Hidden { symbol } => x86_symbol(symbol),
+                // No new address is introduced. Both aliases have to bind
+                // to the same protected entry in the symbol verifier.
+                ElfModuleSymbolOperation::Symver { symbol, alias, .. } => {
+                    x86_symbol(symbol) && x86_symbol(alias)
+                }
             };
             if !valid {
                 return Err(reject("expected ordinary ELF symbol names"));

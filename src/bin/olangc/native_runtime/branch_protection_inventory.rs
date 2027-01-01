@@ -205,6 +205,18 @@ pub(super) fn x86_entries(
             bail!("invalid or duplicate x86 CET function alias");
         }
     }
+    // A defined symbol version inherits the public alias's landing pad.
+    // Check each ELF row even when it precedes its source in the table.
+    let effects = o_lang::ocore::native_module_symbols::verify(module)
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    for (export, alias) in &effects.versions {
+        let entry = *required
+            .get(alias.as_str())
+            .context("missing versioned x86 CET alias")?;
+        if required.insert(export.as_str(), entry).is_some() {
+            bail!("duplicate versioned x86 CET entry");
+        }
+    }
     let mut seen = BTreeMap::new();
     let mut entries = Vec::new();
     let mut ranges = Vec::new();

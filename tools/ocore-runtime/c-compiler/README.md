@@ -1227,6 +1227,31 @@ visits. The controls changed 636 visit sequences. CLI and MCP runs
 produced identical bytes in all 51 output streams. A `MATCHED` trace
 leaves thread setup, real callback targets and provider closure open.
 
+### Inspect a versioned glibc function
+
+The shared glibc build exports two versions of `pthread_sigmask`. The
+default name ends in `@@GLIBC_2.32`. The compatibility name uses a
+single `@` and a target-specific version. Both names must have the
+same address, size and type as the original hidden function.
+
+The [original-source checks](../validation/glibc-symbol-versions-20261231.json)
+cover both GNU and Clang objects on x86-64, AArch64 and RV64GC.
+O-core imports the ordered pair of `.symver` directives and checks the
+alias chain against the original LLVM module. The original function still
+stops at protected stack storage. A separate small function exercises
+object emission, including the x86-64 CET entry check. Linking still
+requires explicit versioned provider resolution.
+
+With the LLVM 22 test environment, run
+
+```sh
+python3 -B -m unittest -v tests.test_ocore_llvm_symbol_versions
+cargo test --locked --bin olangc -- module_symbol_inventory
+```
+
+The [complete input inventory](../validation/symbol-versions-inventory-20261231.json)
+records the separate Lua and chibicc comparisons.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

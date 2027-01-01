@@ -52,6 +52,16 @@ def ordinary_elf_module_symbol(name):
             and name not in {"_GLOBAL_OFFSET_TABLE_", "_GLOBAL_OFFSET_TABLE", "_PROCEDURE_LINKAGE_TABLE_"})
 
 
+def elf_symbol_version(text):
+    # No wildcard exports, remove, triple-@, user-defined version scripts or
+    # generic assembler syntax. Preserve the original alias and version bytes.
+    match = re.fullmatch(r"\.symver[ \t]+([^,]+),([^@]+)(@@?)(GLIBC_[0-9.]+)", text)
+    if (not match or not all(ordinary_elf_module_symbol(name) for name in match.group(1, 2))
+            or len(match[4]) > 64 or not re.fullmatch(r"GLIBC_(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){1,2}", match[4])):
+        raise ImportFailure("unsupported ELF symbol version directive")
+    return dict(kind="symver", symbol=match[1], alias=match[2], version=match[4], default=match[3] == "@@")
+
+
 def parse_elf_module_symbols(raw):
     if (not raw or len(raw) > 1024 * 1024 or not raw.isascii()
             or any(ord(c) < 32 and c not in "\t\r\n" or ord(c) == 127 for c in raw)):
@@ -71,6 +81,8 @@ def parse_elf_module_symbols(raw):
                 if not ordinary_elf_module_symbol(symbol):
                     raise ImportFailure("ELF module hidden requires one ordinary symbol")
                 operation = {"kind": "hidden", "symbol": symbol}
+            elif text.startswith(".symver"):
+                operation = elf_symbol_version(text)
             else:
                 parts = text.split("=")
                 if len(parts) != 2 or not all(ordinary_elf_module_symbol(p.strip(" \t")) for p in parts):
@@ -82,7 +94,16 @@ def parse_elf_module_symbols(raw):
         offset += len(line)
     if not statements:
         raise ImportFailure("empty ELF module symbol program")
-    return {"profile": "undefined_symbols_v1", "raw_assembly": raw,
+    versions = [row["operation"] for row in statements if row["operation"]["kind"] == "symver"]
+    if versions:
+        if len(versions) != 2 or versions != [row["operation"] for row in statements[-2:]]:
+            raise ImportFailure("ELF symbol versions require two terminal directives")
+        first, second = versions
+        if (not first["default"] or second["default"] or first["alias"] != second["alias"]
+                or first["version"] == second["version"]
+                or len({first["symbol"], second["symbol"], first["alias"]}) != 3):
+            raise ImportFailure("expected distinct default and compatibility ELF symbol versions")
+    return {"profile": "versioned_aliases_v1" if versions else "undefined_symbols_v1", "raw_assembly": raw,
             "raw_sha256": hashlib.sha256(raw.encode("ascii")).hexdigest(), "statements": statements}
 
 
@@ -92,7 +113,7 @@ def validate_elf_module_symbols(program, module):
         op = row["operation"]
         if op["kind"] == "hidden":
             hidden.add(op["symbol"])
-        else:
+        elif op["kind"] == "assign":
             name, target = op["alias"], op["target"]
             if name == target or name in assignments and assignments[name] != target:
                 raise ImportFailure("ELF module self or conflicting assignment requires separate lowering")
@@ -114,6 +135,39 @@ def validate_elf_module_symbols(program, module):
                     or row["linkage"] != "external" or row.get("intrinsic") is not None
                     or row.get("thread_local", False) or row.get("visibility", "default") not in {"default", "hidden"}):
                 raise ImportFailure("ELF module target requires an ordinary external non-TLS declaration")
+
+    if program["profile"] == "versioned_aliases_v1":
+        first, second = (row["operation"] for row in program["statements"][-2:])
+        if (first["alias"] in symbols | assignments.keys() | targets
+                or any("@" in name or chr(1) in name for name in symbols)):
+            raise ImportFailure("ELF versioned export collides with an existing symbol")
+        validate_versioned_aliases(module, first["symbol"], second["symbol"])
+
+
+def validate_versioned_aliases(module, default, compatibility):
+    """Two external aliases share the entry of one strong, hidden C definition."""
+    target = module["target"]
+    layouts = {
+        "x86_64-unknown-linux-gnu": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+        "riscv64-unknown-linux-gnu": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        "aarch64-unknown-linux-gnu": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+    }
+    rv = target["triple"] == "riscv64-unknown-linux-gnu"
+    if (layouts.get(target["triple"]) != target["data_layout"]
+            or target.get("abi") != ("lp64d" if rv else None)):
+        raise ImportFailure("ELF symbol versions require a supported Linux GNU LP64 profile")
+    links = [r for r in module["aliases"] if r["name"] in (default, compatibility)]
+    if (len(links) != 2 or len({r["aliasee"] for r in links}) != 1
+            or any(r["linkage"] != "external" or r["visibility"] != "default" for r in links)):
+        raise ImportFailure("ELF versions require two strong public aliases of one definition")
+    owner = links[0]["aliasee"]
+    if any(group["name"] in (owner, default, compatibility) for group in module["comdats"]):
+        raise ImportFailure("ELF versioned alias or owner collides with COMDAT")
+    fn = next((f for f in module["functions"] if f["name"] == owner), None)
+    if (not fn or not ordinary_elf_module_symbol(owner) or fn["linkage"] != "external"
+            or fn["visibility"] != "hidden" or fn.get("entry") is None or fn.get("intrinsic")
+            or fn.get("comdat") or fn["signature"]["abi"] != "c" or fn["signature"]["variadic"]):
+        raise ImportFailure("ELF versions require a hidden strong fixed C function")
 
 
 def _failure_srcloc_initial(data):
@@ -4696,6 +4750,11 @@ class Importer:
             source_globals = list(a.sequence(a.GetFirstGlobal, a.GetNextGlobal, self.module))
             source_aliases = list(a.sequence(a.GetFirstGlobalAlias, a.GetNextGlobalAlias, self.module))
             self.symbol_values = {a.name(value): value for value in [*source_functions, *source_globals, *source_aliases]}
+            if module_symbols and module_symbols["profile"] == "versioned_aliases_v1":
+                if ((self.target_abi == "lp64d" and not self.frame_abi_flag)
+                        or any("@" in name or chr(1) in name for name in self.symbol_values)
+                        or module_symbols["statements"][-1]["operation"]["alias"] in self.symbol_values):
+                    self.reject("ELF versioned aliases require a distinct export and exact target ABI")
             if module_symbols and any(row["operation"]["kind"] == "assign"
                     and row["operation"]["alias"] in self.symbol_values for row in module_symbols["statements"]):
                 self.reject("ELF module assignment LHS collides with an original LLVM symbol")
@@ -4878,8 +4937,13 @@ class Importer:
             if module_symbols is not None:
                 validate_elf_module_symbols(module_symbols, result)
                 result["elf_module_symbols"] = module_symbols
-                result["provenance"]["refinements"].append(
-                    "Exact parser-returned module assembly retained as a complete typed undefined-symbol program; source bytes are never forwarded to an assembler. Assignment-only RHS obligations do not invent function signatures, storage or cross-unit alias exports. Effective hidden visibility is derived separately from original declaration visibility. Owned lowering and object admission must reject generated LHS redirection and operational use of untyped RHS symbols; executable assembly, IFUNC resolvers and unsupported symbol programs remain unqualified.")
+                if module_symbols["profile"] == "versioned_aliases_v1":
+                    result["provenance"]["refinements"].append(
+                        "Two typed ELF symbol versions share one function entry. Dynamic binding, "
+                        "version scripts and provider admission remain unresolved.")
+                else:
+                    result["provenance"]["refinements"].append(
+                        "Exact parser-returned module assembly retained as a complete typed undefined-symbol program; source bytes are never forwarded to an assembler. Assignment-only RHS obligations do not invent function signatures, storage or cross-unit alias exports. Effective hidden visibility is derived separately from original declaration visibility. Owned lowering and object admission must reject generated LHS redirection and operational use of untyped RHS symbols; executable assembly, IFUNC resolvers and unsupported symbol programs remain unqualified.")
             if self.stack_protection:
                 result["stack_protection"] = self.stack_protection
             if self.frame_reads and (len(self.x86_module_protection) != 2 or target.get("strict_fp_profile") != "integer_only_v1"):

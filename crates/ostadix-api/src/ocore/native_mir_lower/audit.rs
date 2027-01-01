@@ -207,6 +207,15 @@ pub(super) fn audit(module: &NativeModule, target: Target) -> Vec<Refusal> {
                     "alias",
                     format!("module symbol `{alias}` assigned to `{aliasee}`"),
                 ),
+                ElfModuleSymbolOperation::Symver {
+                    symbol,
+                    alias,
+                    version,
+                    ..
+                } => out.module(
+                    "alias",
+                    format!("module symbol `{symbol}` exports `{alias}` at version `{version}`"),
+                ),
                 ElfModuleSymbolOperation::Hidden { symbol } => {
                     out.module("visibility", format!("module symbol `{symbol}` is hidden"))
                 }

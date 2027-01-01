@@ -33,6 +33,35 @@ pub fn ordinary_identifier(name: &str) -> bool {
         )
 }
 
+fn parse_version(rest: &str) -> Option<ElfModuleSymbolOperation> {
+    if !rest.starts_with([' ', '\t']) {
+        return None;
+    }
+    let (symbol, name) = rest.trim_start_matches([' ', '\t']).split_once(',')?;
+    let (alias, version) = name.split_once('@')?;
+    let default = version.starts_with('@');
+    let version = version.strip_prefix('@').unwrap_or(version);
+    let mut numbers = version.strip_prefix("GLIBC_")?.split('.');
+    if !ordinary_identifier(symbol)
+        || !ordinary_identifier(alias)
+        || version.len() > 64
+        || !matches!(numbers.clone().count(), 2 | 3)
+        || !numbers.all(|n| {
+            !n.is_empty()
+                && (n == "0" || !n.starts_with('0'))
+                && n.bytes().all(|b| b.is_ascii_digit())
+        })
+    {
+        return None;
+    }
+    Some(ElfModuleSymbolOperation::Symver {
+        symbol: symbol.into(),
+        alias: alias.into(),
+        version: version.into(),
+        default,
+    })
+}
+
 /// Independent complete parser used at the NativeIR trust boundary. Newlines
 /// and horizontal whitespace have no semantic effect; every other byte must
 /// belong to a typed statement. No comments, expressions or directive suffixes.
@@ -63,6 +92,8 @@ pub fn parse(raw: &str) -> Result<Vec<ElfModuleSymbolStatement>> {
                 ElfModuleSymbolOperation::Hidden {
                     symbol: symbol.into(),
                 }
+            } else if let Some(rest) = text.strip_prefix(".symver") {
+                parse_version(rest).ok_or_else(|| error("unsupported ELF symbol version"))?
             } else {
                 let (alias, target) = text
                     .split_once('=')
@@ -107,15 +138,126 @@ pub struct UndefinedSymbolEffect {
 pub struct Effects {
     pub assignments: BTreeMap<String, String>,
     pub undefined: BTreeMap<String, UndefinedSymbolEffect>,
+    /// Full ELF export name -> source function alias. Never an unversioned provider.
+    pub versions: BTreeMap<String, String>,
+}
+
+/// The source reader checks alias-chain refinement. Here the two direct
+/// aliases must still point at one strong function in this exact module.
+fn verify_versions(
+    module: &NativeModule,
+    program: &ElfModuleSymbolProgram,
+    effects: &mut Effects,
+    namespace: &BTreeSet<&str>,
+) -> Result<()> {
+    let first = program.statements.iter().position(|statement| {
+        matches!(statement.operation, ElfModuleSymbolOperation::Symver { .. })
+    });
+    let first = match (program.profile, first) {
+        (ElfModuleSymbolProfile::UndefinedSymbolsV1, None) => return Ok(()),
+        (ElfModuleSymbolProfile::VersionedAliasesV1, Some(first)) => first,
+        _ => return Err(error("version profile and statement inventory disagree")),
+    };
+    let t = &module.target;
+    let layout = match (t.triple.as_str(), t.abi.as_deref()) {
+        ("x86_64-unknown-linux-gnu", None) => "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+        ("aarch64-unknown-linux-gnu", None) => "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+        ("riscv64-unknown-linux-gnu", Some("lp64d")) => "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        _ => return Err(error("unsupported symbol version target or ABI")),
+    };
+    if t.pointer_bits != 64 || !t.little_endian || t.data_layout != layout {
+        return Err(error("incompatible symbol version data layout"));
+    }
+    use ElfModuleSymbolOperation::Symver;
+    let [current, compat] = &program.statements[first..] else {
+        return Err(error("expected one terminal symbol version pair"));
+    };
+    let (
+        Symver {
+            symbol,
+            alias,
+            version,
+            default: true,
+        },
+        Symver {
+            symbol: old,
+            alias: base,
+            version: prior,
+            default: false,
+        },
+    ) = (&current.operation, &compat.operation)
+    else {
+        return Err(error("expected default then compatibility symbol version"));
+    };
+    if alias != base
+        || symbol == old
+        || version == prior
+        || namespace.contains(alias.as_str())
+        || namespace.iter().any(|name| name.contains(['@', '\x01']))
+        || effects.assignments.contains_key(alias)
+        || effects.undefined.contains_key(alias)
+    {
+        return Err(error("invalid or colliding versioned export"));
+    }
+    let source_alias = |name: &str| {
+        let mut matches = module.aliases.iter().filter(|a| a.name == name);
+        let a = matches
+            .next()
+            .ok_or_else(|| error("version requires a source alias"))?;
+        if matches.next().is_some()
+            || a.linkage != "external"
+            || a.visibility != Visibility::Default
+            || module.comdats.iter().any(|c| c.name == name)
+            || module.globals.iter().any(|g| g.name == name)
+            || module.functions.iter().any(|f| f.name == name)
+        {
+            return Err(error(
+                "version requires a unique strong public function alias",
+            ));
+        }
+        Ok(a)
+    };
+    let a = source_alias(symbol)?;
+    let b = source_alias(old)?;
+    let mut owners = module.functions.iter().filter(|f| f.name == a.aliasee);
+    let f = owners
+        .next()
+        .ok_or_else(|| error("missing versioned function body"))?;
+    if a.aliasee != b.aliasee
+        || a.ty != b.ty
+        || owners.next().is_some()
+        || !ordinary_identifier(&f.name)
+        || f.linkage != "external"
+        || f.visibility != Visibility::Hidden
+        || f.comdat.is_some()
+        || f.intrinsic.is_some()
+        || f.entry.is_none()
+        || module.comdats.iter().any(|c| c.name == f.name)
+        || module.globals.iter().any(|g| g.name == f.name)
+        || module.aliases.iter().any(|alias| alias.name == f.name)
+        || f.signature.abi != "c"
+        || f.signature.variadic
+        || !matches!(module.types.get(a.ty), Some(Type::Function { signature })
+            if signature.abi == "c" && signature.params == f.signature.params
+            && signature.result == f.signature.result && signature.variadic == f.signature.variadic)
+    {
+        return Err(error(
+            "version aliases require one same-typed hidden function definition",
+        ));
+    }
+    effects
+        .versions
+        .insert(format!("{alias}@@{version}"), symbol.clone());
+    effects
+        .versions
+        .insert(format!("{alias}@{prior}"), old.clone());
+    Ok(())
 }
 
 pub fn verify(module: &NativeModule) -> Result<Effects> {
     let Some(program) = &module.elf_module_symbols else {
         return Ok(Effects::default());
     };
-    match program.profile {
-        ElfModuleSymbolProfile::UndefinedSymbolsV1 => {}
-    }
     if hex::encode(Sha256::digest(program.raw_assembly.as_bytes())) != program.raw_sha256
         || parse(&program.raw_assembly)? != program.statements
     {
@@ -138,6 +280,7 @@ pub fn verify(module: &NativeModule) -> Result<Effects> {
                     ));
                 }
             }
+            ElfModuleSymbolOperation::Symver { .. } => {} // checked together after name resolution
             ElfModuleSymbolOperation::Hidden { symbol } => {
                 hidden.insert(symbol.clone());
             }
@@ -151,7 +294,7 @@ pub fn verify(module: &NativeModule) -> Result<Effects> {
     }
     let mut effects = Effects {
         assignments,
-        undefined: BTreeMap::new(),
+        ..Effects::default()
     };
     let namespace: BTreeSet<_> = module
         .functions
@@ -219,12 +362,22 @@ pub fn verify(module: &NativeModule) -> Result<Effects> {
             },
         );
     }
+    verify_versions(module, program, &mut effects, &namespace)?;
     Ok(effects)
 }
 
 pub fn canonical_statement(statement: &ElfModuleSymbolStatement) -> String {
     match &statement.operation {
         ElfModuleSymbolOperation::Assign { alias, target } => format!("{alias} = {target}\n"),
+        ElfModuleSymbolOperation::Symver {
+            symbol,
+            alias,
+            version,
+            default,
+        } => {
+            let separator = if *default { "@@" } else { "@" };
+            format!(".symver {symbol},{alias}{separator}{version}\n")
+        }
         ElfModuleSymbolOperation::Hidden { symbol } => format!(".hidden {symbol}\n"),
     }
 }
@@ -249,6 +402,12 @@ pub fn guard_owned_assembly(module: &NativeModule, assembly: &str) -> Result<()>
         .assignments
         .keys()
         .map(String::as_str)
+        .chain(
+            effects
+                .versions
+                .keys()
+                .filter_map(|name| name.split_once('@').map(|(base, _)| base)),
+        )
         .chain(
             effects
                 .undefined

@@ -1,0 +1,797 @@
+{
+  "schema": "ostadix.glibc-symbol-version-results/v1",
+  "date": "2026-12-31",
+  "status": "BLOCKED",
+  "source_tree": "bcd2f18c09dda45863eea83320906f3063e53dba",
+  "scope": "Original-source feasibility and a synthetic two-version object check. The original pthread_sigmask and sighold units remain blocked at stack protection. No complete provider, action inventory, domain-wide version lookup or runtime link.",
+  "source_recipe": "Use the pinned host and cross glibc builds and compile recipes from the six-action cross-cleanup profile. Copy each configured build privately. In nptl run Make for pthread_sigmask.os and compare the exact compile command against the adjacent pthread_cleanup_upto action. In signal do the same for sighold.os against sigprocmask. Preserve the upstream source and flags. Include the same upstream early declarations on the cross targets. The Clang action emits the LLVM file directly and a second compile emits its relocatable object. These probes use direct tools outside olangc source admission.",
+  "compiler": "ocorec INPUT.ll --input-kind llvm-ir --target ARCH-unknown-none --tls-profile linux-elf-static-nonpreemptive-v1 --llvm-library LIBRARY --llvm-sha256 SHA256 --emit mir -o OUTPUT.json",
+  "original": "Keep both .symver statements and the source alias chain. Independently inspect the C API module assembly and source inventory. Decode the complete ELF64 symbol table and relocation targets of the unchanged GCC and Clang objects. Preserve the two version spellings with the target-specific compatibility version and one hidden root.",
+  "synthetic": "The portable source in tests/test_ocore_llvm_symbol_versions.py uses a terminating integer function, two aliases, a version pair and unrelated undefined-symbol directives. Import, verify the serialized module and emit an object on every target. The comparison uses the Clang object from the same synthetic source, distinct from the original glibc objects.",
+  "object_oracle": "Require both public strong aliases, the default and compatibility exports and the hidden owner to be global STT_FUNC symbols on the exact same nonempty executable section extent within each object. Exclude an additional unversioned export, unrecognized version names and direct relocations to exports. Function sizes and instruction bytes differ between producers. Each selected relocation row records section offset, numeric type, symbol and addend for stack guard, local failure and memcpy dependencies.",
+  "negatives": "Changed source and metadata include distinct colliding version declarations, hidden or weak aliases, punctuation, affected linkage, profile, declaration and type fields. The independent ELF checks alter class, machine, object type, flags, version text, symbol identity, binding, kind, visibility, section, address and extent. Counts record offline checks of the oracle. They do not establish production rejection for arbitrary edited objects.",
+  "history": {
+    "prior_compiler_tree": "b44fc619cb3ff34ef548f7465a88985fbfa4daed",
+    "prior_error": "unsupported module assembly; assignment requires two ordinary symbols",
+    "prior_ocorec": "59ca886e70d74b33a582aaa9cd406c80b26584fcc946dd65d62b970727260005"
+  },
+  "review": {
+    "original_projection": {
+      "bytes": 7585,
+      "sha256": "4cb74152eb377aaed200baa7fc30b66b2f4379586c1d979b41052956ff161cf4"
+    },
+    "original_statements": 35,
+    "original_statement_controls": 39,
+    "synthetic_llvm_controls": 120,
+    "synthetic_mir_controls": 102,
+    "elf_rejections": 696,
+    "elf_objects": 12,
+    "resolution": "An independent review identified directly declared version spellings colliding with generated names, nonordinary owners and changed COMDAT metadata. The tightened importer and source inventory refused those changes during repeat testing. The standalone decoder separately checked all six original and six synthetic relocatable objects."
+  },
+  "tools": {
+    "sha256": {
+      "llvm": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "reader": "0f894d423a905796b9b6a4b892ca0923ea83192f73b4e882c7c9513315420a6a",
+      "importer": "3bf2623d7200fcdb6e726d128059447e9c4c6672a1d52f2e79a2db0b5a93e820",
+      "ocorec": "296268bd71ca8233851bf391f2fc3af51b086801030cf3447a66be2e1b3ad478",
+      "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "make": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+      "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+      "llvm_objdump": "dd92d62a734cbecfb795805945a5edf4eb206a04f57cbfabde2d1832532fce50",
+      "readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+    },
+    "clang": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+    "make": "GNU Make 4.4.1"
+  },
+  "targets": {
+    "x86_64-sysv": {
+      "machine": 62,
+      "glibc": "2.43",
+      "gcc": "x86_64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "tool_sha256": {
+        "producer": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+        "frontend": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+        "assembler": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+      },
+      "native_guard": "The stack guard is read from FS offset 40. The hidden local failure call uses PLT32. The Clang object also carries an unrelocated failure alias. The syscall instruction remains a separate obligation.",
+      "module_assembly": {
+        "assembly_sha256": "23d7432a67cd39a34b5b1e30f7a73b9a1bc32ce759fdcb444133d16b6b5893ac",
+        "program_sha256": "a8d2c6f2885dd10486235b5f7802dac50b707c2b4d6b6fb49ff5d6368dab2159",
+        "bytes": 668,
+        "statements": 21,
+        "versions": [
+          {
+            "source_start": 558,
+            "source_end": 612,
+            "operation": {
+              "kind": "symver",
+              "symbol": "__pthread_sigmask",
+              "alias": "pthread_sigmask",
+              "version": "GLIBC_2.32",
+              "default": true
+            }
+          },
+          {
+            "source_start": 612,
+            "source_end": 668,
+            "operation": {
+              "kind": "symver",
+              "symbol": "__pthread_sigmask_2",
+              "alias": "pthread_sigmask",
+              "version": "GLIBC_2.2.5",
+              "default": false
+            }
+          }
+        ],
+        "aliases": {
+          "__pthread_sigmask": "__GI___pthread_sigmask",
+          "__pthread_sigmask_2": "__pthread_sigmask"
+        },
+        "blocked": {
+          "none": "sspstrong storage requires stack guard lowering",
+          "linux-user-raw-v1": "sspstrong storage requires stack guard lowering",
+          "reader": "unsupported sspstrong storage or transfer"
+        }
+      },
+      "pthread_sigmask": {
+        "unit": "nptl/pthread_sigmask.c",
+        "source_sha256": "e8579f9874a86e0e7c7c6f681a469ebdc2bc49c964fc7eed487af5ec66e6573d",
+        "llvm": {
+          "bytes": 13663,
+          "sha256": "c7777b2462e1c4d11a68777ab41804694c51ad7e887a5c4a89d86f2c39541fb7"
+        },
+        "action_sha256": {
+          "gcc": "415b6d9d2544716f7aa1131741453178eba06c253cf18bf669226c0333373bdb",
+          "clang_ir": "ba98385a8ae5c8598a2236869ee3eec6e56845c81cadd15c51d7c83618d3e528",
+          "clang_object": "34c2f9be09ec50c9f324068cab709bede8c49adaa17be384c8de220662f2e640"
+        },
+        "status": {
+          "gcc": 0,
+          "clang_ir": 0,
+          "clang_object": 0,
+          "ocorec": 1
+        },
+        "failure": "sspstrong storage requires stack guard lowering",
+        "gcc": {
+          "object": {
+            "bytes": 9504,
+            "sha256": "e5b906c5d05255c4e6591246f05d369f53bcb48a142bbfc0032886d7ee76e9a9"
+          },
+          "mutation_rejections": 58,
+          "machine": 62,
+          "body_sha256": "a479ffe290cf5c95927f277a26d61a74ba2b402d5beba3aa612603e0a8420250",
+          "section_index": 1,
+          "offset": 0,
+          "bytes": 223,
+          "bindings": {
+            "__pthread_sigmask": 28,
+            "__pthread_sigmask_2": 29,
+            "__GI___pthread_sigmask": 30,
+            "pthread_sigmask@@GLIBC_2.32": 31,
+            "pthread_sigmask@GLIBC_2.2.5": 32
+          },
+          "selected_relocations": [
+            [
+              219,
+              4,
+              "__stack_chk_fail_local",
+              -4
+            ]
+          ]
+        },
+        "clang": {
+          "object": {
+            "bytes": 6416,
+            "sha256": "6b1184800cd109faad9170979a5ea07a81999cb1683e7652a7fc1226909da770"
+          },
+          "mutation_rejections": 58,
+          "machine": 62,
+          "body_sha256": "d6572c92f1063e54c4427c7333a429e0eb92ddc9759634ca44071387f330b8b5",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 191,
+          "bindings": {
+            "__GI___pthread_sigmask": 29,
+            "__pthread_sigmask": 30,
+            "__pthread_sigmask_2": 31,
+            "pthread_sigmask@@GLIBC_2.32": 32,
+            "pthread_sigmask@GLIBC_2.2.5": 33
+          },
+          "selected_relocations": [
+            [
+              187,
+              4,
+              "__stack_chk_fail_local",
+              -4
+            ]
+          ]
+        }
+      },
+      "sighold": {
+        "unit": "signal/sighold.c",
+        "source_sha256": "a69846a339d5ff9f90405fc6e5ecf5523645553145d0b356c01ff3fac6382d43",
+        "llvm": {
+          "bytes": 7883,
+          "sha256": "c74c2e9587bbf40eafb02d119b8efab8b123062c82a8a9ca2e95f68b8251ffa5"
+        },
+        "action_sha256": {
+          "gcc": "4b4f7671694ac1f2d32951b30e22d8685dc187d7b35f6c56747cb28496402428",
+          "clang_ir": "52a9bc0906a50779115ccf64ff000949972fb9376f876af74e634324c1ec676c",
+          "clang_object": "c4f702c5b09cc8439ac4db99f0171f762cbd2057cf8459f7bd196208d3ee88d6"
+        },
+        "status": {
+          "gcc": 0,
+          "clang_ir": 0,
+          "clang_object": 0,
+          "ocorec": 1
+        },
+        "failure": "sspstrong storage requires stack guard lowering",
+        "gcc": {
+          "bytes": 6184,
+          "sha256": "8558b7489b6c6da9decdc7a8f5b071c8d48fe1882c5b74f977655d854dd4a046"
+        },
+        "clang": {
+          "bytes": 5480,
+          "sha256": "698434c447a6e228b2230e36d9d62d3166489f506e369467f8a92dc8e24a1bc2"
+        }
+      },
+      "synthetic": {
+        "llvm": {
+          "bytes": 479,
+          "sha256": "e9d5b33324873a612ebdab763edafc1691bee3d4c94e0c198081593fdf94174e"
+        },
+        "verified_mir": {
+          "bytes": 6934,
+          "sha256": "511b0ec4485919c38779c86f820b5d61d2176fa61878fc451371ad68362a7a61"
+        },
+        "verification": {
+          "bytes": 699,
+          "sha256": "13bdfc1566023c81502fe449b893db525b517a53082dadba764b79d879e55eb7"
+        },
+        "clang": {
+          "object": {
+            "bytes": 1032,
+            "sha256": "aebbb599319f6b3097ea26545436ad89a0783f3d9a809316f1182e62097eb112"
+          },
+          "mutation_rejections": 58,
+          "machine": 62,
+          "body_sha256": "b7fe494801ddec5193193abd8d564874b127e17fa0864df0bc1698d4f17b3c54",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 3,
+          "bindings": {
+            "owner": 4,
+            "impl": 5,
+            "impl_2": 6,
+            "public_entry@@GLIBC_2.32": 7,
+            "public_entry@GLIBC_2.2.5": 8
+          },
+          "selected_relocations": []
+        },
+        "owned": {
+          "object": {
+            "bytes": 1032,
+            "sha256": "1769ded0127816dcbe11ff88b9abf304ac6281b68f20a861269e7f3a47cf1f01"
+          },
+          "mutation_rejections": 58,
+          "machine": 62,
+          "body_sha256": "28ef0e1bca3146b266a5c159a0b9992ea729c3677903c1f108d05247e958a321",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 93,
+          "bindings": {
+            "owner": 3,
+            "impl": 4,
+            "impl_2": 5,
+            "public_entry@@GLIBC_2.32": 6,
+            "public_entry@GLIBC_2.2.5": 7
+          },
+          "selected_relocations": []
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "machine": 183,
+      "glibc": "2.39",
+      "gcc": "aarch64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+      "tool_sha256": {
+        "producer": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515",
+        "frontend": "c8427dd0c47f8e4008e97b9d94010284354440eac6ffc451a8d3537a5bc02d75",
+        "assembler": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+      },
+      "native_guard": "The guard requires a GOT page and low-12 load pair at entry and exit. The hidden local failure call uses CALL26. The supervisor call remains a separate obligation.",
+      "module_assembly": {
+        "assembly_sha256": "9139c9cbce7a50e8ecefc4eabd3d359afcb22a72f72f98bd4ac2c896712bbea8",
+        "program_sha256": "a802e8060f1886418fd5841ac6b9c0e5dc64d388ea9ada60dc870cd595f3c28d",
+        "bytes": 247,
+        "statements": 7,
+        "versions": [
+          {
+            "source_start": 138,
+            "source_end": 192,
+            "operation": {
+              "kind": "symver",
+              "symbol": "__pthread_sigmask",
+              "alias": "pthread_sigmask",
+              "version": "GLIBC_2.32",
+              "default": true
+            }
+          },
+          {
+            "source_start": 192,
+            "source_end": 247,
+            "operation": {
+              "kind": "symver",
+              "symbol": "__pthread_sigmask_2",
+              "alias": "pthread_sigmask",
+              "version": "GLIBC_2.17",
+              "default": false
+            }
+          }
+        ],
+        "aliases": {
+          "__pthread_sigmask": "__GI___pthread_sigmask",
+          "__pthread_sigmask_2": "__pthread_sigmask"
+        },
+        "blocked": {
+          "none": "sspstrong storage requires stack guard lowering",
+          "linux-user-raw-v1": "sspstrong storage requires stack guard lowering",
+          "reader": "unsupported sspstrong storage or transfer"
+        }
+      },
+      "pthread_sigmask": {
+        "unit": "nptl/pthread_sigmask.c",
+        "source_sha256": "d97ef1ecf4d47cd62ff3a7c31da96cf6daa2c8fd5bb5ddcae33a9cd23587656b",
+        "llvm": {
+          "bytes": 14902,
+          "sha256": "04cf201c5e3f340ea4ed70d1c42427e120edb0c56331752b419345771f54b4af"
+        },
+        "action_sha256": {
+          "gcc": "bcd7dd00a1f443477e7b3b178b8d9180ea470ebaaa846c248eeca9b7f4394d89",
+          "clang_ir": "05c1b1ecce3117cd48522f42b1f3b11784c0f223f250c1f3f36863cf3adf9707",
+          "clang_object": "315863673bda8b0d4308f2f3327d813a20b4ff5e65bd7250f0134a1533cf3f97"
+        },
+        "status": {
+          "gcc": 0,
+          "clang_ir": 0,
+          "clang_object": 0,
+          "ocorec": 1
+        },
+        "failure": "sspstrong storage requires stack guard lowering",
+        "gcc": {
+          "object": {
+            "bytes": 8992,
+            "sha256": "bd4069d85285aebdf068b05e573292f5f977b9cb9dd09ff90258841677851c62"
+          },
+          "mutation_rejections": 58,
+          "machine": 183,
+          "body_sha256": "5e4121577068e3757e871c6b13ba286bcb9ab5067e05f87bb421d92580037d96",
+          "section_index": 1,
+          "offset": 0,
+          "bytes": 180,
+          "bindings": {
+            "__pthread_sigmask": 22,
+            "__pthread_sigmask_2": 23,
+            "__GI___pthread_sigmask": 24,
+            "pthread_sigmask@@GLIBC_2.32": 26,
+            "pthread_sigmask@GLIBC_2.17": 27
+          },
+          "selected_relocations": [
+            [
+              4,
+              311,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              8,
+              312,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              76,
+              311,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              80,
+              312,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              176,
+              283,
+              "__stack_chk_fail_local",
+              0
+            ]
+          ]
+        },
+        "clang": {
+          "object": {
+            "bytes": 6384,
+            "sha256": "502803e64dfaa32776286ca60df66227f6d56d78158befb28800cc4abb399935"
+          },
+          "mutation_rejections": 58,
+          "machine": 183,
+          "body_sha256": "07f015026097ab7e6be8fa01113824f8ba6e367e84f4d7bc07a4b72f3f4d7067",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 160,
+          "bindings": {
+            "__GI___pthread_sigmask": 27,
+            "__pthread_sigmask": 29,
+            "__pthread_sigmask_2": 30,
+            "pthread_sigmask@@GLIBC_2.32": 31,
+            "pthread_sigmask@GLIBC_2.17": 32
+          },
+          "selected_relocations": [
+            [
+              12,
+              311,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              16,
+              312,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              60,
+              311,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              68,
+              312,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              156,
+              283,
+              "__stack_chk_fail_local",
+              0
+            ]
+          ]
+        }
+      },
+      "sighold": {
+        "unit": "signal/sighold.c",
+        "source_sha256": "46f8e07f040c73202862622fe7987f857e867fc2760ef68258302c55844d95f0",
+        "llvm": {
+          "bytes": 7228,
+          "sha256": "15c861095ba562191b4bb59e0304b62e7407e5c72377832a4592c6c22404ca64"
+        },
+        "action_sha256": {
+          "gcc": "7376ee2cee4f4e042fd91dc59e676875c79761fbb6f11550209df214a90de7ef",
+          "clang_ir": "9973a057359fed18607ca5d8206454671637aeae3bbd7275af525e236fd06cbf",
+          "clang_object": "e84e06461be82513cdde86c59378ec191127695626d6324c793a7c3fd2fdacd7"
+        },
+        "status": {
+          "gcc": 0,
+          "clang_ir": 0,
+          "clang_object": 0,
+          "ocorec": 1
+        },
+        "failure": "sspstrong storage requires stack guard lowering",
+        "gcc": {
+          "bytes": 5864,
+          "sha256": "0ce38cd95396637c43f795c221a53365278a6dfb32117da03b10954a1557cdb0"
+        },
+        "clang": {
+          "bytes": 5184,
+          "sha256": "b8634e2b37df23da1abb60ca90de91bfce36b24b53bbce6e8e8cbe300c662c85"
+        }
+      },
+      "synthetic": {
+        "llvm": {
+          "bytes": 489,
+          "sha256": "8466569bfdca9931525b8774223334ee46472288749b69296999441f2474b0c3"
+        },
+        "verified_mir": {
+          "bytes": 6944,
+          "sha256": "feede447fb5e2a3806ccb5b0fd8e55247db734695552f600903e307f12638558"
+        },
+        "verification": {
+          "bytes": 710,
+          "sha256": "a8089338e08445a0e017d7448f7ef931ea88769109a18d083742b74314607e3d"
+        },
+        "clang": {
+          "object": {
+            "bytes": 1080,
+            "sha256": "3c5ffb1e15b67500fbc9d1c8372efb008bd2349076795472e6e1d4f9173f1a07"
+          },
+          "mutation_rejections": 58,
+          "machine": 183,
+          "body_sha256": "110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 4,
+          "bindings": {
+            "owner": 6,
+            "impl": 7,
+            "impl_2": 8,
+            "public_entry@@GLIBC_2.32": 9,
+            "public_entry@GLIBC_2.17": 10
+          },
+          "selected_relocations": []
+        },
+        "owned": {
+          "object": {
+            "bytes": 1096,
+            "sha256": "06a856bb3c0dafbb0f965b446ec9aed093a540663aae719770dae01d655fd30e"
+          },
+          "mutation_rejections": 58,
+          "machine": 183,
+          "body_sha256": "fd4d40cefa4edf06a807cb795dbe55c8349b4989d4cdf84b9a5ff46a46cebddc",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 108,
+          "bindings": {
+            "owner": 5,
+            "impl": 6,
+            "impl_2": 7,
+            "public_entry@@GLIBC_2.32": 8,
+            "public_entry@GLIBC_2.17": 9
+          },
+          "selected_relocations": []
+        }
+      }
+    },
+    "riscv64-lp64d": {
+      "machine": 243,
+      "glibc": "2.39",
+      "gcc": "riscv64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0",
+      "tool_sha256": {
+        "producer": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b",
+        "frontend": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf",
+        "assembler": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+      },
+      "native_guard": "The guard address is retained across the call through a GOT load. The hidden local failure call uses CALL_PLT. Only Clang references __GI_memcpy by relocation. The environment call remains a separate obligation.",
+      "module_assembly": {
+        "assembly_sha256": "920f6aad0421466487348457db4ba4a8532b4c0c657dc23a5b56c1cb1ff70d0a",
+        "program_sha256": "167d23e415a5fd45e82c87aa343fbddce44f6637dcb6221785d87c22d01b387f",
+        "bytes": 247,
+        "statements": 7,
+        "versions": [
+          {
+            "source_start": 138,
+            "source_end": 192,
+            "operation": {
+              "kind": "symver",
+              "symbol": "__pthread_sigmask",
+              "alias": "pthread_sigmask",
+              "version": "GLIBC_2.32",
+              "default": true
+            }
+          },
+          {
+            "source_start": 192,
+            "source_end": 247,
+            "operation": {
+              "kind": "symver",
+              "symbol": "__pthread_sigmask_2",
+              "alias": "pthread_sigmask",
+              "version": "GLIBC_2.27",
+              "default": false
+            }
+          }
+        ],
+        "aliases": {
+          "__pthread_sigmask": "__GI___pthread_sigmask",
+          "__pthread_sigmask_2": "__pthread_sigmask"
+        },
+        "blocked": {
+          "none": "sspstrong storage requires stack guard lowering",
+          "linux-user-raw-v1": "sspstrong storage requires stack guard lowering",
+          "reader": "unsupported sspstrong storage or transfer"
+        }
+      },
+      "pthread_sigmask": {
+        "unit": "nptl/pthread_sigmask.c",
+        "source_sha256": "d97ef1ecf4d47cd62ff3a7c31da96cf6daa2c8fd5bb5ddcae33a9cd23587656b",
+        "llvm": {
+          "bytes": 17444,
+          "sha256": "b69bb1f068a453c85c020949d20dbf08deef010b79c24ff727b5533d1d8fd228"
+        },
+        "action_sha256": {
+          "gcc": "7102354812ef828fa40ed9d82c69eec222c5930c42249595f0d52c3257dda00f",
+          "clang_ir": "ed7b8da6986f194bf21b2f022eccde3c531df628668f55ffcced39804d8faf16",
+          "clang_object": "af2895d47ad51f92738b46a9f3c7c7cbbaca187eae12b9be1e1e8d6ffc649862"
+        },
+        "status": {
+          "gcc": 0,
+          "clang_ir": 0,
+          "clang_object": 0,
+          "ocorec": 1
+        },
+        "failure": "sspstrong storage requires stack guard lowering",
+        "gcc": {
+          "object": {
+            "bytes": 19888,
+            "sha256": "272919b5684396c98c5856c9d0a8fda48777c8150407b8ba9a7d98eb47dcaa7e"
+          },
+          "mutation_rejections": 58,
+          "machine": 243,
+          "body_sha256": "7eb0504fdaad8d8f512cff609e3ac8e051d45dd1c96399f9e42d2bfb50b0e10d",
+          "section_index": 1,
+          "offset": 0,
+          "bytes": 170,
+          "bindings": {
+            "__pthread_sigmask": 188,
+            "__pthread_sigmask_2": 189,
+            "__GI___pthread_sigmask": 190,
+            "pthread_sigmask@@GLIBC_2.32": 192,
+            "pthread_sigmask@GLIBC_2.27": 193
+          },
+          "selected_relocations": [
+            [
+              8,
+              20,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              162,
+              19,
+              "__stack_chk_fail_local",
+              0
+            ]
+          ]
+        },
+        "clang": {
+          "object": {
+            "bytes": 10864,
+            "sha256": "9d70fa75926f02cbaf17fc7661dc248cf680186bd03a9701b383ebd589f71236"
+          },
+          "mutation_rejections": 58,
+          "machine": 243,
+          "body_sha256": "cd6b33b256422f17bfaa02403280df813d27b3493e2edacfb27b244336777698",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 148,
+          "bindings": {
+            "__GI___pthread_sigmask": 94,
+            "__pthread_sigmask": 96,
+            "__pthread_sigmask_2": 97,
+            "pthread_sigmask@@GLIBC_2.32": 98,
+            "pthread_sigmask@GLIBC_2.27": 99
+          },
+          "selected_relocations": [
+            [
+              14,
+              20,
+              "__stack_chk_guard",
+              0
+            ],
+            [
+              106,
+              19,
+              "__GI_memcpy",
+              0
+            ],
+            [
+              140,
+              19,
+              "__stack_chk_fail_local",
+              0
+            ]
+          ]
+        }
+      },
+      "sighold": {
+        "unit": "signal/sighold.c",
+        "source_sha256": "46f8e07f040c73202862622fe7987f857e867fc2760ef68258302c55844d95f0",
+        "llvm": {
+          "bytes": 14502,
+          "sha256": "66b74c3d92a891d27d7eccecf88ed693f4a2591cf5a26953647d93e5606e16aa"
+        },
+        "action_sha256": {
+          "gcc": "b9e97db9746b8d98fccc9d5a22a33f8bc55e1c4df46e6e9f59fe0f284315d847",
+          "clang_ir": "9af6423723a60dc406fbee175cb8aeb66256c956b0ecc38f948c936dbad48038",
+          "clang_object": "4a9f86ee4138f36e56539cfb4ca50fb827f93941aaad72768101bc1c1fd1ebb9"
+        },
+        "status": {
+          "gcc": 0,
+          "clang_ir": 0,
+          "clang_object": 0,
+          "ocorec": 1
+        },
+        "failure": "sspstrong storage requires stack guard lowering",
+        "gcc": {
+          "bytes": 9488,
+          "sha256": "6ee920495fb328d771031a70c146282ff426a0c7ea700ccb24fc1e6e25cc6adf"
+        },
+        "clang": {
+          "bytes": 7280,
+          "sha256": "7a59ae18a8150582c84df69835a5ae4240c6a6e4d1e10b042aec78957952390c"
+        }
+      },
+      "synthetic": {
+        "llvm": {
+          "bytes": 523,
+          "sha256": "5d10714ca958251d91734f1b1dded6555d44c54e1164a66702938af276c2a9ee"
+        },
+        "verified_mir": {
+          "bytes": 7404,
+          "sha256": "7ab75e7694bf8bf055486e4b09bf722c8cbf8b83ffb0cca022f829e6996c7dd7"
+        },
+        "verification": {
+          "bytes": 665,
+          "sha256": "cdb2c01b1ddb62f5ee8effc6cbd169712809df71e6c3212e4aa2c0c2fa956deb"
+        },
+        "clang": {
+          "object": {
+            "bytes": 1296,
+            "sha256": "b94a14bf5dfa790325383b09dad26efc0a924c80456e59a79578d8773e31a6be"
+          },
+          "mutation_rejections": 58,
+          "machine": 243,
+          "body_sha256": "7529d4e6ceb037815e2664a7277abb404b02f0bf9ddbf5c11658f52448221cba",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 2,
+          "bindings": {
+            "owner": 7,
+            "impl": 8,
+            "impl_2": 9,
+            "public_entry@@GLIBC_2.32": 10,
+            "public_entry@GLIBC_2.27": 11
+          },
+          "selected_relocations": []
+        },
+        "owned": {
+          "object": {
+            "bytes": 1328,
+            "sha256": "e07dd6598071537ed9d85e6da5e055bf4b053a8b6531723a8a9f70c6f2eecfa2"
+          },
+          "mutation_rejections": 58,
+          "machine": 243,
+          "body_sha256": "2300b06e0ca9469bf4ed2e90004c2e246c8b1fd55a90e520fd10256e71fa8056",
+          "section_index": 2,
+          "offset": 0,
+          "bytes": 106,
+          "bindings": {
+            "owner": 6,
+            "impl": 7,
+            "impl_2": 8,
+            "public_entry@@GLIBC_2.32": 9,
+            "public_entry@GLIBC_2.27": 10
+          },
+          "selected_relocations": []
+        }
+      }
+    }
+  },
+  "selected_units_readmitted": false,
+  "lowering_complete": false,
+  "provider_qualified": false,
+  "runtime_accepted": false,
+  "versioned_provider_resolution": false,
+  "stack_guard_lowered": false,
+  "artifact_complete": false,
+  "dependency_closure_complete": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false,
+  "independent_recipe_review": {
+    "tree": "968f11fa155febd80f6628bda44c78b21bc5e708",
+    "compiler_sha256": "c483313e83ffc1268dd19b8e9f1407bc70ae66b95c164ac993a8264de85b0402",
+    "method": "Synthetic C archives through olangc --native-runtime-source, including x86-64 with and without CET. Also reproduced the LLVM diagnostic objects, checked 176 altered NativeIR documents and refused all eight IR or object package attempts. The additional six direct-route controls refused both symbol versions on the portable MIR route and twelve package attempts.",
+    "prior_compiler_sha256": "6b42fd1b8e1d3023bef2495005b56b0794bce4ceb74286fca395bebe0eef6797",
+    "prior_failure": "The x86-64 CET inventory rejected a defined symbol version as an unexpected x86 CET function. The revised inventory requires five symbols with the same ENDBR64 entry and exact full extent. Versioned providers remain unresolved.",
+    "synthetic_cases": {
+      "aarch64": {
+        "archive": "4ef8c592ad116e0d2a98fc059c2c8ad69c3f9b6d7eadd2d696ba5304bd57d51e",
+        "definitions": {
+          "public_entry@@GLIBC_2.32": "impl",
+          "public_entry@GLIBC_2.17": "impl_2"
+        },
+        "original_recipe_object": "fc5f2f0e020fe417657f1801c33906245b8b7d7c77ca87f73ccc71ed169076e3",
+        "readmission_object": "06a856bb3c0dafbb0f965b446ec9aed093a540663aae719770dae01d655fd30e",
+        "mutations_rejected": 44,
+        "blocked": "symbol closure requires explicit versioned ELF provider resolution"
+      },
+      "riscv64": {
+        "archive": "577774993cdf60a57dbd79046948d210d816b3f7d2848090b641ef4f9adfd230",
+        "definitions": {
+          "public_entry@@GLIBC_2.32": "impl",
+          "public_entry@GLIBC_2.27": "impl_2"
+        },
+        "original_recipe_object": "34fa6791caa10308ee0449ef98bdf99b3391e383e024eef900795ebbcdabf51d",
+        "readmission_object": "e07dd6598071537ed9d85e6da5e055bf4b053a8b6531723a8a9f70c6f2eecfa2",
+        "mutations_rejected": 44,
+        "blocked": "symbol closure requires explicit versioned ELF provider resolution"
+      },
+      "x86_64": {
+        "archive": "28ec9355fe2b6379704e28ab24287e22779ede87d1ed0296941e998ffc0410f8",
+        "definitions": {
+          "public_entry@@GLIBC_2.32": "impl",
+          "public_entry@GLIBC_2.2.5": "impl_2"
+        },
+        "original_recipe_object": "6eb2157e81a46aa117be919d5b8392bbc50259a135bd5072c26e17823ce47008",
+        "readmission_object": "1769ded0127816dcbe11ff88b9abf304ac6281b68f20a861269e7f3a47cf1f01",
+        "mutations_rejected": 44,
+        "blocked": "symbol closure requires explicit versioned ELF provider resolution"
+      },
+      "x86_64-cet": {
+        "archive": "28ec9355fe2b6379704e28ab24287e22779ede87d1ed0296941e998ffc0410f8",
+        "definitions": {
+          "public_entry@@GLIBC_2.32": "impl",
+          "public_entry@GLIBC_2.2.5": "impl_2"
+        },
+        "original_recipe_object": "e5d219c0927e66efd8c36da2ab9251cd4d288ea4d0e59173a8f306d008dac3d8",
+        "readmission_object": "f1507a79dee0a8aaeec55cebe965d959723e62be29deee179af9547de98ecc33",
+        "mutations_rejected": 44,
+        "blocked": "symbol closure requires explicit versioned ELF provider resolution"
+      }
+    },
+    "provider_qualified": false
+  }
+}
