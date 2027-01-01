@@ -87,6 +87,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("runtime-check", "--source-checkout"),
             ("runtime-report", "--details"),
             ("cpython-token", "--llvm-sha256"),
+            ("glibc-jumps", "--cross-archives"),
             ("musl-process", "--previous-ocorec"),
             ("cxa-providers", "--readmission"),
         ]:

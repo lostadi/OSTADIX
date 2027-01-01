@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Compile the original glibc shared sigjmp and longjmp C actions via olangc.
+
+Use trusted local probe_cxa_atexit.py evidence with its matching checkout,
+prepare_linux_tools.py pins and original glibc .dsc package directories.
+Reuse the configured GCC builds to obtain the actual selected Make rules.
+Clang capture is a separate frontend profile. These units do not include
+the assembly entries, thread cleanup, signal provider or a linked runtime.
+Return 1 while provider closure is unresolved, 2 for invalid evidence.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import platform
+import shlex
+import shutil
+import sys
+
+SPEC = importlib.util.spec_from_file_location("lock", Path(__file__).with_name("probe_lowlevellock.py"))
+lock = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(lock)
+inputs, p = lock.inputs, lock.p
+pin, checked, read, require, exact = p.pin, p.checked, p.read, p.require, p.exact
+HELPER = Path(__file__).with_name("jump_inventory.py").resolve()
+MANIFEST = HELPER.with_name("glibc-jump.lock.json")
+inventory = p.imp.load(HELPER)
+UNITS = inventory.UNITS
+GATES = dict(runtime_complete=False, native_execution_qualified=False, dependency_closure_complete=False,
+             lowering_complete=False, link_performed=False, artifact_complete=False)
+LIMITS = dict(provider_qualified=False, live_handler_proved=False, runtime_accepted=False,
+              all_isa_identity_qualified=False, **GATES)
+
+
+def expect(row, **fields):
+    for field, value in fields.items():
+        require(field in row and exact(row[field]) == exact(value), f"unexpected {field}")
+
+
+def copy_package(package, original, destination):
+    destination.mkdir()
+    checked(package["extractor"])
+    files = []
+    for selected in (package["dsc"], *package["archives"]):
+        name = selected["file"]
+        require(Path(name).name == name, "package filename must be a leaf")
+        before = pin(original / name)
+        expect(before, bytes=selected["bytes"], sha256=selected["sha256"])
+        path = destination / name
+        shutil.copyfile(checked(before), path)
+        checked(before)
+        require(pin(path) == dict(before, path=str(path)), "changed glibc package copy")
+        files.extend((before, pin(path)))
+    return files
+
+
+def gcc_unit(roots, mirror, name, argv):
+    """Pin the ordered GCC action, including generated header bytes."""
+    source, build, sdk, sysroot = roots
+    target = build / "setjmp" / (name + ".os")
+    obj = mirror / target.relative_to(build)
+    dep = obj.with_suffix(".os.dt")
+    fields = p.glibc.dependencies(target, checked(pin(dep)).read_text())
+    require(argv[-8:] == ["-o", str(target), "-MD", "-MP", "-MF", str(target) + ".dt", "-MT", str(target)]
+            and argv.count(fields[1]) == 1 and all(s in argv for s in ("-DPIC", "-DSHARED", "-fstack-protector-strong")),
+            "wrong shared object configuration")
+    physical, logical = [], []
+    for item in fields[1:]:
+        path = Path(os.path.abspath(source / "setjmp" / item))
+        dep_path = mirror / path.relative_to(build) if path.is_relative_to(build) else path
+        info = pin(dep_path)
+        real = Path(info["path"])
+        require(any(real.is_relative_to(root) for root in (source, mirror, sdk, sysroot)),
+                "compiler input outside original roots")
+        original = build / real.relative_to(mirror) if real.is_relative_to(mirror) else real
+        logical.append(dict(info, path=str(original)))
+        physical.append(info)
+    unit = dict(source=logical[0], includes=logical[1:], argv=argv)
+    return dict(argv=argv, object=pin(obj), dependencies=pin(dep), inputs=physical,
+                source=str(Path(physical[0]["path"]).relative_to(source)),
+                action_sha256=p.glibc.action_digest({name: unit}, *roots),
+                content_sha256=hashlib.sha256("".join(i["sha256"] for i in physical).encode()).hexdigest())
+
+
+def original_make(lane, directory, roots, held, spec, selected):
+    source, build, _, _ = roots
+    mirror = directory / "configured"
+    tree = p.glibc.tree_identity
+    lane["original_build"] = tree(build)
+    shutil.copytree(build, mirror, symlinks=True)
+    require(tree(mirror) == lane["original_build"] and not (mirror / "setjmp").exists(),
+            "changed or reused configured build")
+    lane["gcc_tools"] = {key: held[key] for key in ("producer", "frontend", "assembler")}
+
+    def make(folder, label, *targets):
+        args = ["/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev",
+                "--bind", mirror, build, "--unshare-net", "--chdir", build, "--", "/usr/bin/make",
+                "-r", "-C", source / folder, "objdir=" + str(build), *targets]
+        row = p.linux.command(lane, directory, label, args, directory, held["environment"])
+        require(row["status"] == 0, f"{label} failed")
+        return checked(row["stdout"]).read_text().splitlines()
+
+    if spec["id"] == lock.KEY:
+        # The x86 Linux wrapper also includes pthreadP.h.
+        make("csu", "constants", build / "sem_t-align.h")
+    lane["gcc"] = {}
+    # A second Make run would consume and rewrite the first .os.dt.
+    targets = [build / "setjmp" / (name + ".os") for name in UNITS]
+    lines = make("setjmp", "make-jumps", *targets)
+    for name, target in zip(UNITS, targets):
+        argv = p.one(shlex.split(line) for line in lines if f"-o {target} " in line)
+        require(pin(argv[0]) == held["producer"], "changed GCC driver")
+        record = lane["gcc"][name] = gcc_unit(roots, mirror, name, argv)
+        expect(record, **selected[name]["gcc"])
+        record["diagnostic_object"] = p.check.check_diagnostic_object(checked(record["object"]), spec)
+    headers = ["jmp_buf-macros"]
+    if spec["id"] == lock.KEY:
+        headers += ["jmp_buf-ssp", "sem_t-align"]
+    new = {Path(name + suffix) for name in headers for suffix in (".h", ".h.d")}
+    new.update(Path("setjmp", name + suffix) for name in UNITS for suffix in (".os", ".os.dt"))
+    lane["generated"] = lock.generated_files(build, mirror, Path("setjmp"), new)
+    lane["private_build"] = tree(mirror)
+
+
+def recipe(lane, roots, directory, spec, config, package):
+    source, build, _, _ = roots
+    key = spec["id"]
+    mirror = directory / "configured"
+    prefix = ["--target=" + spec["native_target"]["triple"]]
+    if key != lock.KEY:
+        c = config["clang_targets"][key]
+        prefix += ["--gcc-install-dir=" + c["gcc_install_dir"]]
+        if p.linux.ROUTES[key][1] == "riscv64":
+            prefix += ["-march=" + c["march"], "-mabi=" + c["mabi"]]
+    steps = [dict(name="output-directory", argv=["/usr/bin/mkdir", "{build}/setjmp"])]
+    outputs, units = [], []
+    for name in UNITS:
+        record = lane["gcc"][name]
+        # Preserve the original source spelling, flag order and dependencies.
+        # Clang writes new objects and uses the private generated headers.
+        argv = record["argv"][1:]
+        options = [arg.replace(str(build), str(mirror) if i < len(argv) - 8 else "{build}")
+                   .replace(str(source), "{source}") for i, arg in enumerate(argv)]
+        steps.append(dict(name="build-" + name, cwd="{source}/setjmp", argv=["{cc}", *prefix, *options]))
+        outputs.append("setjmp/" + name + ".os")
+        units.append(dict(id=name, kind="clang", source=record["source"], role="runtime", build_step="build-" + name))
+    steps.append(dict(name="inventory", argv=[sys.executable, "-IB", str(HELPER), "{recipe_dir}/recipe.json",
+                                               "{source}", "{build}", "{output}"]))
+    return dict(schema="ocore-runtime-recipe-v1", name="glibc-shared-jump-actions-" + key,
+                source=package, toolchain=dict(llvm_version="22.1.6"), intended_targets=[spec["target"]],
+                source_inventory_helper=pin(HELPER), commands=steps,
+                coverage=dict(require_full_unit_inventory=True, required_units=units,
+                              required_outputs=outputs, audit_roots=["{build}"]))
+
+
+def digest_headers(items, roots):
+    def logical(item):
+        path = checked(item)
+        for label, base in zip(("source", "build", "sdk", "sysroot"), roots):
+            if path.is_relative_to(base):
+                return [label + "/" + str(path.relative_to(base)), item["sha256"]]
+        raise ValueError("Clang dependency outside declared roots")
+
+    return hashlib.sha256(json.dumps(sorted(map(logical, items)), separators=(",", ":")).encode()).hexdigest()
+
+
+def compile_command(directory, args):
+    # The pinned Debian tree includes the extracted file modes. MCP and
+    # interactive shells can start with different masks. Set the build mask
+    # only in the bubblewrap child, inside the private writable directory.
+    require(directory.stat().st_mode & 0o777 == 0o700, "expected private build directory")
+    launch = "import os,sys; os.umask(0o002); os.execv(sys.argv[1], sys.argv[1:])"
+    return [sys.executable, "-IB", "-c", launch, *args]
+
+
+def compile_recipe(lane, directory, spec, config, original):
+    tools = config["tools"]
+    file = directory / "recipe.json"
+    file.write_text(json.dumps(original, indent=2) + "\n")
+    lane["recipe"] = pin(file)
+    options = [option for option in spec["frontend_tools"] if option.startswith("--native-runtime-")]
+    require(set(options) == {"--native-runtime-cc", "--native-runtime-cxx", "--native-runtime-llvm-nm",
+                             "--native-runtime-llvm-dis"}, "unexpected original frontend tool set")
+    args = [checked(tools["olangc"]), file, "--native-runtime", "--native-runtime-source", directory / "packages"]
+    for option in options:
+        args.extend((option, checked(tools[spec["frontend_tools"][option]])))
+    lib = tools["llvm_library"]
+    args.extend(("--llvm-library", checked(lib), "--llvm-sha256", lib["sha256"], "--native-runtime-jobs", "1",
+                 "--native-isa", spec["target"], "--native-runtime-output", "obj", "-o", directory / "product"))
+    runner = p.imp.Replay(lane, directory, config, None)
+    row = runner.command(compile_command(directory, args), directory, "compile")
+    require(row["status"] == 1, "expected a two-unit diagnostic with unresolved providers")
+    checked(lane["recipe"])
+
+
+def check_module(module, name, host):
+    defs = {f["name"] for f in module["functions"] if f["entry"] is not None}
+    expected = {"__sigjmp_save"} if name == "sigjmp" else {"__libc_siglongjmp"}
+    aliases = {}
+    if name == "longjmp":
+        aliases = {key: ("__libc_siglongjmp", "weak") for key in ("_longjmp", "longjmp", "siglongjmp")}
+        if host:
+            expected.add("__libc_longjmp")
+        else:
+            aliases["__libc_longjmp"] = ("__libc_siglongjmp", "external")
+    require(defs == expected and len(module.get("aliases", [])) == len(aliases)
+            and {a["name"]: (a["aliasee"], a["linkage"]) for a in module.get("aliases", [])} == aliases,
+            "missing original definition or alias")
+    for alias in module.get("aliases", []):
+        expect(alias, visibility="hidden" if alias["name"] == "__libc_longjmp" else "default")
+    if name == "longjmp":
+        owner, = [f for f in module["functions"] if f["name"] == "__libc_siglongjmp"]
+        expect(owner, visibility="hidden", control_effects={"noreturn": True, "returns_twice": False})
+    require({row["function"] for row in module["stack_protection"] if row["kind"] == "sspstrong"} == defs,
+            "missing stack protection")
+    return dict(definitions=sorted(defs), entry_aliases=aliases)
+
+
+def symbols(table, name, host, gcc):
+    """Check entry binding and alias addresses in each relocatable object."""
+    rows = [line.split() for line in table.splitlines() if len(line.split()) == 8]
+    functions = {"__sigjmp_save": ("GLOBAL", "DEFAULT")}
+    # GCC and Clang differ on this unresolved reference. Preserve both.
+    undefined = {"__GI___sigprocmask": "DEFAULT" if gcc else "HIDDEN"}
+    aliases = []
+    if name == "longjmp":
+        functions = {"__libc_siglongjmp": ("GLOBAL", "HIDDEN"),
+                     "__libc_longjmp": ("GLOBAL", "DEFAULT" if host else "HIDDEN")}
+        aliases = ["_longjmp", "longjmp", "siglongjmp"]
+        functions.update({alias: ("WEAK", "DEFAULT") for alias in aliases})
+        undefined.update(_longjmp_unwind="DEFAULT", __longjmp="HIDDEN")
+        if host:
+            undefined["__longjmp_cancel"] = "HIDDEN"
+        else:
+            aliases.append("__libc_longjmp")
+    entries = {}
+    require(sorted(r[7] for r in rows if r[3] == "FUNC" and r[6] != "UND") == sorted(functions),
+            "missing or extra ELF entry")
+    for symbol, attributes in functions.items():
+        row = p.one(r for r in rows if r[7] == symbol)
+        require(tuple(row[4:6]) == attributes and int(row[2]) > 0 and int(row[6]) > 0,
+                "wrong entry binding or visibility")
+        entries[symbol] = (int(row[6]), int(row[1], 16), int(row[2]))
+    for alias in aliases:
+        require(entries[alias] == entries["__libc_siglongjmp"], "alias differs from the original entry")
+    if host and aliases:
+        section, start, size = entries["__libc_siglongjmp"]
+        other, offset, count = entries["__libc_longjmp"]
+        require(section != other or start + size <= offset or offset + count <= start,
+                "overlapping cancellation entry")
+    for symbol, visibility in undefined.items():
+        row = p.one(r for r in rows if r[7] == symbol)
+        require(row[3:7] == ["NOTYPE", "GLOBAL", visibility, "UND"] and int(row[1], 16) == int(row[2]) == 0,
+                "changed original unresolved reference")
+    # Selected undefined symbol rows, not an inventory of all provider relocations.
+    return dict(entries=entries, bindings=functions, required_references=undefined)
+
+
+def readmit(record, row, directory, target, config, reader, name, gcc, clang):
+    directory.mkdir()
+    consumed = row["source_action_contract"]["consumed_llvm"]
+    expect(row["metadata_diagnostics"], validated=True, **record["metadata"])
+    record.update(clang=dict(original_llvm=consumed), claimed_module=pin(Path(row["module"]["path"])), commands=[])
+    expect(record["claimed_module"], sha256=row["module"]["sha256"])
+    runner = p.imp.Replay(record, directory, config, reader)
+    result = record["readmission"] = p.check.Runner.readmit_unit(
+        runner, record["clang"], record["claimed_module"], target, directory)
+    expect(result, status="GREEN", complete_olangc_artifact=False, original_inputs=[consumed],
+           claimed_module=record["claimed_module"], **p.provider_proof(runner, target))
+    fresh = result["fresh_owned_diagnostic_object"]
+    require(checked(row["object"]).read_bytes() == Path(fresh["path"]).read_bytes(),
+            "readmitted diagnostic object differs")
+    record.update(check_module(read(record["claimed_module"]), name, target["id"] == lock.KEY))
+    record["symbol_evidence"] = {}
+    for label, item in (("gcc", gcc), ("clang", clang), ("owned", row["object"])):
+        text = p.elf_table(runner, "symbols-" + label, checked(item), "-s")
+        record["symbol_evidence"][label] = symbols(text, name, target["id"] == lock.KEY, label == "gcc")
+    record["status"] = "UNIT_READMITTED"
+
+
+def validate_outputs(lane, directory, spec, config, reader, selected, roots):
+    product = directory / "product"
+    source = product / "capture/source-origin/source"
+    build, mirror = product / "build", directory / "configured"
+    for field, path in (("driver", "source-recipe.json"), ("capture", "capture/report.json"),
+                        ("inventory", "build/unit-inventory.json"), ("lowering", "lowered/coverage.json")):
+        lane[field] = pin(product / path)
+    driver, cap, coverage = (read(lane[k]) for k in ("driver", "capture", "lowering"))
+    expect(driver, recipe=lane["recipe"], worker_capture_complete=True, capture_complete=True,
+           capture_report=lane["capture"], lowering_receipt=lane["lowering"], success=False, **GATES)
+    expect(cap, capture_complete=True, issues=[], runtime_complete=False)
+    expect(cap["runtime_output_membership"], complete=True, issues=[])
+    expect(coverage, requested_target=spec["target"], output_kind="obj", capture_complete=True,
+           source_lowering_preflight_complete=True, captured_unit_count=len(UNITS),
+           module_set_complete=False, symbol_closure_complete=False, **GATES)
+    require(exact(inventory.inventory(read(lane["recipe"]), source, build, cap["invocations"]))
+            == exact(read(lane["inventory"])), "changed build-generated inventory")
+    require(len(cap["units"]) == len(coverage["units"]) == len(UNITS)
+            and {u["id"] for u in cap["units"]} == {u["id"] for u in coverage["units"]},
+            "missing or crossed selected units")
+    lane["units"] = {}
+    target = p.provider_target(spec, None)
+    capture = p.imp.load(checked(config["tools"]["capture_verifier"]))
+    compiler = config["tools"][spec["frontend_tools"]["--native-runtime-cc"]]
+    expect(cap["tools"]["clang"], **compiler)
+    for name in UNITS:
+        expected = selected[name]
+        src = pin(source / expected["gcc"]["source"])
+        unit, = [u for u in cap["units"] if u["source"] == src]
+        action, = [a for a in cap["invocations"] if a["units"] == [unit]]
+        expect(action, frontend=cap["tools"]["clang"], capture_worker=cap["capture_worker"]["artifact"])
+        expect(capture.native_source_output(action, action["outputs"][0]), native_source_owned=True,
+               llvm_replay_owned=True, llvm_replay_unit_ids=[unit["id"]])
+        index, = [i for i, u in enumerate(coverage["units"]) if u["id"] == unit["id"]]
+        row = coverage["units"][index]
+        folder = product / "lowered" / f"unit-{index:06}"
+        llvm = pin(product / "capture/units" / action["id"] / "unit-0.ll")
+        expect(unit["ir"], **llvm)
+        consumed = pin(folder / "original-input.ll")
+        require(llvm["sha256"] == expected["llvm_sha256"] and dict(llvm, path=consumed["path"]) == consumed
+                and digest_headers(unit["dependencies"], (source, mirror, *roots[2:])) == expected["headers_sha256"],
+                "changed LLVM or original source dependencies")
+        expect(row, input=unit["ir"], required_for_lowering=True)
+        expect(row["source_action_contract"], schema="ocore-source-action-unit-lineage-v1", original_unit=unit,
+               original_action=action, original_llvm=llvm, consumed_llvm=consumed, final_byte_identity_stable=True,
+               original_abi_qualified=False, original_frontend_defaults_qualified=False, final_link_qualified=False,
+               runtime_qualified=False)
+        diagnostics = pin(folder / "llvm-metadata-diagnostics.json")
+        expect(row["metadata_diagnostics"], **diagnostics)
+        expect(read(diagnostics), schema="ocore.raw-llvm-metadata-diagnostics/v1",
+               input_sha256=consumed["sha256"], input_bytes=consumed["bytes"],
+               parser=dict(version=[22, 1, 6], sha256=config["tools"]["llvm_library"]["sha256"]))
+        rec = lane["units"][name] = dict(id=unit["id"], source=src, original_llvm=llvm,
+                                         consumed_llvm=consumed, metadata=diagnostics, status="FAILED")
+        if row["lowered"] is False:
+            expect(row, verified=False, failure=f"O-core compiler failed (exit status: 1); see {folder / 'import.log'}")
+            expect(row["source_action_contract"], imported_mir=None, emitted_object=None, verification=None)
+            require(name == "longjmp" and "object" not in row and not (folder / "module.o").exists(),
+                    "unexpected failed unit or surviving object")
+            rec["diagnostic"] = pin(folder / "import.log")
+            text = checked(rec["diagnostic"]).read_text()
+            require("sspstrong requires ordinary fixed direct calls" in text or
+                    (spec["id"] == lock.KEY and "x86-64 CET: expected fixed definitions" in text),
+                    "unrecognized jump blocker")
+            rec["status"] = "BLOCKED"
+            continue
+        rec["object"] = pin(folder / "module.o")
+        rec["verification"] = pin(folder / "verification.json")
+        module = pin(folder / "module.native-ir.json")
+        expect(row, lowered=True, verified=True, object=rec["object"], verification_receipt=rec["verification"]["path"],
+               verification_sha256=rec["verification"]["sha256"])
+        expect(row["module"], path=module["path"], sha256=module["sha256"], target=target["native_target"])
+        expect(row["source_action_contract"], emitted_object=row["object"], imported_mir=module,
+               verification=rec["verification"])
+        expect(row["independent_object_reproduction"], exact_byte_identity=True, input_files_match_verified_bytes=True)
+        rec["reference_object"] = pin(build / "setjmp" / (name + ".os"))
+        readmit(rec, row, directory / ("readmit-" + name), target, config, reader, name,
+                lane["gcc"][name]["object"], rec["reference_object"])
+    complete = all(record["status"] == "UNIT_READMITTED" for record in lane["units"].values())
+    expect(coverage, unit_lowering_complete=complete)
+    require(any("__GI___sigprocmask" in issue for issue in coverage["issues"]), "signal dependency disappeared")
+    lane["remaining_issues"] = coverage["issues"]
+    lane["status"] = "SELECTED_UNITS_READMITTED" if complete else "BLOCKED"
+
+
+def run_lane(lane, directory, context, config, held, spec, selected, packages, original):
+    key = spec["id"]
+    arch = p.linux.ROUTES[key][1]
+    host = key == lock.KEY
+    sdk = Path("/usr/lib/gcc") if host else context["base"] / "packages" / arch
+    sysroot = Path("/usr") if host else Path(config["clang_targets"][key]["sysroot"])
+    roots = Path(held["cwd"]).parent, Path(held["mount"]), sdk, sysroot
+    require(set(selected) == set(UNITS), "missing selected original actions")
+    lane["files"] = copy_package(packages, original, directory / "packages")
+    original_make(lane, directory, roots, held, spec, selected)
+    rules = recipe(lane, roots, directory, spec, config, packages)
+    compile_recipe(lane, directory, spec, config, rules)
+    reader = p.imp.load(checked(config["tools"]["inventory_helper"]))
+    validate_outputs(lane, directory, spec, config, reader, selected, roots)
+
+
+def recheck(lane, directory, held):
+    tree = p.glibc.tree_identity
+    require(tree(Path(held["mount"])) == lane["original_build"] and
+            tree(directory / "configured") == lane["private_build"], "changed configured build")
+    for item in [*lane["files"], *(lane[k] for k in ("recipe", "driver", "capture", "inventory", "lowering"))]:
+        checked(item)
+    for name, unit in lane["units"].items():
+        gcc = lane["gcc"][name]
+        for item in (*gcc["inputs"], gcc["object"], gcc["dependencies"], unit["source"], unit["original_llvm"],
+                     unit["consumed_llvm"], unit["metadata"]):
+            checked(item)
+        if "diagnostic" in unit:
+            checked(unit["diagnostic"])
+        else:
+            p.gcc.recheck_logs(unit["commands"])
+            checked(unit["claimed_module"])
+            checked(unit["verification"])
+            checked(unit["object"])
+            checked(unit["reference_object"])
+            checked(unit["readmission"]["fresh_owned_diagnostic_object"])
+            for key in ("module", "verification", "claimed_verification", "original_ir_readmission",
+                        "metadata_diagnostic_receipt", "source_inventory", "preservation"):
+                checked(unit["readmission"][key])
+
+
+def observe(out, directory, archives):
+    require((platform.system(), platform.machine()) == ("Linux", "x86_64"), "requires Linux x86-64")
+    context = inputs.setup(checked(out["provider"]))
+    config = read(out["toolchain"])
+    lock.toolchain(config, context["config"])
+    lock.catalog(out, directory, context, config)
+    for key in ("olangc", "ocorec", "inventory_helper", "capture_verifier"):
+        checked(config["tools"][key])
+    for spec in context["targets"].values():
+        for role in spec["frontend_tools"].values():
+            expect(config["tools"], **{role: context["config"]["tools"][role]})
+            checked(config["tools"][role])
+    frozen = read(out["manifest"])
+    expect(frozen, schema="ostadix.glibc-jump-actions/v1")
+    require(frozen["targets"].keys() == context["targets"].keys(), "uncovered compiler target")
+    out["helpers"] = [pin(f) for f in (__file__, HELPER, lock.__file__, inputs.__file__, p.__file__,
+                                       p.check.__file__, p.READELF, sys.executable, "/usr/bin/bwrap", "/usr/bin/make")]
+    previous = {}
+    for key, spec in context["targets"].items():
+        lane = out["lanes"][key] = dict(status="FAILED", commands=[])
+        try:
+            directory_key = directory / key
+            directory_key.mkdir(mode=0o700)
+            held = previous[key] = inputs.lane(context, key)
+            package = "host" if key == lock.KEY else "cross"
+            run_lane(lane, directory_key, context, config, held, spec, frozen["targets"][key],
+                     frozen["packages"][package], archives[package])
+        except Exception as error:
+            lane["status"] = "FAILED"
+            out["failures"].append(f"{key}: {type(error).__name__}: {error}")
+    fresh = inputs.setup(checked(out["provider"]))
+    for key, lane in out["lanes"].items():
+        try:
+            p.gcc.recheck_logs(lane["commands"])
+            if key in previous:
+                require(exact(inputs.lane(fresh, key)) == exact(previous[key]), "changed original build inputs")
+                if lane["status"] != "FAILED":
+                    recheck(lane, directory / key, previous[key])
+        except Exception as error:
+            lane["status"] = "FAILED"
+            out["failures"].append(f"{key}: {type(error).__name__}: {error}")
+    for item in (out["manifest"], out["source_registry"], out["toolchain"], *out["helpers"],
+                 *config["tools"].values()):
+        checked(item)
+    p.gcc.recheck_logs(out["commands"])
+    if not out["failures"]:
+        out["status"] = "BLOCKED"
+        out["selected_units_readmitted"] = all(
+            lane["status"] == "SELECTED_UNITS_READMITTED" for lane in out["lanes"].values())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for name in ("provider", "tools", "host-archives", "cross-archives", "output"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    args = parser.parse_args()
+    directory = args.output.resolve()
+    directory.mkdir()
+    out = dict(schema="ostadix.glibc-jump-probe/v1", status="FAILED", commands=[], lanes={}, failures=[],
+               selected_units_readmitted=False, **LIMITS)
+    try:
+        out.update(provider=pin(args.provider), toolchain=pin(args.tools), manifest=pin(MANIFEST))
+        observe(out, directory, dict(host=args.host_archives, cross=args.cross_archives))
+    except Exception as error:
+        out["failures"].append(f"{type(error).__name__}: {error}")
+    report = directory / "jumps.json"
+    report.write_text(json.dumps(out, indent=2, allow_nan=False) + "\n")
+    print(json.dumps(dict(result=pin(report), status=out["status"], failures=out["failures"],
+                          selected_units_readmitted=out["selected_units_readmitted"])))
+    return 2 if out["failures"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

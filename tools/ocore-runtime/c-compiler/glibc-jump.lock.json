@@ -1,0 +1,139 @@
+{
+  "schema": "ostadix.glibc-jump-actions/v1",
+  "packages": {
+    "host": {
+      "kind": "debian-source-v1",
+      "package": "glibc",
+      "version": "2.43-2ubuntu2.9",
+      "dsc": {
+        "file": "glibc_2.43-2ubuntu2.9.dsc",
+        "bytes": 9078,
+        "sha256": "8aba6e16af8ccfdf52bbbbe6304f1a31020e9d3587933a4935ffe88c884723f5"
+      },
+      "archives": [
+        {
+          "file": "glibc_2.43.orig.tar.xz",
+          "bytes": 20297012,
+          "sha256": "d9c86c6b5dbddb43a3e08270c5844fc5177d19442cf5b8df4be7c07cd5fa3831"
+        },
+        {
+          "file": "glibc_2.43.orig.tar.xz.asc",
+          "bytes": 1018,
+          "sha256": "0a725eb20ceb526abf52d3129f03e0399afa0d97ffa1dd779bed42958ab23326"
+        },
+        {
+          "file": "glibc_2.43-2ubuntu2.9.debian.tar.xz",
+          "bytes": 561288,
+          "sha256": "527606cbb3554357616563798dd2c5ee90c63a88c443b2a8e159bd88befe0963"
+        }
+      ],
+      "extractor": {
+        "path": "/usr/bin/dpkg-source",
+        "sha256": "59ce23971dcffd0255baeff1fce8c4aa136db0902f3d0596a41ee006e2543fa4",
+        "bytes": 25777
+      },
+      "expected_tree_sha256": "e5b3ad5fb8ff932cd106bd949c38690d672cee7a0f5170086aba7cad9f77722a",
+      "authentication": {
+        "mode": "caller-pinned"
+      }
+    },
+    "cross": {
+      "kind": "debian-source-v1",
+      "package": "glibc",
+      "version": "2.39-0ubuntu8",
+      "dsc": {
+        "file": "glibc_2.39-0ubuntu8.dsc",
+        "bytes": 9416,
+        "sha256": "af44b50b4aba75916f920337523d89698c465fafb720268bb87b2555000bea7a"
+      },
+      "archives": [
+        {
+          "file": "glibc_2.39.orig.tar.xz",
+          "bytes": 18520988,
+          "sha256": "f77bd47cf8170c57365ae7bf86696c118adb3b120d3259c64c502d3dc1e2d926"
+        },
+        {
+          "file": "glibc_2.39.orig.tar.xz.asc",
+          "bytes": 833,
+          "sha256": "2cce427ef7933c17379f5514e4f0ccf8dffae5bf8c72f0f7e0bf8b8401f34be5"
+        },
+        {
+          "file": "glibc_2.39-0ubuntu8.debian.tar.xz",
+          "bytes": 456640,
+          "sha256": "24d8627f34850f05554158b085499d255c67af27be9762d6a911b168852c1dd2"
+        }
+      ],
+      "extractor": {
+        "path": "/usr/bin/dpkg-source",
+        "sha256": "59ce23971dcffd0255baeff1fce8c4aa136db0902f3d0596a41ee006e2543fa4",
+        "bytes": 25777
+      },
+      "expected_tree_sha256": "0ec72da39af69eb160dc5a0a724372fc9d17a9ab19c1e8c37fa92782f3200594",
+      "authentication": {
+        "mode": "caller-pinned"
+      }
+    }
+  },
+  "targets": {
+    "x86_64-sysv": {
+      "sigjmp": {
+        "gcc": {
+          "source": "setjmp/sigjmp.c",
+          "action_sha256": "eaa051455160d5d13306ee64fa59cfc69c78e8cfdd2f36c7b8f7f6fdcf52922f",
+          "content_sha256": "4e65e40d13dc57cc60a62082c530bc671e2252029503d04aac528283b326424b"
+        },
+        "llvm_sha256": "44297118bfe3f139765ec05cb9d0a38df4606e638cd16daeb88d1a3f0db04cbb",
+        "headers_sha256": "461506cf7b0bbc2be71bbeefba500eaba48461a5073624b4afa5b5914cfa736c"
+      },
+      "longjmp": {
+        "gcc": {
+          "source": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "action_sha256": "6240b5d3b76f402fe3855814bf1c3fb31385c83627bb09dda79736d171e4898f",
+          "content_sha256": "08a0e17c109722a8b06871452192bdff243eaaf98304b915dd98f29f1d9523bd"
+        },
+        "llvm_sha256": "90df47a7dcf13c5dbe46c1fdc7f8f2dc60e4cabb08029065eee88a1995a35b69",
+        "headers_sha256": "6a0f22768690c7a84388be7d089a2d4753581ab267499aa1e82c78b073673737"
+      }
+    },
+    "aarch64-aapcs64": {
+      "sigjmp": {
+        "gcc": {
+          "source": "setjmp/sigjmp.c",
+          "action_sha256": "1ef62bb79a7d02bfe0f9b7951bfe175cfe7caddcbfd0d25cfbc6df1d6d363648",
+          "content_sha256": "d65473f6edb8af0786c55194cbd4987ea9db809c0d09987bbde4218211677c3b"
+        },
+        "llvm_sha256": "69f1b2050f548709045db5dab892e4eed67c45b7d2271f640c37c2480f75cb5b",
+        "headers_sha256": "8b13a93712e31b87b90e0a546f3cf6624f7a0c6032670f04440f3f31ac122f2f"
+      },
+      "longjmp": {
+        "gcc": {
+          "source": "setjmp/longjmp.c",
+          "action_sha256": "fba46f17b5866488c6ad8abb2a4b977e67c0000db5f905410a83de940ae7d698",
+          "content_sha256": "33c575ebdbf3b528a916caea86fa3e587e9a736e71c8dcff1566a2d8718511ea"
+        },
+        "llvm_sha256": "f74daf53e03cf8ee5b799c36b9853b877886ed2ed8d531dba714880d3cc964ff",
+        "headers_sha256": "67dc48ae3a7e0cbb78a7e819e0ef2ba561ee1051f7d975a216bf57f04e4094a6"
+      }
+    },
+    "riscv64-lp64d": {
+      "sigjmp": {
+        "gcc": {
+          "source": "setjmp/sigjmp.c",
+          "action_sha256": "6d5a4a93fe4690162c5ade6ca4c8e4f7841f5b980971885b0f9a21a96756add4",
+          "content_sha256": "6566afedda47b4dd42dbcd91ae41da187f84950c7f1cebccf9532ad17017d497"
+        },
+        "llvm_sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8",
+        "headers_sha256": "0fc846772407d5bdc4e19db4da862148e894db14b3b5edd546b1c30e26eeef87"
+      },
+      "longjmp": {
+        "gcc": {
+          "source": "setjmp/longjmp.c",
+          "action_sha256": "9e3053eab50ee37bbcb7d33153109ba300da1d9d18ad0ddf628c7c68c0c85b9a",
+          "content_sha256": "2010cd13a98cfa6e8f1e83fda72bdf5a0e8918d10d63ad2f00aefc722cc46c03"
+        },
+        "llvm_sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995",
+        "headers_sha256": "c1a6f0583b7ec7427875b6ac8a6e1f77a0c63ed4796528a588b7a4472da4c61e"
+      }
+    }
+  }
+}

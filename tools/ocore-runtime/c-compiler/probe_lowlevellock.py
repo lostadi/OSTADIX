@@ -89,12 +89,17 @@ def generated(build, mirror):
     """Make adds its subdirectory, two constant headers and their dependencies."""
     new = {OBJECT, OBJECT.with_suffix(".os.dt"), Path("nptl/multidir.mk")}
     new.update(Path(name + suffix) for name in ("descr-const", "unwindbuf") for suffix in (".h", ".h.d"))
+    return generated_files(build, mirror, Path("nptl"), new)
+
+
+def generated_files(build, mirror, subdirectory, new):
+    """Check the exact private Make outputs and all unchanged configured inputs."""
     for path in new:
         output = mirror / path
         require(output.resolve(strict=True) == output and output.stat().st_nlink == 1 and output.is_file()
-                and not (build / path).exists(), "unexpected or linked lock output")
+                and not (build / path).exists(), "unexpected or linked Make output")
     original = {item.relative_to(build) for item in build.rglob("*")}
-    require({item.relative_to(mirror) for item in mirror.rglob("*")} == original | new | {Path("nptl")},
+    require({item.relative_to(mirror) for item in mirror.rglob("*")} == original | new | {subdirectory},
             "unexpected generated inputs")
     for path in original:
         before, after = build / path, mirror / path

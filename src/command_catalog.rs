@@ -72,6 +72,7 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c with the original build rules and O-core on three Linux targets.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -396,6 +397,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows the inputs and how to prepare a pinned unit comparison without running it"
         }),
         json!({
+            "id":"glibc-jumps", "summary":"Inspect prerequisites for the glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets.",
+            "guide_topic":"compiler", "human":"o glibc-jumps --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jumps","args":["--help"]}},
+            "effect":"shows required local build inputs without compiling or running glibc"
+        }),
+        json!({
             "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
             "guide_topic":"compiler", "human":"o musl-process --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-process","args":["--help"]}},
@@ -714,6 +721,12 @@ Find unresolved glibc providers after a successful __cxa_atexit unit comparison
   o_cli {"command":"cxa-providers","args":["--readmission","UNIT","--source","GLIBC","--output","NEW_DIR","--json"],"background":true}
 Use the trusted local readmit-unit directory and its original glibc source tree. Read requirements.json for relocations and candidate source locations. INVENTORIED leaves the providers unresolved.
 
+Check glibc sigjmp.c and longjmp.c on three Linux targets
+  o glibc-jumps --help
+  o glibc-jumps --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output NEW_DIR
+  o_cli {"command":"glibc-jumps","args":["--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","NEW_DIR"],"background":true}
+Use trusted local probe_cxa_atexit.py results, the configured builds and both source archive directories. Keep the job ID and inspect jumps.json even on exit 1. BLOCKED means providers are still missing. Check selected_units_readmitted separately for the two C units. Exit 2 signals an error.
+
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
   o_cli {"command":"musl-process","args":["--help"]}
@@ -937,6 +950,33 @@ mod tests {
         let guide = guide("compiler").unwrap();
         assert!(guide.contains("o cxa-providers --readmission"));
         assert!(guide.contains("INVENTORIED leaves the providers unresolved"));
+    }
+
+    #[test]
+    fn glibc_jump_discovery_opens_help_and_explains_partial_results() {
+        for query in ["glibc-jumps", "glibc longjmp", "sigjmp.c", "setjmp"] {
+            let found = catalog(Path::new("."), Some(query));
+            for kind in ["commands", "recipes"] {
+                let entry = found[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == "glibc-jumps")
+                    .unwrap();
+                assert_eq!(entry["guide_topic"], "compiler");
+                if kind == "recipes" {
+                    assert_eq!(entry["human"], "o glibc-jumps --help");
+                    assert_eq!(
+                        entry["mcp"],
+                        json!({"tool":"o_cli","arguments":{"command":"glibc-jumps","args":["--help"]}})
+                    );
+                }
+            }
+        }
+        let guide = guide("compiler").unwrap();
+        assert!(guide.contains("o glibc-jumps --provider"));
+        assert!(guide.contains("jumps.json"));
+        assert!(guide.contains("selected_units_readmitted"));
     }
 
     #[test]

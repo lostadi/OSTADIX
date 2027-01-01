@@ -413,6 +413,7 @@ def _run_agent_surface_smoke(
     }), encoding="utf-8")
     for key, command, args in (
         ("runtime-profiles", "runtime-check", ["--list-profiles", "--json"]),
+        ("glibc-jumps", "glibc-jumps", ["--help"]),
         ("musl-process", "musl-process", ["--help"]),
         ("runtime-next", "runtime-report", ["RUN", "--next", "--json"]),
     ):
@@ -427,6 +428,10 @@ def _run_agent_surface_smoke(
             results.append(read_all(job["job_id"], "stdout", limit=8192))
         if results[0] != results[1]:
             raise SmokeError(f"native and MCP {key} output differs")
+        if key == "glibc-jumps":
+            if "--host-archives" not in results[0] or "--cross-archives" not in results[0]:
+                raise SmokeError("missing glibc source archive prerequisites")
+            continue
         if key == "musl-process":
             if "--previous-ocorec" not in results[0] or "--qemu-bin" not in results[0]:
                 raise SmokeError("missing original musl comparison prerequisites")

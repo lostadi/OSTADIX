@@ -539,6 +539,67 @@ calls across two functions. The O-core consumer has two calls. Both
 lock objects still need `__GI___libc_fatal` and the Linux user interface.
 The probe does not link or execute the objects.
 
+### Compile glibc's C routines for saving and restoring a jump buffer
+
+Use the same trusted provider report and tools as the lock build. Keep the
+checkout and configured build directories that produced the report. The
+host and cross package directories must each contain the pinned `.dsc`
+and all three files it lists. Use the directory containing the host
+`.dsc` recorded by `jump_host.py` and the `inputs/sources` directory
+created by `jump_sources.py`. The [package and action pins](glibc-jump.lock.json)
+include the extractor, patched tree, commands, dependencies and LLVM bytes.
+The probe checks caller-selected hashes. It does not authenticate package
+signatures.
+
+```sh
+o glibc-jumps \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --output "$RUN/glibc-jumps"
+```
+
+Use `o glibc-jumps --help` or `ostadix-mcp-client --find "glibc longjmp"`
+to check the required inputs. Keep the original provider checkout and its
+build directories available. Agents can run the same command as a job
+and use the returned ID to read its output.
+
+```sh
+ostadix-mcp-client --compact --background --cli glibc-jumps \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --output "$RUN/glibc-jumps-mcp"
+```
+
+The source digest covers file modes. Each target has a private build
+directory. Only the isolated compiler child uses the package extraction
+mask `0002`, so a shell and a private MCP session reproduce the same tree.
+To invoke the probe directly, use
+`python3 -IBO tools/ocore-runtime/c-compiler/probe_glibc_jumps.py`
+with the same arguments and a fresh output directory.
+
+The probe requests both shared objects in one Make invocation so both
+dependency files survive. On x86-64 it first generates `sem_t-align.h`
+through the original `csu` rule. Make selects the Linux x86 wrapper of
+`longjmp.c`, which includes the common implementation and a separate
+cancellation path. The two cross builds select `setjmp/longjmp.c` directly.
+
+For each target, `olangc` extracts the original package and replays the
+selected actions with Clang. Open `jumps.json` to see the input pins,
+per-unit results and outstanding dependencies. Each target directory
+retains `recipe.json`, `product/capture/report.json` and
+`product/lowered/coverage.json`. A separate import checks the LLVM against
+the verified O-core module and compares the emitted object bytes. The
+symbol checks cover entry binding, alias extents and selected unresolved
+references. GCC leaves the reference to `__GI___sigprocmask` with default
+visibility. Clang and O-core mark it hidden.
+
+`SELECTED_UNITS_READMITTED` covers the two C actions on that target.
+`sigjmp.c` defines `__sigjmp_save`. The assembly entry for `_setjmp`, the
+machine-state restore, stack cleanup and signal providers still need
+separate work. The [recorded run](../validation/glibc-jump-actions-20261231.json)
+leaves closure `BLOCKED` and exits 1. Exit 2 reports invalid evidence or
+a failed check. This probe never links or executes the target code.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM
