@@ -104,6 +104,17 @@ pub enum PlatformRequirement<'a> {
         register: &'static str,
         provider_qualified: bool,
     },
+    LinuxRecordCallback {
+        schema: &'static str,
+        architecture: &'static str,
+        execution_environment: LinuxProviderExecution,
+        privilege: LinuxProviderPrivilege,
+        sites: &'a [LinuxRecordCallback],
+        target_abi: &'static str,
+        dynamic_targets_resolved: bool,
+        provider_qualified: bool,
+        thread_context: Box<PlatformRequirement<'a>>,
+    },
     X86RecordCallback {
         schema: &'static str,
         architecture: &'static str,
@@ -143,8 +154,27 @@ pub enum PlatformRequirement<'a> {
 }
 
 pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
-    if let Some(read) = thread_pointer_requirement(module)? {
-        return Ok(Some(read));
+    let read = thread_pointer_requirement(module)?;
+    let sites = &module.provenance.linux_record_callbacks;
+    if !sites.is_empty() {
+        super::native_branch_protection::verify(module)?;
+        let context = read.ok_or_else(|| error_diagnostic("Linux callback requires an entry thread pointer"))?;
+        let (architecture, target_abi) = match sites[0].profile {
+            LinuxRecordCallbackProfile::Aarch64 => ("aarch64", "aapcs64_c_void_ptr"),
+            LinuxRecordCallbackProfile::Riscv64 => ("riscv64", "lp64d_c_void_ptr"),
+        };
+        return Ok(Some(PlatformRequirement::LinuxRecordCallback {
+            schema: "ocore.linux-record-callback/v1",
+            architecture, target_abi, sites,
+            execution_environment: LinuxProviderExecution::LinuxCompatibleUserProcessV1,
+            privilege: LinuxProviderPrivilege::UserModeOnly,
+            dynamic_targets_resolved: false,
+            provider_qualified: false,
+            thread_context: Box::new(context),
+        }));
+    }
+    if read.is_some() {
+        return Ok(read);
     }
     let context = linux_context(module)?;
     if module.provenance.x86_record_callbacks.is_empty() {
@@ -240,6 +270,26 @@ fn thread_pointer_requirement(module: &NativeModule) -> Result<Option<PlatformRe
     }
     if declaration.is_some() != requirement.is_some() {
         return Err(invalid());
+    }
+    // Dropping both the protected-site witness and the SSP policy must
+    // never turn an indirect transfer into a register-only dependency.
+    if requirement.is_some() {
+        for function in &module.functions {
+            for block in &function.blocks {
+                if matches!(&block.terminator, Terminator::Invoke { callee, .. }
+                            if !matches!(callee, Operand::Symbol { .. })) {
+                    return Err(invalid());
+                }
+                for (index, item) in block.instructions.iter().enumerate() {
+                    if matches!(&item.operation, Operation::Call { callee, .. }
+                                if !matches!(callee, Operand::Symbol { .. }))
+                        && !super::native_branch_protection::record_call_site(module, &function.name, block.id, index)
+                    {
+                        return Err(error_diagnostic("unbound Linux thread pointer callback"));
+                    }
+                }
+            }
+        }
     }
     Ok(requirement)
 }
@@ -457,7 +507,7 @@ fn verify_fs_access(module: &NativeModule) -> Result<()> {
 
 /// Legacy syscall-only query. An FS dependency must never look like no provider.
 pub fn requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirement>> {
-    if !module.provenance.x86_record_callbacks.is_empty() {
+    if !module.provenance.x86_record_callbacks.is_empty() || !module.provenance.linux_record_callbacks.is_empty() {
         return Err(error_diagnostic("record callbacks require the full platform requirement query"));
     }
     if module.has_x86_fs_access() {

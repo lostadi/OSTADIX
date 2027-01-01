@@ -1849,6 +1849,8 @@ jobs:
                         ("x86-64-record-callback", ["tests.test_ocore_native_record_callback"]),
                         ("linux-thread-pointer", ["tests.test_ocore_llvm_thread_pointer", "tests.test_ocore_thread_pointer_contract",
                                                    "tests.test_ocore_native_thread_pointer"]),
+                        ("linux-record-callback", ["tests.test_ocore_llvm_linux_record_callback",
+                                                   "tests.test_ocore_native_linux_record_callback"]),
                         ("frame-address-sibling", ["tests.test_ocore_native_frame_address"]),
                         ("nonlocal-alloca-layout", ["tests.test_ocore_llvm_nonlocal_layout"]),
                         ("x86-64-cet-direct", ["tests.test_ocore_llvm_cet_direct", "tests.test_ocore_llvm_futex", "tests.test_ocore_llvm_futex_inventory"]),

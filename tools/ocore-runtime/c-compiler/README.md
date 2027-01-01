@@ -1078,6 +1078,31 @@ cleanup handlers or qualify a runtime. The [original Lua and chibicc
 inventory](../validation/thread-pointer-inventory-20261231.json) tracks
 the separate source checks.
 
+### Inspect a cleanup callback on AArch64 and RV64GC
+
+The glibc cleanup loop loads a function pointer and its argument from
+the current record, calls the function and then reads the next link.
+O-core checks that order and records the callback site, calling convention
+and Linux thread register in the diagnostic object. A caller must supply
+the thread context. A record load alone cannot establish which functions
+the program might call.
+
+The [glibc 2.39 review](../validation/glibc-linux-record-callback-review-20261231.json)
+reproduced all twelve individual objects across the two targets. Two were
+cleanup diagnostics. The other ten matched the previous compiler byte for
+byte. The final verifier rejected 56 altered inputs, including removal of
+both the stack protector and callback evidence, and an empty call-target
+constraint. The [Lua and chibicc inventory](../validation/linux-callback-inventory-20261231.json)
+tracks the separate whole-source checks. Dynamic callback targets, TLS
+and platform providers remain open.
+
+With the LLVM 22 test environment and a matching `ocorec`, run
+
+```sh
+python3 -B -m unittest -v tests.test_ocore_llvm_linux_record_callback \
+  tests.test_ocore_native_linux_record_callback tests.test_ocore_native_record_callback
+```
+
 ### Inspect a protected x86-64 cleanup callback
 
 The [six-action glibc 2.43 replay](../validation/record-callback-20261231.json)

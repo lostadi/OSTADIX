@@ -738,7 +738,7 @@ class Importer:
         self.constrained_mul_seen = False
         self.fp_register_barrier_seen = False
         self.x86_rotates = []
-        self.record_callbacks, self.x86_callbacks = {}, []
+        self.record_callbacks, self.x86_callbacks, self.linux_callbacks = {}, [], []
         self.x86_fs_reads = []
         self.x86_fs_stores = []
         self.rotate_locations = {}
@@ -1009,13 +1009,23 @@ class Importer:
         rows = list(a.sequence(a.GetFirstInstruction, a.GetNextInstruction, body))
         signature = a.GetCalledFunctionType(call)
         owner = a.GlobalGetValueType(function)
-        if (self.record_callbacks or self.x86_callbacks or buffer_size != 8 or self.tls_profile != self.TLS_PROFILE
-                or self.linux_syscall_profile is not None or len(self.x86_module_protection) != 2
-                or a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu"
+        triple = a.GetTarget(self.module)
+        if triple in (b"aarch64-unknown-linux-gnu", b"riscv64-unknown-linux-gnu"):
+            # During the SSP scan no operations have been lowered yet. Reuse
+            # the full contract for the first instruction of this very owner.
+            read = a.GetFirstInstruction(a.GetFirstBasicBlock(function))
+            intrinsic = a.GetCalledValue(read) if a.GetInstructionOpcode(read) == 45 else None
+            if not intrinsic or not a.IsAFunction(intrinsic) or a.name(intrinsic) not in self.THREAD_POINTERS:
+                self.reject("Linux record callback requires entry thread-pointer read")
+            self.thread_pointer_contract(read, intrinsic, a.name(intrinsic))
+        elif (triple != b"x86_64-unknown-linux-gnu" or len(self.x86_module_protection) != 2
                 or a.GetDataLayoutStr(self.module) != (b"e-m:e-p270:32:32-p271:32:32-p272:64:64-"
                                                      b"i64:64-i128:128-f80:128-n8:16:32:64-S128")
                 or self.source_abi_witness(function) not in (
-                    None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})
+                    None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})):
+            self.reject("sspstrong requires ordinary fixed direct calls or a protected record callback")
+        if (self.record_callbacks or self.x86_callbacks or self.linux_callbacks or buffer_size != 8
+                or self.tls_profile != self.TLS_PROFILE or self.linux_syscall_profile is not None
                 or not self.has_strict_fp(function) or self.control_effects(function)
                 or not any(a.IsEnumAttribute(attr) and a.GetEnumAttributeKind(attr) ==
                            a.GetEnumAttributeKindForName(b"nounwind", 8) and not a.GetEnumAttributeValue(attr)
@@ -1027,6 +1037,7 @@ class Importer:
                 or a.GetTypeKind(a.GetReturnType(signature)) != 0
                 or [a.GetInstructionOpcode(v) for v in rows] != [27, 29, 27, 45, 29, 27, 42, 2]):
             self.reject("sspstrong requires ordinary fixed direct calls or a protected record callback")
+        scope = "x86" if triple == b"x86_64-unknown-linux-gnu" else "Linux"
         callee, address, arg, inst, next_address, next_value, cond, branch = rows
         record = a.GetOperand(callee, 0)
         ty = a.TypeOf(record)
@@ -1036,13 +1047,13 @@ class Importer:
                 or list(args) != [ty, ty] or a.GetCalledValue(call) != callee
                 or a.GetOperand(call, 0) != arg or not a.IsAInstruction(record)
                 or a.GetInstructionOpcode(record) != 44 or a.CountIncoming(record) != 2):
-            self.reject("invalid x86 record callback operands")
+            self.reject(f"invalid {scope} record callback operands")
         for slot, expected in ((0, set()), (1, {"noundef"}), (0xffffffff, {"nounwind", "strictfp"})):
             attrs = self.attribute_records(call, slot, True)
             if (len(attrs) != len(expected)
                     or any(not a.IsEnumAttribute(attr) or a.GetEnumAttributeValue(attr)
                            or self.attribute_names.get(a.GetEnumAttributeKind(attr)) not in expected for attr in attrs)):
-                self.reject("invalid x86 record callback attributes")
+                self.reject(f"invalid {scope} record callback attributes")
         debug = a.GetMDKindIDInContext(self.context, b"dbg", 3)
         tbaa = a.GetMDKindIDInContext(self.context, b"tbaa", 4)
         loop = a.GetMDKindIDInContext(self.context, b"llvm.loop", 9)
@@ -1052,23 +1063,23 @@ class Importer:
             entries = a.InstructionGetAllMetadataOtherThanDebugLoc(row, C.byref(count))
             try:
                 if any(a.ValueMetadataEntriesGetKind(entries, i) not in allowed for i in range(count.value)):
-                    self.reject("unexpected x86 record callback metadata")
+                    self.reject(f"unexpected {scope} record callback metadata")
             finally:
                 if entries:
                     a.DisposeValueMetadataEntries(entries)
         for load, pointer in ((callee, record), (arg, address), (next_value, next_address)):
             if (a.TypeOf(load) != ty or a.GetOperand(load, 0) != pointer
                     or a.GetVolatile(load) or a.GetOrdering(load) or a.GetAlignment(load) != 8):
-                self.reject("invalid x86 record callback load")
+                self.reject(f"invalid {scope} record callback load")
         for gep, expected in ((address, 8), (next_address, 24)):
             base = a.GetGEPSourceElementType(gep)
             if (a.GetTypeKind(base) != 8 or a.GetIntTypeWidth(base) != 8 or a.GetNumOperands(gep) != 2
                     or a.GetOperand(gep, 0) != record or a.GEPGetNoWrapFlags(gep) != 7):
-                self.reject("invalid x86 record callback address")
+                self.reject(f"invalid {scope} record callback address")
             index = a.GetOperand(gep, 1)
             if (not a.IsAConstantInt(index) or a.GetIntTypeWidth(a.TypeOf(index)) != 64
                     or a.ConstIntGetZExtValue(index) != expected):
-                self.reject("invalid x86 record callback field")
+                self.reject(f"invalid {scope} record callback field")
         header = a.GetInstructionParent(record)
         incoming = {a.GetIncomingBlock(record, i): a.GetIncomingValue(record, i) for i in range(2)}
         if (header == body or a.GetFirstInstruction(header) != record or len(incoming) != 2
@@ -1078,7 +1089,7 @@ class Importer:
                 or a.GetOperand(cond, 0) != next_value or not a.IsNull(a.GetOperand(cond, 1))
                 or a.GetNumSuccessors(branch) != 2 or a.GetCondition(branch) != cond
                 or a.GetSuccessor(branch, 0) in (body, header) or a.GetSuccessor(branch, 1) != header):
-            self.reject("invalid x86 record callback loop")
+            self.reject(f"invalid {scope} record callback loop")
         self.stack_protector_signature(call, call=True)
         self.record_callbacks[call] = dict(record=record, callee=callee, argument_address=address, argument=arg,
                                            next_address=next_address, next=next_value)
@@ -4440,8 +4451,11 @@ class Importer:
         for call, fields in self.record_callbacks.items():
             site = self.source_sites[call]
             if site["instruction"] != 3 or site["source_instruction"] != 3 or site["instruction_count"] != 1:
-                self.reject("unexpected expansion before x86 record callback")
-            self.x86_callbacks.append(dict(profile="x86_64_linux_record_callback_v1",
+                self.reject("unexpected expansion before x86 record callback" if a.GetTarget(self.module).startswith(b"x86_64-")
+                            else "unexpected expansion before Linux record callback")
+            arch = a.GetTarget(self.module).split(b"-", 1)[0].decode()
+            callbacks = self.x86_callbacks if arch == "x86_64" else self.linux_callbacks
+            callbacks.append(dict(profile=arch + "_linux_record_callback_v1",
                 site=dict(function=self.symbol, block=site["block"], source_instruction=3), instruction=3,
                 **{key:self.values[v] for key, v in fields.items()}))
         self.record_callbacks.clear()
@@ -4783,8 +4797,19 @@ class Importer:
                 target["strict_fp_profile"] = "scalar_dynamic_mul_register_barrier_v1"
             elif self.strict_fp_sites:
                 target["strict_fp_profile"] = ("scalar_dynamic_mul_v1" if self.constrained_mul_seen else "integer_linux_syscall_v1" if self.linux_syscall_profile else "integer_only_v1")
-            if self.thread_pointer_site is not None and target.get("strict_fp_profile") not in (None, "integer_only_v1"):
-                self.reject("unsupported thread-pointer strict FP profile")
+            if self.thread_pointer_site is not None:
+                if target.get("strict_fp_profile") not in (None, "integer_only_v1"):
+                    self.reject("unsupported thread-pointer strict FP profile")
+                # Dropping SSP on a thread-pointer owner (or a separate
+                # function) must not bypass callback verification.
+                indirect = [(fn["name"], block["id"], i)
+                            for fn in functions for block in fn["blocks"]
+                            for i, op in enumerate([row["operation"] for row in block["instructions"]]
+                                                  + [block["terminator"]])
+                            if op["op"] in ("call", "invoke") and op["callee"]["kind"] != "symbol"]
+                if indirect != [(w["site"]["function"], w["site"]["block"], w["instruction"])
+                                for w in self.linux_callbacks]:
+                    self.reject("thread-pointer module requires exact protected record callback")
             if self.linux_syscall_profile is not None:
                 target["linux_syscall_profile"] = "linux_user_raw_v1"
             if self.target_abi is not None:
@@ -4829,6 +4854,13 @@ class Importer:
                     result["provenance"]["x86_fs_reads"] = self.x86_fs_reads
                 if self.x86_fs_stores:
                     result["provenance"]["x86_fs_stores"] = self.x86_fs_stores
+            if self.linux_callbacks:
+                if target.get("strict_fp_profile") != "integer_only_v1" or self.thread_pointer_site is None:
+                    self.reject("unsupported Linux record callback profile")
+                result["provenance"]["linux_record_callbacks"] = self.linux_callbacks
+                result["provenance"]["refinements"].append(
+                    "Linux record callback preserves the loaded AS0 function pointer and argument, then reloads "
+                    "the next pointer after the call. Thread state and dynamic targets remain external obligations.")
             if self.x86_callbacks:
                 if target.get("strict_fp_profile") != "integer_only_v1":
                     self.reject("unsupported x86 record callback strict profile")

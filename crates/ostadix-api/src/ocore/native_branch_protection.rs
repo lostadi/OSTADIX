@@ -111,19 +111,44 @@ pub(super) fn record_call_site(
 ) -> bool {
     matches!(module.provenance.x86_record_callbacks.as_slice(), [w]
         if w.site.function == function && w.site.block == block && w.instruction == index)
+        || matches!(module.provenance.linux_record_callbacks.as_slice(), [w]
+            if w.site.function == function && w.site.block == block && w.instruction == index)
+}
+
+fn verify_record_callback(module: &NativeModule) -> Result<(), Diagnostic> {
+    let p = &module.provenance;
+    let fail = || error_diagnostic(if p.x86_record_callbacks.is_empty() {
+        "invalid Linux linked record callback"
+    } else {
+        "x86-64 CET: invalid linked record callback"
+    });
+    match (p.x86_record_callbacks.as_slice(), p.linux_record_callbacks.as_slice()) {
+        ([], []) => Ok(()),
+        ([w], []) => verify_record_shape(module, w, None),
+        ([], [w]) => {
+            let source = match w.profile {
+                LinuxRecordCallbackProfile::Aarch64 => ThreadPointerSource::Aarch64LlvmThreadPointer,
+                LinuxRecordCallbackProfile::Riscv64 => ThreadPointerSource::Riscv64LlvmReadRegisterTp,
+            };
+            verify_record_shape(module, w, Some(source))
+        }
+        _ => Err(fail()),
+    }
 }
 
 /// A linked record has a callback at zero, its argument at eight and the next
-/// pointer at 24. The callback may mutate the chain. The final load therefore
-/// has to remain after a tracked CALL. Target identity and ENDBR64 on the
-/// invoked function remain requirements of the external execution context.
-fn verify_record_callback(module: &NativeModule) -> Result<(), Diagnostic> {
-    let fail = || error_diagnostic("x86-64 CET: invalid linked record callback");
-    let w = match module.provenance.x86_record_callbacks.as_slice() {
-        [] => return Ok(()),
-        [w] => w,
-        _ => return Err(fail()),
-    };
+/// pointer at 24. The callback may mutate the chain, so load the next pointer
+/// after the call. Each ABI has its own platform and target obligations.
+fn verify_record_shape<P>(
+    module: &NativeModule,
+    w: &RecordCallback<P>,
+    thread_source: Option<ThreadPointerSource>,
+) -> Result<(), Diagnostic> {
+    let fail = || error_diagnostic(if thread_source.is_some() {
+        "invalid Linux linked record callback"
+    } else {
+        "x86-64 CET: invalid linked record callback"
+    });
     let site = &w.site;
     let (fi, f) = module
         .functions
@@ -153,16 +178,31 @@ fn verify_record_callback(module: &NativeModule) -> Result<(), Diagnostic> {
             && sig.param_attributes.iter().all(Vec::is_empty)
             && sig.result_attributes.is_empty()
     };
-    if x86_property_bits(module) != 3
+    if let Some(source) = thread_source {
+        // native_platform verifies the unique entry read against the original
+        // intrinsic, target, layout, CPU and full feature list.
+        if !matches!(f.blocks.first().and_then(|b| b.instructions.first()),
+                     Some(Instruction { operation: Operation::ThreadPointer { source: actual }, .. })
+                     if *actual == source)
+            || module.x86_branch_protection.is_some() || module.aarch64_branch_protection.is_some()
+            || f.signature.param_attributes.len() != 2
+            || !f.call_target_constraints.is_empty()
+        {
+            return Err(fail());
+        }
+    } else if x86_property_bits(module) != 3
         || module.target.data_layout
             != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-        || module.target.tls_profile != Some(TlsProfile::LinuxElfStaticNonpreemptiveV1)
-        || module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
-        || module.target.linux_syscall_profile.is_some()
         || f.source_abi.as_ref().is_some_and(|a| {
             a.target_cpu.as_deref() != Some("x86-64")
                 || a.target_features.as_deref() != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
         })
+    {
+        return Err(fail());
+    }
+    if module.target.tls_profile != Some(TlsProfile::LinuxElfStaticNonpreemptiveV1)
+        || module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
+        || module.target.linux_syscall_profile.is_some()
         || !abi(&f.signature, 2)
         || !f.control_effects.is_empty()
         || f.entry.is_none()
@@ -216,6 +256,7 @@ fn verify_record_callback(module: &NativeModule) -> Result<(), Diagnostic> {
         || *target != w.callee
         || !control_effects.is_empty()
         || !abi(signature, 1)
+        || (thread_source.is_some() && signature.param_attributes.len() != 1)
         || !matches!(args.as_slice(),[Operand::Value{id}] if *id==w.argument)
         || !field(next_address, w.next_address, "24")
         || !load(next, w.next, w.next_address)

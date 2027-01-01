@@ -2619,7 +2619,7 @@ fn verify_stack_protection(module: &NativeModule) -> Result<()> {
                         control_effects,
                         ..
                     } => {
-                        // The CET verifier has already checked the entire record
+                        // Branch verification has already checked the entire record
                         // loop, including the register call and the following load.
                         if super::native_branch_protection::record_call_site(
                             module, name, block.id, index,

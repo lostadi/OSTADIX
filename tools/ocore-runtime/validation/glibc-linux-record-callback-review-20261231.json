@@ -1,0 +1,117 @@
+{
+  "schema": "ostadix.glibc-linux-record-callback-review/v1",
+  "date": "2026-12-31",
+  "status": "BLOCKED",
+  "outcome": "All twelve retained glibc units passed individual body checks and exact object reproduction. Both cleanup objects require an external thread context and unresolved callback targets.",
+  "scope": "Linux x86-64 host, cross compilation only. No process dispatch of guest code, callback provider admission, thread lifecycle proof or whole-runtime acceptance.",
+  "previous": "glibc-thread-pointer-review-20261231.json",
+  "inputs": "Previously captured glibc 2.39 shared GCC actions with Clang 22.1.6 LLVM capture. The cross-errno supplemental strtod declarations were applied to errno, sigprocmask, jmp-unwind and pthread_cleanup_upto for Clang only.",
+  "tools": {
+    "tree": "b44fc619cb3ff34ef548f7465a88985fbfa4daed",
+    "ocorec": "59ca886e70d74b33a582aaa9cd406c80b26584fcc946dd65d62b970727260005",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "reader_sha256": "fac8199be6d8bb96e139d6532c23ba87089139afa66e5242d745ec46e4c67702",
+    "importer_sha256": "2334f60cdf1adcbc6d0c8d047a5dce73219e6ca46ae189890ef43a0cb8ffe41e"
+  },
+  "profile": "linux-elf-static-nonpreemptive-v1",
+  "cleanup_c_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+  "clang_supplement_sha256": "a1b17f892bb4ff2310676e6935b244913bf45999b08a6182bb517414d63d47e6",
+  "checks": [
+    "Replayed each recorded cleanup import with the current compiler and fresh outputs. Verified the MIR, emitted the diagnostic object and decoded its Ocore platform note.",
+    "Ran o runtime-check readmit-unit REQUEST --tools TOOLS --output NEW --json for each retained original. Compared ten earlier objects to fresh outputs and both newly emitted cleanup objects to a fresh import and emission using the same compiler.",
+    "Matched the SSA callback site, target ABI, entry thread register and blocked platform obligations across the MIR, independent source inventory, verifier receipt and ELF note as applicable."
+  ],
+  "targets": {
+    "aarch64-aapcs64": {
+      "unchanged_earlier_objects": 5,
+      "cleanup_llvm_sha256": "36773765897fa42571c862ee619583ed414bea73dc095b0db90bac9b33075ee1",
+      "cleanup_module_sha256": "8b5bada53ad6042497efa2dd17dd2539641ac2cf7aef4bd6de5fcfc935edd3c2",
+      "cleanup_object_sha256": "6f2bf91314c4bc7f34121e178d8f270d84078fb9b257aedd3bc2a7abad82889c",
+      "cleanup_object_bytes": 2944,
+      "register": "tpidr_el0",
+      "target_abi": "aapcs64_c_void_ptr",
+      "callback": {
+        "profile": "aarch64_linux_record_callback_v1",
+        "site": {
+          "function": "__GI___pthread_cleanup_upto",
+          "block": 4,
+          "source_instruction": 3
+        },
+        "instruction": 3,
+        "record": 15,
+        "callee": 24,
+        "argument_address": 25,
+        "argument": 26,
+        "next_address": 27,
+        "next": 28
+      },
+      "unresolved_guard": "__pointer_chk_guard"
+    },
+    "riscv64-lp64d": {
+      "unchanged_earlier_objects": 5,
+      "cleanup_llvm_sha256": "783e1d6a57de42b7750c11500100319d1622b21e9304559def99d227bce188ad",
+      "cleanup_module_sha256": "3bcf4259f73931f1ac90e7610a200638fa055fe3d140c0f57cf04babd6c67403",
+      "cleanup_object_sha256": "9321052351c1a3bd3e3aca26cddc09bec9181938d4c7eb1020d98990bf1bd325",
+      "cleanup_object_bytes": 2984,
+      "register": "tp",
+      "target_abi": "lp64d_c_void_ptr",
+      "callback": {
+        "profile": "riscv64_linux_record_callback_v1",
+        "site": {
+          "function": "__GI___pthread_cleanup_upto",
+          "block": 4,
+          "source_instruction": 3
+        },
+        "instruction": 3,
+        "record": 16,
+        "callee": 23,
+        "argument_address": 24,
+        "argument": 25,
+        "next_address": 26,
+        "next": 27
+      },
+      "unresolved_guard": null
+    }
+  },
+  "controls": [
+    {
+      "ocorec": "ce887e433f72aa2fbd3b2d36119dbf3084503c8a95283cc79d310e1ea5f9cef0",
+      "valid_accepted": 4,
+      "mutations_rejected": 48,
+      "missed_mutations": 8,
+      "missed_classes": [
+        "omit-both",
+        "target-constraint"
+      ]
+    },
+    {
+      "ocorec": "922a3a3cc49cb22b9030d5984e93b45c53fb8d97c46bacd7c534e33a8b9af90c",
+      "valid_accepted": 4,
+      "mutations_rejected": 52,
+      "missed_mutations": 4,
+      "missed_classes": [
+        "target-constraint"
+      ]
+    },
+    {
+      "ocorec": "59ca886e70d74b33a582aaa9cd406c80b26584fcc946dd65d62b970727260005",
+      "valid_accepted": 4,
+      "mutations_rejected": 56,
+      "missed_mutations": 0,
+      "missed_classes": []
+    }
+  ],
+  "review": {
+    "method": "Applied fourteen MIR changes to each original and a synthetic loop per architecture with ocorec --input-kind native-ir --verify-native. Original and synthetic positive controls remained valid.",
+    "resolution": "The first build accepted simultaneous removal of the stack protector and callback witness. The intermediate build closed that case but predated the final call-target guard. The final verifier also rejects injected empty callee constraints.",
+    "source_tests": "11 passed without skips across thread pointer, Linux record callback and provider-group source closure tests.",
+    "independent_import_controls": "Rejected 52 altered LLVM inputs and 114 changed MIR documents over both target profiles. Additional instruction and PHI fields now fail in the reader.",
+    "x86_regression": "All six original x86-64 importer results, source inventories and preservation checks matched the preceding compiler sources byte for byte."
+  },
+  "dynamic_targets_resolved": false,
+  "platform_resource_closure_complete": false,
+  "complete_olangc_artifact": false,
+  "runtime_accepted": false,
+  "provider_closure_complete": false,
+  "native_execution_qualified": false
+}

@@ -56,6 +56,9 @@ impl EmbeddedModule {
         if !module.provenance.x86_record_callbacks.is_empty() {
             bail!("complete artifact requires resolved and verified dynamic x86 record callback targets");
         }
+        if !module.provenance.linux_record_callbacks.is_empty() {
+            bail!("complete artifact requires resolved and verified dynamic Linux record callback targets");
+        }
         if module.has_thread_pointer_read() {
             bail!("complete artifact requires a verified Linux thread pointer provider");
         }

@@ -746,6 +746,9 @@ pub struct Provenance {
     /// describes the call site. Its dynamic target remains a provider obligation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub x86_record_callbacks: Vec<X86RecordCallback>,
+    /// The AArch64 and RV64 forms also require an entry thread pointer read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub linux_record_callbacks: Vec<LinuxRecordCallback>,
     pub refinements: Vec<String>,
 }
 
@@ -755,10 +758,21 @@ pub enum X86RecordCallbackProfile {
     LinuxRecordCallbackV1,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum LinuxRecordCallbackProfile {
+    #[serde(rename = "aarch64_linux_record_callback_v1")]
+    Aarch64,
+    #[serde(rename = "riscv64_linux_record_callback_v1")]
+    Riscv64,
+}
+
+pub type X86RecordCallback = RecordCallback<X86RecordCallbackProfile>;
+pub type LinuxRecordCallback = RecordCallback<LinuxRecordCallbackProfile>;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct X86RecordCallback {
-    pub profile: X86RecordCallbackProfile,
+pub struct RecordCallback<P> {
+    pub profile: P,
     pub site: LlvmMetadataSourceSite,
     pub instruction: usize,
     pub record: ValueId,

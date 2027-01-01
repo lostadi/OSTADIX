@@ -869,6 +869,25 @@ observations in QEMU user mode. Five altered implementations produced
 cleanup handlers or qualify a runtime. The <a href="../validation/thread-pointer-inventory-20261231.json">original Lua and chibicc
 inventory</a> tracks
 the separate source checks.</p>
+<h3>Inspect a cleanup callback on AArch64 and RV64GC</h3>
+<p>The glibc cleanup loop loads a function pointer and its argument from
+the current record, calls the function and then reads the next link.
+O-core checks that order and records the callback site, calling convention
+and Linux thread register in the diagnostic object. A caller must supply
+the thread context. A record load alone cannot establish which functions
+the program might call.</p>
+<p>The <a href="../validation/glibc-linux-record-callback-review-20261231.json">glibc 2.39 review</a>
+reproduced all twelve individual objects across the two targets. Two were
+cleanup diagnostics. The other ten matched the previous compiler byte for
+byte. The final verifier rejected 56 altered inputs, including removal of
+both the stack protector and callback evidence, and an empty call-target
+constraint. The <a href="../validation/linux-callback-inventory-20261231.json">Lua and chibicc inventory</a>
+tracks the separate whole-source checks. Dynamic callback targets, TLS
+and platform providers remain open.</p>
+<p>With the LLVM 22 test environment and a matching <code>ocorec</code>, run</p>
+<pre><code class="language-sh">python3 -B -m unittest -v tests.test_ocore_llvm_linux_record_callback \
+  tests.test_ocore_native_linux_record_callback tests.test_ocore_native_record_callback
+</code></pre>
 <h3>Inspect a protected x86-64 cleanup callback</h3>
 <p>The <a href="../validation/record-callback-20261231.json">six-action glibc 2.43 replay</a>
 produced six verified modules and reproduced all six object files.

@@ -56,7 +56,11 @@ class LinuxPlatformCustodyTests(unittest.TestCase):
                            {"schema":f"ocore.x86-fs-thread-context/v{version}"}, source):
                 with self.subTest(op=op, record=record), self.assertRaisesRegex(ValueError, "platform"):
                     codec.require_kernel_platform_record(record)
-        for item in ({"schema": "ocore.x86-record-callback/v1"},
+        for item in ({"schema": "ocore.linux-record-callback/v1"},
+                     {"profile": "aarch64_linux_record_callback_v1"},
+                     {"profile": "riscv64_linux_record_callback_v1"},
+                     {"linux_record_callbacks": [{}]}, {"linux_record_callbacks": None},
+                     {"schema": "ocore.x86-record-callback/v1"},
                      {"profile": "x86_64_linux_record_callback_v1"},
                      {"x86_record_callbacks": [{}]}, {"x86_record_callbacks": None}):
             module = {"format": "ocore-native-module-v1", "provenance": item}

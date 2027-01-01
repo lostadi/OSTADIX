@@ -943,6 +943,11 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
     if !module.provenance.x86_record_callbacks.is_empty() {
         bail!("symbol closure requires resolved and verified dynamic x86 record callback targets");
     }
+    if !module.provenance.linux_record_callbacks.is_empty() {
+        bail!(
+            "symbol closure requires resolved and verified dynamic Linux record callback targets"
+        );
+    }
     if module.has_thread_pointer_read() {
         bail!("symbol closure requires a verified Linux thread pointer provider");
     }

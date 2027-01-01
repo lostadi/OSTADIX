@@ -334,21 +334,26 @@ class Reader:
                 record(inst, op)
         return sorted(rows, key=lambda row: (row["block"], row["source_instruction"]))
 
-    def record_callback_source(self, function, call, positions, values, blocks, cet):
+    def record_callback_source(self, function, call, positions, values, blocks, cet, tp_read):
         """Recover the complete callback block from original LLVM SSA."""
         def require(ok):
             if not ok:
-                raise InventoryMismatch("unsupported protected x86 record callback")
+                name = "x86" if self.source_target.startswith("x86_64-") else "Linux"
+                raise InventoryMismatch(f"unsupported protected {name} record callback")
 
         nounwind = self.GetEnumAttributeKindForName(b"nounwind", 8)
         require(any(self.IsEnumAttribute(a) and self.GetEnumAttributeKind(a) == nounwind
                     and self.GetEnumAttributeValue(a) == 0 for a in self.slot_attributes(function, 0xffffffff, False)))
         pointer = dict(kind="pointer", address_space=0)
         signature = dict(kind="function", params=[pointer], result=dict(kind="void"), variadic=False)
-        require(cet and self.source_target == "x86_64-unknown-linux-gnu"
-                and self.source_data_layout == X86_LINUX_DATA_LAYOUT
-                and self.source_abi_witness(function) in (None, X86_BASELINE_ABI)
-                and self.strict_fp(function) and self.control_effects(function) == {"returns_twice":False}
+        if self.source_target in ("aarch64-unknown-linux-gnu", "riscv64-unknown-linux-gnu"):
+            # This exact register intrinsic was checked in thread_pointer_source.
+            require(not cet and tp_read is not None and self.GetFirstInstruction(blocks[0]) == tp_read)
+        else:
+            require(cet and self.source_target == "x86_64-unknown-linux-gnu"
+                    and self.source_data_layout == X86_LINUX_DATA_LAYOUT
+                    and self.source_abi_witness(function) in (None, X86_BASELINE_ABI))
+        require(self.strict_fp(function) and self.control_effects(function) == {"returns_twice":False}
                 and self.shape(self.GlobalGetValueType(function)) == dict(signature, params=[pointer, pointer])
                 and self.shape(self.protected_signature(call, call=True)) == signature
                 and self.GetTailCallKind(call) == 1 and not self.GetNumOperandBundles(call))
@@ -396,7 +401,8 @@ class Reader:
                 and self.GetNumSuccessors(branch) == 2 and self.GetCondition(branch) == test
                 and self.GetSuccessor(branch, 1) == blocks[header]
                 and self.GetSuccessor(branch, 0) not in (blocks[header], body))
-        site = dict(profile="x86_64_linux_record_callback_v1", site=dict(function=self.name(function), **position),
+        profile = self.source_target.partition("-")[0] + "_linux_record_callback_v1"
+        site = dict(profile=profile, site=dict(function=self.name(function), **position),
                     instruction=3, record=values[record], callee=values[callee], argument_address=values[address],
                     argument=values[argument], next_address=values[link], next=values[following])
         edges = dict(header=header, exit=blocks.index(self.GetSuccessor(branch, 0)), incoming=incoming,
@@ -440,12 +446,14 @@ class Reader:
                     continue
                 callee = self.GetCalledValue(inst)
                 if self.IsAInstruction(callee) and record_context:
-                    output, values, blocks, cet = record_context
-                    if "x86_record_callbacks" in output or sizes != [b"8"]:
-                        raise InventoryMismatch("unexpected protected x86 record callback")
-                    site, edges = self.record_callback_source(function, inst, instructions, values, blocks, cet)
-                    output["x86_record_callbacks"] = [site]
-                    output["x86_record_callback_edges"] = edges
+                    output, values, blocks, cet, tp_read = record_context
+                    if "x86_record_callbacks" in output or "linux_record_callbacks" in output or sizes != [b"8"]:
+                        name = "x86" if self.source_target.startswith("x86_64-") else "Linux"
+                        raise InventoryMismatch(f"unexpected protected {name} record callback")
+                    site, edges = self.record_callback_source(function, inst, instructions, values, blocks, cet, tp_read)
+                    prefix = "x86" if self.source_target == "x86_64-unknown-linux-gnu" else "linux"
+                    output[prefix + "_record_callbacks"] = [site]
+                    output[prefix + "_record_callback_edges"] = edges
                     continue
                 if self.IsAInlineAsm(callee) and self.protected_futex(inst, callee):
                     continue
@@ -1720,7 +1728,7 @@ class Reader:
                 if tp_read is not None:
                     registers.add(tp_read)
                 policy = self.stack_policy(function, positions, registers=registers,
-                                           record_context=(output, values, blocks, cet))
+                                           record_context=(output, values, blocks, cet, tp_read))
                 if any(self.GetInstructionOpcode(i) == 45 and self.IsAFunction(self.GetCalledValue(i))
                        and self.name(self.GetCalledValue(i)) == "llvm.frameaddress.p0" for i in positions):
                     if not policy or "frame_address" in output:
@@ -2027,6 +2035,12 @@ class Reader:
             if (tp_names != {s["intrinsic"] for s in output.get("thread_pointer_reads", [])}
                     or bool(tp_register) != ("llvm.read_register.i64" in tp_names)):
                 raise InventoryMismatch("thread-pointer source declaration or observation changed")
+            if tp_names:
+                indirect = [(name, call["block"]) for name, f in output["functions"].items()
+                            for call in f["control_call_sites"] if call["callee"]["kind"] != "symbol"]
+                if indirect != [(w["site"]["function"], w["site"]["block"])
+                                for w in output.get("linux_record_callbacks", [])]:
+                    raise InventoryMismatch("unwitnessed thread-pointer indirect call")
             if "llvm.frameaddress.p0" in output["functions"]:
                 if ("frame_address" not in output or len(output["functions"]) != 3
                         or output["globals"] or output["aliases"]):
@@ -3417,28 +3431,53 @@ def check_record_callback(source, module):
     """Only the call at the witnessed block and index can satisfy the stack-policy exception."""
     def require(ok):
         if not ok:
-            raise InventoryMismatch("changed x86 record callback")
+            name = "Linux" if source.get("linux_record_callbacks") else "x86"
+            raise InventoryMismatch(f"changed {name} record callback")
 
     def same(left, right):
         return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
 
-    sites = source.get("x86_record_callbacks", [])
-    require(same(sites, module["provenance"].get("x86_record_callbacks", [])))
-    if not sites:
+    x86 = source.get("x86_record_callbacks", [])
+    linux = source.get("linux_record_callbacks", [])
+    require(same(x86, module["provenance"].get("x86_record_callbacks", []))
+            and same(linux, module["provenance"].get("linux_record_callbacks", []))
+            and isinstance(x86, list) and isinstance(linux, list)
+            and bool(linux) == ("linux_record_callback_edges" in source))
+    if not x86 and not linux:
         return None
-    site, = sites
-    edges = source["x86_record_callback_edges"]
+    site, = x86 + linux
+    edges = source["linux_record_callback_edges" if linux else "x86_record_callback_edges"]
     name = site["site"]["function"]
     fn, = [f for f in module["functions"] if f["name"] == name]
     block, = [b for b in fn["blocks"] if b["id"] == site["site"]["block"]]
     loop, = [b for b in fn["blocks"] if b["id"] == edges["header"]]
     types, target = module["types"], module["target"]
-    require(target["triple"] == "x86_64-unknown-linux-gnu" and target["data_layout"] == X86_LINUX_DATA_LAYOUT
-            and target.get("abi") is None and target.get("linux_syscall_profile") is None
+    if linux:
+        # check_thread_pointers already binds the exact ABI and read to the original.
+        tp, = source["thread_pointer_reads"]
+        arch = target["triple"].partition("-")[0]
+        require(arch in ("aarch64", "riscv64") and tp["function"] == name
+                and site["profile"] == arch + "_linux_record_callback_v1"
+                and same(source["stack_protection"], module["stack_protection"])
+                and any(same(policy, dict(function=name, kind="sspstrong", buffer_size=8))
+                        for policy in source["stack_protection"])
+                and same(site["site"], dict(function=name, block=block["id"], source_instruction=3))
+                and same(site["instruction"], 3))
+        debug = module["provenance"].get("debug_metadata_source")
+        if debug is not None:
+            owner, = (f for f in debug["functions"] if f["function"] == name)
+            mapping, = (b for b in owner["blocks"] if b["block"] == block["id"])
+            require(same(mapping["instructions"], [
+                dict(instruction=i, instruction_count=int(i < 7), opcode=op, intrinsic=None)
+                for i, op in enumerate((27, 29, 27, 45, 29, 27, 42, 2))]))
+    else:
+        require(target["triple"] == "x86_64-unknown-linux-gnu" and target["data_layout"] == X86_LINUX_DATA_LAYOUT
+                and target.get("abi") is None and source.get("x86_branch_protection")
+                and fn.get("source_abi") in (None, X86_BASELINE_ABI))
+    require(target.get("linux_syscall_profile") is None
             and target.get("tls_profile") == "linux_elf_static_nonpreemptive_v1"
             and same(target["pointer_bits"], 64) and target["little_endian"] is True
-            and target.get("strict_fp_profile") == "integer_only_v1" and source.get("x86_branch_protection")
-            and fn.get("source_abi") in (None, X86_BASELINE_ABI)
+            and target.get("strict_fp_profile") == "integer_only_v1"
             and all(fn.get(key) is None for key in ("managed_method", "intrinsic", "exception_handling"))
             and not fn.get("control_effects") and not fn.get("call_target_constraints")
             and type(block["id"]) is int and type(loop["id"]) is int)
@@ -3463,6 +3502,8 @@ def check_record_callback(source, module):
             and same(phi["operation"], dict(op="phi", incoming=edges["incoming"])))
     rows = block["instructions"]
     require(len(rows) == 7)
+    if linux:
+        require(all(set(row) == {"result", "operation"} for row in (phi, *rows)))
     def load(ref):
         return dict(op="load", pointer=value(site[ref]), alignment=8, volatile=False)
     def field(index, offset):
@@ -3514,8 +3555,19 @@ def check_inventory(source, module):
                 "original " + key + " changed")
     try:
         record_call = check_record_callback(source, module)
+        if "thread_pointer_reads" in source:
+            for fn in module["functions"]:
+                for block in fn["blocks"]:
+                    for row in block["instructions"]:
+                        op = row["operation"]
+                        if op["op"] == "call" and op["callee"]["kind"] != "symbol":
+                            require(row is record_call, "unwitnessed thread-pointer indirect call")
+                    term = block["terminator"]
+                    if term["op"] == "invoke":
+                        require(term["callee"]["kind"] == "symbol", "unexpected thread-pointer indirect invoke")
     except (KeyError, ValueError, AttributeError, IndexError, TypeError) as exc:
-        raise InventoryMismatch("malformed x86 record callback") from exc
+        kind = "Linux" if source.get("linux_record_callbacks") else "x86"
+        raise InventoryMismatch(f"malformed {kind} record callback") from exc
     protected = [entry["function"] for entry in source.get("stack_protection", [])]
     if protected:
         def no_storage(signature):
