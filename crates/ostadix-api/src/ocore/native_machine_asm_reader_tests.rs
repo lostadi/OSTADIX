@@ -1032,6 +1032,117 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
         assert!(matches!(atom("0b"), Ok(ExprAtom::NumericLabel { .. })));
     }
 
+    fn cet_site(text: &str, features: &[StateFeature]) -> ParsedAssembly {
+        let (mut selected, mut raw, target) =
+            fixture(text, Architecture::X86_64, &[(text, SyntaxKind::Instruction)]);
+        selected.profile.features.extend_from_slice(features);
+        refloor(&mut selected, &mut raw, |v| v.profile.features.extend_from_slice(features));
+        read_configured_assembly(text.as_bytes(), &selected, &raw, target).unwrap()
+    }
+
+    fn refuse_cet(p: &ParsedAssembly, why: &str) {
+        let mut ops = Vec::new();
+        let mut ids = LiftIds::new(1, 1);
+        let mut b = BlockLifter::new(&p.profile, p.records[0].required.id, 0, &mut ids, &mut ops);
+        let error = lift_instruction(p, 0, &mut b).unwrap_err();
+        assert!(error.reason.contains(why), "{error}");
+        assert_eq!(b.state(), 0);
+        assert!(ops.is_empty());
+    }
+
+    #[test]
+    fn cet_indirect_branch_tracking_and_shadow_stack_are_separate_obligations() {
+        use StateFeature::{CetIndirectBranchTracking as Ibt, CetShadowStack as Shstk};
+        use X86CetOpcode::*;
+        for (line, op, width, needed, wrong) in [
+            ("endbr64", EndBranch64, None, Ibt, Shstk),
+            ("rdsspq %rax", ReadShadowStackPointer, Some(64), Shstk, Ibt),
+            ("incsspq %rbx", IncrementShadowStackPointer, Some(64), Shstk, Ibt),
+            ("rstorssp -8(%rcx)", RestoreShadowStackPointer, Some(64), Shstk, Ibt),
+            ("saveprevssp", SavePreviousShadowStackPointer, None, Shstk, Ibt),
+        ] {
+            for features in [vec![], vec![wrong]] {
+                let p = cet_site(line, &features);
+                assert!(!p.syntax_supported && !p.machine_body_admitted);
+                assert_eq!(p.required_syntax_features, [needed]);
+                assert_eq!(p.problems.len(), 1);
+                assert_eq!(p.problems[0].kind, ProblemKind::UndeclaredStateFeature);
+            }
+            let p = cet_site(line, &[needed]);
+            assert!(p.syntax_supported);
+            assert!(!p.instruction_semantics_lifted && !p.machine_body_admitted && !p.native_qualified);
+            assert_eq!(p.required_syntax_features, [needed]);
+            let Syntax::Instruction { opcode, .. } = &p.records[0].syntax else { panic!() };
+            assert_eq!(*opcode, Opcode::X86 { operation: X86Opcode::Cet(op), width });
+            let upper = cet_site(&line.to_ascii_uppercase(), &[needed]);
+            assert_eq!(p.records[0].syntax, upper.records[0].syntax);
+            refuse_cet(&p, "requires verified");
+            refuse_cet(&upper, "requires verified");
+            for arch in [Architecture::Aarch64, Architecture::Rv64] {
+                assert!(parse(line, SyntaxKind::Instruction, arch).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn cet_retains_gpr_and_signed_base_index_displacements_and_withholds_other_forms() {
+        let arch = Architecture::X86_64;
+        for reg in ["rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi",
+                    "r8","r9","r10","r11","r12","r13","r14","r15"] {
+            for op in ["rdsspq", "incsspq"] {
+                let line = format!("{op} %{reg}");
+                let parsed = parse(&line, SyntaxKind::Instruction, arch).unwrap();
+                let Syntax::Instruction { operands, .. } = parsed else { panic!() };
+                assert_eq!(operands, [Operand::Register(register(&format!("%{reg}"), arch).unwrap())]);
+            }
+        }
+        for (address, base, index, scale, disp) in [
+            ("-8(%rcx)", Some("%rcx"), None, 1, -8),
+            ("(%rsp)", Some("%rsp"), None, 1, 0),
+            ("2147483647(%r13,%r12,8)", Some("%r13"), Some("%r12"), 8, 2147483647),
+            ("-2147483648(,%r15,2)", None, Some("%r15"), 2, -2147483648),
+        ] {
+            let line = format!("rstorssp {address}");
+            let parsed = cet_site(&line, &[StateFeature::CetShadowStack]);
+            assert!(parsed.syntax_supported, "{line}: {:?}", parsed.problems);
+            let Syntax::Instruction { operands, .. } = &parsed.records[0].syntax else { panic!() };
+            let view = |s| register(s, arch).unwrap();
+            assert_eq!(operands, &[Operand::Address(Address::X86 {
+                segment: None, base: base.map(view), index: index.map(view), scale,
+                displacement: Expression { first: ExprAtom::Integer(disp), rest: vec![] },
+            })]);
+            refuse_cet(&parsed, "requires verified");
+        }
+        for bad in [
+            "endbr32", "endbr64 %rax", "rdssp %rax", "rdsspd %eax", "rdsspq %eax", "rdsspq (%rax)",
+            "rdsspq %rip", "rdsspq %xmm0", "incsspq $1", "incsspq %r16", "incsspq %rax,%rbx",
+            "rstorssp", "rstorssp %rax", "rstorssp 0", "rstorssp (%eax)", "rstorssp symbol(%r8)",
+            "rstorssp 1+2(%rcx)", "rstorssp 08(%rdx)", "rstorssp -2147483649(%rsp)",
+            "rstorssp 2147483648(%rsp)", "rstorssp (%rip)", "rstorssp *-8(%rax)",
+            "rstorssp %gs:(%rcx)", "rstorssp (%rax,%rsp,8)", "rstorssp (%rax,%rsi,3)",
+            "saveprevssp 8(%rdi)", "wrssq %rax,(%rcx)", "setssbsy",
+        ] {
+            assert!(parse(bad, SyntaxKind::Instruction, arch).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn cet_cannot_be_replaced_with_ordinary_operations_or_other_operands() {
+        let both = [StateFeature::CetShadowStack, StateFeature::CetIndirectBranchTracking];
+        for (first, second) in [
+            ("ENDBR64", "nop"), ("rdsspq %rax", "rdsspq %r8"),
+            ("saveprevssp", "endbr64"), ("incsspq %rax", "rdsspq %rax"),
+            ("rstorssp -8(%r8)", "rstorssp 8(%r8)"), ("rstorssp (%rsp)", "movq (%rsp), %rax"),
+        ] {
+            let mut a = cet_site(first, &both);
+            let mut b = cet_site(second, &both);
+            assert!(a.syntax_supported && b.syntax_supported);
+            std::mem::swap(&mut a.records[0].syntax, &mut b.records[0].syntax);
+            refuse_cet(&a, "differs");
+            refuse_cet(&b, "differs");
+        }
+    }
+
     #[test]
     fn gnu_cet_mask_preserves_the_thread_pointer_requirement() {
         let text = "testl $(1U << 1), %fs:72";
@@ -1128,7 +1239,7 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
         read(&raw, Architecture::Aarch64, &[(hi, SyntaxKind::Instruction), (lo, SyntaxKind::Instruction)])
     }
 
-    fn refuse_page(p: &ParsedAssembly, i: usize, why: &str) {
+    fn refuse_aarch64_site(p: &ParsedAssembly, i: usize, why: &str) {
         let mut ops = Vec::new();
         let mut ids = LiftIds::new(1, 1);
         let mut b = BlockLifter::new(&p.profile, p.records[i].required.id, 0, &mut ids, &mut ops);
@@ -1157,7 +1268,7 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
                 let syntax = &parsed.records[i].syntax;
                 assert_eq!(page_half(syntax), Some((kind, x, &e)));
                 assert!(matches_aarch64_instruction([hi, lo][i], syntax));
-                refuse_page(&parsed, i, "page relocation resolution");
+                refuse_aarch64_site(&parsed, i, "page relocation resolution");
             }
             let expected = if lower == Ld64GotLo12Nc {
                 vec![Operand::Register(x), Operand::Address(Address::Aarch64 {
@@ -1227,13 +1338,13 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
             assert_eq!(lift_selected_record(&direct, 0).0, LiftFlow::Continue);
             let mut page = page_pair(hi, lo);
             page.records[1].syntax = direct.records[0].syntax.clone();
-            refuse_page(&page, 1, "differs");
+            refuse_aarch64_site(&page, 1, "differs");
             let mut stale = direct;
             stale.records[0].syntax = page_pair(hi, lo).records.remove(1).syntax;
-            refuse_page(&stale, 0, "differs");
+            refuse_aarch64_site(&stale, 0, "differs");
             let mut crossed = page_pair(hi, lo);
             crossed.original = String::from_utf8(crossed.original).unwrap().replace("slot", "Slot").into_bytes();
-            for i in 0..2 { refuse_page(&crossed, i, "differs"); }
+            for i in 0..2 { refuse_aarch64_site(&crossed, i, "differs"); }
         }
     }
 
@@ -1265,4 +1376,189 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
             Ok(Directive::Cfi(Cfi::Offset { register: RegisterView {
                 register: PhysicalRegister::RiscvFpr { index: 14 }, ..
             }, offset: 16, relative: true }))));
+    }
+
+    fn encoded_site(text: &str) -> ParsedAssembly {
+        let (mut selected, mut raw, target) =
+            fixture(text, Architecture::Aarch64, &[(text, SyntaxKind::Instruction)]);
+        selected.profile.features.push(StateFeature::ScalableMatrixZa);
+        refloor(&mut selected, &mut raw, |v| v.profile.features.push(StateFeature::ScalableMatrixZa));
+        read_configured_assembly(text.as_bytes(), &selected, &raw, target).unwrap()
+    }
+
+    #[test]
+    fn aarch64_inst_decodes_only_measured_sme_sites_and_requires_declared_state() {
+        use Aarch64SmeOpcode::*;
+        let reg = |s| Operand::Register(register(s, Architecture::Aarch64).unwrap());
+        let imm = |n| Operand::Immediate(Expression { first: ExprAtom::Integer(n), rest: vec![] });
+        let mut cases = vec![
+            (0xd53b_d0aeu32, ReadTpidr2, vec![reg("x14")]),
+            (0x0430_5a10, AddStreamingVectorLength, vec![reg("x16"), reg("x16"), imm(16)]),
+            (0xd51b_d0bf, WriteTpidr2, vec![Operand::ZeroRegister { bits: 64 }]),
+            (0xd503_447f, StopZa, vec![]),
+            (0x04e0_e3f0, CountDoublewords { pattern: Aarch64CountPattern::All, multiplier: 1 }, vec![reg("x16")]),
+            (0xd503_467f, StopStreamingAndZa, vec![]),
+        ];
+        for slot in 0..16u32 {
+            cases.push((0xe120_6200 + slot, StoreZaSlice,
+                vec![reg("w15"), reg("x16"), imm(slot.into())]));
+        }
+        for (word, op, operands) in &cases {
+            let line = format!(".inst 0x{word:08x}");
+            let held = read(&line, Architecture::Aarch64, &[(&line, SyntaxKind::Instruction)]);
+            assert!(!held.syntax_supported);
+            assert_eq!(held.problems.len(), 1);
+            assert_eq!(held.problems[0].kind, ProblemKind::UndeclaredStateFeature);
+            let parsed = encoded_site(&line);
+            assert!(parsed.syntax_supported);
+            assert_eq!(parsed.required_syntax_features, [StateFeature::ScalableMatrixZa]);
+            assert_eq!(parsed.records[0].syntax, Syntax::Instruction {
+                opcode: Opcode::Aarch64(Aarch64Opcode::Sme(*op)), operands: operands.clone(),
+            });
+            assert!(!parsed.instruction_semantics_lifted && !parsed.machine_body_admitted);
+            refuse_aarch64_site(&parsed, 0, "requires verified TPIDR2");
+        }
+    }
+
+    #[test]
+    fn aarch64_inst_refuses_other_words_directives_isa_and_hidden_expressions() {
+        for arg in ["", "0", "0xd503201f", "0xffffffff", "0x04E0E3F0", "0X04e0e3f0",
+                    "0x4e0e3f0", "0x004e0e3f0", "-0x04e0e3f0", "0x04e0e3f0+0",
+                    "0x04e0e3f0,0xd503467f", "0x04e0e3f0 0xd503467f", "symbol"] {
+            let text = format!(".inst {arg}");
+            let parsed = encoded_site(text.trim_end());
+            assert!(!parsed.syntax_supported, "{arg}");
+            assert_eq!(parsed.records[0].syntax, Syntax::Unsupported);
+            assert_eq!(parsed.problems[0].kind, ProblemKind::UnsupportedInstruction);
+        }
+        let site = ".inst 0xd503447f";
+        for arch in [Architecture::X86_64, Architecture::Rv64] {
+            let parsed = read(site, arch, &[(site, SyntaxKind::UnknownDirective)]);
+            assert!(!parsed.syntax_supported && parsed.records[0].syntax == Syntax::Unsupported);
+        }
+        for line in [".INST 0xd503447f", ".inst.n 0xd503447f", ".inst.w 0xd503447f"] {
+            let parsed = read(line, Architecture::Aarch64, &[(line, SyntaxKind::UnknownDirective)]);
+            assert!(!parsed.syntax_supported && parsed.records[0].syntax == Syntax::Unsupported);
+        }
+    }
+
+    #[test]
+    fn aarch64_inst_dispatch_binds_raw_bits_to_every_operand_and_refuses_emission() {
+        let original = encoded_site(".inst 0xe1206205");
+        for line in [".inst 0xe1206204", ".inst 0xd503447f", "nop", "mov x16, xzr"] {
+            let mut other = encoded_site(line);
+            assert!(other.syntax_supported);
+            let mut changed = original.clone();
+            std::mem::swap(&mut changed.records[0].syntax, &mut other.records[0].syntax);
+            refuse_aarch64_site(&changed, 0, "differs");
+            refuse_aarch64_site(&other, 0, "differs");
+        }
+        for index in 0..3 {
+            let mut changed = original.clone();
+            let Syntax::Instruction { operands, .. } = &mut changed.records[0].syntax else { panic!() };
+            operands[index] = Operand::ZeroRegister { bits: 64 };
+            refuse_aarch64_site(&changed, 0, "differs");
+        }
+    }
+
+    #[test]
+    fn aarch64_inst_all_named_forms_match_the_gnu_mnemonic_grid() {
+        use Aarch64CountPattern::*;
+        use Aarch64SmeOpcode::*;
+        // The opt-in GNU replay generates the independent mnemonic grid and
+        // hashes its complete little-endian .text in this order.
+        let mut bytes = Vec::new();
+        let mut check = |word: u32, op, operands| {
+            let expected = Syntax::Instruction { opcode: Opcode::Aarch64(Aarch64Opcode::Sme(op)), operands };
+            assert_eq!(aarch64_sme_word(&format!("0x{word:08x}")).unwrap(), expected);
+            bytes.extend_from_slice(&word.to_le_bytes());
+        };
+        let reg = |s: &str| Operand::Register(register(s, Architecture::Aarch64).unwrap());
+        let x = |n, sp| match (n, sp) {
+            (31, true) => reg("sp"),
+            (31, false) => Operand::ZeroRegister { bits: 64 },
+            _ => reg(&format!("x{n}")),
+        };
+        let imm = |n| Operand::Immediate(Expression { first: ExprAtom::Integer(n), rest: vec![] });
+        for i in 0..32 {
+            check(0xd53b_d0a0 + i, ReadTpidr2, vec![x(i, false)]);
+            check(0xd51b_d0a0 + i, WriteTpidr2, vec![x(i, false)]);
+        }
+        for w in 12..16 {
+            for i in 0..32 {
+                for k in 0..16 {
+                    let word = 0xe120_0000 + 8192*(w - 12) + 32*i + k;
+                    check(word, StoreZaSlice, vec![reg(&format!("w{w}")), x(i, true), imm(k.into())]);
+                }
+            }
+        }
+        for d in 0..32 {
+            for n in 0..32 {
+                for k in -32i32..32 {
+                    let word = 0x0420_5800 + n*65536 + 32*k.rem_euclid(64) as u32 + d;
+                    check(word, AddStreamingVectorLength, vec![x(d, true), x(n, true), imm(k.into())]);
+                }
+            }
+        }
+        let lengths = [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64, 128, 256];
+        let mut patterns = vec![(0, PowerOfTwo)];
+        patterns.extend(lengths.into_iter().enumerate().map(|(i, n)| (i as u32 + 1, VectorLength(n))));
+        patterns.extend([(29, MultipleOfFour), (30, MultipleOfThree), (31, All)]);
+        for d in 0..32 {
+            for &(p, pattern) in &patterns {
+                for multiplier in 1..=16 {
+                    let word = 0x04e0_e000 + u32::from(multiplier - 1)*65536 + p*32 + d;
+                    check(word, CountDoublewords { pattern, multiplier }, vec![x(d, false)]);
+                }
+            }
+        }
+        check(0xd503_427f, StopStreaming, vec![]);
+        check(0xd503_447f, StopZa, vec![]);
+        check(0xd503_467f, StopStreamingAndZa, vec![]);
+        assert_eq!(bytes.len(), 76_355 * 4);
+        assert_eq!(hex::encode(Sha256::digest(bytes)),
+            "bb4de7683d948022366573205ba5526b39f6609bfc47f6b5523f37926509196d");
+    }
+
+    #[test]
+    fn aarch64_inst_withholds_unassigned_count_patterns_and_crossed_opcode_fields() {
+        for d in 0..32 {
+            for p in 14..=28 {
+                for k in 0..16 {
+                    let word = 0x04e0_e000u32 + k*65536 + p*32 + d;
+                    assert!(aarch64_sme_word(&format!("0x{word:08x}")).is_err());
+                }
+            }
+        }
+        // Reserved or unrelated encodings. Include ADDVL, CNTW, SMSTART
+        // and ordinary thread-pointer access, all distinct from this profile.
+        for raw in ["0xe1206210", "0xe1206600", "0xe1207200", "0xe120e200", "0xe1006200",
+                    "0x04305210", "0x04a0e3f0", "0xd503477f", "0xd503457f", "0xd503437f",
+                    "0xd503407f", "0xd53bd04e", "0xd51bd05f", "0xd503201f"] {
+            assert!(aarch64_sme_word(raw).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn aarch64_inst_requires_a_fresh_floor_and_keeps_every_unsupported_word() {
+        let first = ".inst 0xd503447f";
+        let second = ".inst 0xffffffff";
+        let text = format!("{first}\n{second}\n");
+        let bytes = text.as_bytes();
+        let old = [(first, SyntaxKind::UnknownDirective), (second, SyntaxKind::UnknownDirective)];
+        let (mut selected, mut raw, target) = fixture(&text, Architecture::Aarch64, &old);
+        selected.profile.features.push(StateFeature::ScalableMatrixZa);
+        refloor(&mut selected, &mut raw, |v| v.profile.features.push(StateFeature::ScalableMatrixZa));
+        assert!(matches!(read_configured_assembly(bytes, &selected, &raw, target),
+            Err(ReadError::Inventory(reason)) if reason.contains("span/kind")));
+        let fresh = inventory::select_identity_mapped_source(
+            bytes, bytes, 9, &selected.source, &selected.profile, target,
+        ).unwrap().read(target).unwrap();
+        assert_eq!(fresh.records.len(), 2);
+        assert!(fresh.records.iter().all(|r| r.required.kind == SyntaxKind::Instruction));
+        assert!(!fresh.syntax_supported && !fresh.machine_body_admitted);
+        assert_eq!(fresh.problems.len(), 1);
+        assert_eq!(fresh.problems[0].record, 1);
+        assert_eq!(fresh.problems[0].kind, ProblemKind::UnsupportedInstruction);
+        assert_eq!(fresh.records[1].syntax, Syntax::Unsupported);
     }

@@ -1,0 +1,241 @@
+{
+  "schema": "ostadix.configured-gnu-syntax-review/v1",
+  "status": "BLOCKED",
+  "prior_problems": 32,
+  "problems": 0,
+  "records": 1680,
+  "bytes": 64257,
+  "configured_files": 9,
+  "scope": "All nine configured inputs were read twice with equal reports. CET and SME sites still require lifting and semantic validation before machine and provider admission.",
+  "prior": "1dd0128ab45d4fff393410bf8cf371d99b8a09f9b67d7a2d683ef50bf0f17954",
+  "aggregate": "20623d44ce67f783a9786822cb05088260f0dbea43cfcf5c0755cec96e602b45",
+  "capture": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+  "source_tree": "4ef5fcc9cec17fc6b90080bbd09b98382d560830",
+  "tools": {
+    "ocorec": "176d19249bda2dcf34ed9a0bb17a57191ec471c0ae4bb315e71c80a80ce95074",
+    "olangc": "a9b09d89375d50e3df347e6372520e84c38e5c90c0a2192ba22a5dd7b7632b87"
+  },
+  "checker_sha256": "783ba103604948321ee560802b674240f2e6c5a9aa39fc9d8c1b827a97e862f4",
+  "method": "The configured bytes, record identities, boundaries, origins, label uses and trivia coverage matched the previous compiler. Exactly 22 AArch64 .inst record kinds changed to instruction. The x86-64 profile now declares indirect branch tracking separately. No target code executed during syntax inspection.",
+  "review": "An independent reviewer checked GNU and LLVM encoding grids and feature rejection. The linked AArch64 review found missing address pair and GOT checks. The harness now verifies all five relocation sites and the GOT value. All seven altered operand or slot checks refused the image before execution.",
+  "repeat": {
+    "guest_report_sha256": "86d0edf3c89fcad1a818e63410286c23a0635f26d8cb1cf8f534d0e802b20a48",
+    "prior_guest_report_sha256": "8fc65df67b15369ed3f1f2825b6cbc45c517db2e0e6c9738844cda38b8539160",
+    "comparisons": 276,
+    "guest_images": 25,
+    "changed_observations": 46,
+    "first_failure": "The original capture binds the helper checkout. The first attempt from a second checkout stopped before dispatch. The repeat used the original helpers after comparing each with the staged bytes.",
+    "verification": "Reread the pinned files and compared guest results, helper and tool identities, and all trace digests. Commands and output paths differ. The 46 changed observations belong to mutation controls."
+  },
+  "lanes": {
+    "riscv64-lp64d": {
+      "setjmp": {
+        "records": 165,
+        "configured": {
+          "bytes": 6354,
+          "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+        },
+        "prior_problems": 0,
+        "declared": [
+          "user_register_bits"
+        ],
+        "required": [],
+        "syntax_inventory": {
+          "bytes": 20612,
+          "sha256": "f151d75837b40687f25b0aee698a9a6c71b85ed828dce11806723a00a37b10ec"
+        },
+        "report_sha256": "322685b8ba4a58eff7aea334ee875161812b458b2da61a1875e43f7de4ef7402",
+        "repeat_sha256": "322685b8ba4a58eff7aea334ee875161812b458b2da61a1875e43f7de4ef7402"
+      },
+      "__longjmp": {
+        "records": 145,
+        "configured": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "prior_problems": 0,
+        "declared": [
+          "user_register_bits"
+        ],
+        "required": [],
+        "syntax_inventory": {
+          "bytes": 18295,
+          "sha256": "068e92d497cba51c48fc6382bdd932dad4d6f86312e9790db16160ad360d140b"
+        },
+        "report_sha256": "2feff00d4166d371a1b8c1518ead4d051033226c691832b3706e6b67282b3d94",
+        "repeat_sha256": "2feff00d4166d371a1b8c1518ead4d051033226c691832b3706e6b67282b3d94"
+      }
+    },
+    "x86_64-sysv": {
+      "setjmp": {
+        "records": 202,
+        "configured": {
+          "bytes": 7622,
+          "sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab"
+        },
+        "prior_problems": 2,
+        "declared": [
+          "user_register_bits",
+          "thread_pointer",
+          "cet_shadow_stack",
+          "cet_indirect_branch_tracking"
+        ],
+        "required": [
+          "thread_pointer",
+          "cet_shadow_stack",
+          "cet_indirect_branch_tracking"
+        ],
+        "syntax_inventory": {
+          "bytes": 25184,
+          "sha256": "2baa96f33ebc149275441845a1d2eda32ee14691809969c8551b8df42187f1b8"
+        },
+        "report_sha256": "6cda02ef2d8ca9ae1e45570a105106662f7b54ee29348a2cf27d772070b3a50a",
+        "repeat_sha256": "6cda02ef2d8ca9ae1e45570a105106662f7b54ee29348a2cf27d772070b3a50a"
+      },
+      "__longjmp": {
+        "records": 239,
+        "configured": {
+          "bytes": 8310,
+          "sha256": "d37ddad6dceeb186961457e27213a28a458dd6fe302f96156fe9dc3d6382ca6b"
+        },
+        "prior_problems": 6,
+        "declared": [
+          "user_register_bits",
+          "thread_pointer",
+          "cet_shadow_stack",
+          "cet_indirect_branch_tracking"
+        ],
+        "required": [
+          "thread_pointer",
+          "cet_shadow_stack",
+          "cet_indirect_branch_tracking"
+        ],
+        "syntax_inventory": {
+          "bytes": 29577,
+          "sha256": "d6343e66d38048dcefa8d5eee7baccfbc37135dd0ee1ed10065ff1fdc0b1a15b"
+        },
+        "report_sha256": "cec29ce483dbd3067cbab053028b66c7c4376063e0dfb6eb07b7614bbf6086b4",
+        "repeat_sha256": "cec29ce483dbd3067cbab053028b66c7c4376063e0dfb6eb07b7614bbf6086b4"
+      },
+      "bsd-_setjmp": {
+        "records": 169,
+        "configured": {
+          "bytes": 6462,
+          "sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848"
+        },
+        "prior_problems": 1,
+        "declared": [
+          "user_register_bits",
+          "thread_pointer",
+          "cet_shadow_stack",
+          "cet_indirect_branch_tracking"
+        ],
+        "required": [
+          "cet_indirect_branch_tracking"
+        ],
+        "syntax_inventory": {
+          "bytes": 21195,
+          "sha256": "996b9d82d8f14cc73b8bcc1e7a6fbdf884e9d007c083815805c83e5f14b81efa"
+        },
+        "report_sha256": "15b0143bc33db103e7e138f5a54971aa02453386ea1377478b9cd1910b902bcb",
+        "repeat_sha256": "15b0143bc33db103e7e138f5a54971aa02453386ea1377478b9cd1910b902bcb"
+      },
+      "bsd-setjmp": {
+        "records": 167,
+        "configured": {
+          "bytes": 6402,
+          "sha256": "c34c755d79dba07b046eb56bf306170a414c6f3f5eb906ff9eec40ad8be53a8b"
+        },
+        "prior_problems": 1,
+        "declared": [
+          "user_register_bits",
+          "thread_pointer",
+          "cet_shadow_stack",
+          "cet_indirect_branch_tracking"
+        ],
+        "required": [
+          "cet_indirect_branch_tracking"
+        ],
+        "syntax_inventory": {
+          "bytes": 20961,
+          "sha256": "6253d6b7a4cdb63883a7a71dab0ab0d3c56c5ac00fd19846ab3ee5e7b3a64806"
+        },
+        "report_sha256": "2ca833d00860acff5ff4ebf036e20ebc2ccc48008961bb7ed7bc6b85a5878a08",
+        "repeat_sha256": "2ca833d00860acff5ff4ebf036e20ebc2ccc48008961bb7ed7bc6b85a5878a08"
+      }
+    },
+    "aarch64-aapcs64": {
+      "setjmp": {
+        "records": 186,
+        "configured": {
+          "bytes": 7372,
+          "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+        },
+        "prior_problems": 0,
+        "declared": [
+          "user_register_bits",
+          "scalable_matrix_za"
+        ],
+        "required": [],
+        "syntax_inventory": {
+          "bytes": 23189,
+          "sha256": "80bc30030babce139388920b03bfa05a1e7cc73d219e1f38db4bed97cce27493"
+        },
+        "report_sha256": "ed8b50b8cb9afc857de2512935746c4587ce2fcde382d58ae2bf1157a321c7c9",
+        "repeat_sha256": "ed8b50b8cb9afc857de2512935746c4587ce2fcde382d58ae2bf1157a321c7c9"
+      },
+      "__longjmp": {
+        "records": 215,
+        "configured": {
+          "bytes": 8193,
+          "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+        },
+        "prior_problems": 0,
+        "declared": [
+          "user_register_bits",
+          "scalable_matrix_za"
+        ],
+        "required": [],
+        "syntax_inventory": {
+          "bytes": 26432,
+          "sha256": "265c1df19f6fb5ae5650b6c2887e704ae9a13c33f39140410d83622c52582eb3"
+        },
+        "report_sha256": "f9162533bda9ceaae80b6305e659fe24a2a7f3082ba603999086bac6e50bf8b2",
+        "repeat_sha256": "f9162533bda9ceaae80b6305e659fe24a2a7f3082ba603999086bac6e50bf8b2"
+      },
+      "__arm_za_disable": {
+        "records": 192,
+        "configured": {
+          "bytes": 7549,
+          "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+        },
+        "prior_problems": 22,
+        "declared": [
+          "user_register_bits",
+          "scalable_matrix_za"
+        ],
+        "required": [
+          "scalable_matrix_za"
+        ],
+        "syntax_inventory": {
+          "bytes": 23966,
+          "sha256": "6257778ed6aa8eaf0a38d764879737c72f775047aa5e92c62873542cb4ec86fa"
+        },
+        "report_sha256": "eb45c7afdaf81209dd6270254707fc7d8943ca7d69c0a6f954fbe6ec1fea5173",
+        "repeat_sha256": "eb45c7afdaf81209dd6270254707fc7d8943ca7d69c0a6f954fbe6ec1fea5173"
+      }
+    }
+  },
+  "machine_body_admitted": false,
+  "native_execution_qualified": false,
+  "runtime_accepted": false,
+  "provider_qualified": false,
+  "all_isa_identity_qualified": false,
+  "capture_helpers": {
+    "origin": "The original assembly capture was reread with its pinned helpers. The later checkout changes the separate readmit-unit interface in the following helper. Its original copy was retained.",
+    "file": "tools/ocore-runtime/acceptance/check_runtime.py",
+    "original_sha256": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+    "current_sha256": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+    "syntax_check": "The first standalone invocation lacked a sibling helper and stopped before reading any unit. Running the reviewed checker beside the original helper set completed all nine selections."
+  }
+}

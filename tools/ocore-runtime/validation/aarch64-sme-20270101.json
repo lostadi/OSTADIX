@@ -1,0 +1,649 @@
+{
+  "schema": "ostadix.gnu-aarch64-sme-review/v1",
+  "date": "2027-01-01",
+  "scope": "The O-core syntax reader decodes seven AArch64 instruction families with declared SME state. GNU as reproduced the original configured glibc object from named mnemonics. A separate guest observation compares GNU binaries in QEMU user mode. O-core refuses machine effects, unwind and provider admission.",
+  "base": "95e1188978f89aba1009013fa9306c34bce8d63e",
+  "capture_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+  "report_sha256": "8fc65df67b15369ed3f1f2825b6cbc45c517db2e0e6c9738844cda38b8539160",
+  "reference": {
+    "unit": "sysdeps/aarch64/__arm_za_disable.S",
+    "configured": {
+      "bytes": 7549,
+      "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+    },
+    "object": {
+      "bytes": 3288,
+      "sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90"
+    },
+    "pipeline_sha256": "d2d6944a0736cf9a74129c8b35e62626d8db6c04aa7bc0b641901a5ec92424b0"
+  },
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "tools": {
+    "assembler": {
+      "bytes": 1054448,
+      "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+      "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42"
+    },
+    "linker": {
+      "bytes": 1694560,
+      "sha256": "0b6513efa05ae9549235afd4f2999ed21fdc715ecf8362e406ecd9f5f9809cb1",
+      "version": "GNU ld (GNU Binutils for Ubuntu) 2.42"
+    },
+    "readelf": {
+      "bytes": 818312,
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+      "version": "GNU readelf (GNU Binutils for Ubuntu) 2.46"
+    },
+    "qemu": {
+      "bytes": 7108312,
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "version": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+    }
+  },
+  "encoding": {
+    "order": "MRS TPIDR2_EL0, MSR TPIDR2_EL0 interleaved by register, STR ZA, ADDSVL, CNTD, SMSTOP variants",
+    "counts": [
+      32,
+      32,
+      2048,
+      65536,
+      8704,
+      3
+    ],
+    "grid_source": {
+      "bytes": 1611911,
+      "sha256": "2af8c2740429ea230d1bab33e1340be228c31d8bd386a628de8bdbdfcd9149bc"
+    },
+    "grid_object": {
+      "bytes": 306208,
+      "sha256": "11935361ad87f6136d9d5aa0f595d247eda2cd3151b0358f75418e0fb2bbc359"
+    },
+    "grid_text": {
+      "bytes": 305420,
+      "sha256": "bb4de7683d948022366573205ba5526b39f6609bfc47f6b5523f37926509196d"
+    },
+    "keywords": "MRS and MSR use XZR for selector 31. STR ZA and ADDSVL use SP. CNTD uses XZR. STR ZA uses the same immediate for slice and scaled address. ADDSVL takes a signed six-bit count. CNTD takes a named pattern and multiplier 1 through 16.",
+    "unsupported": "Unknown words, noncanonical literals and all 7,680 unnamed CNTD patterns remain unsupported even where GNU accepts a numeric pattern. The reader requires the declared scalable_matrix_za state on every decoded operation. The scalar machine profile does not implement this state.",
+    "review": "Independent LLVM 21.1.8 assembly and a separate Python field decoder matched all 76,355 unique GNU words. Both summaries concern syntax, not execution of every encoding."
+  },
+  "earlier": [
+    {
+      "stage": "First full guest comparison",
+      "status": "MISMATCH",
+      "guest_sha256": "3d9af249582f3dbfbb0da946c9d25807bc2151106d8ccb29e77d8c8cf3ee6170",
+      "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90",
+      "case": [
+        64,
+        32,
+        1,
+        4,
+        32
+      ],
+      "reason": "The first model incorrectly expected FPSR to remain zero after leaving streaming mode. Only bytes 640 and 643 differed. An isolated transition probe reproduced the observed value on three independent launches, including SMSTART and SMSTOP. The later QEMU profile checks those exact bytes with a distinct transition guest.",
+      "expected_fpsr": 0,
+      "observed_fpsr": 134217887,
+      "trace_bytes": 156608,
+      "trace_sha256": "34f93c5e4867e867f6e08acea177dfa54ada56762b9fb6ccaa8aef796d4d390d",
+      "trace_zlib_base64": "eNrt0LkyBFEUgOHBMPY1VJTEvo19pxneQ0LsjbyCYB5OhjKHMl3KCRQB35f8dW9Xd997ikrLTLQorSvVVjqindGuaDXaHe2J1qK90b5of3QgOhgdig5HR6Kj0bHoeHQiet3ZeG09Wj5/R/s13vcnY+Mu3puK9XS0fnv1NoGHj//pqnzu4aYR32+2P+g9/9X5vZ2zWbr3T89vNOb1WCva1uX5ld2/XPHL+f2w2cRcYj6xkFhMLCWWEyuJ1cRaYj1RT2wkNhNbie3ETmI3sZfYTxwkDhNHiePESeI0cZYoEueJi0QjcZmoAAAAAAAAAH/G0zeZIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8H1PVVi+7i9dWS8+fAQ7fJyg="
+    },
+    {
+      "stage": "Equal objects, different GNU input filenames",
+      "status": "GUEST_FILE_MISMATCH",
+      "original_image": "3d9af249582f3dbfbb0da946c9d25807bc2151106d8ccb29e77d8c8cf3ee6170",
+      "mnemonic_image": "6cbc8de39ab1f7bff66ccacb8c54a97c79a6f68054c048e254f8b7dcb29dc9bb",
+      "reason": "Supplying subject.o versus __arm_za_disable.os changed the linker STT_FILE label and table layout. Equal input basenames then produced identical complete images. The portable guest additionally records TPIDR_EL0 before and after. Its image is separately pinned."
+    }
+  ],
+  "execution": {
+    "profile": "qemu-aarch64 10.2.1 -cpu max, Linux-user static GNU guests with a fresh process per observation, disposable stack, controlled SVE and SME lengths, ZA initialized, zero TPIDR_EL0, inert HWCAP2 and fatal sink. No full system boot.",
+    "lengths": [
+      [
+        64,
+        32
+      ],
+      [
+        32,
+        64
+      ],
+      [
+        256,
+        16
+      ],
+      [
+        16,
+        128
+      ],
+      [
+        48,
+        256
+      ],
+      [
+        16,
+        16
+      ]
+    ],
+    "inputs": "SVE bytes, SME bytes, SM off/on, branch case and full or first 16 slices. Cases cover saving, no TPIDR2, null buffer, zero count, two reserved fields and the SME capability bit clear.",
+    "control_packets": [
+      [
+        64,
+        32,
+        1,
+        0,
+        32
+      ],
+      [
+        32,
+        64,
+        0,
+        0,
+        64
+      ],
+      [
+        64,
+        32,
+        1,
+        5,
+        32
+      ],
+      [
+        32,
+        64,
+        0,
+        4,
+        64
+      ]
+    ],
+    "seed": {
+      "bytes": 65536,
+      "sha256": "aa70ad3f972c2b98c2f28b6d5f511947d23b059c0c8ca2b08a6bee9103e677f2"
+    },
+    "packets_sha256": "6c3e24cfe17296bd80c29372c2156dcdfae30ea9e31f7f8dee88822b3c2504eb",
+    "commands": 360,
+    "guest_runs": 276,
+    "row_bytes": 156608,
+    "raw_trace_bytes": 43223808,
+    "observations": "Before and after x0 through x30, SP, NZCV, TPIDR2, SVCR, FPCR, FPSR, descriptor, TPIDR_EL0, 32 vector and 16 predicate registers, the save area with guard bytes, remaining active ZA and the frame at the fatal edge.",
+    "counterexamples": 46,
+    "control_count": 23,
+    "trace_profile": "Fresh QEMU transition guest checked twice before the original cases. A change of SM sets FPSR to the exact measured 0x0800009f in the selected runner. This is an emulator observation only. No bits are removed.",
+    "transition_guest": {
+      "bytes": 1640,
+      "sha256": "990699a1b5bb6535ebaf3f3fcea41fd8459a73e6cc589c0f3624f7654a1baeb8"
+    },
+    "transition_output_sha256": "661dea3fa305041ff0986877d901c7b12c6a33369c40d8c773775be68eda44b8",
+    "transition_fields": [
+      "fpsr",
+      "svcr"
+    ],
+    "transitions": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        134217887,
+        3
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        134217887,
+        0
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        134217887,
+        1
+      ],
+      [
+        31,
+        1
+      ],
+      [
+        31,
+        3
+      ],
+      [
+        134217887,
+        0
+      ],
+      [
+        4,
+        0
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        0
+      ]
+    ],
+    "review": "A separate parser verified all 43,223,808 guest trace bytes and all five linked relocation sites. A second fresh observation after adding the relocation checks reproduced all 25 images and 276 rows byte for byte."
+  },
+  "results": {
+    "original": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "705670c534127d55b786ba9678ce5fc0d826b62c6a3b567296da721558a46295"
+      },
+      "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90",
+      "runs": 92,
+      "trace_stream_sha256": "b0083baa5c6a64bf206fb39ec8bf54a01544eddb0c8c483002cea7661d513a2a",
+      "different": 0
+    },
+    "mnemonics": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "705670c534127d55b786ba9678ce5fc0d826b62c6a3b567296da721558a46295"
+      },
+      "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90",
+      "runs": 92,
+      "trace_stream_sha256": "b0083baa5c6a64bf206fb39ec8bf54a01544eddb0c8c483002cea7661d513a2a",
+      "different": 0
+    },
+    "changed-0": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "ec59b1fd9b79aceeb96e54133198c88b4d32b0c485f694b06eecca2f1fca06e7"
+      },
+      "object_sha256": "bf6eed789c30451930d89fe15869d977f569d91acea0194309bec38a68ab2f8f",
+      "runs": 4,
+      "trace_stream_sha256": "de60e5ae11b95d303d34d6ff0f6f39b1bdd065c3b7bb5df21fbcb43a5d98939b",
+      "different": 4,
+      "offset": 20,
+      "mnemonic": "mrs x14, tpidr2_el0",
+      "replacement": "mrs x14, tpidr_el0",
+      "before": 3577467054,
+      "after": 3577466958
+    },
+    "changed-1": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "02864c84ed80cd5d177358133144d529fa0988e0e389c830c76e5f7039a7ac42"
+      },
+      "object_sha256": "1c3b7e555df9b2de65d389d0dc8a7cf5f55421a362ff3d6a9ea9473047016517",
+      "runs": 4,
+      "trace_stream_sha256": "8948f798826f4b56c1fe4a7ad92171f2f7a86f43ecbca32ed80227427ba94ea1",
+      "different": 2,
+      "offset": 60,
+      "mnemonic": "str za[w15, 0], [x16, #0, mul vl]",
+      "replacement": "str za[w15, 1], [x16, #1, mul vl]",
+      "before": 3776995840,
+      "after": 3776995841
+    },
+    "changed-2": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "e376f6ae88af6d402a319e1b71b2db6223919485a406957f1042f109a1b843a0"
+      },
+      "object_sha256": "72ced8e65209584cf878151d88bc32090d5979c88d600b71a4894f3bde57877f",
+      "runs": 4,
+      "trace_stream_sha256": "d3f709bb2169009e5f25263b9cd99fea3528289ee024cb2b7d80b2e37975c532",
+      "different": 2,
+      "offset": 64,
+      "mnemonic": "str za[w15, 1], [x16, #1, mul vl]",
+      "replacement": "str za[w15, 0], [x16, #0, mul vl]",
+      "before": 3776995841,
+      "after": 3776995840
+    },
+    "changed-3": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "b044311dcbc37132510e94ec08b32c211f2e2e4f08ef3e460dd4f73ccf5a29ee"
+      },
+      "object_sha256": "e0c9581081fb8d06418b7143faf09fbb6a363a8de80f16bd32cfed4f21de7938",
+      "runs": 4,
+      "trace_stream_sha256": "5dc45981c9ff843bd734c6a23613118b5200d8bd67c7b6fa3d8ae173eebafb00",
+      "different": 2,
+      "offset": 68,
+      "mnemonic": "str za[w15, 2], [x16, #2, mul vl]",
+      "replacement": "str za[w15, 3], [x16, #3, mul vl]",
+      "before": 3776995842,
+      "after": 3776995843
+    },
+    "changed-4": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "fecc7c9e95065ea02cef4690c41e781f7f10879a7675e31fd51f5e7da9d7226f"
+      },
+      "object_sha256": "58714ee701924ce257cf1c7750989e003ca8668f0f7956ec8f4a59009b0623f4",
+      "runs": 4,
+      "trace_stream_sha256": "135753b814cc3fb14c80fd0fd759e7b97fe67f87c5ad606d141733589ad36db0",
+      "different": 2,
+      "offset": 72,
+      "mnemonic": "str za[w15, 3], [x16, #3, mul vl]",
+      "replacement": "str za[w15, 2], [x16, #2, mul vl]",
+      "before": 3776995843,
+      "after": 3776995842
+    },
+    "changed-5": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "fb409e89c03dc780cffec7b22358d7288f82c597abf5062e83113fdaa7dfa0fd"
+      },
+      "object_sha256": "7831ee7006804a0e826584069d76eb4294f267bcc7e64cdee968ede6bb27d58b",
+      "runs": 4,
+      "trace_stream_sha256": "5b677991edd4971b693b4653e152fe6cde30bef773391eb1ac61e313d1210a88",
+      "different": 2,
+      "offset": 76,
+      "mnemonic": "str za[w15, 4], [x16, #4, mul vl]",
+      "replacement": "str za[w15, 5], [x16, #5, mul vl]",
+      "before": 3776995844,
+      "after": 3776995845
+    },
+    "changed-6": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "c6c32678b1f70eef774af10329f600a7d705de01055b8860fcca152e9eaa5544"
+      },
+      "object_sha256": "89f44381da8b0e2b8fd2de744403f1436b72c20e99ef01b241d9b82e8817279c",
+      "runs": 4,
+      "trace_stream_sha256": "fabf4face6b3873b5e68427594b84ac56644d7415b72c4f5b1c789db912da945",
+      "different": 2,
+      "offset": 80,
+      "mnemonic": "str za[w15, 5], [x16, #5, mul vl]",
+      "replacement": "str za[w15, 4], [x16, #4, mul vl]",
+      "before": 3776995845,
+      "after": 3776995844
+    },
+    "changed-7": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "3b72062f74f7378056e9de9998f92fd39b2c967330924aa203f1568dc675518b"
+      },
+      "object_sha256": "65bdffce2a926e3dc7006bcbd7012f1a254850809afbf8a33c7f0bcdc9e8a0ea",
+      "runs": 4,
+      "trace_stream_sha256": "df37c4d8c1d9ecc303075ee70e1c7331803d7722f2d73f1b10b7e9dab5fa75ea",
+      "different": 2,
+      "offset": 84,
+      "mnemonic": "str za[w15, 6], [x16, #6, mul vl]",
+      "replacement": "str za[w15, 7], [x16, #7, mul vl]",
+      "before": 3776995846,
+      "after": 3776995847
+    },
+    "changed-8": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "a72cb92491848a85a5896a675f67db3526081503f28a49346972366ddf03d40b"
+      },
+      "object_sha256": "551678ae0ede4f86371d01adb51d3c20d6ed2ea9d0117240bb4d970829633e26",
+      "runs": 4,
+      "trace_stream_sha256": "0a59960b55331c4afb201833e5b8b5c718f98c13703cd9ed820d443f0ae43dd0",
+      "different": 2,
+      "offset": 88,
+      "mnemonic": "str za[w15, 7], [x16, #7, mul vl]",
+      "replacement": "str za[w15, 6], [x16, #6, mul vl]",
+      "before": 3776995847,
+      "after": 3776995846
+    },
+    "changed-9": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "b9bc95fa992657002499e0bd271e565ee889b69183ec34ba59939628b8de8149"
+      },
+      "object_sha256": "b62d00093cb0b2b13010239b5037f5d83763e01ac225352e68464aa5ad9c9357",
+      "runs": 4,
+      "trace_stream_sha256": "363f55f1d556b542cd21f011a2ddd0027b4e15191dfc7106a613591393209452",
+      "different": 2,
+      "offset": 92,
+      "mnemonic": "str za[w15, 8], [x16, #8, mul vl]",
+      "replacement": "str za[w15, 9], [x16, #9, mul vl]",
+      "before": 3776995848,
+      "after": 3776995849
+    },
+    "changed-10": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "b23dc4bed11b5bf3b1f86e629d7a1c9927476f221304653312ecdfe78d1c97ec"
+      },
+      "object_sha256": "65d8ff1c850e355a2c905adde455696c0e851eaf575de67a0a40f639b6c10149",
+      "runs": 4,
+      "trace_stream_sha256": "a63dac53787093b4a2795aa389e03ee5c183d2238ea1bafef39de75c5eb1d745",
+      "different": 2,
+      "offset": 96,
+      "mnemonic": "str za[w15, 9], [x16, #9, mul vl]",
+      "replacement": "str za[w15, 8], [x16, #8, mul vl]",
+      "before": 3776995849,
+      "after": 3776995848
+    },
+    "changed-11": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "fab247e2231613be7ebd9af0925eb53844fd586f68e0afbab0d47540eb7ca505"
+      },
+      "object_sha256": "0531d6d930c76164b28d194af15f096c8f9d2cb59944fd42836d120c8448f7c7",
+      "runs": 4,
+      "trace_stream_sha256": "73b7611b1cd2fcba9901b269650bc8d8413561f057f48edfe9ec8607ffdee97c",
+      "different": 2,
+      "offset": 100,
+      "mnemonic": "str za[w15, 10], [x16, #10, mul vl]",
+      "replacement": "str za[w15, 11], [x16, #11, mul vl]",
+      "before": 3776995850,
+      "after": 3776995851
+    },
+    "changed-12": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "73e198028cf57d3f49f11380002b656026b39c69cc865a25c05369724f0282e6"
+      },
+      "object_sha256": "7575116d1593f950c9227ffe4f70ae9221cef286630cb99a5435d4fc538cee3c",
+      "runs": 4,
+      "trace_stream_sha256": "1bac13a84d9f1f21493fe36cd4c5929a3ff9c01d056f0e95b8b5a7dc09b7e93e",
+      "different": 2,
+      "offset": 104,
+      "mnemonic": "str za[w15, 11], [x16, #11, mul vl]",
+      "replacement": "str za[w15, 10], [x16, #10, mul vl]",
+      "before": 3776995851,
+      "after": 3776995850
+    },
+    "changed-13": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "b58ec73d75444cb15fd00211a132c8dfb17772e81c19bcd7a98b6d8fb4af564d"
+      },
+      "object_sha256": "a0f28567ceb2d3eceaf018fd686fd71eb63ce9503c77f94669d20d5d9377225d",
+      "runs": 4,
+      "trace_stream_sha256": "c03c4ba33ef1e4a7b31dfa6ff88cc1d2ddb817ce8f6657dba236d27c75d745b9",
+      "different": 2,
+      "offset": 108,
+      "mnemonic": "str za[w15, 12], [x16, #12, mul vl]",
+      "replacement": "str za[w15, 13], [x16, #13, mul vl]",
+      "before": 3776995852,
+      "after": 3776995853
+    },
+    "changed-14": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "53f6ea6459833f4d1db169ca76ba10c3996b0e136d341135d3923439c343809a"
+      },
+      "object_sha256": "27655439f836b0c84f9e95f85fdf918a8788b3ff78587b09a319e7dd4ae084a2",
+      "runs": 4,
+      "trace_stream_sha256": "012134b99909fd04842788dde8bf431f5ba200684aac5ec229ce93b2c569c64d",
+      "different": 2,
+      "offset": 112,
+      "mnemonic": "str za[w15, 13], [x16, #13, mul vl]",
+      "replacement": "str za[w15, 12], [x16, #12, mul vl]",
+      "before": 3776995853,
+      "after": 3776995852
+    },
+    "changed-15": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "835dff8cbbab215d9bbd5525607c94b402ad3d6a0c0d0344bfd087be34b9dfb5"
+      },
+      "object_sha256": "ada19821329d4c6d3517b069c51c2d3e1e8fef2ce45ae398b95470e66e984d36",
+      "runs": 4,
+      "trace_stream_sha256": "10116f8b7e2538a52399d4e0a431e8ab027f8e0ac153bc1e4a457623bc97750f",
+      "different": 2,
+      "offset": 116,
+      "mnemonic": "str za[w15, 14], [x16, #14, mul vl]",
+      "replacement": "str za[w15, 15], [x16, #15, mul vl]",
+      "before": 3776995854,
+      "after": 3776995855
+    },
+    "changed-16": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "53f3cc1d04dfb0d5f9a9b742e0953f8a0d429e970bcf4a080d3861affd103fe4"
+      },
+      "object_sha256": "5c3f72f2b77fd9215b4efc13b6f3c1b6809e501ce045bb16ce81eb10b943a920",
+      "runs": 4,
+      "trace_stream_sha256": "b25aa842121aceda915621ac7ec96bacb9368e31588cbc0be4eb7436ab9da2e9",
+      "different": 2,
+      "offset": 120,
+      "mnemonic": "str za[w15, 15], [x16, #15, mul vl]",
+      "replacement": "str za[w15, 14], [x16, #14, mul vl]",
+      "before": 3776995855,
+      "after": 3776995854
+    },
+    "changed-17": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "4b1728a694450fcc15b8137012f1a66b8cdee1814ddc59512b50d9caf785eaa8"
+      },
+      "object_sha256": "e5bbf6b9b913f3853c7107bbcd3502011e4c2af09b6bb65d6bc9868519bea9c3",
+      "runs": 4,
+      "trace_stream_sha256": "27944eb1ced62d67c861e340b40de58cad90fc93d5aa93b01f34689e3134b811",
+      "different": 2,
+      "offset": 128,
+      "mnemonic": "addsvl x16, x16, #16",
+      "replacement": "addsvl x16, x16, #15",
+      "before": 70277648,
+      "after": 70277616
+    },
+    "changed-18": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "95ab61b5274ccd3f568a5f0213bf2aae8baaf1a9af8fabd10c8d3e1fda2aef94"
+      },
+      "object_sha256": "7df0b7eab46c4907ed0802d7e1c86badc57e9fa1bef2ed225b863748f1b2ef55",
+      "runs": 4,
+      "trace_stream_sha256": "55f9e65e4a7b79dfe1414bba2cb8962121acc73f02dd33cc60049d371883a42f",
+      "different": 2,
+      "offset": 140,
+      "mnemonic": "msr tpidr2_el0, xzr",
+      "replacement": "nop",
+      "before": 3575369919,
+      "after": 3573751839
+    },
+    "changed-19": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "55bd3cf3e9bce20beb149e0209b35143d200dfb45cb982e094f79840e178db47"
+      },
+      "object_sha256": "44c18f54218b9c0e19dd1164efb65c648dca291de0e9c8967df7d906ae3c5448",
+      "runs": 4,
+      "trace_stream_sha256": "12de3f33e3911b3e96abb6b9d6169f44a184224bb57ced2168ef68570922ddfa",
+      "different": 2,
+      "offset": 144,
+      "mnemonic": "smstop za",
+      "replacement": "smstop sm",
+      "before": 3573761151,
+      "after": 3573760639
+    },
+    "changed-20": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "af9f3d588a87a338ef128b58325215eece1c157f88175a853dac3746a5b6f8bf"
+      },
+      "object_sha256": "0bf6f81eac93a06f196605bbcb842ec9602bbbb93f6d1eae52fb779cc6dd71a5",
+      "runs": 4,
+      "trace_stream_sha256": "af318eab99254ab4201dd17752860f1abf7452e5037733089b11ab5657aafdc4",
+      "different": 2,
+      "offset": 160,
+      "mnemonic": "cntd x16",
+      "replacement": "cntw x16",
+      "before": 81847280,
+      "after": 77652976
+    },
+    "changed-21": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "8df9d82f87b703cb9eed624e22ab53f8c5d843ec52e9ac79bb7aaec660b13b90"
+      },
+      "object_sha256": "1f548d0925cd6a95e84ad21365c1388b6605c3c7926c2971da61952cf7260f58",
+      "runs": 4,
+      "trace_stream_sha256": "563f4b6fcf852a91f576470155439795d1612415c8f479c40ae1e326766d8abb",
+      "different": 1,
+      "offset": 168,
+      "mnemonic": "smstop",
+      "replacement": "smstop za",
+      "before": 3573761663,
+      "after": 3573761151
+    },
+    "changed-22": {
+      "guest": {
+        "bytes": 134064,
+        "sha256": "dd34f52ee68c812d7fc456ddb0781ddccea0efa9b3bbdca952e0723724ffca5a"
+      },
+      "object_sha256": "51b30c967572081588168047ad031559269bad24e9e619660c206f45f54162a5",
+      "runs": 4,
+      "trace_stream_sha256": "5484c6d21338dc76b116bffd843222d9748675c8c03887edbd6a4cf048321358",
+      "different": 1,
+      "offset": 128,
+      "mnemonic": "addsvl x16, x16, #16",
+      "replacement": "addvl x16, x16, #16",
+      "before": 70277648,
+      "after": 70275600
+    }
+  },
+  "gates": {
+    "native_execution_qualified": false,
+    "machine_body_admitted": false,
+    "runtime_accepted": false,
+    "generated_code_tested": false,
+    "provider_qualified": false,
+    "all_isa_identity_qualified": false
+  },
+  "checks": {
+    "rust": "rustc 1.97.1 --test on the isolated machine modules. Full compiler tests are separate.",
+    "portable_passed": 387,
+    "extra_nine_unit_comparison": 1,
+    "ignored_by_default": 6,
+    "mandatory_replayed": [
+      "replay_pinned_aarch64_csel_observations",
+      "inspect_rv64_glibc_longjmp"
+    ],
+    "offline_python_passed": 6,
+    "records": 1680,
+    "units": 9,
+    "changed_kinds": "All 22 original AArch64 .inst records now select instruction instead of unknown_directive. Old inventories are rejected on kind mismatch. Reselect from the held configured bytes.",
+    "remaining_problems": {
+      "x86_64-sysv": 10,
+      "aarch64-aapcs64": 0,
+      "riscv64-lp64d": 0
+    }
+  },
+  "sources": {
+    "native_machine_asm_reader_tests.rs": "10c78e16f548591010a6f5eaf40f0468afc3eadcb1616bf3285c36b50bf34108",
+    "native_machine_asm_reader.rs": "a92e0b09dd759c0b9ae65414ca5dcc460ece42d61f59ce6b8f2889399e06cd6b",
+    "native_machine_lift_dispatch.rs": "c9cf29409c27395609efc3d534e485f626c485f1b9929401094d44fe851e2856",
+    "native_machine_asm_reader_inventory.rs": "4b1dd5133492ab0c511b0871db06f0221a34af7a179a7ed27d8259c6ef41b1b7",
+    "native_machine_lift_aarch64.rs": "eaba4ebd69e74093b8f6859cb716e84828071165d874702208afcaddc4e61f4a",
+    "aarch64_sme_oracle.py": "9aec18a53ca4fe9f60679ff916d58c923fcbdb8b7ade101d4b004ff2ad6331fd",
+    "test_aarch64_sme_oracle.py": "7c9d6ea367048c4b275ffce7434699ff7a5403a480864d4957f16930917f7297",
+    "aarch64_sme_observer.s": "4d065fde5dd26a073c8149e4fd570ff6cae02d7269ff35b02cf32a9ff1492bf7",
+    "aarch64_sme_transitions.s": "4bffc75bcb5af9d175d8a8b87757d3eefb67957cde3e200a14afdd070afc2fe6"
+  }
+}

@@ -803,6 +803,9 @@ pub(super) fn lower_aarch64(
                 Err(b.fail("A64 non-LR RET target lacks selected continuation realization"))
             }
         }
+        Sme(_) => Err(b.fail(
+            "A64 SME requires verified TPIDR2, streaming mode, vector lengths, ZA and FP state",
+        )),
         PageAddress(kind) => Err(b.fail(format!(
             "A64 {kind:?} needs symbol, addend and page relocation resolution",
         ))),

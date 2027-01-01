@@ -80,7 +80,7 @@ pub enum ByteOrder { Little, Big }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum StateFeature {
-    UserRegisterBits, ThreadPointer, TlsPointerMangling, CetShadowStack,
+    UserRegisterBits, ThreadPointer, TlsPointerMangling, CetShadowStack, CetIndirectBranchTracking,
     PointerAuthentication, GuardedControlStack, ScalableMatrixZa, FloatingEnvironment,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

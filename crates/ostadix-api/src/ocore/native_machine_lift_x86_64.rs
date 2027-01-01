@@ -489,6 +489,9 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             return reject(b, "shift or NEG differs from selected opcode or width");
         }
     }
+    if syntax::x86_cet(mnemonic).is_some() {
+        return reject(b, "x86 CET requires verified branch tracking or shadow-stack state");
+    }
     let division = syntax::x86_division_opcode(mnemonic);
     if (matches!(operation, X86Opcode::SignExtendAccumulator | X86Opcode::Divide { .. }) || division.is_some())
         && division != Some((operation, selected_width, operands.len()))
@@ -656,6 +659,7 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             write_place(Place::Register(*dst), result, b)?;
             arithmetic_flags(zero, original, result, true, None, b)?;
         }
+        Cet(_) => return reject(b, "typed CET operation differs from the instruction spelling"),
         RepeatStoreByte => return reject(b, "REP STOSB requires a reconstructed DF-clear frame"),
         Divide { .. } => return reject(b, "division requires a reconstructed frame and #DE site"),
         SignExtendAccumulator => {

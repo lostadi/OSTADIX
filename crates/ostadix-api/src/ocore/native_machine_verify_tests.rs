@@ -199,7 +199,7 @@
     fn i686_armv7_and_security_or_tls_states_remain_explicitly_unsupported() {
         let t=Target::X86_64UnknownNone;
         for arch in [Architecture::I686,Architecture::Armv7] {let (mut b,mut i)=fixture(t);b.profile.architecture=arch;i.profile=b.profile.clone();rejected(&b,&i,t,"foundations are not implemented");}
-        for feature in [StateFeature::ThreadPointer,StateFeature::TlsPointerMangling,StateFeature::CetShadowStack,StateFeature::PointerAuthentication,StateFeature::GuardedControlStack,StateFeature::ScalableMatrixZa,StateFeature::FloatingEnvironment] {let (mut b,mut i)=fixture(t);b.profile.features.push(feature);i.profile=b.profile.clone();assert_eq!(b.profile.features.len(),2);rejected(&b,&i,t,"state feature is not implemented");}
+        for feature in [StateFeature::ThreadPointer,StateFeature::TlsPointerMangling,StateFeature::CetShadowStack,StateFeature::CetIndirectBranchTracking,StateFeature::PointerAuthentication,StateFeature::GuardedControlStack,StateFeature::ScalableMatrixZa,StateFeature::FloatingEnvironment] {let (mut b,mut i)=fixture(t);b.profile.features.push(feature);i.profile=b.profile.clone();assert_eq!(b.profile.features.len(),2);rejected(&b,&i,t,"state feature is not implemented");}
     }
     #[test]
     fn direct_sp_pc_writes_and_restored_control_remain_closed() {

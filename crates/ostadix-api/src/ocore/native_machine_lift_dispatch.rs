@@ -48,6 +48,11 @@ fn lift(
     match (b.profile().architecture,*opcode) {
         (Architecture::X86_64,Opcode::X86 {operation,width}) => {
             use super::native_machine_asm_reader::{self as asm, X86Opcode};
+            if (matches!(operation, X86Opcode::Cet(_)) || asm::x86_cet(spelling).is_some())
+                && !asm::matches_x86_instruction(text, &record.syntax)
+            {
+                return Err(b.fail("CET operation differs from selected instruction"));
+            }
             if (operation == X86Opcode::MoveIfBelow || asm::x86_cmov_spelling(spelling))
                 && !asm::matches_x86_instruction(text, &record.syntax)
             {
@@ -87,6 +92,11 @@ fn lift(
         }
         (Architecture::Aarch64,Opcode::Aarch64(operation)) => {
             use super::native_machine_asm_reader::{self as asm, Aarch64Opcode::*};
+            if (matches!(operation, Sme(_)) || spelling.eq_ignore_ascii_case(".inst"))
+                && !asm::matches_aarch64_instruction(text, &record.syntax)
+            {
+                return Err(b.fail("A64 encoded SME operation differs from the selected instruction"));
+            }
             if (matches!(operation, PageAddress(_)) || asm::aarch64_page_spelling(spelling, text))
                 && !asm::matches_aarch64_instruction(text, &record.syntax)
             {

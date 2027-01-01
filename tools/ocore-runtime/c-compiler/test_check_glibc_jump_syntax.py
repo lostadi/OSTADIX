@@ -61,6 +61,26 @@ class SyntaxChecks(unittest.TestCase):
             change(report)
         return syntax.inspect(self.seal(report), self.selected, self.digest, self.target, self.raw)
 
+    def test_x86_cet_declarations_cannot_substitute_for_each_other(self):
+        ibt, shstk = "cet_indirect_branch_tracking", "cet_shadow_stack"
+        features = syntax.PROFILES["x86_64-sysv"][-1]
+        self.assertTrue({ibt, shstk}.issubset(features))
+        for op, wanted, wrong in [(b"endbr64", ibt, shstk), (b"rdsspq %rax", shstk, ibt),
+                                  (b"incsspq %rbx", shstk, ibt), (b"rstorssp -8(%rcx)", shstk, ibt),
+                                  (b"saveprevssp", shstk, ibt)]:
+            rows = [dict(kind="instruction")]
+            profile = dict(architecture="x86_64", features=features)
+            syntax.check_cet(rows, [op], [wanted], profile)
+            with self.assertRaisesRegex(ValueError, "missing x86"):
+                syntax.check_cet(rows, [b"  "], [], profile)
+            for required in ([], [wrong], [wanted, wrong]):
+                with self.assertRaisesRegex(ValueError, "CET"):
+                    syntax.check_cet(rows, [op], required, profile)
+            with self.assertRaisesRegex(ValueError, "CET"):
+                syntax.check_cet(rows, [op], [wanted], dict(profile, features=[wrong]))
+            with self.assertRaisesRegex(ValueError, "CET"):
+                syntax.check_cet([dict(kind="data")], [op], [wanted], profile)
+
     def test_complete_unsupported_diagnostic(self):
         self.assertEqual(self.check(), dict(records=3, problems=1, syntax_supported=False))
         self.assertTrue(syntax.is_trivia(b"  ;\n# asm comment\n", "rv64"))

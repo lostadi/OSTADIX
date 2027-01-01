@@ -1,0 +1,262 @@
+{
+  "schema": "ostadix.gnu-x86-cet-syntax-review/v1",
+  "date": "2027-01-01",
+  "scope": "The configured x86-64 assembly reader now distinguishes CET indirect branch tracking from shadow-stack requirements. GNU reassembly reproduced all four original objects, and changing each of ten sites in isolation changed only the intended instruction within .text. No CET execution, state realization, linkage or runtime acceptance follows.",
+  "base": "95e1188978f89aba1009013fa9306c34bce8d63e",
+  "capture_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+  "profile": {
+    "previous": [
+      "user_register_bits",
+      "thread_pointer",
+      "cet_shadow_stack"
+    ],
+    "fresh": [
+      "user_register_bits",
+      "thread_pointer",
+      "cet_shadow_stack",
+      "cet_indirect_branch_tracking"
+    ],
+    "rule": "The previous selection lacks the ENDBR64 state declaration. Do not reuse an old floor under the new profile. Shadow-stack operations require their own feature. The observed source set and object bytes did not change."
+  },
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "assembler": {
+    "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+    "version": "GNU assembler (GNU Binutils for Ubuntu) 2.46"
+  },
+  "units": {
+    "setjmp": {
+      "source": "sysdeps/x86_64/setjmp.S",
+      "configured_sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab",
+      "object_sha256": "aca74b78f30029ae14b18ecb9cae82f3cf5d3b2dc69a596f3df2af806f8a1c6a",
+      "text_sha256": "a53e676ab904448c7dc080df345d2fd4679fe732c6866b2ea39e42397ba24346",
+      "pipeline_sha256": "d5ff137740343accfc621319fb2270ddb2b037777ebac5ea2fa67a4f57f65477",
+      "sites": [
+        {
+          "record": 172,
+          "text_offset": 0,
+          "source": "endbr64",
+          "bytes": "f30f1efa",
+          "changed_operation": "endbr32",
+          "changed_bytes": "f30f1efb",
+          "changed_object_sha256": "fb2b1430ff1be29480c1cda4c09755da62f1ae894ab85607a480fbb4535bb8f5"
+        },
+        {
+          "record": 193,
+          "text_offset": 100,
+          "source": "rdsspq %rax",
+          "bytes": "f3480f1ec8",
+          "changed_operation": "rdsspq %r11",
+          "changed_bytes": "f3490f1ecb",
+          "changed_object_sha256": "1409a0b9dc1b1bc829273341ac774730bb4b9bcbe470b000317099e655bb3258"
+        }
+      ],
+      "required_features": [
+        "thread_pointer",
+        "cet_shadow_stack",
+        "cet_indirect_branch_tracking"
+      ]
+    },
+    "__longjmp": {
+      "source": "sysdeps/x86_64/__longjmp.S",
+      "configured_sha256": "d37ddad6dceeb186961457e27213a28a458dd6fe302f96156fe9dc3d6382ca6b",
+      "object_sha256": "3c392c1ef8649fc2c424828a991ed991ec0232bad3f2901d0d37c951ca1cdbf0",
+      "text_sha256": "5bb6b2a65ac3e0ea010d802e2801fd791bbedce4d55fd07044f3a67644237706",
+      "pipeline_sha256": "eabd7dec43b1e8b420fc5505097b8f9c57b0308ee036ac6b5282ef1c7cea088c",
+      "sites": [
+        {
+          "record": 174,
+          "text_offset": 0,
+          "source": "endbr64",
+          "bytes": "f30f1efa",
+          "changed_operation": "endbr32",
+          "changed_bytes": "f30f1efb",
+          "changed_object_sha256": "48e5fa828ed9d3c7266316513360d9c9663a76606f3ef3f51437c05e22c9c692"
+        },
+        {
+          "record": 187,
+          "text_offset": 69,
+          "source": "rdsspq %rax",
+          "bytes": "f3480f1ec8",
+          "changed_operation": "rdsspq %r11",
+          "changed_bytes": "f3490f1ecb",
+          "changed_object_sha256": "deef49931eec44e7eab27a4db0868b1cbd281829f4b3bcec8124e6dc197d102e"
+        },
+        {
+          "record": 203,
+          "text_offset": 113,
+          "source": "rstorssp -8(%rcx)",
+          "bytes": "f30f0169f8",
+          "changed_operation": "rstorssp -16(%rcx)",
+          "changed_bytes": "f30f0169f0",
+          "changed_object_sha256": "a36404d12dfed45b672de2af6659050597ba3cc13c50f7ec1bb3b82e2b0588c7"
+        },
+        {
+          "record": 204,
+          "text_offset": 118,
+          "source": "saveprevssp",
+          "bytes": "f30f01ea",
+          "changed_operation": "endbr64",
+          "changed_bytes": "f30f1efa",
+          "changed_object_sha256": "f93091ed692a36792cd756bb415cc14efecd1ccb84922358d2dbcfc47b604b90"
+        },
+        {
+          "record": 205,
+          "text_offset": 122,
+          "source": "rdsspq %rax",
+          "bytes": "f3480f1ec8",
+          "changed_operation": "rdsspq %r11",
+          "changed_bytes": "f3490f1ecb",
+          "changed_object_sha256": "432d107e31a3193c1a8ed2cc8472829f6f86ea55b1a7ee3ecb5bec8aa1bdada3"
+        },
+        {
+          "record": 215,
+          "text_offset": 153,
+          "source": "incsspq %rbx",
+          "bytes": "f3480faeeb",
+          "changed_operation": "incsspq %r15",
+          "changed_bytes": "f3490faeef",
+          "changed_object_sha256": "63417f7f398277b8ca05a748bd95c880c7d64185c09c74f3982c168e4cebcbc6"
+        }
+      ],
+      "required_features": [
+        "thread_pointer",
+        "cet_shadow_stack",
+        "cet_indirect_branch_tracking"
+      ]
+    },
+    "bsd-_setjmp": {
+      "source": "sysdeps/x86_64/bsd-_setjmp.S",
+      "configured_sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848",
+      "object_sha256": "feffb3899c2ed40994365f4fa648a3ffaf1e866e6c1be8266134fad3d22c8854",
+      "text_sha256": "8e3038b56d09f2982383f6a1b8ab166858c7baf1d23afd573bbc8bfc7a8454f0",
+      "pipeline_sha256": "2f9799e1d1f2e696737e27e6c7abbb82239020b324f1a9917421d9f4aeaa7497",
+      "sites": [
+        {
+          "record": 162,
+          "text_offset": 0,
+          "source": "endbr64",
+          "bytes": "f30f1efa",
+          "changed_operation": "endbr32",
+          "changed_bytes": "f30f1efb",
+          "changed_object_sha256": "cb90050155f82b4d37d3c1ab823f9f470f3bda8dd4d3a242a116b9abb623a20a"
+        }
+      ],
+      "required_features": [
+        "cet_indirect_branch_tracking"
+      ]
+    },
+    "bsd-setjmp": {
+      "source": "sysdeps/x86_64/bsd-setjmp.S",
+      "configured_sha256": "c34c755d79dba07b046eb56bf306170a414c6f3f5eb906ff9eec40ad8be53a8b",
+      "object_sha256": "977d52ccdb9e45c437ef2967d3b2c992aefa5751aeae7d4e888defa8818f26eb",
+      "text_sha256": "64eae92fa0da0a71b72bb624762d556c0851b7848daee722d014299d81aa5599",
+      "pipeline_sha256": "3a3cf0bc6a928bbe7229a09a3396caf7df8e1fd052a0670995864deec5438677",
+      "sites": [
+        {
+          "record": 162,
+          "text_offset": 0,
+          "source": "endbr64",
+          "bytes": "f30f1efa",
+          "changed_operation": "endbr32",
+          "changed_bytes": "f30f1efb",
+          "changed_object_sha256": "c3182adbbaec33af014ee10ba8e3e0b05bf371a6bf5fc4a417876b6c01021178"
+        }
+      ],
+      "required_features": [
+        "cet_indirect_branch_tracking"
+      ]
+    }
+  },
+  "tests": {
+    "matrix": {
+      "count": 9358,
+      "text_bytes": 75448,
+      "source_sha256": "8cc59418eeb28a9ab720b36cc04448cfd78fa2d63da6b3ed911fec890af4b8eb",
+      "text_sha256": "6a68cd7d185c693ac7e597e76bb684dfe0e5d6d4f05048ef05e3dff2ff1c9210",
+      "object_sha256": "5fb591af785278c2e793b0c68e44f707ab4f028a2a4f0c750403384fb838a876",
+      "range": "Two operand-free sites, 16 registers each for RDSSPQ and INCSSPQ and nine signed displacements across every supported GPR base and SIB combination including index-only.",
+      "register_indices": "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15",
+      "order": "endbr64 then saveprevssp, rdsspq and incsspq interleaved by GPR. Next rstorssp in base, index, scale and displacement order. Omitted registers sort last. Exclude RSP as index and addresses missing both base and index.",
+      "displacements": [
+        -2147483648,
+        -129,
+        -128,
+        -8,
+        0,
+        7,
+        127,
+        128,
+        2147483647
+      ],
+      "scales": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "assembler_options": [
+        "--64",
+        "--noexecstack",
+        "--fatal-warnings"
+      ],
+      "independent": "The test-only Rust reconstruction of every typed operand produced exactly the GNU bytes. A second reviewer reproduced the same .text with LLVM 21.1.8, uppercase and alternating-case GNU input. GNU accepts APX R16 on this machine. The ordinary 16 GPR profile still rejects it."
+    },
+    "gnu_and_reader_reject": [
+      "endbr64 %rax",
+      "rdsspq %eax",
+      "rdsspq (%rax)",
+      "rdsspq %rip",
+      "rdsspq %xmm0",
+      "incsspq $1",
+      "incsspq %rax,%rbx",
+      "rstorssp",
+      "rstorssp %rax",
+      "rstorssp 08(%rdx)",
+      "rstorssp -2147483649(%rsp)",
+      "rstorssp 2147483648(%rsp)",
+      "rstorssp *-8(%rax)",
+      "rstorssp (%rax,%rsp,8)",
+      "rstorssp (%rax,%rsi,3)",
+      "saveprevssp 8(%rdi)"
+    ],
+    "additional_reader_rejections_gnu_accepted": {
+      "incsspq %r16": true,
+      "endbr32": true,
+      "rdssp %rax": false,
+      "rdsspd %eax": true,
+      "rstorssp 0": true,
+      "rstorssp (%eax)": true,
+      "rstorssp symbol(%r8)": true,
+      "rstorssp 1+2(%rcx)": true,
+      "rstorssp (%rip)": true,
+      "rstorssp %gs:(%rcx)": true,
+      "wrssq %rax,(%rcx)": true,
+      "setssbsy": true
+    }
+  },
+  "review": {
+    "previous_issues_after_sme": 10,
+    "integrated_syntax": "Isolated Rust syntax reader plus SME and a fresh CET profile on all 9 configured source streams.",
+    "selected_records": 1680,
+    "remaining_syntax_issues": 0,
+    "controls": "Missing and swapped state, stale register, memory or raw spelling, unsupported ISA and cross-opcode controls were rejected. All five CET operations are refused before any primitive is emitted. Blank source record checks were added after review.",
+    "rust": "rustc 1.97.1 --test on isolated machine modules. Full compiler tests and publication are separate.",
+    "portable_tests_passed": 390,
+    "additional_private_tests_passed": 2,
+    "ignored": 6,
+    "ignored_guest_regression_tests_passed": 2,
+    "python_syntax_tests_passed": 6
+  },
+  "execution_tested": false,
+  "native_qualified": false,
+  "all_isa_identity_qualified": false,
+  "machine_body_admitted": false,
+  "provider_qualified": false,
+  "runtime_accepted": false
+}

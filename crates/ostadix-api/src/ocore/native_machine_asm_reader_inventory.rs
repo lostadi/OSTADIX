@@ -12,7 +12,7 @@
 // supply that map, so this factory explicitly refuses nonidentity origins.
 
 use super::{
-    check_floor, identity, kind, profile, read_configured_assembly, statements, ParsedAssembly,
+    check_floor, identity, profile, selected_kind, read_configured_assembly, statements, ParsedAssembly,
     ReadError, ReadSelection, RequiredRecord, SyntaxInventory, SYNTAX_INVENTORY_FORMAT,
 };
 use crate::ocore::common::Target;
@@ -124,7 +124,7 @@ pub fn select_identity_mapped_source(
             .map_err(|_| ReadError::Inventory("syntax record ID exceeds u64".into()))?;
         records.push(RequiredRecord {
             id,
-            kind: kind(&text),
+            kind: selected_kind(&text, selected_profile.architecture),
             span,
             origins: vec![OriginalSpan {
                 file: original_file_id,

@@ -843,7 +843,59 @@ Standalone body verification and native emission refuse this control path.
 On AArch64, the reader recognizes six address pairs and one relative
 unwind offset for register 46. The symbols and addends still need
 relocation checks, and the vector granule rule still needs the active
-frame state. The nine source files retain 32 syntax problems.
+frame state. That earlier inspection retained 32 syntax problems.
+
+### Check the jump instructions and observe the AArch64 ZA helper
+
+Use a fresh syntax selection for the original configured sources. An earlier
+selection classified AArch64 `.inst` lines as unknown directives. The reader
+now selects each as an instruction, including unknown words, which still
+produce errors. The x86-64 profile declares `cet_indirect_branch_tracking`
+for `endbr64`, separately from `cet_shadow_stack` for reading, incrementing,
+restoring and saving the shadow-stack pointer. Neither feature substitutes for
+the other. The earlier selections and their results remain historical.
+
+The [syntax check](../validation/glibc-jump-cet-sme-20270101.json)
+recognized all 1,680 records in the nine configured inputs. It still returns `BLOCKED` with exit code 1. Those checks do not lift
+CET or SME state, resolve providers, or establish runtime support.
+
+The [x86-64 check](../validation/x86-cet-20270101.json) compares
+9,358 GNU and LLVM encodings. Changing each of the ten original CET
+sites individually affected only the selected instruction in the code
+section. No CET instructions executed in this check.
+
+To compare GNU encodings and run the original AArch64 helper in isolation,
+keep the complete trusted assembly capture, its prerequisites and the same
+checkout. Set `JUMP_ASM` to its retained `jump-asm.json` and `SME_OUT` to
+a new directory. This opt-in check requires x86-64 Linux, the original
+AArch64 GNU assembler with GNU ld.bfd alongside it, GNU readelf and the
+pinned QEMU 10.2.1 AArch64 user emulator with `-cpu max`.
+
+```bash
+python3 -IB tools/ocore-runtime/c-compiler/aarch64_sme_oracle.py \
+  --jump-asm "$JUMP_ASM" --output "$SME_OUT"
+cargo test --locked -p ostadix-api --lib aarch64_inst_
+python3 -IB tools/ocore-runtime/c-compiler/test_aarch64_sme_oracle.py
+```
+
+The script writes `report.json` and retains the commands, inputs, objects,
+guest images and raw observations. Missing prerequisites or a mismatch fail
+the check. A grid of 76,355 named GNU forms covers TPIDR2 transfers, ZA slice
+stores, ADDSVL, CNTD and SMSTOP. The Rust tests compare every decoded field
+against the same ordered encoding grid. Independent LLVM assembly produced
+identical instruction bytes. Unnamed CNTD patterns remain unsupported.
+
+The [guest](../validation/aarch64-sme-20270101.json) runs the original helper with its 22 encoded sites and
+the deliberate controls. Named instructions reproduce the GNU object
+and image exactly. Each image runs with a synthetic loader flag, a fixed guest
+stack, a controlled ZA buffer and an inert failure handler. The 92 paired
+cases exercise different SVE and SME lengths, streaming modes, save counts
+and failure paths. Another 92 runs change one instruction at a time. All 23
+changes produced observable differences. A separate guest checks the
+emulator's FPSR value of `0x0800009f` on streaming transitions. This value
+differs from the initial expectation of unchanged FPSR. The first mismatch
+is retained. These are GNU binaries under QEMU user emulation. No O-core
+machine body or native hardware behavior is qualified.
 
 ### Reconstruct a configured machine unit with olangc
 

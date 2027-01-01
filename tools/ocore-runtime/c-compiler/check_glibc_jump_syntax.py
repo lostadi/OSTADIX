@@ -28,7 +28,8 @@ require, expect, exact = assembly.require, assembly.expect, assembly.exact
 # Explicit syntax profiles for the original configured builds. Listing a
 # state feature here does not implement it or authorize a runtime provider.
 PROFILES = {
-    "x86_64-sysv": ("x86_64", "sysv_amd64", "x86_64", 8, ["thread_pointer", "cet_shadow_stack"]),
+    "x86_64-sysv": ("x86_64", "sysv_amd64", "x86_64", 8,
+                    ["thread_pointer", "cet_shadow_stack", "cet_indirect_branch_tracking"]),
     "aarch64-aapcs64": ("aarch64", "aapcs64", "aarch64", 0, ["scalable_matrix_za"]),
     "riscv64-lp64d": ("rv64", "riscv_lp64d", "riscv64", 0, []),
 }
@@ -76,7 +77,7 @@ PROBLEMS = {"UnsupportedInstruction", "UnsupportedDirective", "UnexpandedMacroOr
             "UnsupportedPreprocessor", "Operand", "DuplicateLabel", "UnresolvedNumericLabel",
             "UndeclaredStateFeature"}
 FEATURES = {"user_register_bits", "thread_pointer", "tls_pointer_mangling", "cet_shadow_stack",
-            "pointer_authentication", "guarded_control_stack", "scalable_matrix_za", "floating_environment"}
+            "cet_indirect_branch_tracking", "pointer_authentication", "guarded_control_stack", "scalable_matrix_za", "floating_environment"}
 
 
 def check_labels(records, tokens, uses):
@@ -109,6 +110,26 @@ def is_trivia(data, arch):
         if text and not (arch == "rv64" and text.startswith(b"#") and not re.match(rb"#\s*\d", text)):
             return False
     return True
+
+
+def check_cet(records, tokens, required, profile):
+    """Bind the two CET requirements separately to these configured instruction sites."""
+    if profile["architecture"] != "x86_64":
+        return
+    seen = set()
+    for record, token in zip(records, tokens, strict=True):
+        fields = token.split(None, 1)
+        require(fields, "missing x86 instruction or directive at CET inventory site")
+        op = fields[0].lower()
+        if op == b"endbr64":
+            seen.add("cet_indirect_branch_tracking")
+        elif op in (b"rdsspq", b"incsspq", b"rstorssp", b"saveprevssp"):
+            seen.add("cet_shadow_stack")
+        else:
+            continue
+        require(record["kind"] == "instruction", "CET site is not an instruction")
+    require(seen == set(required).intersection({"cet_shadow_stack", "cet_indirect_branch_tracking"})
+            and seen.issubset(profile["features"]), "CET state declarations differ from the selected source")
 
 
 def inspect(report, selected, digest, target, source):
@@ -155,6 +176,7 @@ def inspect(report, selected, digest, target, source):
         cursor = end
     require(cursor == len(source) and index == len(records), "incomplete configured byte coverage")
     check_labels(records, tokens, report["label_uses"])
+    check_cet(records, tokens, features, selected["profile"])
     problems = report["problems"]
     require(isinstance(problems, list), "missing syntax problems")
     require(len({exact(item) for item in problems}) == len(problems), "duplicate syntax problem")

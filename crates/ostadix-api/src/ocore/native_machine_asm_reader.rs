@@ -174,8 +174,30 @@ pub enum Condition {
     Parity,
     NoParity,
 }
+/// CET sites are distinct from ordinary NOPs and stack operations.
+/// A decoded operation never authorizes reading or changing shadow state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum X86CetOpcode {
+    EndBranch64,
+    ReadShadowStackPointer,
+    IncrementShadowStackPointer,
+    RestoreShadowStackPointer,
+    SavePreviousShadowStackPointer,
+}
+
+impl X86CetOpcode {
+    fn feature(self) -> StateFeature {
+        if self == Self::EndBranch64 {
+            StateFeature::CetIndirectBranchTracking
+        } else {
+            StateFeature::CetShadowStack
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum X86Opcode {
+    Cet(X86CetOpcode),
     Move,
     /// Width is the destination width in Opcode::X86. Both widths are
     /// resolved from the actual spelling and operands before lifting.
@@ -221,8 +243,35 @@ pub enum Aarch64PageRelocation {
     AdrPrelPgHi21,
     AddAbsLo12Nc,
 }
+/// Named SVE predicate constraints accepted by the CNTD encoding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aarch64CountPattern {
+    PowerOfTwo,
+    VectorLength(u16),
+    MultipleOfFour,
+    MultipleOfThree,
+    All,
+}
+
+/// Named operations in the bounded A64 .inst profile. The profile requires
+/// SME state even for CNTD, whose result depends on the active vector length.
+/// TPIDR2_EL0 is separate from the thread pointer used for ordinary TLS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aarch64SmeOpcode {
+    ReadTpidr2,
+    WriteTpidr2,
+    /// W selector, X base and a single immediate used both to select a ZA
+    /// slice and to scale the memory displacement in streaming vector lengths.
+    StoreZaSlice,
+    AddStreamingVectorLength,
+    CountDoublewords { pattern: Aarch64CountPattern, multiplier: u8 },
+    StopStreaming,
+    StopZa,
+    StopStreamingAndZa,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Aarch64Opcode {
+    Sme(Aarch64SmeOpcode),
     /// One half of a register-matched address pair. No address is resolved.
     PageAddress(Aarch64PageRelocation),
     Move,
@@ -1646,6 +1695,47 @@ impl X86Extension {
     }
 }
 
+pub(super) fn x86_cet(m: &str) -> Option<X86CetOpcode> {
+    use X86CetOpcode::*;
+    match m.len() {
+        7 if m.eq_ignore_ascii_case("endbr64") => Some(EndBranch64),
+        6 if m.eq_ignore_ascii_case("rdsspq") => Some(ReadShadowStackPointer),
+        7 if m.eq_ignore_ascii_case("incsspq") => Some(IncrementShadowStackPointer),
+        8 if m.eq_ignore_ascii_case("rstorssp") => Some(RestoreShadowStackPointer),
+        11 if m.eq_ignore_ascii_case("saveprevssp") => Some(SavePreviousShadowStackPointer),
+        _ => None,
+    }
+}
+
+fn cet_instruction(op: X86CetOpcode, args: &str) -> Result<Syntax, (ProblemKind, String)> {
+    use X86CetOpcode::*;
+    let count = match op {
+        EndBranch64 | SavePreviousShadowStackPointer => 0,
+        _ => 1,
+    };
+    let operands = instruction_operands(args, Architecture::X86_64, count, count)?;
+    let gpr = |v: &RegisterView| {
+        matches!(v.register, PhysicalRegister::X86Gpr { .. }) && v.bits == 64 && v.low_bit == 0
+    };
+    let width = match (op, operands.as_slice()) {
+        (EndBranch64 | SavePreviousShadowStackPointer, []) => None,
+        (ReadShadowStackPointer | IncrementShadowStackPointer, [Operand::Register(v)])
+            if gpr(v) => Some(64),
+        // GPR/SIB addressing only. No RIP relocation, segment override or
+        // symbolic displacement. The effective address and token are unverified.
+        (RestoreShadowStackPointer, [Operand::Address(Address::X86 {
+            segment: None, base, index, displacement: Expression { first: ExprAtom::Integer(n), rest }, ..
+        })]) if base.as_ref().is_none_or(gpr) && index.as_ref().is_none_or(gpr)
+            && (base.is_some() || index.is_some()) && rest.is_empty() && i32::try_from(*n).is_ok()
+            => Some(64),
+        _ => return Err((ProblemKind::Operand, "unsupported x86-64 CET operand".into())),
+    };
+    Ok(Syntax::Instruction {
+        opcode: Opcode::X86 { operation: X86Opcode::Cet(op), width },
+        operands,
+    })
+}
+
 pub(super) fn x86_division_opcode(m: &str) -> Option<(X86Opcode, Option<u16>, usize)> {
     use X86Opcode::*;
     Some(match m {
@@ -2523,6 +2613,67 @@ fn check_page_pairs(records: &mut [ParsedRecord], problems: &mut Vec<Problem>) {
     }
 }
 
+// A single canonical encoded instruction is a code site, never an integer
+// initializer. Preserve that site in the floor even if its word is unknown.
+fn selected_kind(text: &str, architecture: Architecture) -> SyntaxKind {
+    if architecture == Architecture::Aarch64 && text.split_whitespace().next() == Some(".inst") {
+        SyntaxKind::Instruction
+    } else {
+        kind(text)
+    }
+}
+
+// Restrict the register fields, modes and scaling to independently observed
+// encodings. Do not pass an opaque word through to the emitter.
+fn aarch64_sme_word(args: &str) -> Result<Syntax, String> {
+    use Aarch64SmeOpcode::*;
+    let digits = args.strip_prefix("0x")
+        .filter(|s| s.len() == 8 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        .ok_or("A64 .inst requires one lowercase eight-digit hexadecimal word")?;
+    let word = u32::from_str_radix(digits, 16).map_err(|_| "invalid A64 instruction word")?;
+    // Register 31 denotes SP for addressing and ADDSVL, XZR for the
+    // system transfers and CNTD. The ZA selector is always W12..W15.
+    let x = |bits: u32, sp| match (bits & 31, sp) {
+        (31, true) => Operand::Register(view(PhysicalRegister::Aarch64Sp, 64)),
+        (31, false) => Operand::ZeroRegister { bits: 64 },
+        (n, _) => Operand::Register(view(PhysicalRegister::Aarch64Gpr { index: n as u8 }, 64)),
+    };
+    let imm = |n| Operand::Immediate(Expression { first: ExprAtom::Integer(n), rest: vec![] });
+    let (op, operands) = match word {
+        w if w & !0x1f == 0xd53b_d0a0 => (ReadTpidr2, vec![x(w, false)]),
+        w if w & !0x1f == 0xd51b_d0a0 => (WriteTpidr2, vec![x(w, false)]),
+        w if w & !0x63ef == 0xe120_0000 => {
+            let index = 12 + ((w >> 13) & 3) as u8;
+            let row = Operand::Register(view(PhysicalRegister::Aarch64Gpr { index }, 32));
+            (StoreZaSlice, vec![row, x(w >> 5, true), imm((w & 15).into())])
+        }
+        w if w & !0x001f_07ff == 0x0420_5800 => {
+            // Sign extend the six-bit multiplier at bits 10:5.
+            let k = i128::from(((w >> 5) & 63) ^ 32) - 32;
+            (AddStreamingVectorLength, vec![x(w, true), x(w >> 16, true), imm(k)])
+        }
+        w if w & !0x000f_03ff == 0x04e0_e000 => {
+            use Aarch64CountPattern::*;
+            let pattern = match (w >> 5) & 31 {
+                0 => PowerOfTwo,
+                n @ 1..=8 => VectorLength(n as u16),
+                n @ 9..=13 => VectorLength(16 << (n - 9)),
+                29 => MultipleOfFour,
+                30 => MultipleOfThree,
+                31 => All,
+                _ => return Err("A64 CNTD requires a named vector count pattern".into()),
+            };
+            let multiplier = 1 + ((w >> 16) & 15) as u8;
+            (CountDoublewords { pattern, multiplier }, vec![x(w, false)])
+        }
+        0xd503_427f => (StopStreaming, vec![]),
+        0xd503_447f => (StopZa, vec![]),
+        0xd503_467f => (StopStreamingAndZa, vec![]),
+        _ => return Err("A64 .inst is outside the checked SME encoding profile".into()),
+    };
+    Ok(Syntax::Instruction { opcode: Opcode::Aarch64(Aarch64Opcode::Sme(op)), operands })
+}
+
 pub(super) fn matches_aarch64_instruction(text: &str, expected: &Syntax) -> bool {
     text.bytes().all(|b| b == b' ' || b == b'\t' || b.is_ascii_graphic())
         && parse(text, SyntaxKind::Instruction, Architecture::Aarch64)
@@ -2607,6 +2758,9 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
             .map(Syntax::Directive)
             .map_err(|e| (ProblemKind::UnsupportedDirective, e));
     }
+    if a == Architecture::Aarch64 && m == ".inst" {
+        return aarch64_sme_word(args).map_err(|e| (ProblemKind::UnsupportedInstruction, e));
+    }
     if a == Architecture::X86_64 {
         if m == "rep" && args == "stosb" {
             return Ok(Syntax::Instruction {
@@ -2631,6 +2785,11 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
                 opcode: Opcode::X86 { operation, width: Some(bits) },
                 operands,
             });
+        }
+    }
+    if a == Architecture::X86_64 {
+        if let Some(op) = x86_cet(m) {
+            return cet_instruction(op, args);
         }
     }
     if a == Architecture::Aarch64 && aarch64_page_spelling(m, args) {
@@ -2805,7 +2964,7 @@ pub fn read_configured_assembly(
     let mut coverage = Vec::new();
     let mut end = 0u64;
     for (index, ((span, text), required)) in parts.into_iter().zip(floor.records).enumerate() {
-        let k = kind(&text);
+        let k = selected_kind(&text, selection.profile.architecture);
         if span != required.span || k != required.kind {
             return Err(ReadError::Inventory(format!(
                 "record {index} span/kind differs from selected floor"
@@ -2861,22 +3020,38 @@ pub fn read_configured_assembly(
     let mut label_uses = Vec::new();
     let mut required_syntax_features = BTreeSet::new();
     for (i, r) in records.iter().enumerate() {
-        if let Syntax::Instruction { operands, .. } = &r.syntax {
+        if let Syntax::Instruction { opcode, operands } = &r.syntax {
+            let mut detected = BTreeSet::new();
+            if matches!(opcode, Opcode::Aarch64(Aarch64Opcode::Sme(_))) {
+                detected.insert(StateFeature::ScalableMatrixZa);
+            }
             for o in operands {
-                let mut detected = BTreeSet::new();
                 operand_features(o, &mut detected);
-                for feature in detected {
-                    required_syntax_features.insert(feature);
-                    if !selection.profile.features.contains(&feature) {
-                        problems.push(Problem {
-                            record: i,
-                            kind: ProblemKind::UndeclaredStateFeature,
-                            reason: format!(
-                                "syntax requires explicitly declared state feature {feature:?}"
-                            ),
-                        });
-                    }
+            }
+            for feature in detected {
+                required_syntax_features.insert(feature);
+                if !selection.profile.features.contains(&feature) {
+                    problems.push(Problem {
+                        record: i,
+                        kind: ProblemKind::UndeclaredStateFeature,
+                        reason: format!(
+                            "syntax requires explicitly declared state feature {feature:?}"
+                        ),
+                    });
                 }
+            }
+        }
+        if let Syntax::Instruction {
+            opcode: Opcode::X86 { operation: X86Opcode::Cet(op), .. }, ..
+        } = &r.syntax {
+            let feature = op.feature();
+            required_syntax_features.insert(feature);
+            if !selection.profile.features.contains(&feature) {
+                problems.push(Problem {
+                    record: i,
+                    kind: ProblemKind::UndeclaredStateFeature,
+                    reason: format!("syntax requires explicitly declared state feature {feature:?}"),
+                });
             }
         }
         for (number, direction) in syntax_uses(&r.syntax) {
