@@ -36,6 +36,78 @@ class ProtectionInventoryTests(unittest.TestCase):
         baseline.LlvmImportTests.setUpClass.__func__(cls)
         cls.reader = Reader(cls.library, cls.library_sha256)
 
+    def test_protected_tls_address_and_function_alias_chain_are_source_bound(self):
+        body = f"""
+            @state = external thread_local(initialexec) global i32, align 4
+            @outer = weak alias ptr (), ptr @middle
+            @middle = alias ptr (), ptr @address
+            declare ptr @llvm.threadlocal.address.p0(ptr)
+            define hidden ptr @address() {STRONG} {{
+              %p = tail call align 4 ptr @llvm.threadlocal.address.p0(ptr align 4 @state)
+              ret ptr %p
+            }}
+        """
+        for triple in baseline.TRIPLES:
+            source = self.write(body + (CET if triple.startswith("x86_64") else ""), triple=triple)
+            for path in (source, self.bitcode(source)):
+                with self.subTest(triple=triple, fmt=path.suffix):
+                    kw = dict(library_path=self.library, expected_sha256=self.library_sha256)
+                    with self.assertRaises(baseline.importer.ImportFailure):
+                        baseline.importer.import_module(path, **kw)
+                    module = baseline.importer.import_module(
+                        path, **kw, tls_profile="linux-elf-static-nonpreemptive-v1")
+                    original = self.reader.read(path)
+                    check_inventory(original, module)
+                    self.assertEqual(original["aliases"]["outer"]["aliasee"], "middle")
+                    self.assertEqual([(a["name"], a["linkage"], a["aliasee"]) for a in module["aliases"]],
+                                     [("outer", "weak", "address"), ("middle", "external", "address")])
+                    self.assertEqual(module["globals"][0]["tls_model"], "initial_exec")
+                    fn = next(f for f in module["functions"] if f["name"] == "address")
+                    seq = fn["blocks"][0]["instructions"]
+                    self.assertEqual(seq[0]["operation"], {"op": "thread_local_address", "global": "state"})
+                    for record, key, changed in [
+                        (module["target"], "tls_profile", None),
+                        (module["globals"][0], "tls_model", "local_exec"),
+                        (module["aliases"][0], "aliasee", "middle"),
+                        (module["aliases"][1], "linkage", "weak"),
+                        (module["aliases"][0], "ty", module["aliases"][0]["ty"] - len(module["types"])),
+                        (seq[0]["result"], "ty", False),
+                        (seq[0]["result"], "ty", seq[0]["result"]["ty"] - len(module["types"])),
+                        (module["provenance"], "refinements", []),
+                        (seq[0], "operation", {"op": "thread_local_address", "global": "other"}),
+                        (seq[0]["result"], "ty", module["globals"][0]["ty"]),
+                    ]:
+                        saved, record[key] = record[key], changed
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(original, module)
+                        record[key] = saved
+                    extra = copy.deepcopy(seq[0])
+                    extra["result"]["id"] += 1
+                    seq.append(extra)
+                    with self.assertRaisesRegex(InventoryMismatch, "unaccounted scalar intrinsic"):
+                        check_inventory(original, module)
+
+    def test_function_alias_chains_require_strong_same_typed_links(self):
+        body = """
+            @outer = weak alias i32 (), ptr @middle
+            @middle = alias i32 (), ptr @owner
+            define i32 @owner() { ret i32 1 }
+        """
+        for triple in baseline.TRIPLES:
+            # LLVM itself rejects a chain through an interposable alias.
+            text = self.write(body.replace("middle = alias", "middle = weak alias"), triple=triple)
+            with self.assertRaisesRegex(baseline.importer.ImportFailure, "interposable alias"):
+                baseline.importer.import_module(text, library_path=self.library, expected_sha256=self.library_sha256)
+            for old, new in (("middle = alias", "middle = internal alias"),
+                             ("define i32", "define weak i32"),
+                             ("weak alias i32", "weak alias i64")):
+                source = self.write(body.replace(old, new), triple=triple)
+                for path in (source, self.bitcode(source)):
+                    with self.subTest(triple=triple, fmt=path.suffix, change=new):
+                        with self.assertRaises(baseline.importer.ImportFailure):
+                            baseline.importer.import_module(path, library_path=self.library,
+                                                            expected_sha256=self.library_sha256)
+
     def test_embedded_provider_checker_requires_both_original_policies(self):
         # Execute the asset shipped by olangc even when this test runs alone.
         path = baseline.ROOT / "src/bin/olangc/native_runtime/source_inventory.py"

@@ -130,7 +130,15 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
         .iter()
         .map(|f| (f.name.as_str(), f))
         .collect();
-    let data: BTreeSet<_> = module.globals.iter().map(|g| g.name.as_str()).collect();
+    // Only an explicit static TLS image can realize a current-thread
+    // address without an indirect transfer to a TLS resolver.
+    let static_tls = module.target.tls_profile == Some(TlsProfile::LinuxElfStaticNonpreemptiveV1);
+    let data: BTreeSet<_> = module
+        .globals
+        .iter()
+        .filter(|g| !g.thread_local)
+        .map(|g| g.name.as_str())
+        .collect();
     if module.has_nonlocal_control_effects()
         || !module.comdats.is_empty()
         || !module.functions.iter().any(|f| f.entry.is_some())
@@ -148,7 +156,11 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
         || module.globals.iter().any(|g| {
             let private_label =
                 g.linkage == "private" && g.initializer.is_some() && private_data_label(&g.name);
-            g.thread_local
+            (g.thread_local
+                && (!static_tls
+                    || g.linkage != "external"
+                    || g.initializer.is_some()
+                    || g.tls_model != Some(TlsModel::InitialExec)))
                 || !matches!(g.linkage.as_str(), "external" | "internal" | "private")
                 || (!x86_symbol(&g.name) && !private_label)
                 || g.initializer.iter().flat_map(|i| &i.relocations).any(|r| {
@@ -209,7 +221,8 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                 f.entry.is_none()
                     && f.linkage == "external"
                     && name == &f.name
-                    && super::native_verify::integer_minmax_intrinsic(name).is_some()
+                    && (super::native_verify::integer_minmax_intrinsic(name).is_some()
+                        || (static_tls && name == "llvm.threadlocal.address.p0"))
             }
         };
         if !valid_name
@@ -269,6 +282,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     ));
                 }
                 let direct = match op {
+                    Operation::ThreadLocalAddress { .. } => static_tls,
                     Operation::Phi { incoming } => incoming.iter().all(|edge| scalar(&edge.value)),
                     Operation::LinuxSyscall { .. } => super::native_platform::x86_futex(module, op),
                     Operation::Load {

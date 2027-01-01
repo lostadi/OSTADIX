@@ -1033,13 +1033,18 @@ class Importer:
                         self.stack_protector_signature(inst, call=True)
                         continue
                     if a.IsAFunction(callee) and a.GetIntrinsicID(callee):
-                        # Only the exact scalar min/max family becomes a single
-                        # integer operation. Check the ordinary call constraints
-                        # below too. Import rechecks both overload signatures.
+                        # These become typed operations without a call frame.
+                        # Import rechecks the full signatures and operands.
                         name = a.name(callee)
-                        if name not in self.MINMAX_INTRINSICS:
+                        if name in self.MINMAX_INTRINSICS:
+                            self.minmax_identity(callee, name)
+                        elif name == "llvm.threadlocal.address.p0" and self.tls_profile == self.TLS_PROFILE:
+                            family = b"llvm.threadlocal.address"
+                            if (a.GetIntrinsicID(callee) != a.LookupIntrinsicID(family, len(family))
+                                    or a.GetLinkage(callee) or a.GetFirstBasicBlock(callee)):
+                                self.reject("invalid TLS intrinsic in sspstrong definition")
+                        else:
                             self.reject("unsupported intrinsic in sspstrong definition")
-                        self.minmax_identity(callee, name)
                     if (not a.IsAFunction(callee)
                             or a.GetPointerAddressSpace(a.TypeOf(callee)) != 0 or a.GetNumOperandBundles(inst)
                             or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee)
@@ -2707,6 +2712,22 @@ class Importer:
             self.reject("alias address spaces, DLL storage, TLS and partitions require explicit lowering")
         self.scalar(a.TypeOf(value))
         target = a.AliasGetAliasee(value)
+        if target and a.IsAGlobalAlias(target):
+            # Preserve each symbol independently but bind its address to the
+            # shared body. Never fold through a replaceable intermediate alias.
+            if linkage not in {"external", "weak"}:
+                self.reject("unsupported outer linkage in function alias chain")
+            seen = {value}
+            via = a.name(target)
+            while target and a.IsAGlobalAlias(target):
+                if (target in seen or a.GetLinkage(target) != 0
+                        or a.GlobalGetValueType(value) != a.GlobalGetValueType(target)):
+                    self.reject("function alias chain requires distinct same-typed strong links")
+                seen.add(target)
+                target = a.AliasGetAliasee(target)
+            if not target or not a.IsAFunction(target) or a.GetLinkage(target) != 0 or a.GetComdat(target):
+                self.reject("function alias chain requires an ungrouped strong function definition")
+            self.refinements.add(f"{self.symbol}: source function alias via {via} shares the entry of {a.name(target)}")
         if not target or not (a.IsAFunction(target) or a.IsAGlobalVariable(target)):
             self.reject("alias requires a direct zero-offset function/global definition; chains and expressions require explicit lowering")
         if target not in definitions:

@@ -339,6 +339,20 @@ O-core emits `endbr64` at every function entry and records IBT and
 shadow-stack compatibility in the GNU property note. Runtime
 enforcement depends on the linked program, loader, operating system and CPU.
 
+The x86-64 profile can also take the address of a thread-local variable
+declared with the initial-exec model. Select the
+`linux-elf-static-nonpreemptive-v1` TLS profile explicitly. A protected
+body uses `llvm.threadlocal.address.p0` for this operation. The source
+inventory checks the declaration, operand and result against the imported
+operation. The definition of the variable still belongs to a provider.
+
+In the [signal mask check](../validation/cet-errno-20261231.json),
+the original glibc wrapper calls `__GI___pthread_sigmask` and writes
+`__libc_errno` in the calling thread when the provider reports an error.
+The three entry names share a single body. Each alias keeps its own
+visibility and binding. A recording provider supplied the return codes
+in this test. Actual signal delivery and the full libc link remain open.
+
 `SELECTED_UNITS_VERIFIED` covers this source on the three Linux targets.
 The [retained results](../validation/protected-atexit-20261231.json)
 separate compiler inputs, GCC member comparisons and O-core objects.

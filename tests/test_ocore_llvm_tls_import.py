@@ -71,7 +71,6 @@ class LlvmTLSImportTests(unittest.TestCase):
             setattr(self.api, name.removeprefix("LLVM"), fn)
 
     original = eh.LlvmEHImportTests.original
-    llvm_shape = eh.LlvmEHImportTests.llvm_shape
     write = eh.LlvmEHImportTests.write
     bitcode = eh.LlvmEHImportTests.bitcode
     function = staticmethod(eh.LlvmEHImportTests.function)
@@ -87,6 +86,11 @@ class LlvmTLSImportTests(unittest.TestCase):
     operand = eh.LlvmEHImportTests.operand
     oracle = eh.LlvmEHImportTests.oracle
     invalid_pair = eh.LlvmEHImportTests.invalid_pair
+
+    def llvm_shape(self, ty):
+        if self.api.GetTypeKind(ty) == 3:  # LLVMDoubleTypeKind
+            return {"kind": "float", "bits": 64}
+        return eh.LlvmEHImportTests.llvm_shape(self, ty)
 
     def tearDown(self):
         worker, test = self.directory / "worker-source.py", self.directory / "test-source.py"
@@ -423,7 +427,7 @@ define i64 @read_shared() {
             self.invalid_pair(DECLARATION + "@escaped = global ptr @llvm.threadlocal.address.p0\n", triple,
                               "Invalid user of intrinsic instruction!")
 
-    def test_explicit_tls_profile_preserves_unused_atomic_and_rejects_float_address_space_external_initializer_and_abi_all_three_isas_ll_bc(self):
+    def test_explicit_tls_profile_preserves_unused_atomic_and_rejects_extended_float_address_space_external_initializer_and_abi_all_three_isas_ll_bc(self):
         atomic = "define i32 @atomic(ptr %p) { %v = load atomic i32, ptr %p seq_cst, align 4\nret i32 %v }\n"
         for triple in TRIPLES:
             source = self.write(address_body() + atomic, triple)
@@ -474,7 +478,7 @@ define i64 @read_shared() {
                     self.records.append({"input": before, "profile": PROFILE, "outcome": "accepted",
                                          "original_inventory": original, "original_global_contracts": globals_, "module": noundef.artifact(output)})
             self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
-            for extra, diagnostic, stage in (("@unused = thread_local global double 1.0\n", "unsupported LLVM type kind", "import"),
+            for extra, diagnostic, stage in (("@unused = external thread_local global ppc_fp128\n", "unsupported LLVM type kind", "import"),
                                              ("@unused = thread_local addrspace(1) global i32 7\n", "address space", "import"),
                                              ("@unused = thread_local externally_initialized global i32 7\n", "externally initialized", "import"),
                                              ("declare void @unsupported(ptr byval(i64))\n", "unsupported attribute kind 84", "import")):
@@ -494,7 +498,7 @@ define i64 @read_shared() {
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return output
 
-    def test_actual_untouched_clang22_c_all_models_whole_units_and_unused_float_abi_negatives_all_three_isas_ll_bc(self):
+    def test_actual_untouched_clang22_c_all_models_whole_units_and_double_variadic_and_section_negative_all_three_isas_ll_bc(self):
         clang, version = baseline.LlvmImportTests.clang22_frontend(self)
         original = '''typedef unsigned long word;
 _Thread_local volatile word gd __attribute__((tls_model("global-dynamic"))) = 37;
@@ -506,7 +510,8 @@ void *address_tls(void) { return (void *)&gd; }
 word cold(word x) { return x + 3; }
 '''
         for label, extra in (("positive", ""), ("float", "_Thread_local double unused_float = 1.0;\n"),
-                             ("abi", "word unused_abi(word first, ...) { return first; }\n")):
+                             ("abi", "word unused_abi(word first, ...) { return first; }\n"),
+                             ("section", '__attribute__((section(".tls.custom"))) word other(void) { return 1; }\n')):
             source = self.directory / f"whole-tls-{label}.c"
             source.write_text(original + extra)
             before = noundef.artifact(source)
@@ -518,13 +523,20 @@ word cold(word x) { return x + 3; }
                     path = self.producer([clang, "--target=" + triple, *flags, "-x", "c", "-std=c11", "-O1",
                         "-fno-stack-protector", "-fno-pic", "-fno-pie", "-fno-vectorize", "-fno-slp-vectorize", "-emit-llvm",
                         "-S" if suffix == "ll" else "-c", source, "-o", output], source, output)
-                    if extra:
-                        self.reject(path, diagnostic="unsupported LLVM type kind" if label == "float" else "variadic")
+                    if label == "section":
+                        self.reject(path, diagnostic="section")
                     else:
                         module = self.accept(path, frontend="Clang C", frontend_version=version)
                         modules.append(module)
                         self.assertEqual(module["target"]["triple"], triple)
                         self.assertEqual({g["tls_model"] for g in module["globals"] if g["thread_local"]}, set(MODELS.values()))
+                        if label == "abi":
+                            self.assertTrue(self.function(module, "unused_abi")["signature"]["variadic"])
+                        if label == "float":
+                            unused, = [g for g in module["globals"] if g["name"] == "unused_float"]
+                            self.assertTrue(unused["thread_local"])
+                            self.assertEqual(module["types"][unused["ty"]], dict(kind="float", bits=64))
+                            self.assertEqual(unused["initializer"]["bytes"], [0] * 6 + [240, 63])
                         self.assertTrue({"read_tls", "address_tls", "cold"}.issubset({f["name"] for f in module["functions"]}))
                         self.reject(path, diagnostic="TLS globals require explicit --tls-profile", profile=None)
                 if modules: self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
@@ -599,15 +611,16 @@ extern "C" unsigned long cold(unsigned long x) { return x + 3; }
                     path = self.producer([rustc, source, "--crate-type=lib", "--edition=2021", "--crate-name=tls_fixture", "--target=" + target,
                         "-Copt-level=1", "-Cpanic=abort", "-Ccodegen-units=1", "--emit=" + ("llvm-ir" if suffix == "ll" else "llvm-bc"),
                         "-o", output], source, output, {"RUSTC_BOOTSTRAP": "1"})
+                    module = self.accept(path, frontend="Rust", frontend_version=version)
+                    modules.append(module)
                     if extra:
-                        self.reject(path, diagnostic="unsupported LLVM type kind")
-                    else:
-                        module = self.accept(path, frontend="Rust", frontend_version=version)
-                        modules.append(module)
-                        self.assertEqual(module["target"]["triple"], triple)
-                        self.assertEqual(module["target"].get("abi"), abi)
-                        self.assertTrue(any(g["name"] == "state" and g["thread_local"] for g in module["globals"]))
-                        self.assertTrue(any(op["op"] == "thread_local_address" for op in self.operations(self.function(module, "read_tls"))))
+                        function = self.function(module, "unused_float")
+                        self.assertIsNotNone(function["entry"])
+                        self.assertEqual(module["types"][function["signature"]["result"]], dict(kind="float", bits=64))
+                    self.assertEqual(module["target"]["triple"], triple)
+                    self.assertEqual(module["target"].get("abi"), abi)
+                    self.assertTrue(any(g["name"] == "state" and g["thread_local"] for g in module["globals"]))
+                    self.assertTrue(any(op["op"] == "thread_local_address" for op in self.operations(self.function(module, "read_tls"))))
                 if modules: self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
             self.assertEqual(noundef.artifact(source), before)
 

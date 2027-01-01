@@ -364,6 +364,18 @@ class Reader:
                     raise InventoryMismatch("sspstrong requires matching direct C calls")
                 intrinsic = self.GetIntrinsicID(callee)
                 if intrinsic:
+                    if self.name(callee) == "llvm.threadlocal.address.p0":
+                        family = b"llvm.threadlocal.address"
+                        pointer = dict(kind="pointer", address_space=0)
+                        expected = dict(kind="function", params=[pointer], result=pointer, variadic=False)
+                        if (intrinsic != self.LookupIntrinsicID(family, len(family))
+                                or self.GetLinkage(callee) or self.GetFirstBasicBlock(callee)
+                                or self.GetNumArgOperands(inst) != 1
+                                or not self.IsAGlobalVariable(self.GetOperand(inst, 0))
+                                or not self.IsThreadLocal(self.GetOperand(inst, 0))
+                                or self.shape(self.GetCalledFunctionType(inst)) != expected):
+                            raise InventoryMismatch("wrong sspstrong TLS intrinsic or global")
+                        continue
                     # Identify this register-only operation independently by
                     # LLVM family and full overload, including in cold blocks.
                     match = re.fullmatch(r"(llvm\.[su](?:min|max))\.i([1-9][0-9]?)", self.name(callee))
@@ -1525,6 +1537,8 @@ class Reader:
 
 
 def native_shape(types, index):
+    if type(index) is not int or not 0 <= index < len(types):
+        raise InventoryMismatch("invalid module type index")
     ty = dict(types[index])
     if ty["kind"] in {"array", "vector"}:
         ty["element"] = native_shape(types, ty["element"])
@@ -2032,7 +2046,10 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
                     and same("lhs", 0) and same("rhs", 1)
                     and operand_type(operation["lhs"]) == operand_type(operation["rhs"]) == scalar)
         if name == "llvm.threadlocal.address.p0":
-            return op == "thread_local_address" and operation["global"] == args[0]["name"]
+            pointer = {"kind": "pointer", "address_space": 0}
+            return (operation == {"op": "thread_local_address", "global": args[0]["name"]}
+                    and site["arg_types"] == [pointer] and site["result_type"] == pointer
+                    and result is not None and native_shape(types, result["ty"]) == pointer)
         if name == "llvm.eh.typeid.for.p0":
             return op == "eh_type_id" and same("typeinfo", 0)
         if name == "llvm.experimental.noalias.scope.decl":
@@ -2581,6 +2598,9 @@ def check_inventory(source, module):
     require(module["target"]["data_layout"] == source["data_layout"], "source data layout changed")
     require(module["target"]["triple"] == source["target_triple"], "original source target triple changed")
     require(module["provenance"]["input_sha256"] == source["source"]["sha256"], "original LLVM input identity changed")
+    if any(g["thread_local"] for g in source["globals"].values()):
+        require(module["target"].get("tls_profile") == "linux_elf_static_nonpreemptive_v1",
+                "missing static TLS execution profile")
     mappings = {"functions": [], "globals": [], "aliases": [], "external_declarations": [],
                 "intrinsic_bindings": [], "intrinsic_sites": [], "initializer_references": [], "function_references": [],
                 "indirect_control_flow": [], "declaration_extension_vectors": [], "ordinary_direct_call_extensions": [], "call_target_constraints": [],
@@ -2745,7 +2765,7 @@ def check_inventory(source, module):
                 for block in translated["blocks"]:
                     for index, instruction in enumerate(block["instructions"]):
                         if instruction["operation"]["op"] in {
-                                "integer_min_max", "ptr_mask", "integer_count_leading_zeros", "integer_abs",
+                                "thread_local_address", "integer_min_max", "ptr_mask", "integer_count_leading_zeros", "integer_abs",
                                 "integer_population_count", "vector_reduce_add", "constrained_float_binary"}:
                             require((block["id"], index) in consumed,
                                     f"unaccounted scalar intrinsic operation: {name}")
@@ -2845,8 +2865,23 @@ def check_inventory(source, module):
                     if initializer:
                         mappings["initializer_references"].append({"global": name, "relocations": initializer["relocations"], "explicit_refinements": original["initializer_refinements"]})
                 else:
+                    owner = original["aliasee"]
+                    if owner in source["aliases"]:
+                        require(original["linkage"] in ("weak", "external"), "unsupported alias chain linkage")
+                        seen = {name}
+                        while owner in source["aliases"]:
+                            link = source["aliases"][owner]
+                            require(owner not in seen and link["linkage"] == "external"
+                                    and link["type"] == original["type"], "invalid intermediate function alias")
+                            seen.add(owner)
+                            owner = link["aliasee"]
+                        fn = source["functions"].get(owner)
+                        require(fn and fn["defined"] and fn["linkage"] == "external" and fn["type"] == original["type"],
+                                "missing strong alias chain owner")
+                        edge = f"{name}: source function alias via {original['aliasee']} shares the entry of {owner}"
+                        require(edge in module["provenance"]["refinements"], "missing original alias edge")
                     require(type(original["offset"]) is int and original["offset"] == 0 and "offset" not in translated
-                            and translated["aliasee"] == original["aliasee"], f"alias target changed: {name}")
+                            and translated["aliasee"] == owner, f"alias target changed: {name}")
             mappings[category].append(name)
     return {"schema": "ocore-independent-source-inventory-v1", "source": source["source"],
             "llvm_library": source["llvm_library"], "mappings": mappings,
