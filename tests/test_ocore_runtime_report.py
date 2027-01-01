@@ -17,6 +17,139 @@ viewer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(viewer)
 
 
+class FrontendViewer(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.run_dir = Path(temp.name)
+        self.receipt = self.run_dir / "source-recipe.json"
+        self.capture = self.run_dir / "capture/report.json"
+        self.capture.parent.mkdir()
+        self.replay = self.run_dir / "capture-reverification.json"
+        self.target = "i686-unknown-linux-musl"
+        profile = dict(target_triple=self.target, data_layout="e-p:32:32")
+        units = [dict(id=name, ir=profile) for name in ("probe", "body")]
+        report = dict(schema="ocore-runtime-capture-v1", capture_complete=True, unit_inventory_complete=True,
+                      issues=[], failed_required_units=[], uncaptured_outputs=[], units=units)
+        inventory = dict(path="/original/build/unit-inventory.json", bytes=2, sha256="f" * 64)
+        worker, registry = dict(sha256="a" * 64), dict(sha256="b" * 64)
+        report.update(unit_roles_complete=True, unclassified_unit_ids=[], lowering_unit_ids=["body"],
+                      non_lowering_units=[{"unit_id": "probe"}], runtime_output_membership=dict(complete=True),
+                      unit_inventory=dict(file=inventory), ocore_lowering_complete=False, runtime_complete=False,
+                      dependency_closure_complete=False, native_execution_qualified=False,
+                      capture_worker=dict(artifact=worker, producer_registry=dict(artifact=registry)))
+        capture = self.write(self.capture, report)
+        content = json.dumps(report, sort_keys=True, separators=(",", ":")).encode()
+        self.verification = dict(schema="ocore-runtime-capture-verification-v1", verified=True,
+                                 report_content_sha256=hashlib.sha256(content).hexdigest(), inventory=inventory,
+                                 capture_worker_sha256=worker["sha256"], producer_registry_sha256=registry["sha256"],
+                                 admitted_report=capture, provenance_unit_count=2, lowering_unit_ids=["body"],
+                                 non_lowering_unit_ids=["probe"], dependency_closure_complete=False,
+                                 runtime_complete=False, native_execution_qualified=False)
+        invocation = dict(schema="ocore-source-capture-invocation-v1", requested_target=self.target,
+                          requested_output_kind="frontend-diagnostic")
+        self.saved = dict(schema="ocore-source-frontend-diagnostic-v1", output_kind="frontend-diagnostic",
+                          stage="capture_verified", success=True, requested_target=self.target,
+                          capture_complete=True, worker_capture_complete=True, capture_report=capture,
+                          capture_process=dict(success=True, exit_code=0, input_postguards=dict(success=True, errors=[])),
+                          capture_worker=worker, producer_registry=registry,
+                          capture_invocation=invocation, capture_verification=self.write(self.replay, self.verification),
+                          frontend=dict(profiles=[dict(profile, units=2)], captured_units=2,
+                                        missing_profiles=0, matches_requested_target=True),
+                          lowering_receipt=None, lowered_directory=None, lowering_complete=False,
+                          artifact_complete=False, link_performed=False, dependency_closure_complete=False,
+                          native_execution_qualified=False, runtime_complete=False)
+        self.write(self.receipt, self.saved)
+
+    @staticmethod
+    def write(path, value):
+        raw = json.dumps(value).encode()
+        path.write_bytes(raw)
+        return dict(path="/original/build/" + path.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+    def test_verified_capture_is_reported_but_never_qualifies_a_runtime(self):
+        result = viewer.inspect_frontend(self.receipt)
+        self.assertEqual(result, viewer.inspect_frontend(self.run_dir))
+        self.assertTrue(result["inspection_only"])
+        self.assertIs(result["reported_capture_complete"], True)
+        self.assertIs(result["runtime_accepted"], False)
+        self.assertEqual(result["frontend"], self.saved["frontend"])
+        cmd = [sys.executable, "-IB", str(VIEWER), str(self.run_dir), "--frontend"]
+        output = subprocess.run(cmd + ["--details"], check=True, capture_output=True, text=True).stdout
+        self.assertIn("2 observed LLVM units", output)
+        self.assertIn("e-p:32:32", output)
+        self.assertIn(self.saved["capture_report"]["sha256"], output)
+        self.assertEqual(json.loads(subprocess.check_output(cmd + ["--json"])), result)
+        for extra in (["--first"], ["--next"], ["--assembly"], ["--trace", "f"], ["--source", "f.c"]):
+            self.assertEqual(subprocess.run(cmd + extra, capture_output=True).returncode, 2)
+
+    def test_failed_capture_keeps_matching_observations_and_can_lack_a_report(self):
+        self.saved.update(success=False, stage="capture", worker_capture_complete=False,
+                          capture_complete=False, error="original build failed")
+        del self.saved["capture_verification"]
+        self.saved["capture_process"].update(success=False, exit_code=1)
+        self.saved["capture_report"] = self.write(self.capture, {"capture_complete": False,
+                                                                 "diagnostics": "x" * (2 * 1024 * 1024)})
+        self.write(self.receipt, self.saved)
+        with patch.object(viewer, "load", wraps=viewer.load) as reads:
+            result = viewer.inspect_frontend(self.receipt)
+        self.assertEqual(reads.call_count, 1)
+        self.assertIs(result["reported_capture_complete"], False)
+        self.assertTrue(result["frontend"]["matches_requested_target"])
+        self.assertEqual(result["error"], self.saved["error"])
+        self.saved["frontend"].update(matches_requested_target=False)
+        self.saved["frontend"]["profiles"][0]["target_triple"] = "armv7-unknown-linux-gnueabihf"
+        self.write(self.receipt, self.saved)
+        cmd = [sys.executable, "-IB", str(VIEWER), str(self.run_dir), "--frontend"]
+        self.assertIn("Use --details", subprocess.check_output(cmd, text=True))
+        self.assertNotIn("Use --details", subprocess.check_output(cmd + ["--details"], text=True))
+        self.saved.update(frontend=None, capture_report=None, capture_process=None)
+        self.write(self.receipt, self.saved)
+        self.assertIsNone(viewer.inspect_frontend(self.receipt)["frontend"])
+
+    def test_profile_counts_targets_and_verification_must_agree(self):
+        for keys, value in [
+            (["stage"], "capture"), (["capture_complete"], 1), (["worker_capture_complete"], False),
+            (["requested_target"], "armv7"), (["artifact_complete"], True),
+            (["capture_process", "exit_code"], 127), (["capture_process", "input_postguards", "success"], False),
+            (["frontend", "profiles", 0, "units"], True), (["frontend", "captured_units"], 3),
+            (["frontend", "missing_profiles"], -1), (["frontend", "runtime_accepted"], True),
+            (["frontend", "profiles", 0, "data_layout"], "e-p:64:64"),
+            (["frontend", "matches_requested_target"], False),
+        ]:
+            with self.subTest(path=keys):
+                saved = deepcopy(self.saved)
+                dst = saved
+                for key in keys[:-1]:
+                    dst = dst[key]
+                dst[keys[-1]] = value
+                self.write(self.receipt, saved)
+                with self.assertRaises(ValueError):
+                    viewer.inspect_frontend(self.run_dir)
+        for changes in [dict(non_lowering_unit_ids=["body"]),
+                        dict(lowering_unit_ids=[], non_lowering_unit_ids=["body", "probe"]),
+                        dict(lowering_unit_ids=["probe"], non_lowering_unit_ids=["body"]),
+                        dict(capture_worker_sha256="c" * 64), dict(report_content_sha256="d" * 64)]:
+            with self.subTest(changes=changes):
+                verification = dict(self.verification, **changes)
+                self.saved["capture_verification"] = self.write(self.replay, verification)
+                self.write(self.receipt, self.saved)
+                with self.assertRaises(ValueError):
+                    viewer.inspect_frontend(self.run_dir)
+
+    def test_missing_or_changed_adjacent_files_fail(self):
+        for file in (self.capture, self.replay):
+            raw = file.read_bytes()
+            with self.subTest(file=file.name):
+                file.write_bytes(b"x" + raw[1:])
+                with self.assertRaisesRegex(ValueError, "changed frontend evidence"):
+                    viewer.inspect_frontend(self.run_dir)
+                file.unlink()
+                with self.assertRaises(OSError):
+                    viewer.inspect_frontend(self.run_dir)
+                file.write_bytes(raw)
+
+
 class ReportViewer(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()

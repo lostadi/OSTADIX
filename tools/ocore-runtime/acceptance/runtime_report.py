@@ -3018,10 +3018,197 @@ def render_leaves(report):
         print(f"  {display(row['location'])}   {display(row['error'])}   {display(row['detail'])}")
 
 
+def frontend_file(directory, relative, pin, *, decode=False):
+    """Read a colocated file with the saved digest. Paths in JSON are inert."""
+    path = directory / relative
+    if (not isinstance(pin, dict) or type(pin.get("bytes")) is not int
+            or path.resolve(strict=True) != path or not path.is_file()
+            or path.stat().st_size != pin["bytes"]):
+        raise ValueError(f"missing or changed frontend evidence in {relative}")
+    digest = hashlib.sha256()
+    data = bytearray()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+            if decode:
+                data.extend(chunk)
+    if digest.hexdigest() != pin["sha256"]:
+        raise ValueError(f"changed frontend evidence in {relative}")
+    return load(data) if decode else digest.hexdigest()
+
+
+def frontend_profiles(summary, target):
+    if set(summary) != {"profiles", "captured_units", "missing_profiles", "matches_requested_target"}:
+        raise ValueError("unexpected frontend summary fields")
+    profiles = summary["profiles"]
+    count, missing = summary["captured_units"], summary["missing_profiles"]
+    if (not isinstance(profiles, list) or type(count) is not int
+            or type(missing) is not int or not 0 <= missing <= count):
+        raise ValueError("invalid frontend profile counts")
+    seen = set()
+    for row in profiles:
+        key = row["target_triple"], row["data_layout"]
+        if (set(row) != {"target_triple", "data_layout", "units"}
+                or not all(isinstance(s, str) and s for s in key) or key in seen
+                or type(row["units"]) is not int or row["units"] <= 0):
+            raise ValueError("invalid or repeated frontend profile")
+        seen.add(key)
+    matches = missing == 0 and len(profiles) == 1 and profiles[0]["target_triple"] == target
+    if (sum(row["units"] for row in profiles) + missing != count
+            or summary["matches_requested_target"] is not matches):
+        raise ValueError("inconsistent profile total or target match")
+    return matches
+
+
+def verified_frontend_profiles(report, summary, verification, receipt):
+    """Recount each verified unit from the saved report, including probes."""
+    units = rows(report["units"], "id")
+    if (report["schema"] != "ocore-runtime-capture-v1" or report["capture_complete"] is not True
+            or report["unit_inventory_complete"] is not True or report["issues"] != []
+            or report["failed_required_units"] != [] or report["uncaptured_outputs"] != []):
+        raise ValueError("expected a complete saved source capture")
+    lowering = report["lowering_unit_ids"]
+    other = [item["unit_id"] for item in rows(report["non_lowering_units"], "unit_id")]
+    if (report["unit_roles_complete"] is not True or report["unclassified_unit_ids"] != []
+            or not isinstance(lowering, list) or not lowering
+            or lowering != verification["lowering_unit_ids"] or other != verification["non_lowering_unit_ids"]
+            or len(lowering) + len(other) != len(units)
+            or set(lowering + other) != {unit["id"] for unit in units}
+            or (other and report["runtime_output_membership"]["complete"] is not True)):
+        raise ValueError("capture verification unit IDs or roles differ")
+    if any(report[key] is not False for key in ("ocore_lowering_complete", "runtime_complete",
+                                                "native_execution_qualified", "dependency_closure_complete")):
+        raise ValueError("unexpected lowering or execution claim")
+    worker = report["capture_worker"]
+    if (verification["inventory"] != report["unit_inventory"]["file"]
+            or not (verification["capture_worker_sha256"] == worker["artifact"]["sha256"]
+                    == receipt["capture_worker"]["sha256"])
+            or not (verification["producer_registry_sha256"] == worker["producer_registry"]["artifact"]["sha256"]
+                    == receipt["producer_registry"]["sha256"])):
+        raise ValueError("verification inputs differ from capture")
+    # The verifier records the canonical JSON digest in addition to the
+    # original file digest. Encode incrementally to avoid a second full copy.
+    digest = hashlib.sha256()
+    for chunk in json.JSONEncoder(sort_keys=True, separators=(",", ":")).iterencode(report):
+        digest.update(chunk.encode())
+    if digest.hexdigest() != verification["report_content_sha256"]:
+        raise ValueError("capture content differs from verification")
+    profiles = Counter((u["ir"]["target_triple"], u["ir"]["data_layout"]) for u in units)
+    observed = [{"target_triple": t, "data_layout": layout, "units": n}
+                for (t, layout), n in sorted(profiles.items())]
+    if summary["profiles"] != observed:
+        raise ValueError("saved LLVM profiles differ from capture")
+
+
+def inspect_frontend(path):
+    """Inspect a saved compiler diagnostic without admitting a capture."""
+    if path.is_dir():
+        path = path / "source-recipe.json"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("expected a regular source-recipe.json")
+    path = path.resolve(strict=True)
+    data = path.read_bytes()
+    receipt = load(data)
+
+    def check(ok, reason):
+        if not ok:
+            raise ValueError(f"inconsistent frontend receipt ({reason})")
+
+    check(receipt["schema"] == "ocore-source-frontend-diagnostic-v1"
+          and receipt["output_kind"] == "frontend-diagnostic", "expected olangc frontend-diagnostic")
+    target = receipt["requested_target"]
+    stage = receipt["stage"]
+    complete = stage == "capture_verified"
+    check(isinstance(target, str) and target and stage in {"capture", "capture_verification", "capture_verified"}
+          and receipt["success"] is complete and receipt["capture_complete"] is complete
+          and type(receipt["worker_capture_complete"]) is bool, "stage")
+    check(receipt["lowered_directory"] is None and receipt["lowering_receipt"] is None
+          and all(receipt[key] is False for key in ("lowering_complete", "link_performed", "artifact_complete",
+              "dependency_closure_complete", "runtime_complete", "native_execution_qualified")), "lowering or execution")
+    error = receipt.get("error")
+    check(error is None if complete else isinstance(error, str) and error.strip(),
+          "expected a finished diagnostic with a result or error")
+    captured = receipt["capture_report"]
+    worker_complete = receipt["worker_capture_complete"]
+    summary = receipt["frontend"]
+    if (captured is not None or worker_complete or summary is not None
+            or receipt.get("capture_process") is not None):
+        invocation = receipt["capture_invocation"]
+        process = receipt["capture_process"]
+        check(invocation["schema"] == "ocore-source-capture-invocation-v1"
+              and invocation["requested_target"] == target
+              and invocation["requested_output_kind"] == receipt["output_kind"], "capture invocation")
+        code = process["exit_code"]
+        check((code is None or type(code) is int) and process["success"] is (code == 0), "worker exit")
+        if captured is not None:
+            check(process["input_postguards"]["success"] is True
+                  and process["input_postguards"]["errors"] == [], "capture inputs")
+        check(stage == "capture" or process["success"], "worker failed before verification")
+    report_hash = None
+    if captured is not None:
+        report = frontend_file(path.parent, "capture/report.json", captured, decode=complete)
+        report_hash = captured["sha256"]
+    if summary is not None:
+        check(report_hash, "profiles without report")
+        frontend_profiles(summary, target)
+    check(not worker_complete or summary is not None, "worker result without profiles")
+    check(stage == "capture" or worker_complete, "missing worker result")
+    check(complete or "capture_verification" not in receipt, "unexpected verification")
+    verification_hash = None
+    if complete:
+        check(summary["matches_requested_target"], "target match")
+        verification = frontend_file(path.parent, "capture-reverification.json",
+                                     receipt["capture_verification"], decode=True)
+        check(verification["schema"] == "ocore-runtime-capture-verification-v1"
+              and verification["verified"] is True and verification["admitted_report"] == captured
+              and type(verification["provenance_unit_count"]) is int
+              and verification["provenance_unit_count"] == summary["captured_units"]
+              and all(verification[key] is False for key in ("runtime_complete",
+                      "dependency_closure_complete", "native_execution_qualified")), "capture reverification")
+        verified_frontend_profiles(report, summary, verification, receipt)
+        verification_hash = receipt["capture_verification"]["sha256"]
+    return dict(schema="ostadix.frontend-report/v1", inspection_only=True, stage=stage,
+                requested_target=target, reported_capture_complete=complete,
+                worker_capture_complete=worker_complete, frontend=summary, error=error,
+                receipt_sha256=hashlib.sha256(data).hexdigest(), capture_report_sha256=report_hash,
+                reverification_sha256=verification_hash, runtime_accepted=False,
+                scope="Observed LLVM units may include probes. No O-core lowering or execution qualification.")
+
+
+def render_frontend(result, details):
+    outcome = "capture verified" if result["reported_capture_complete"] else "capture failed"
+    print(f"Saved frontend diagnostic for {display(result['requested_target'])} — {outcome}")
+    summary = result["frontend"]
+    if summary is not None:
+        if summary["captured_units"]:
+            print(f"  {summary['captured_units']} observed LLVM units, {summary['missing_profiles']} "
+                  "without a profile.")
+            if summary["matches_requested_target"]:
+                print("  All observed units report the requested target and one common layout.")
+            else:
+                hint = "" if details else " Use --details to compare layouts."
+                print(f"  The observed profiles differ or are incomplete.{hint}")
+        else:
+            print("  No LLVM units were observed.")
+        for profile in summary["profiles"]:
+            print(f"  {display(profile['target_triple'])}  {profile['units']} units")
+            if details:
+                print(f"    {display(profile['data_layout'])}")
+    if result["error"]:
+        print(f"  {display(result['error'])}")
+    if details:
+        for label, field in (("Receipt", "receipt_sha256"), ("Report", "capture_report_sha256"),
+                             ("Reverification", "reverification_sha256")):
+            if result[field]:
+                print(f"  {label} SHA-256  {result[field]}")
+    print(result["scope"])
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="o runtime-report",
         usage="""%(prog)s RUN [--first | --next | --details] [--json]
+       %(prog)s CAPTURE --frontend [--details] [--json]
        %(prog)s RUN --trace SYMBOL [--details] [--json]
        %(prog)s INVENTORY --assembly [--source FILE] [--details] [--json]
        %(prog)s FRAMES --frames [--source FILE] [--function NAME]
@@ -3036,6 +3223,7 @@ show a RED result. Use o runtime-check for the acceptance decision.""",
   o runtime-report RUN --next
   ostadix-mcp-client --cli runtime-report RUN --next --json
   o runtime-report RUN --trace lua_pcallk
+  o runtime-report CAPTURE --frontend --details
 
 See o guide reports for examples and matching MCP calls.
 For direct Python use, replace o runtime-report with
@@ -3044,6 +3232,8 @@ For direct Python use, replace o runtime-report with
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--first", action="store_true", help="show the first action from --next and count the rest")
     inputs.add_argument("--next", action="store_true", help="group open runtime-check stages and suggest evidence to inspect")
+    inputs.add_argument("--frontend", action="store_true",
+                        help="inspect a finished olangc frontend-diagnostic directory or source-recipe.json")
     inputs.add_argument("--leaves", action="store_true", help="inspect a saved integer leaf check directory or report.json")
     inputs.add_argument("--frames", action="store_true", help="inspect a CC1 function probe directory or frames.json")
     inputs.add_argument("--assembly", action="store_true",
@@ -3062,7 +3252,7 @@ For direct Python use, replace o runtime-report with
         parser.error(f"{flag} is a compact view. Use --details or --trace separately")
     if args.trace == "":
         parser.error("--trace needs a nonempty function name")
-    if (args.assembly or args.frames or args.leaves) and args.trace is not None:
+    if (args.frontend or args.assembly or args.frames or args.leaves) and args.trace is not None:
         parser.error("--trace needs a runtime-check report")
     if args.selection is not None and not args.leaves:
         parser.error("--selection requires --leaves")
@@ -3071,7 +3261,8 @@ For direct Python use, replace o runtime-report with
     if args.source is not None and not (args.assembly or args.frames or args.leaves):
         parser.error("--source requires --assembly, --frames or --leaves")
     try:
-        result = (inspect_leaves(args.run, args.source, args.function, args.details, args.selection) if args.leaves
+        result = (inspect_frontend(args.run) if args.frontend
+                  else inspect_leaves(args.run, args.source, args.function, args.details, args.selection) if args.leaves
                   else inspect_frames(args.run, args.source, args.function) if args.frames
                   else inspect_assembly(args.run, args.source) if args.assembly
                   else summarize(args.run, args.details, args.trace, suggestions=args.next, first=args.first))
@@ -3081,6 +3272,8 @@ For direct Python use, replace o runtime-report with
             print(json.dumps(result, allow_nan=False))
         elif args.first or args.next:
             render_actions(result)
+        elif args.frontend:
+            render_frontend(result, args.details)
         elif args.leaves:
             render_leaves(result)
         elif args.frames:

@@ -427,6 +427,15 @@ def _run_agent_surface_smoke(
         "schema": "ocore-original-runtime-acceptance-result-v1",
         "name": "interrupted", "status": "RED", "targets": [],
     }), encoding="utf-8")
+    (pending / "source-recipe.json").write_text(json.dumps({
+        "schema": "ocore-source-frontend-diagnostic-v1", "output_kind": "frontend-diagnostic",
+        "stage": "capture", "success": False, "requested_target": "i686-unknown-linux-musl",
+        "worker_capture_complete": False, "capture_complete": False, "capture_report": None,
+        "frontend": None, "lowered_directory": None, "lowering_receipt": None,
+        "lowering_complete": False, "link_performed": False, "artifact_complete": False,
+        "dependency_closure_complete": False, "runtime_complete": False,
+        "native_execution_qualified": False, "error": "missing frontend",
+    }), encoding="utf-8")
     catalog_help = {
         "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
         "lua-handlers": ("nested Lua", "hosted libc", "--main-thread", "--rv64-jumps", "--jump-asm", "--require-resume-flow", "--require-rewind", "--report", "handlers.json"),
@@ -462,6 +471,7 @@ def _run_agent_surface_smoke(
         ("glibc-sigmask-guests", "glibc-sigmask-guests", ["--help"]),
         ("glibc-pthread-sigmask-trace", "glibc-pthread-sigmask-trace", ["--help"]),
         ("musl-process", "musl-process", ["--help"]),
+        ("runtime-frontend", "runtime-report", ["RUN", "--frontend", "--json"]),
         ("runtime-first", "runtime-report", ["RUN", "--first", "--json"]),
         ("runtime-next", "runtime-report", ["RUN", "--next", "--json"]),
     ):
@@ -542,6 +552,10 @@ def _run_agent_surface_smoke(
             expected = sorted((root / "tools/ocore-runtime/acceptance").glob("*.profile.json"))
             if not expected or [Path(p["path"]) for p in saved["profiles"]] != expected:
                 raise SmokeError("profile discovery lost or substituted checkout profiles")
+        elif key == "runtime-frontend":
+            if (saved["reported_capture_complete"] is not False or saved["runtime_accepted"] is not False
+                    or saved["error"] != "missing frontend"):
+                raise SmokeError("saved frontend failure lost its diagnostic")
         elif key == "runtime-first":
             if (saved["reported_status"] != "RED" or saved["checkpoint"] != "incomplete"
                     or saved["action"]["kind"] != "checkpoint" or saved["remaining_actions"] != 1

@@ -100,6 +100,7 @@ Keep the adjacent ledgers with the report.
 
 | File and producer | Shell command | MCP search via `o_capabilities` |
 | --- | --- | --- |
+| `source-recipe.json` from `frontend-diagnostic` | `o runtime-report RUN --frontend` | `{"query":"frontend diagnostic"}` |
 | `report.json` from `runtime-check` | `o runtime-report RUN` | `{"query":"runtime progress"}` |
 | `inventory.json` from `inventory_generated.py` | `o runtime-report INVENTORY --assembly` | `{"query":"chibicc assembly"}` |
 | `frames.json` from `probe_frames.py` | `o runtime-report FRAMES --frames --details` | `{"query":"divide faults"}` |
@@ -241,6 +242,31 @@ a byte-preserving index pass. A later rejection of symbol closure retains
 verified body evidence. Only an independently rechecked, complete ordered
 inventory can pass the body stage. Runtime acceptance still requires the
 separate link, provider, artifact, execution and semantic gates.
+
+### Inspect a frontend capture
+
+Use the directory from `olangc --native-runtime-output frontend-diagnostic`
+or its `source-recipe.json`. Keep the original directory structure, including
+`capture/report.json` and `capture-reverification.json` when recorded.
+
+```sh
+o runtime-report RUN --frontend --details
+ostadix-mcp-client --cli runtime-report RUN --frontend --json
+```
+
+Agents can call `o_cli` with
+`{"command":"runtime-report","args":["RUN","--frontend","--json"]}`.
+A zero exit status means the saved result was readable. Check
+`reported_capture_complete` first. If it is false, read `stage` and `error`.
+The `frontend` field can be null. A matching target and layout tell you
+about observed LLVM units, which can include configure probes. Missing
+required units can still block capture.
+
+The viewer checks the saved digests against adjacent files. For a failed
+capture it streams the report and displays the compiler's recorded counts.
+For a verified capture it also recounts the saved units and compares their
+IDs and profiles with the receipts. It never reruns the build or grants
+runtime admission.
 
 ### Find a caller in a saved report
 

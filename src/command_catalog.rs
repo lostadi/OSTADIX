@@ -69,7 +69,7 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --first for the first action or --next for all next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Inspect a saved frontend diagnostic with --frontend. Use --first for the first action or --next for all next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("lua-provider-stage", "compiler", "Use a trusted Lua runtime-check report to rebuild and independently inventory 34 original units on three Linux targets. Check the ldo.c returns_twice blocker before provider group publication.", "tools/ocore-runtime/lua/test_provider_stage.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
@@ -644,6 +644,13 @@ fn recipes(query: &str) -> Vec<Value> {
             "requires":"Replace RUN with an existing runtime-check output directory or report.json."
         }),
         json!({
+            "id":"runtime-frontend", "summary":"Inspect a saved frontend diagnostic and compare observed LLVM profiles with the requested target.",
+            "guide_topic":"reports", "human":"o runtime-report RUN --frontend",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--frontend","--json"]}},
+            "effect":"checks local report digests and reads the saved result without invoking the compiler or admitting a runtime",
+            "requires":"Replace RUN with a finished olangc frontend-diagnostic directory or its source-recipe.json."
+        }),
+        json!({
             "id":"runtime-first", "summary":"Find the first action in a saved runtime report and count remaining actions.",
             "guide_topic":"reports", "human":"o runtime-report RUN --first",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--first","--json"]}},
@@ -886,6 +893,11 @@ O --repl needs a managed interactive process. o-notebook takes an absolute backe
 const REPORTS_GUIDE: &str = r#"Inspect saved runtime and compiler results
 Choose the file produced by the step you want to inspect. Replace RUN, INVENTORY or FRAMES with its directory or the named JSON file. Keep the other files beside it. Quote paths containing spaces in the shell. For MCP pass the path as one argument to o_cli.
 
+source-recipe.json from olangc frontend-diagnostic
+  o runtime-report RUN --frontend
+  o_cli {"command":"runtime-report","args":["RUN","--frontend","--json"]}
+Keep adjacent evidence in place. Exit 0 means the report was readable. Check reported_capture_complete first. If false, inspect stage and error. The frontend field can be null. A partial capture can still match the requested target. Use --details for layouts and file digests in text output. This check cannot qualify a runtime.
+
 report.json from runtime-check
   o runtime-report RUN
   o_cli {"command":"runtime-report","args":["RUN","--json"]}
@@ -941,7 +953,7 @@ Choose one command below. Replace LLVM_TARGET with the exact target string emitt
   o tool olangc --native-runtime --native-runtime-output frontend-diagnostic RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR
   ostadix-mcp-client --background --cli olangc --native-runtime --native-runtime-output frontend-diagnostic RECIPE.json --native-isa LLVM_TARGET --native-runtime-source CHECKOUT -o NEW_DIR
   o_cli {"command":"olangc","args":["--native-runtime","--native-runtime-output","frontend-diagnostic","RECIPE.json","--native-isa","LLVM_TARGET","--native-runtime-source","CHECKOUT","-o","NEW_DIR"],"background":true}
-Keep the job ID and check its exit code. Read NEW_DIR/source-recipe.json and NEW_DIR/capture/report.json. The frontend profiles count observed IR units, including probes. Check capture_complete and stage capture_verified before relying on coverage. A matching target alone cannot qualify a partial inventory. This creates no lowered module or registered backend.
+Keep the job ID and check its exit code. Inspect the saved result with o runtime-report NEW_DIR --frontend or see o guide reports for the MCP call. Read NEW_DIR/source-recipe.json and NEW_DIR/capture/report.json. The frontend profiles count observed IR units, including probes. Check capture_complete and stage capture_verified before relying on coverage. A matching target alone cannot qualify a partial inventory. This creates no lowered module or registered backend.
 
 Check Lua provider staging on three Linux targets
   o lua-provider-stage --help
@@ -2457,6 +2469,11 @@ mod tests {
         assert!(guide.contains("argument_origins"));
         for (query, recipe_id, args) in [
             ("runtime progress", "runtime-report", vec!["RUN"]),
+            (
+                "frontend diagnostic",
+                "runtime-frontend",
+                vec!["RUN", "--frontend"],
+            ),
             ("first action", "runtime-first", vec!["RUN", "--first"]),
             ("next actions", "runtime-next", vec!["RUN", "--next"]),
             (
