@@ -267,9 +267,17 @@ class NativeEhExecutionTests(unittest.TestCase):
         return observed
 
     def original_record(self, provider, path):
-        path = str(Path(path).resolve())
-        matching = [item for item in self.provider_records[provider] if item["path"] == path]
-        self.assertTrue(matching, "artifact absent from original hash-bound provider receipt: " + path)
+        # Follow target overlays to their original producer. If the common
+        # capture root itself is a symlink, receipts can spell the same file
+        # under that root. Never map a path outside it or match by suffix.
+        resolved = Path(path).resolve(strict=True)
+        root = self.provider_bases[provider].parent.absolute()
+        physical = root.resolve(strict=True)
+        names = {str(resolved)}
+        if resolved.is_relative_to(physical):
+            names.add(str(root / resolved.relative_to(physical)))
+        matching = [item for item in self.provider_records[provider] if item["path"] in names]
+        self.assertTrue(matching, "artifact absent from original hash-bound provider receipt: " + str(path))
         self.assertEqual(len({(x["sha256"], x["bytes"]) for x in matching}), 1)
         return matching[0]
 
@@ -474,6 +482,59 @@ class NativeEhExecutionTests(unittest.TestCase):
             report["bound_inputs_providers_tools_outputs"] = list(self.bound.values())
             report["commands"] = [weak.artifact(path) for path in sorted(self.directory.glob("command-*.json"))]
             report_path.write_text(json.dumps(report, indent=2)+"\n")
+
+
+class ProviderReceiptPathTests(unittest.TestCase):
+    original_record = NativeEhExecutionTests.original_record
+    bind = NativeEhExecutionTests.bind
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name).resolve()
+        self.root = base / "capture"
+        self.physical = base / "mounted"
+        self.physical.mkdir()
+        self.root.symlink_to(self.physical, target_is_directory=True)
+        producer = self.root / "producer"
+        producer.mkdir()
+        self.path = producer / "lib.a"
+        self.path.write_bytes(b"archive")
+        self.overlay = self.root / "overlay"
+        self.overlay.symlink_to(self.path)
+        self.record = dict(weak.artifact(self.path), path=str(self.path))
+        self.provider_bases = {"producer": producer}
+        self.provider_records = {"producer": [self.record]}
+        self.bound = {}
+
+    def test_overlay_binds_original_producer_and_rechecks_bytes(self):
+        receipt = self.original_record("producer", self.overlay)
+        self.assertEqual(receipt, self.record)
+        self.bind(self.overlay, receipt)
+        self.path.write_bytes(b"changed")
+        with self.assertRaises(AssertionError):
+            self.bind(self.overlay, receipt)
+
+    def test_aliases_must_agree_in_size_and_digest(self):
+        physical = weak.artifact(self.path)
+        self.provider_records["producer"].append(physical)
+        self.original_record("producer", self.overlay)
+        for key, value in (("sha256", "0" * 64), ("bytes", 0)):
+            with self.subTest(field=key):
+                self.provider_records["producer"][1] = dict(physical, **{key: value})
+                with self.assertRaises(AssertionError):
+                    self.original_record("producer", self.overlay)
+
+    def test_outside_target_needs_its_own_record(self):
+        other = self.physical.parent / "elsewhere" / "producer" / "lib.a"
+        other.parent.mkdir(parents=True)
+        other.write_bytes(self.path.read_bytes())
+        self.overlay.unlink()
+        self.overlay.symlink_to(other)
+        with self.assertRaisesRegex(AssertionError, "absent from original"):
+            self.original_record("producer", self.overlay)
+        self.provider_records["producer"].append(weak.artifact(other))
+        self.bind(self.overlay, self.original_record("producer", self.overlay))
 
 
 if __name__ == "__main__":

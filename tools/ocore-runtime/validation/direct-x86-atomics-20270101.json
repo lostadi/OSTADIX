@@ -1,0 +1,622 @@
+{
+  "all_isa_identity_qualified": false,
+  "atomic_execution": {
+    "checks_per_execution": 185624,
+    "compiler_sha256": "2b0aeec1285856771dd27d8c29adb1df7b0c57b8a134fbbc78a006b98656f0cc",
+    "execution": {
+      "aarch64": {
+        "emulator_sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+        "environment": "QEMU user",
+        "forms": {
+          "bc": {
+            "own": {
+              "executable_sha256": "17be7495e53ce1e272402f1c39c8f03b39d86fae97d162f34c0c8363816a7854",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "own_concurrency_control": {
+              "executable_sha256": "4cf35175704fd322689e47a77103570ee81365a30156f9bc8e1322705785c9ce",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "own_corrupt": {
+              "executable_sha256": "fcb6317facdcfba61167b6fd51f77f06dc85feaa55f399781c24c9aca4bf5ade",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            },
+            "reference": {
+              "executable_sha256": "7bee6463b798c6ed8abdd09301ca77ab988cb345b4da9ca1a9deb7382f8f72aa",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "reference_concurrency_control": {
+              "executable_sha256": "4803bd33180fc8a165adba44e9dcdbd9fc51eba4f3a7bbef94b88e4307ae9c1e",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "reference_corrupt": {
+              "executable_sha256": "2b5e356108d8d6e7f02ebd5e5f14e0a7da8da51dd474c978bfacae65106c810a",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            }
+          },
+          "ll": {
+            "own": {
+              "executable_sha256": "17be7495e53ce1e272402f1c39c8f03b39d86fae97d162f34c0c8363816a7854",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "own_concurrency_control": {
+              "executable_sha256": "4cf35175704fd322689e47a77103570ee81365a30156f9bc8e1322705785c9ce",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "own_corrupt": {
+              "executable_sha256": "fcb6317facdcfba61167b6fd51f77f06dc85feaa55f399781c24c9aca4bf5ade",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            },
+            "reference": {
+              "executable_sha256": "7bee6463b798c6ed8abdd09301ca77ab988cb345b4da9ca1a9deb7382f8f72aa",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "reference_concurrency_control": {
+              "executable_sha256": "4803bd33180fc8a165adba44e9dcdbd9fc51eba4f3a7bbef94b88e4307ae9c1e",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "reference_corrupt": {
+              "executable_sha256": "2b5e356108d8d6e7f02ebd5e5f14e0a7da8da51dd474c978bfacae65106c810a",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            }
+          }
+        }
+      },
+      "riscv64": {
+        "emulator_sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+        "environment": "QEMU user",
+        "forms": {
+          "bc": {
+            "own": {
+              "executable_sha256": "b401570791e43936b22187deb90001178a35ad27937a41a49681795bfef62191",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "own_concurrency_control": {
+              "executable_sha256": "e6d630df97cc09b4ec2dc17ccacc77a9dca4fef6b518208cd7a8d9a8b4c88b2a",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "own_corrupt": {
+              "executable_sha256": "d0d565fb8e353446a7d9a3c6b1781108e1d2148ef72a08bcc9eae3f3b71d5b89",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            },
+            "reference": {
+              "executable_sha256": "2ff32abc7dac410939e28a14edf2ab298f19ca57b340a97378b76bbebd1e5ee3",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "reference_concurrency_control": {
+              "executable_sha256": "c1055352909aa52dc9086ffeffb89c9003aaf13c181d1d97f7d571c4250f13fb",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "reference_corrupt": {
+              "executable_sha256": "da9b673adef136a466dbf3a397bb53bb139733645cd3f02ff915de64a4b4b35b",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            }
+          },
+          "ll": {
+            "own": {
+              "executable_sha256": "b401570791e43936b22187deb90001178a35ad27937a41a49681795bfef62191",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "own_concurrency_control": {
+              "executable_sha256": "e6d630df97cc09b4ec2dc17ccacc77a9dca4fef6b518208cd7a8d9a8b4c88b2a",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "own_corrupt": {
+              "executable_sha256": "d0d565fb8e353446a7d9a3c6b1781108e1d2148ef72a08bcc9eae3f3b71d5b89",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            },
+            "reference": {
+              "executable_sha256": "2ff32abc7dac410939e28a14edf2ab298f19ca57b340a97378b76bbebd1e5ee3",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "reference_concurrency_control": {
+              "executable_sha256": "c1055352909aa52dc9086ffeffb89c9003aaf13c181d1d97f7d571c4250f13fb",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "reference_corrupt": {
+              "executable_sha256": "da9b673adef136a466dbf3a397bb53bb139733645cd3f02ff915de64a4b4b35b",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            }
+          }
+        }
+      },
+      "x86_64": {
+        "environment": "native Linux",
+        "forms": {
+          "bc": {
+            "own": {
+              "executable_sha256": "d2ca15dd56637493892dfc5438209c2e081c69412d652b01252a9f01c9ca3867",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "own_concurrency_control": {
+              "executable_sha256": "0c2968e8aed7c33ddf775d95872d4900191fe0b64c5c486f8a71839f0c7a9272",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "own_corrupt": {
+              "executable_sha256": "8928fecf8bd73eb874f6ee81fa0790bb70f2274f2c782bd9e51c9a5db63f25a3",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            },
+            "reference": {
+              "executable_sha256": "6cfd5a4a6009ddef3eddcfd041875186cd66425e8711d17807c3fd384e3da8ed",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "reference_concurrency_control": {
+              "executable_sha256": "443cc0c2162a0d47dfe47531d8584a617e873450bda604e135eba7179849bee9",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "reference_corrupt": {
+              "executable_sha256": "c32204042f382b7d094e634929e03123a59dc5e5ce3fc91a815f90bd63d56cc2",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            }
+          },
+          "ll": {
+            "own": {
+              "executable_sha256": "d2ca15dd56637493892dfc5438209c2e081c69412d652b01252a9f01c9ca3867",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "own_concurrency_control": {
+              "executable_sha256": "0c2968e8aed7c33ddf775d95872d4900191fe0b64c5c486f8a71839f0c7a9272",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "own_corrupt": {
+              "executable_sha256": "8928fecf8bd73eb874f6ee81fa0790bb70f2274f2c782bd9e51c9a5db63f25a3",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            },
+            "reference": {
+              "executable_sha256": "6cfd5a4a6009ddef3eddcfd041875186cd66425e8711d17807c3fd384e3da8ed",
+              "exit": 0,
+              "stderr": "",
+              "stdout": "OCORE-ATOMIC digest=5051ce3723e65451 checks=185624 threads=8 steps=2051\n"
+            },
+            "reference_concurrency_control": {
+              "executable_sha256": "443cc0c2162a0d47dfe47531d8584a617e873450bda604e135eba7179849bee9",
+              "exit": 31,
+              "stderr": "atomic mismatch check=185610 got=16407 expected=16408\n",
+              "stdout": ""
+            },
+            "reference_corrupt": {
+              "executable_sha256": "c32204042f382b7d094e634929e03123a59dc5e5ce3fc91a815f90bd63d56cc2",
+              "exit": 31,
+              "stderr": "atomic mismatch check=0 got=0 expected=1\n",
+              "stdout": ""
+            }
+          }
+        }
+      }
+    },
+    "profile": "coherent-ram-v1",
+    "provider_scripts_sha256": {
+      "test_ocore_native_atomics.py": "971ad8cbe5c50acc348bc321069f6cad93ce1a1be5718a78b6d6e53a6da2413e",
+      "test_ocore_native_eh_execution.py": "e5eb4093145ae36255dbd199611e6282aabc70f289482122286385e443a221fe",
+      "test_ocore_native_tls_execution.py": "5e1689fa5e2dcac9612498b338da95adb252f1cc66adf7a1532272a2f24ab834"
+    },
+    "report_sha256": "938d2eb5406f058ef792d454a105afda307033772613137d4fee29d0a5b8c84b"
+  },
+  "date": "2027-01-01",
+  "final_codegen_sha256": "f44a815149fe148f3e14b9070489b424c9829d9f33e53248513ce3d6ab677177",
+  "final_olangc_sha256": "2b847d87bf6218f32ab707ab4968fdbae88a8990236ac42af303a080a0b6fddf",
+  "independent_review": {
+    "codegen": {
+      "olangc_contains_full_source": true,
+      "patch_sha256": "db2a73551b78ecd9a0a27e6903c083fcdef89ee616544f986a4001520d60f9c5",
+      "registry_source": true,
+      "source_sha256": "f93dde2fe2ac43d3e34826d08e6a92f26fd3c415a53e18728010f99ba49a1358"
+    },
+    "compiler_sha256": {
+      "LLVM": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "after": "2b0aeec1285856771dd27d8c29adb1df7b0c57b8a134fbbc78a006b98656f0cc",
+      "before": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+      "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "olangc": "59350ba3c18b0232e948baf68bccc14e9090cfe119ed78de0291b05cb723e856"
+    },
+    "disassembly": {
+      "ptr": 10,
+      "unchanged_sub": 40,
+      "xadd": 40,
+      "xchg": 40
+    },
+    "environment": {
+      "clang": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "isa": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "libc": [
+        "glibc",
+        "2.43"
+      ],
+      "mode": "host pthreads"
+    },
+    "native": {
+      "new": {
+        "controls": {
+          "changed_old_value": 9,
+          "return_after": 4
+        },
+        "image_sha256": "474dfef739093aa4e3acb4e07a1a62a043ce97a35143791a79f19d59daf4dd64",
+        "stdout": "ordinary=132320 contended=250506",
+        "trials": 4
+      },
+      "old": {
+        "controls": {
+          "changed_old_value": 9,
+          "return_after": 4
+        },
+        "image_sha256": "4b37d8fccefe430ad1688d230385310fe7e56c870baeb6ec3f7ef4a6f6c9d384",
+        "stdout": "ordinary=132320 contended=250506",
+        "trials": 4
+      },
+      "ref": {
+        "controls": {
+          "changed_old_value": 9,
+          "return_after": 4
+        },
+        "image_sha256": "2cccba8093ed23f17f3dc76c0d6c4e56b5ec8e61984747a884f7209a37f7eadb",
+        "stdout": "ordinary=132320 contended=250506",
+        "trials": 4
+      }
+    },
+    "objects": {
+      "aarch64": {
+        "LLVM_atomic_RMW": 130,
+        "ll": "ac8bb242f1643a557f2eae91e717ad500d9c78289e83660cc6fff6524158a451",
+        "new.json": "8e63cd4fb3589c50ece2e6e578103684e9b3eeff3b5a8d96b4e8cce0b4efa126",
+        "new.o": "161c4857fbebf6374b980fbebd5d0ffa3a9f925a6565f6fa066db34633590221",
+        "new.receipt": "88caa368001ea322cb15b88f707ffb018edbb65466d3be298b6290f9ce25af4e",
+        "object_same_as_direct": true,
+        "old.o": "161c4857fbebf6374b980fbebd5d0ffa3a9f925a6565f6fa066db34633590221",
+        "pre_post_MIR_equal": true,
+        "ref.o": "e884920906234fcf25af6457a93e5ddcfc10b251664a2fb350716d8fafe1a40f",
+        "registered_orders": 5,
+        "unprofiled_MIR_kept": true,
+        "unprofiled_object_refused": true,
+        "volatile_and_ordinary": true
+      },
+      "riscv64": {
+        "LLVM_atomic_RMW": 130,
+        "ll": "b2da481a7dcb84b7116a1b4138027f8ffeb3c0ddb6db28e162d6491a8957b6ac",
+        "new.json": "1439eb25ea9257be675d3d8e8d13e44dc79d254ec8d7f8284b5a38a01941dfa2",
+        "new.o": "ce2ec76fdab1c66de8dfd87e5b0aea8242228543c4a964651ca3a333a30637e1",
+        "new.receipt": "aae77d3a04052658ad5fadd7b1cca15b37c181f65a37b7ae812b410e6be3b909",
+        "object_same_as_direct": true,
+        "old.o": "ce2ec76fdab1c66de8dfd87e5b0aea8242228543c4a964651ca3a333a30637e1",
+        "pre_post_MIR_equal": true,
+        "ref.o": "3add7c9c2a3e69edfbdf9bc17d0e801264f1671ae15f913be0ec5ab7125ec4db",
+        "registered_orders": 5,
+        "unprofiled_MIR_kept": true,
+        "unprofiled_object_refused": true,
+        "volatile_and_ordinary": true
+      },
+      "x86_64": {
+        "LLVM_atomic_RMW": 130,
+        "ll": "15d083062752dc93b8c4ba006e31dab6b88ab3edffed44e6f0d345dd6e622cae",
+        "new.json": "c814aad30c0a97fe9d2169398a7180b3b30acdef275a34e7655bbcf232393917",
+        "new.o": "9b2d23c6bb78f391b60a35854d12c47c0a5afe850d3b67e12a548ab369460a9a",
+        "new.receipt": "f4bce5de7a9e7abab5c27333b3a187089ef6fee62fbf3b1245739599d5febf7d",
+        "object_same_as_direct": true,
+        "old.o": "92e0a8c7e262840384fc1375095cd6e64fc9913169bd2205a6518fb2744d538f",
+        "pre_post_MIR_equal": true,
+        "ref.o": "0378709fa271372b897a937c9ab77a441071b39d07ae8936f1ade0a608f69edf",
+        "registered_orders": 5,
+        "unprofiled_MIR_kept": true,
+        "unprofiled_object_refused": true,
+        "volatile_and_ordinary": true
+      }
+    },
+    "scope": "Observed x86-64 Linux coherent RAM cases only. Other targets compared as objects. No proof of all allowed traces or runtime admission.",
+    "sources": {
+      "audit.py": "10b47cbf5041c70d1a768e537c63873057506207d7f7d7119f966afbe92c8113",
+      "cells.c": "e6beabf7a1ab30a9df9307554d9cb30b9e88272e74333044314bee32a0209ade",
+      "compile.py": "2f3171b2dc221411257b065255e81e60a782ff2abe1c5ee086986feb502bca5b",
+      "observe.c": "2edb5ace2e27f523c75629744906c2cb87dfc80ebc00e6df5f3ca881164f5a2d"
+    }
+  },
+  "inventories": {
+    "independently_checked": 156,
+    "runs": {
+      "chibicc": {
+        "exit_code": 1,
+        "hosted": {
+          "cases": 450,
+          "comparison": {
+            "bytes": 1403167,
+            "sha256": "15bda6c877d9b399ae8ed9ede3ef6ed0fb1f7be63e6276020fcf7710b375406f"
+          },
+          "differences": 24,
+          "differing_inputs": [
+            "test/constexpr.c",
+            "test/literal.c",
+            "test/string.c",
+            "test/unicode.c",
+            "tokenize.c",
+            "unicode.c"
+          ],
+          "status": "FAILED"
+        },
+        "profile": {
+          "bytes": 4454,
+          "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849"
+        },
+        "report": {
+          "bytes": 1072984,
+          "sha256": "4b9e05a6a1f5cf894c53662382b0449f4cfb9cbaf10d5b0415c87345fa81d7d5"
+        },
+        "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+        "status": "RED"
+      },
+      "chibicc-signed": {
+        "exit_code": 1,
+        "hosted": {
+          "cases": 450,
+          "comparison": {
+            "bytes": 1433967,
+            "sha256": "0ef6af70dfe182cafd2939125f793df68b895477534cfbdc125fbaaa7ccbc63d"
+          },
+          "differences": 0,
+          "differing_inputs": [],
+          "status": "HOSTED_MATCH"
+        },
+        "profile": {
+          "bytes": 4454,
+          "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849"
+        },
+        "report": {
+          "bytes": 1086661,
+          "sha256": "dff1dbdd4297c081df60b568554a07fbb5f8c2efc7511176d96f6784ffffaca5"
+        },
+        "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+        "status": "RED"
+      },
+      "lua": {
+        "exit_code": 1,
+        "hosted": {
+          "checks_per_target": 8,
+          "comparison": {
+            "bytes": 244581,
+            "sha256": "c89443cb4043316e03795d9e9404000a2eac20d9479c6904cd54054869666cd1"
+          },
+          "matched_pairs": 3,
+          "status": "HOSTED_MATCH"
+        },
+        "profile": {
+          "bytes": 11543,
+          "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864"
+        },
+        "report": {
+          "bytes": 2577934,
+          "sha256": "0f931a9dd9854941f92499b4d7cd756b56f581c6bbd13d79c18d2af4ebfe7192"
+        },
+        "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+        "status": "RED"
+      }
+    },
+    "scope": "Separate MCP runs before the subsequent archive-worker repin. All three Lua ldo.c units retained their returns_twice failure.",
+    "tools": {
+      "ar": {
+        "bytes": 52390304,
+        "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629"
+      },
+      "capture_verifier": {
+        "bytes": 407507,
+        "sha256": "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459"
+      },
+      "cc": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "cc_aarch64": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "cc_x86_64": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "cxx": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "cxx_aarch64": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "cxx_x86_64": {
+        "bytes": 271541664,
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "dis": {
+        "bytes": 4875816,
+        "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87"
+      },
+      "inventory_helper": {
+        "bytes": 328739,
+        "sha256": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7"
+      },
+      "lld": {
+        "bytes": 200250304,
+        "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+      },
+      "llvm_library": {
+        "bytes": 199494192,
+        "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+      },
+      "nm": {
+        "bytes": 54115048,
+        "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80"
+      },
+      "ocorec": {
+        "bytes": 45400560,
+        "sha256": "2b0aeec1285856771dd27d8c29adb1df7b0c57b8a134fbbc78a006b98656f0cc"
+      },
+      "olangc": {
+        "bytes": 98212824,
+        "sha256": "59350ba3c18b0232e948baf68bccc14e9090cfe119ed78de0291b05cb723e856"
+      },
+      "qemu_aarch64": {
+        "bytes": 7108312,
+        "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20"
+      },
+      "qemu_riscv64": {
+        "bytes": 4669656,
+        "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+      },
+      "ranlib": {
+        "bytes": 52390304,
+        "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629"
+      },
+      "sysroot_manifest": {
+        "bytes": 548307,
+        "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+      }
+    },
+    "total": 156,
+    "verified": 153
+  },
+  "musl": {
+    "checks_sha256": "25a6c2bb3c9feee929961d9b5b0a31b58c44fb5b89104cf08159cfa1e098c129",
+    "counts": {
+      "IMPORT_REFUSED": 4705,
+      "INVENTORY_REFUSED": 1,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2030,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2031,
+      "import_exit_1": 1960,
+      "import_exit_2": 2745,
+      "object_exit_0": 2031,
+      "preservation_MATCH": 2030,
+      "preservation_REFUSED": 1,
+      "reader_RECORDED": 6044,
+      "reader_REFUSED": 692,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2031
+    },
+    "prior": "musl-reimport-atomic-20270101.json",
+    "profile": "coherent-ram-v1",
+    "raw_report_sha256": "7a95c7b804dbb622002dfea8e89bc5612109d832487b18f9c49afb9da1516390",
+    "results": {
+      "aarch64": {
+        "matching_objects": 654,
+        "raw_results_sha256": "de5c4af5e2b35b45a174301d787554633f789c727e04cdd084a6d00c1f616056",
+        "units": 1350,
+        "verified": 654
+      },
+      "armv7": {
+        "raw_results_sha256": "a8ea7ba5b7f69ee1951686b720396c0e36111f39176c408ce4be0970b176387c",
+        "units": 1421
+      },
+      "i686": {
+        "raw_results_sha256": "d09868e7cba4badcff9a3fdbec6ad2d48beb2d1fd6185cc7817e0c2fcdfc5c76",
+        "units": 1415
+      },
+      "riscv64": {
+        "matching_objects": 709,
+        "raw_results_sha256": "5268564d7eb2e5c4e5a20d9148418d56bf8bb07c67cdb67367f97947b86a3987",
+        "units": 1351,
+        "verified": 709
+      },
+      "x86_64": {
+        "matching_objects": 668,
+        "raw_results_sha256": "b971b89dfd15b8309ffeeba850c7c04c396050ed89453c6afc9ac0f4cc207217",
+        "units": 1350,
+        "verified": 667
+      }
+    },
+    "scope": "Identical inputs and dispositions. All emitted objects compared, including the one x86-64 inventory refusal. Neither complete import nor target execution.",
+    "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+    "status": "RED",
+    "tools": {
+      "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+      "build_inventory.py": "9fc5c30339cca67fde6a5a0319a925387d6391e0da1d84395249cd880171c83d",
+      "check_configure_probes.py": "697aa0d5a7337514479d3e317cbdcab7eebf18c335c86c5d60f668e01729b294",
+      "check_function_abi.py": "c71a75808938d731ceda97470fca32f8d001ade22910d4133faeb985356482d8",
+      "check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+      "clang-22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "ilp32_layout.py": "ee838e4b66a4a99410844ca581748aff849a2251b44f3a3cde78b442d68c25e0",
+      "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109",
+      "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+      "ocore_llvm_import.py": "fc1c155fd5860bd256af56b00a78a26059a8be79892cf9327c5c80c375c5448c",
+      "ocore_llvm_source_inventory.py": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+      "ocore_producer_registry.json": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+      "ocore_runtime_capture.py": "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459",
+      "ocorec": "2b0aeec1285856771dd27d8c29adb1df7b0c57b8a134fbbc78a006b98656f0cc",
+      "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "reimport.py": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+      "source_inventory.py": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+      "trusted.json": "21d9776a7ca8c910671e9caac1c1870b1d8ca841083705710d88c7809da8eb51"
+    },
+    "units_sha256": "40277abd2569dfe2886cb275652f8196d70a0ed86dd4b81d82a0eb3cf520e6e6"
+  },
+  "provider_closure_complete": false,
+  "review_scope": "The reviewer tested the original emitter change. The final Rust test checks an exact line and a single cell access in each body. The production emitter is unchanged between checks.",
+  "runtime_accepted": false,
+  "schema": "ostadix.ocore.direct-atomic.v1",
+  "scope": "Integer exchange and add, pointer exchange, and controls. Original providers supplied for testing. No weak memory or complete runtime qualification."
+}

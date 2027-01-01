@@ -330,10 +330,7 @@ impl Emitter<'_> {
         self.operand(out, 1, pointer);
         self.operand(out, 0, value);
         match self.target {
-            Target::X86_64UnknownNone => {
-                out.push_str("  mov rdx, rax\n");
-                self.x86_atomic_rmw(out, kind, bits);
-            }
+            Target::X86_64UnknownNone => self.x86_atomic_rmw(out, kind, bits),
             Target::Aarch64UnknownNone => {
                 out.push_str("  mov x11, x9\n");
                 self.arm_atomic_rmw(out, kind, bits, order);
@@ -386,6 +383,19 @@ impl Emitter<'_> {
     fn x86_atomic_rmw(&mut self, out: &mut String, kind: AtomicRmwOp, bits: u16) {
         let bytes = u64::from(bits / 8);
         let (width, old, new) = x86_width(bytes);
+        // The operand is in RAX and the address is in RCX. Both instructions
+        // return the old value in the operand register. spill_leaf masks the
+        // unused high bits for subword results. Memory XCHG locks implicitly.
+        if matches!(kind, AtomicRmwOp::Xchg | AtomicRmwOp::Add) {
+            let op = if kind == AtomicRmwOp::Xchg {
+                "xchg"
+            } else {
+                "lock xadd"
+            };
+            writeln!(out, "  {op} {width} ptr [rcx], {old}").unwrap();
+            return;
+        }
+        out.push_str("  mov rdx, rax\n");
         let value = match bytes {
             1 => "dl",
             2 => "dx",
@@ -398,14 +408,8 @@ impl Emitter<'_> {
         let merge = self.label();
         writeln!(out, "{retry}:\n  mov r8, rax").unwrap();
         match kind {
-            AtomicRmwOp::Xchg => writeln!(out, "  mov {new}, {value}").unwrap(),
-            AtomicRmwOp::Add
-            | AtomicRmwOp::Sub
-            | AtomicRmwOp::And
-            | AtomicRmwOp::Or
-            | AtomicRmwOp::Xor => {
+            AtomicRmwOp::Sub | AtomicRmwOp::And | AtomicRmwOp::Or | AtomicRmwOp::Xor => {
                 let op = match kind {
-                    AtomicRmwOp::Add => "add",
                     AtomicRmwOp::Sub => "sub",
                     AtomicRmwOp::And => "and",
                     AtomicRmwOp::Or => "or",
@@ -451,7 +455,7 @@ impl Emitter<'_> {
             }
             _ => unreachable!("audited integer RMW"),
         }
-        // Every operation, including an unchanged candidate, linearizes at a
+        // Remaining operations, including unchanged candidates, linearize at a
         // successful locked compare-exchange. Failure refreshes old in rax.
         writeln!(
             out,
@@ -914,6 +918,44 @@ mod tests {
     }
 
     #[test]
+    fn x86_exchange_and_fetch_add_access_the_cell_once() {
+        let asm = emit(
+            &corpus("x86_64-unknown-linux-gnu"),
+            Target::X86_64UnknownNone,
+        )
+        .unwrap();
+        let check = |name: &str, op: &str, width: &str, reg: &str| {
+            let (_, rest) = asm.split_once(&format!("{name}:\n")).unwrap();
+            let (body, _) = rest.split_once(".cfi_endproc").unwrap();
+            let instruction = format!("{op} {width} ptr [rcx], {reg}");
+            // The fixture reuses RCX for a separate output pointer when
+            // it saves the old value. Check both accesses and the reload.
+            let mut accesses = body
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.contains("[rcx]") || line.starts_with("mov rcx, "));
+            let cell = accesses.next().unwrap();
+            assert!(cell.starts_with("mov rcx, "), "{body}");
+            assert_eq!(accesses.next(), Some(instruction.as_str()), "{body}");
+            let output = accesses.next().unwrap();
+            assert!(output.starts_with("mov rcx, ") && output != cell, "{body}");
+            assert_eq!(accesses.next(), Some("mov qword ptr [rcx], rax"), "{body}");
+            assert_eq!(accesses.next(), None, "{body}");
+            assert!(!body.contains("cmpxchg"), "{body}");
+        };
+        for (bits, width, reg) in [
+            (8, "byte", "al"),
+            (16, "word", "ax"),
+            (32, "dword", "eax"),
+            (64, "qword", "rax"),
+        ] {
+            check(&format!("rmw_{bits}_0"), "xchg", width, reg);
+            check(&format!("rmw_{bits}_1"), "lock xadd", width, reg);
+        }
+        check("ptr_xchg", "xchg", "qword", "rax");
+    }
+
+    #[test]
     fn all_atomic_families_emit_on_each_isa() {
         for (target, triple) in [
             (Target::X86_64UnknownNone, "x86_64-unknown-linux-gnu"),
@@ -925,7 +967,8 @@ mod tests {
             assert!(!assembly.contains("__atomic_"));
             match target {
                 Target::X86_64UnknownNone => {
-                    assert_eq!(assembly.matches("lock cmpxchg").count(), 70);
+                    assert_eq!(assembly.matches("lock cmpxchg").count(), 61);
+                    assert_eq!(assembly.matches("lock xadd").count(), 4);
                     assert!(assembly.contains("mfence"));
                 }
                 Target::Aarch64UnknownNone => {

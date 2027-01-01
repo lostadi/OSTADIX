@@ -994,6 +994,12 @@ the five success orders and three failure orders, including a failure order
 stronger than success. The hardware realization combines those requirements;
 it does not apply the separate `.oc` CAS ordering restriction.
 
+On x86-64 the emitter uses memory `xchg` for integer and pointer exchange
+and `lock xadd` for integer fetch-add. Each instruction returns the old
+value in its register operand. The other read-modify-write operations keep
+the locked compare-exchange retry loop. The [execution record](../tools/ocore-runtime/validation/direct-x86-atomics-20270101.json)
+separates native x86-64 results from AArch64 and RV64GC user-mode emulation.
+
 Value width is checked independently of padded allocation size. Underaligned,
 wider, floating-point or custom-scope atomics that lack a supported realization
 reject the whole module before assembly output. They are not replaced by byte
