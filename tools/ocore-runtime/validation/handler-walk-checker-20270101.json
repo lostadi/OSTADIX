@@ -1,0 +1,56 @@
+{
+  "schema": "ostadix.lua-rewind-checker-review/v1",
+  "scope": "Private reviewer run against prior Lua capture and the standalone compiler candidate harness. The complete olangc inventory must be checked separately.",
+  "base": "54e48b66631529b872873346e20120b8272349ce",
+  "patch_sha256": "58d0b99da999a2d3fc2f8734dffe331b50580587efa5af854b36258121f86ffb",
+  "files": {
+    "jump_edges.py": "7e1ed2193e73b98b6e0300787aaef852e9d285e716de04cd0907cf96c692b718",
+    "jump_frames.py": "5e57b9f010f3bf76558aa997b49002f5b688a3bd9480b2cb4719afb472b895cd",
+    "test_jump_edges.py": "8f16767e00997f00c2785c983f1c2fb753cc5b8c5de4d2cd1e4f4544379be9af",
+    "test_jump_frames.py": "b87a71c72eee575f8f99a0f2dc44df0f764c9002ef5a66d943e3aaa1ff11f59d"
+  },
+  "original_report_sha256": "e443a3f35806bbbc8924aa7d2a8b35a7d2f2458c3066794d5f4e92ccd00c83a6",
+  "frame_status": "FRAMES_MATCH",
+  "edge_status": "STATIC_OBSERVATIONS",
+  "strict_refusals": [
+    "riscv64-lp64d: Unmet: missing or crossed handler rewind",
+    "x86_64-sysv: Unmet: missing or crossed handler rewind",
+    "aarch64-aapcs64: Unmet: missing or crossed handler rewind"
+  ],
+  "altered_edges": {
+    "altered-strict/edges.json": [
+      "ValueError: missing required handler rewind or resume flow"
+    ],
+    "altered-mixed/edges.json": [
+      "ValueError: invalid or mixed handler rewind evidence"
+    ]
+  },
+  "private_reports_sha256": {
+    "old/frames.json": "568cf6d94c7535922bcb953610cc13c2091429a6e651e11efd356580506a5b6b",
+    "old-strict/frames.json": "ec7509b5d6a47a97b355219d0f4e67f7f51d33b08f5c3eae7665253bada7a7e9",
+    "old-edges/edges.json": "bc9de4add72177024cac794c87fdb2803c1013b3f97018e348c988977d1f6c68",
+    "altered-strict/edges.json": "b1310c98e4708cbb34cd6f49e2a41d8a9eb2516f70c78d01c3370cd0a1b002e3",
+    "altered-mixed/edges.json": "62b3870b10a89128b64b7685ac3d72d7a46fb64ce0a1083c3fb76c148f333f3e"
+  },
+  "offline_controls": 91,
+  "historical_controls_rejected_per_target": 328,
+  "standalone_controls_rejected_per_target": 381,
+  "harness": "The compiler worker emitted fresh verified frame maps and candidate arrays from original Lua modules. I compared existing buffer and resume candidates byte-for-byte after canonical JSON encoding, and exercised rewind candidates in memory over prior records. The historical reports remained unchanged.",
+  "candidate_sha256": {
+    "riscv64": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52",
+    "x86_64": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52",
+    "aarch64": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+  },
+  "private_logs_sha256": {
+    "harness.py": "dc31d2c14aa795faba04df5c8fc51fda2ab188b749bcd715616919976da42da4",
+    "real.ndjson": "df2b75783ce62b48fe48397c29d094ab242984659e925f129e20586650d229b6",
+    "harness.log": "87843897c488cd07c2fa48019518190931a0a1fdc5c2e116b6c689b2a3098a11",
+    "old-check.log": "e7a7eacbd01cced19f31f2b15483f801d5c6fb49cdcf6c8caba13dd12f7c2cf2",
+    "check2.log": "132f4be665603a21449b4d8e297abb1865e62b9cce5bae47711681e633d8b627"
+  },
+  "cli_mcp_help_sha256": "5c34632fdb52852b18de3880e741453904d839339847657ed2edc71e6c1ed848",
+  "qualified": false,
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false
+}

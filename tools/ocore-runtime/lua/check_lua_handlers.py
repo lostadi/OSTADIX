@@ -317,7 +317,8 @@ def compare(result, out):
     stage = result["frames"] = dict(report=result["report"], commands=[], failures=[], lanes={},
                                     require_frame_receipt=True, require_frame_origins=True,
                                     require_buffer_candidates=True, require_buffer_layout=True,
-                                    require_resume_flow=result["require_resume_flow"])
+                                    require_resume_flow=result["require_resume_flow"],
+                                    require_rewind=result["require_rewind"])
     directory = out / "frames"
     directory.mkdir()
     frames.compare(stage, directory)
@@ -327,6 +328,7 @@ def compare(result, out):
     require(len(flows) == 1 and (not stage["require_resume_flow"] or flows == {True}),
             "mixed or missing resume flow evidence")
     result["resume_flow_checked"] = flows.pop()
+    result["rewind_checked"] = all("rewind_sha256" in lane["frame_evidence"] for lane in stage["lanes"].values())
     for name, target in targets.items():
         try:
             run_lane(result, out, report, config, target)
@@ -347,13 +349,18 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True, help="new directory for handlers.json and raw observations")
     parser.add_argument("--require-resume-flow", action="store_true",
                         help="also require verified continuation and join records on every target")
+    parser.add_argument("--require-rewind", action="store_true",
+                        help="require the walk to the oldest handler on every target, including resume flow")
     parser.add_argument("--main-thread", action="store_true",
                         help="exercise child errors, local catches, cleanup and fallback to a main handler")
     parser.add_argument("--rv64-jumps", type=Path, metavar="JUMPS",
-                        help="also compare original glibc-jumps --with-cross-unwind units under RV64 QEMU user")
+                        help="compare glibc-jumps --with-cross-unwind units under RV64 QEMU user, "
+                             "requires --require-resume-flow or --require-rewind, excludes --main-thread")
     parser.add_argument("--jump-asm", type=Path, metavar="ASSEMBLY",
                         help="trusted glibc-jump-asm jump-asm.json for use with --rv64-jumps")
     args = parser.parse_args(argv)
+    if args.require_rewind:
+        args.require_resume_flow = True
     if (args.rv64_jumps is None) != (args.jump_asm is None):
         parser.error("supply both --rv64-jumps and --jump-asm")
     if args.rv64_jumps and (args.main_thread or not args.require_resume_flow):
@@ -369,6 +376,7 @@ def main(argv=None):
         parser.error(f"cannot create a new output directory at {str(args.output)!r}: {exc.strerror}")
     result = dict(schema=MAIN_SCHEMA if args.main_thread else SCHEMA, status="FAILED", report=report, commands=[], lanes={}, pairs=[], failures=[],
                   require_resume_flow=args.require_resume_flow, resume_flow_checked=False,
+                  require_rewind=args.require_rewind, rewind_checked=False,
                   modes=MAIN_MODES if args.main_thread else MODES,
                   cases_per_image=96 if args.main_thread else 160, row_bytes=ROW.size, intercepted_prefix_rows=4,
                   runtime_accepted=False, complete_olangc_artifact=False, native_execution_qualified=False,

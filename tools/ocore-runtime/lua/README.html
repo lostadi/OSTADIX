@@ -388,6 +388,26 @@ above for the independent comparison.</p>
 handler before <code>_setjmp</code>, the callback and both paths to the restore.
 It also checks what happens without a local handler, including the main
 thread, panic callback and abort paths.</p>
+<p>For the current compiler, add <code>--require-rewind</code> to the frame or handler
+command. This includes the resume checks. It also compares the compiler&#39;s
+<code>nonlocal_rewind_candidates</code> with the original LLVM inventory and the
+verified MIR on every target. The two null checks can bypass the loop.
+On the loop path, the PHI must take the previous handler on entry and
+the next handler on the back edge. When there is no next handler, the
+current handler becomes the active one. Both paths must forward the same
+state and status to the same local throw function.</p>
+<pre><code class="language-sh">o lua-frames &quot;$REPORT&quot; --require-rewind --output &quot;$RUN/rewind&quot;
+o tool lua-handlers --require-rewind --report &quot;$REPORT&quot; --output &quot;$RUN/rewind-guest&quot;
+</code></pre>
+<p>For MCP, choose a new directory and keep the returned job ID.</p>
+<pre><code class="language-json">{&quot;command&quot;:&quot;lua-handlers&quot;,&quot;args&quot;:[&quot;--require-rewind&quot;,&quot;--report&quot;,&quot;RUN/acceptance/report.json&quot;,&quot;--output&quot;,&quot;REWIND_GUEST&quot;],&quot;background&quot;:true}
+</code></pre>
+<p>Require exit 0, <code>HOSTED_MATCH</code> and <code>rewind_checked</code> in <code>handlers.json</code>.
+Each frame receipt records <code>rewind_sha256</code>. A partial set of target
+receipts fails. A capture with no rewind records can still be read at
+its original evidence level. The walk assumes a finite chain of live
+records. See the <a href="../validation/handler-walk-inventory-20270101.json">fresh compiler inventory</a>
+and <a href="../validation/lua-handler-walk-20270101.json">hosted comparison</a>.</p>
 <p>Inspect <code>frame.handler_rewind</code> for a reason the receiving handler remains
 unresolved. In <code>luaD_throwbaselevel</code>, a thread with nested handlers walks
 the previous links and publishes the oldest handler before calling

@@ -4106,7 +4106,7 @@ fn lower_held_capture_with_compiler(
                 }
                 record["object"] = json!({"path":object,"sha256":digest(&object_bytes),"bytes":object_bytes.len()});
                 if module.has_nonlocal_control_effects() {
-                    let (frame, candidates, resumes) = nonlocal_frame::collect(
+                    let (frame, candidates) = nonlocal_frame::collect(
                         &directory,
                         &record,
                         object_target(arch)?,
@@ -4115,8 +4115,9 @@ fn lower_held_capture_with_compiler(
                             .context("nonlocal frame requires exact object reproduction")?,
                     )?;
                     record["nonlocal_frame_evidence"] = frame;
-                    record["nonlocal_buffer_candidates"] = Value::Array(candidates);
-                    record["nonlocal_resume_candidates"] = Value::Array(resumes);
+                    record["nonlocal_buffer_candidates"] = Value::Array(candidates.buffers);
+                    record["nonlocal_resume_candidates"] = Value::Array(candidates.resumes);
+                    record["nonlocal_rewind_candidates"] = Value::Array(candidates.rewinds);
                 }
             }
             if digest(&fs::read(&imported)?) != digest(&imported_bytes) {

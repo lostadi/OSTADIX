@@ -1,0 +1,229 @@
+{
+  "schema": "ostadix.lua-handler-walk-validation/v1",
+  "scope": "Hosted execution of Lua's original ldo.c with a C test callback on x86-64 Linux and under AArch64 and RV64 QEMU user emulation. The runtime remains unadmitted and still needs its original jump providers and complete closure.",
+  "prerequisite": "The original Lua runtime-check report, selected checkout and source products, the exact local toolchain including QEMU user and target sysroots, GNU readelf and a native x86-64 Linux host.",
+  "command": [
+    "lua-handlers",
+    "--require-rewind",
+    "--report",
+    "RUN/report.json",
+    "--output",
+    "REWIND_GUEST"
+  ],
+  "routes": {
+    "cli": {
+      "handlers_sha256": "92606d585bdad6a32b8af3c859d8280027a83cc89b9c437d294568e0e9ad32ba",
+      "files_rehashed": 701,
+      "commands": 66
+    },
+    "mcp": {
+      "handlers_sha256": "5da80ea2fcb595fe5d380839160724852f1a23ce75b58553f88754a6631a5605",
+      "files_rehashed": 701,
+      "commands": 66
+    }
+  },
+  "status": "HOSTED_MATCH",
+  "require_resume_flow": true,
+  "interpretation": "The fresh frame check validates all 34 units. The hosted links use the archive's 33 members directly with a C caller in place of lua.c. The reference uses original Clang objects, ldo_only substitutes the newly emitted diagnostic ldo.o, diagnostic uses O-core objects throughout. The intercept image requires four normal records then exit 86 on _longjmp with value 1.",
+  "oracle": "Depth one through eight. Each frame changes both halves of nCcalls. Cases cover normal return, nearest handler, oldest handler, chained rethrow and nearest then oldest using statuses 2 through 5. A separate stack walk reconstructed all entry, return and continuation masks, counter values and statuses from the fixed little-endian record contract.",
+  "comparison": "Per route, 9 images yielded 160 exact records each and 3 intercepts matched their prefixes. A separate loader-traced launch of each positive image matched its raw result and bound both imports to the captured libc. Recorded loader diagnostics include process IDs and paths and are retained separately. All 12 paired cross-ISA comparisons per route and 12 image digests between routes agreed.",
+  "exclusions": "No Lua script, main-thread fallback, panic, abort, live-frame proof, loader closure, unwind qualification, cross-module admission, complete artifact, Rust OValue boundary or native cross-ISA qualification.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "toolchain_sha256": "ed88f1e88078262f85316f4298f63b495ad898158bad4a154707cb0a45e39a0d",
+  "report_sha256": "c5b5c343e606b5bd3b2137658efb0a82df860cc970d3ba3db0ed82b3231d785b",
+  "helpers_sha256": {
+    "check_lua_handlers.py": "5b6811d1953dfe3c94d684b98fd603a2c3381b4088a0511dc608d9b21e6fc4ff",
+    "jump_frames.py": "5e57b9f010f3bf76558aa997b49002f5b688a3bd9480b2cb4719afb472b895cd",
+    "jump_providers.py": "fa69dc17aecb006f241f0fb75ae4f9ec6f7322fc4399ab4e1e92949f2bcbe757",
+    "lua_handler_observer.c": "13cefd0fbf4c1a417d58d44c50affbd1938b72d19fdd5e2e68dcb221718a1e7d"
+  },
+  "compiler_tools_sha256": {
+    "olangc": "aecb25a67473c16a028b76b935f0abc7678f3eca89d4a10e1c2f3afb9def05d8",
+    "ocorec": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "inventory_helper": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec",
+    "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+    "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+    "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+    "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+  },
+  "readelf_sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+  "host_tools_sha256": {
+    "ld": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+    "git": "d568b97d259381d6dc350a67339e62f1043b8136a08783e1a956e0b80907aac7"
+  },
+  "expected": {
+    "sha256": "fc822892bc8f4468aa748fd230e91faa98d0e1b82d0d5cee4b9019b6ff65e878",
+    "bytes": 14080
+  },
+  "intercept": {
+    "bytes": 352,
+    "sha256": "7065cd6109500eadb99f79634e3bf2c7d531ed7bff96481f1fcf7f15aefc5730",
+    "exit": 86
+  },
+  "cases": {
+    "rows": 160,
+    "calls": 720,
+    "returns": 524,
+    "continued": 364,
+    "errors": 268,
+    "bypassed": 196
+  },
+  "targets": {
+    "x86_64-sysv": {
+      "execution": "native",
+      "jump_import_version": "GLIBC_2.2.5",
+      "loader_sha256": "762c680e5d2f5c391602b431e5b6c5ee79ee360bf98b86fdc72863da6e98e0dc",
+      "libc_sha256": "74e5624e4c170ab0583b76f7dd2ccbb84a97abdfbb3aeccd8b20780d2fcbfbfa",
+      "frame_bytes": 336,
+      "environment_from_fp": -320,
+      "buffer_bytes": 200,
+      "frame_receipt_sha256": "f751de6e6e2306346fa2830645b0bf6c778d6a1c19c00e1135253576b287945a",
+      "resume_flow_sha256": "b5e2a39357f33b120fffabd458adffab8bc2a08de1f13cd7a64dd89bab709e80",
+      "ldo_object_sha256": "c4d7de4143dabcc6830ef83da21c4832b4ed0dcb7794b28b3a08604e2f536eae",
+      "ldo_clang_object_sha256": "3b2fd936206aeae77e46d9c29311e27d5e5be44712ddd30b675d5d34f75341b5",
+      "llvm_sha256": "c70591b44f968b755c50616ca45f63e027aa2f493f1112b9c6b5afc169cd24aa",
+      "module_sha256": "f8f5714b177240e9964d459e03b48e09972b566f6bd63baa5380d8b9925d1dec",
+      "archive_sha256": "8c6655587fa32ddb1155dad0e39f55e8edaab203103ce20ab79412d1d6bb5a85",
+      "observer_object_sha256": "bf6b061a1e1ef93ec44212aedaeb970dab862b3327adda1bf984eaecade6ffb9",
+      "images_sha256": {
+        "reference": "3992c53bcedc11fd0dd3fcdc7a23db6c77ebf0c1599614486d8d46a9fd322e9d",
+        "ldo_only": "70b1d9c8fd2efd7df6b2bc07dffaaf2dab4d47e56948e934b428d6481e9aa1e0",
+        "diagnostic": "101b35ef71ba1fabe827863805d94e8189231d29c2b383aa73c3c7d31e0f9e2a",
+        "intercept": "68e328d23ece8303378b271412b948d0ca8f4e4eac0720c8c2a691ec5c0f6922"
+      }
+    },
+    "aarch64-aapcs64": {
+      "execution": "qemu-user",
+      "jump_import_version": "GLIBC_2.17",
+      "loader_sha256": "142f02374792bf5f62293efc3500d472dbbe280dc658cc60480eff73ad46f33c",
+      "libc_sha256": "101106b8ae66601234e0b61f6ba21bcf0fed952ed8ceaa22fb2ada993c25ec3c",
+      "frame_bytes": 448,
+      "environment_from_fp": -432,
+      "buffer_bytes": 312,
+      "frame_receipt_sha256": "24dd8cc5da4d02a4b7ebb08513cdd9d4bce39a90d3a2966a54a528538de3588b",
+      "resume_flow_sha256": "d383bc3919ba3a48308b0534732ae19bb26808c7b2d6979a58449ee2609a3a35",
+      "ldo_object_sha256": "08a2e289f92cb50eb7ab80412f734ba083d7db981375d505d509dd81ba34b7d9",
+      "ldo_clang_object_sha256": "0c10b5c4a72652cf94a01bf5aaa7b8048dced4fc1eefa8b58e463cd544a8ca85",
+      "llvm_sha256": "2a2c859d24c92a41ab1f064701f79a4c20f4f19798f5c4f62dd273473d058fa6",
+      "module_sha256": "ef22b83ea6dd919acd8c2a098b6ce42d63c8a23701b98a376c201aff95687ba5",
+      "archive_sha256": "cc0e3234dc4f2d48aec9410ca2e7641a572aea6cc1b6238ad695b9e51380a752",
+      "observer_object_sha256": "fd0fc3dcfe92279f289acadab6e433d2da483b3a750d1db87561d2517676fef3",
+      "images_sha256": {
+        "reference": "ce2f0c7d8e5ef32c6cd8eb087d9063dde7ed896edaea1471406530750c7be252",
+        "ldo_only": "5c8c6a1a3ada840de93705bdd6954a6a543c656589f63bca452935a159acec14",
+        "diagnostic": "13fe8085ff4f7bf35c5dd52e5314f9b70b344f1736d8c5b5f50eeef3501e61d3",
+        "intercept": "a6f8f818fec6d04132cb6d0bac9ccd86fa288a88a501597e1c7aef3e56349c57"
+      }
+    },
+    "riscv64-lp64d": {
+      "execution": "qemu-user",
+      "jump_import_version": "GLIBC_2.27",
+      "loader_sha256": "f5671b28c10dc386bfbcfc95582264fc6cba04258774c2d6a2288b7d059ed470",
+      "libc_sha256": "73f29732eec28317dbae63349c0a52f183fd8c1a5ff863cb8a947f6bebe8a88f",
+      "frame_bytes": 480,
+      "environment_from_fp": -464,
+      "buffer_bytes": 344,
+      "frame_receipt_sha256": "5eead70d48f066040437227590f25f2394bdcf2d99a68c18fad3b47785a85e0d",
+      "resume_flow_sha256": "d4745302d7171adf202528d59fa4af18be566922df75a374dfb8d4d4d5982e32",
+      "ldo_object_sha256": "d3b10e49647682bb1849a04ba89c35666b9e5b9f22734eaadf3b6253ab3fd768",
+      "ldo_clang_object_sha256": "fa0e1eee8c6fd2f6b9ade944c8a6b3f4ef04ec0682f839b424160a6b475d55c1",
+      "llvm_sha256": "ea6833a0bdedefe1b4329c554deadb84ca21f2b913ac3246d8ed2b05d0c1a189",
+      "module_sha256": "c2ab2e05e0432dae4605dcd2f322783e1e81df003962c10b779fe149051d2282",
+      "archive_sha256": "dd3211b59a054788da05386e3f9e7fe395d66c0255cf478147ae63b7f2dd6cb0",
+      "observer_object_sha256": "08229a0f77e06fa52fbf8e20f3a70043166b33a75df98cff708eab930ddcf4f9",
+      "images_sha256": {
+        "reference": "0f31ae11429337bf1f9c18f859ee573502a6e1b08a77892f82457b1ca665fd76",
+        "ldo_only": "41e58f71605ec3845feb20cba4dde3ed407fec1e074d6e2025df08662ee1b04c",
+        "diagnostic": "ea0af25b7203c489519a1c942ef91520315b4d32baea383392319935b92e14b4",
+        "intercept": "374cea5ceaee730ed9c791c8e420a8ed87a195ead11dba67e579ca960e0c4723"
+      }
+    }
+  },
+  "runtime_accepted": false,
+  "complete_olangc_artifact": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false,
+  "provider_closure": false,
+  "unwind_qualified": false,
+  "cross_module_control_admitted": false,
+  "rust_ovalue_boundary_qualified": false,
+  "provider_qualified": false,
+  "library_exposure_admitted": false,
+  "require_rewind": true,
+  "rewind_sha256": {
+    "riscv64-lp64d": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52",
+    "x86_64-sysv": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52",
+    "aarch64-aapcs64": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+  },
+  "interfaces": {
+    "schema": "ostadix.lua-rewind-interfaces/v1",
+    "scope": "Recheck the oldest handler walk and nested Lua reports using the public CLI and the MCP client with hosted providers.",
+    "system": "Linux",
+    "host": "x86_64",
+    "release": "7.0.14-38-ostadix-native",
+    "guide_arguments": {
+      "command": "lua-handlers",
+      "args": [
+        "--require-rewind",
+        "--report",
+        "RUN/report.json",
+        "--output",
+        "REWIND_GUEST"
+      ],
+      "background": true
+    },
+    "report": {
+      "bytes": 2577276,
+      "sha256": "c5b5c343e606b5bd3b2137658efb0a82df860cc970d3ba3db0ed82b3231d785b"
+    },
+    "executables": {
+      "o-cli": {
+        "bytes": 79752528,
+        "sha256": "7e00c6a3b3b64df6bca501f470889806a5045c93e38ba75478bce990e47f4385"
+      },
+      "ostadix-mcp": {
+        "bytes": 38610152,
+        "sha256": "75cd9b3c9ec59f6d07c8fca8f618180b129f6ad1b486610d7f6589ba04923e0c"
+      }
+    },
+    "guide_sha256": "fa3d12b20a95cfb2c8f043065ede5be546773f2da5e3080f66a8b5119fb4602d",
+    "results": {
+      "cli": {
+        "report": {
+          "bytes": 429149,
+          "sha256": "92606d585bdad6a32b8af3c859d8280027a83cc89b9c437d294568e0e9ad32ba"
+        },
+        "commands": 54,
+        "help_sha256": "dca043a8203b6c040688e74f121d5658815342c18e4fd2110378287d7d71bfe1"
+      },
+      "mcp": {
+        "report": {
+          "bytes": 429149,
+          "sha256": "5da80ea2fcb595fe5d380839160724852f1a23ce75b58553f88754a6631a5605"
+        },
+        "commands": 54,
+        "help_sha256": "dca043a8203b6c040688e74f121d5658815342c18e4fd2110378287d7d71bfe1"
+      }
+    },
+    "provider_qualified": false,
+    "native_execution_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false
+  }
+}

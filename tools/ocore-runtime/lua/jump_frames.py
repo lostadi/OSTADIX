@@ -774,8 +774,58 @@ def resume_candidate(rows, lane, arch, *, required):
     return dict(resume_flow_sha256=digest(check.exact_json(wanted)))
 
 
+def rewind_candidate(rows, lane, module, original, arch, *, required):
+    """Bind the compiler's rewind claim to the checked original PHI, store and local throw."""
+    key = "nonlocal_rewind_candidates"
+    owners = [u for u in rows if key in u]
+    if not owners and not required:
+        return {}  # Historical reports may include resume evidence alone.
+    require(len(owners) == 1 and owners[0]["id"] == lane["id"], "missing or crossed handler rewind")
+    frame = lane["frame"]
+    record = handler_rewind(module, original, owners[0]["nonlocal_control_requirements"], arch)
+    fields(frame, handler_rewind=record)
+    forward, phi = record["forward"], record["phi"]
+    fields(frame["restore"], caller_function_index=forward["callee_function_index"])
+    index = forward["site"]["caller_function_index"]
+    body = module["functions"][index]
+    entry = body["blocks"][body["entry"]]
+    # handler_rewind validates both predecessor edges and returns them in
+    # canonical order, independent of their order in LLVM or the verified MIR.
+    first, back = phi["incoming"]
+    wanted = dict(schema="ocore-nonlocal-rewind-v1", function_index=index,
+                  publication_function_index=frame["save"]["caller_function_index"],
+                  terminal_function_index=forward["callee_function_index"],
+                  state_parameter=forward["arguments"][0]["id"], status_parameter=forward["arguments"][1]["id"],
+                  link_offset=record["state_handler_offset"], previous_offset=record["previous_offset"],
+                  entry_block=body["entry"], slot=record["store"]["pointer"]["id"],
+                  head=entry["instructions"][1]["result"]["id"], first_block=first["block"],
+                  first_previous=first["value"]["id"], loop_block=phi["block"], current=phi["result_id"],
+                  next=back["value"]["id"], store_block=record["store"]["block"],
+                  forward_block=forward["site"]["block"], live_handler_proved=False,
+                  provider_qualified=False, control_closure_complete=False)
+    fields(owners[0], nonlocal_rewind_candidates=[wanted])
+    return dict(rewind_sha256=digest(check.exact_json(wanted)))
+
+
+def check_rewind_versions(result):
+    """A rewind record must accompany a checked resume on every target or none."""
+    required = result.get("require_rewind", False)
+    receipts = [lane["frame_evidence"] for lane in result["lanes"].values()]
+    present = {"rewind_sha256" in receipt for receipt in receipts}
+    require(type(required) is bool and len(present) == 1, "invalid or mixed handler rewind evidence")
+    require(not required or (result.get("require_resume_flow") is True and present == {True}),
+            "missing required handler rewind or resume flow")
+    if present == {True}:
+        for receipt in receipts:
+            for key in ("rewind_sha256", "resume_flow_sha256"):
+                value = receipt.get(key)
+                require(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value),
+                        "handler rewind requires rewind and resume flow digests")
+
+
 def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *,
-                         required, require_buffer=False, require_layout=False, require_resume=False):
+                         required, require_buffer=False, require_layout=False, require_resume=False,
+                         require_rewind=False):
     """Join the recorded olangc result with the independent ocorec remap.
 
     The verified Lua profile has just one affected object (ldo.c). Reproduce
@@ -790,11 +840,13 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     unit, = [u for u in rows if u["id"] == lane["id"]]
     fields(unit, verified=True, lowered=False, object=lane["object"])
     schema = frame_schema(witness["nonlocal_control"])
+    require_resume = require_resume or require_rewind
     require_layout = require_layout or require_resume
     require_buffer = require_buffer or require_layout
     if "nonlocal_frame_evidence_schema" not in coverage:
         require(schema == EVIDENCE_V1 and not required and not owners and not require_buffer
-                and not any("nonlocal_buffer_candidates" in u or "nonlocal_resume_candidates" in u for u in rows)
+                and not any("nonlocal_buffer_candidates" in u or "nonlocal_resume_candidates" in u
+                            or "nonlocal_rewind_candidates" in u for u in rows)
                 and "independent_object_reproduction" not in unit,
                 "missing nonlocal frame evidence schema")
         return dict(status="LEGACY_DIAGNOSTIC_ONLY", schema=None, **GATES)
@@ -827,13 +879,16 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     arch = linux.ROUTES[target["id"]][1]
     candidate = buffer_candidate(rows, lane, module, arch, required=require_buffer)
     body, = [f for f in module["functions"] if f["name"] == SAVE]
-    layout = buffer_layout(body, module["types"], arch,
-                           read_json(lane["source_inventory"])["functions"][SAVE], required=require_layout)
+    original = read_json(lane["source_inventory"])
+    layout = buffer_layout(body, module["types"], arch, original["functions"][SAVE], required=require_layout)
     require(not layout or candidate, "missing candidate for typed buffer layout")
     candidate.update(layout)
     resume = resume_candidate(rows, lane, arch, required=require_resume)
     require(not resume or layout, "resume flow requires typed buffer layout")
     candidate.update(resume)
+    rewind = rewind_candidate(rows, lane, module, original, arch, required=require_rewind)
+    require(not rewind or resume, "handler rewind requires resume flow")
+    candidate.update(rewind)
 
     receipt = unit["independent_object_reproduction"]
     folder = Path(receipt["evidence_directory"])
@@ -952,7 +1007,8 @@ def run_lane(result, out, report, config, target):
                                                    required=result["require_frame_receipt"],
                                                    require_buffer=result["require_buffer_candidates"],
                                                    require_layout=result["require_buffer_layout"],
-                                                   require_resume=result.get("require_resume_flow", False))
+                                                   require_resume=result.get("require_resume_flow", False),
+                                                   require_rewind=result.get("require_rewind", False))
     witness["nonlocal_control"]["functions"][0]["call_sites"][0]["result_capture_after_resume"] = False
     (directory / "bad.json").write_text(json.dumps(witness))
     lane["bad.json"] = pin(directory / "bad.json")
@@ -994,6 +1050,8 @@ def compare(result, out):
             for key in ("stdout", "stderr"):
                 check.checked(lane["decoder"][key])
     linux.linux.verify_sysroot(config)
+    if not result["failures"]:
+        check_rewind_versions(result)
 
 
 def main():
@@ -1013,7 +1071,11 @@ def main():
                         help="require the matching LLVM and MIR nested buffer layout on every target")
     parser.add_argument("--require-resume-flow", action="store_true",
                         help="require both return paths, the cleanup and all live join inputs on every target")
+    parser.add_argument("--require-rewind", action="store_true",
+                        help="require resume flow and verified previous-handler traversal on every target")
     args = parser.parse_args()
+    if args.require_rewind:
+        args.require_resume_flow = True
     if args.require_resume_flow:
         args.require_buffer_layout = True
     if args.run is not None:
@@ -1035,7 +1097,7 @@ def main():
     result = dict(require_frame_receipt=args.require_frame_receipt or origins_required,
                   require_frame_origins=origins_required, require_buffer_candidates=candidates_required,
                   require_buffer_layout=args.require_buffer_layout, require_resume_flow=args.require_resume_flow,
-                  schema=SCHEMA, status="FAILED",
+                  require_rewind=args.require_rewind, schema=SCHEMA, status="FAILED",
                   report=report, commands=[], lanes={}, failures=[],
                   runtime_accepted=False, native_execution_qualified=False, all_isa_identity_qualified=False,
                   provider_closure=False, unwind_qualified=False, cross_module_control_admitted=False,

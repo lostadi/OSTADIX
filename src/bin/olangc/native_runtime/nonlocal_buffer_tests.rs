@@ -68,12 +68,16 @@ fn fixture(target: Target) -> Value {
             "refinements":[]}})
 }
 
-fn checked(raw: &Value, target: Target) -> Vec<Value> {
+fn all_candidates(raw: &Value, target: Target) -> Candidates {
     let m = NativeModule::from_json(&serde_json::to_vec(raw).unwrap()).unwrap();
     let (asm, _, report) = native_codegen::emit_with_map_and_nonlocal_report(&m, target).unwrap();
     let frames =
         native_nonlocal::verify_report_json(&report.to_json().unwrap(), &m, target, &asm).unwrap();
-    candidates(&m, target, &frames).0
+    candidates(&m, target, &frames)
+}
+
+fn checked(raw: &Value, target: Target) -> Vec<Value> {
+    all_candidates(raw, target).buffers
 }
 
 #[test]
@@ -325,11 +329,7 @@ fn landing_fixture(target: Target) -> Value {
 }
 
 fn landings(raw: &Value, target: Target) -> Vec<Value> {
-    let m = NativeModule::from_json(&serde_json::to_vec(raw).unwrap()).unwrap();
-    let (asm, _, report) = native_codegen::emit_with_map_and_nonlocal_report(&m, target).unwrap();
-    let frames =
-        native_nonlocal::verify_report_json(&report.to_json().unwrap(), &m, target, &asm).unwrap();
-    candidates(&m, target, &frames).1
+    all_candidates(raw, target).resumes
 }
 
 #[test]
@@ -413,6 +413,157 @@ fn resume_rejects_reverified_but_different_state_or_control() {
             let mut altered = m.clone();
             *altered["functions"][2]["blocks"].pointer_mut(path).unwrap() = replacement;
             assert!(landings(&altered, target).is_empty(), "{target:?} {path}");
+        }
+    }
+}
+
+// Reverse the parameter order, use a distinct slot and number the loop
+// independently of the function's physical block order.
+fn rewind_fixture(target: Target) -> Value {
+    let mut m = landing_fixture(target);
+    let terminal = &mut m["functions"][3];
+    terminal["visibility"] = json!("hidden");
+    terminal["control_effects"] = json!({"noreturn":true});
+    terminal["blocks"][1]["terminator"] = json!({"op":"unreachable"});
+    let extension = if target == Target::Aarch64UnknownNone {
+        json!([])
+    } else {
+        json!(["zeroext"])
+    };
+    terminal["signature"]["param_attributes"] = json!([extension, []]);
+    let mut f = terminal.clone();
+    let value = |id: u32| json!({"kind":"value","id":id});
+    let ins = |id, ty, op: Value| json!({"result":{"id":id,"ty":ty},"operation":op});
+    let load = |id, p| {
+        ins(
+            id,
+            0,
+            json!({"op":"load","pointer":value(p),"alignment":8,"volatile":false}),
+        )
+    };
+    let check = |id, p| {
+        ins(
+            id,
+            3,
+            json!({"op":"i_cmp","predicate":"ne","lhs":value(p),"rhs":{"kind":"null","ty":0}}),
+        )
+    };
+    let branch = |id, yes: u32, no: u32| json!({"op":"branch","condition":value(id),"on_true":yes,"on_false":no});
+    f["name"] = json!("seek_last");
+    f["entry"] = json!(11);
+    f["blocks"] = json!([
+        {"id":11,"instructions":[terminal["blocks"][0]["instructions"][0],load(6,4),check(7,6)],
+            "terminator":branch(7,22,99)},
+        {"id":22,"instructions":[load(8,6),check(9,8)],"terminator":branch(9,33,99)},
+        {"id":33,"instructions":[ins(10,0,json!({"op":"phi","incoming":[
+            {"block":22,"value":value(8)},{"block":33,"value":value(11)}]})),load(11,10),check(12,11)],
+            "terminator":branch(12,33,44)},
+        {"id":44,"instructions":[{"result":null,"operation":{"op":"store","pointer":value(4),
+            "value":value(10),"alignment":8,"volatile":false}}],"terminator":{"op":"jump","target":99}},
+        {"id":99,"instructions":[{"result":null,"operation":{"op":"call",
+            "callee":{"kind":"symbol","name":terminal["name"],"ty":0},"signature":terminal["signature"],
+            "args":[value(0),value(1)],"control_effects":{"noreturn":true}}}],"terminator":{"op":"unreachable"}}
+    ]);
+    m["functions"].as_array_mut().unwrap().push(f);
+    m["provenance"]["source_function_count"] = json!(5);
+    m
+}
+
+#[test]
+fn rewind_binds_both_null_bypasses_and_the_final_current_record() {
+    for &target in Target::ALL {
+        let mut m = rewind_fixture(target);
+        let rows = all_candidates(&m, target).rewinds;
+        assert_eq!(
+            rows,
+            [json!({
+                "schema":"ocore-nonlocal-rewind-v1","function_index":4,
+                "publication_function_index":2,"terminal_function_index":3,
+                "state_parameter":1,"status_parameter":0,"link_offset":24,"previous_offset":0,
+                "entry_block":11,"slot":4,"head":6,"first_block":22,"first_previous":8,
+                "loop_block":33,"current":10,"next":11,"store_block":44,"forward_block":99,
+                "live_handler_proved":false,"provider_qualified":false,"control_closure_complete":false
+            })]
+        );
+        let blocks = &mut m["functions"][4]["blocks"];
+        blocks[2]["instructions"][0]["operation"]["incoming"]
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+        for b in blocks.as_array_mut().unwrap().iter_mut().take(3) {
+            b["instructions"]
+                .as_array_mut()
+                .unwrap()
+                .last_mut()
+                .unwrap()["operation"]["predicate"] = json!("eq");
+            let term = &mut b["terminator"];
+            let old = term["on_true"].take();
+            term["on_true"] = term["on_false"].take();
+            term["on_false"] = old;
+        }
+        blocks.as_array_mut().unwrap().swap(1, 3);
+        assert_eq!(all_candidates(&m, target).rewinds, rows);
+    }
+}
+
+#[test]
+fn rewind_rejects_changed_links_arguments_or_ownership() {
+    for &target in Target::ALL {
+        let m = rewind_fixture(target);
+        for (path, replacement) in [
+            (
+                "/4/blocks/0/instructions/0/operation/offset/bits",
+                json!("32"),
+            ),
+            (
+                "/4/blocks/0/instructions/2/operation/predicate",
+                json!("eq"),
+            ),
+            ("/4/blocks/1/instructions/0/operation/pointer/id", json!(4)),
+            (
+                "/4/blocks/1/instructions/1/operation/predicate",
+                json!("eq"),
+            ),
+            (
+                "/4/blocks/2/instructions/0/operation/incoming/0/value/id",
+                json!(6),
+            ),
+            (
+                "/4/blocks/2/instructions/0/operation/incoming/1/value/id",
+                json!(8),
+            ),
+            ("/4/blocks/2/instructions/1/operation/pointer/id", json!(6)),
+            ("/4/blocks/2/instructions/1/operation/volatile", json!(true)),
+            (
+                "/4/blocks/2/instructions/2/operation/predicate",
+                json!("eq"),
+            ),
+            ("/4/blocks/3/instructions/0/operation/pointer/id", json!(10)),
+            ("/4/blocks/3/instructions/0/operation/value/id", json!(11)),
+            ("/4/blocks/3/instructions/0/operation/value/id", json!(8)),
+            (
+                "/4/blocks/4/instructions/0/operation/args/0",
+                json!({"kind":"int","ty":4,"bits":"7"}),
+            ),
+            ("/4/blocks/4/instructions/0/operation/args/1/id", json!(4)),
+            (
+                "/4/blocks/4/instructions/0/operation/callee/name",
+                json!("seek_last"),
+            ),
+            ("/4/control_effects/noreturn", json!(false)),
+            ("/3/visibility", json!("default")),
+            (
+                "/3/blocks/2/instructions/0/operation/offset/bits",
+                json!("72"),
+            ),
+            ("/2/blocks/1/instructions/1/operation/value/id", json!(5)),
+        ] {
+            let mut changed = m.clone();
+            *changed["functions"].pointer_mut(path).unwrap() = replacement;
+            assert!(
+                all_candidates(&changed, target).rewinds.is_empty(),
+                "{target:?} {path}"
+            );
         }
     }
 }

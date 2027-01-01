@@ -77,7 +77,7 @@ class Handlers(unittest.TestCase):
         path = self.root / "missing lanes"
         with redirect_stdout(io.StringIO()):
             code = h.main(["--report", report["path"], "--output", str(path), "--main-thread",
-                           "--require-resume-flow"])
+                           "--require-rewind"])
         self.assertEqual(code, 1)
         result = json.loads((path / "handlers.json").read_bytes())
         self.assertEqual(result["schema"], "ostadix.lua-main-thread-handlers/v1")
@@ -85,6 +85,8 @@ class Handlers(unittest.TestCase):
         self.assertEqual((result["status"], result["cases_per_image"], result["row_bytes"]), ("FAILED", 96, 88))
         self.assertTrue(result["failures"])
         self.assertTrue(result["require_resume_flow"])
+        self.assertTrue(result["require_rewind"])
+        self.assertIs(result["rewind_checked"], False)
         for key in ("runtime_accepted", "provider_closure", "resume_flow_checked", "native_execution_qualified",
                     "complete_olangc_artifact", "cross_module_control_admitted", "all_isa_identity_qualified"):
             self.assertIs(result[key], False)

@@ -108,6 +108,40 @@ class StaticEdges(unittest.TestCase):
                 edge.check_frame_versions(frames)
         edge.check_frame_versions(dict(frames, require_buffer_layout=False))
 
+    def test_handler_rewind_needs_uniform_resume_and_strict_predecessors(self):
+        sample = dict(schema=edge.replay.EVIDENCE_V2, buffer_candidate_sha256="0"*64,
+                      buffer_layout=dict(bytes=200), resume_flow_sha256="1"*64)
+        frames = dict(require_frame_origins=True, require_buffer_candidates=True, require_buffer_layout=True,
+                      require_resume_flow=True, lanes={k: dict(frame_evidence=sample.copy()) for k in edge.ISA})
+        edge.check_frame_versions(frames)  # Captured before rewind records.
+        with self.assertRaisesRegex(ValueError, "missing required handler rewind"):
+            edge.check_frame_versions(dict(frames, require_rewind=True))
+        for lane in frames["lanes"].values():
+            lane["frame_evidence"]["rewind_sha256"] = "2"*64
+        edge.check_frame_versions(frames)
+        edge.check_frame_versions(dict(frames, require_rewind=True))
+        for value in (None, 1, "true"):
+            with self.assertRaises(ValueError):
+                edge.check_frame_versions(dict(frames, require_rewind=value))
+        for key in ("require_resume_flow", "require_buffer_layout", "require_buffer_candidates", "require_frame_origins"):
+            with self.assertRaises(ValueError):
+                edge.check_frame_versions(dict(frames, require_rewind=True, **{key: False}))
+        first = next(iter(frames["lanes"].values()))["frame_evidence"]
+        for key in ("rewind_sha256", "resume_flow_sha256"):
+            previous = first[key]
+            for bad in ("", "x"*64, 1, None):
+                first[key] = bad
+                with self.assertRaises(ValueError):
+                    edge.check_frame_versions(frames)
+            del first[key]
+            with self.assertRaises(ValueError):
+                edge.check_frame_versions(frames)
+            first[key] = previous
+        for lane in frames["lanes"].values():
+            del lane["frame_evidence"]["resume_flow_sha256"]
+        with self.assertRaisesRegex(ValueError, "requires rewind and resume flow"):
+            edge.check_frame_versions(dict(frames, require_resume_flow=False))
+
     def test_file_backed_executable_range(self):
         image = bytearray(256)
         image[:7] = b"\x7fELF\x02\x01\x01"

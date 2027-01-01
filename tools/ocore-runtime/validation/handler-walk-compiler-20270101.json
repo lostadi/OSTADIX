@@ -1,0 +1,254 @@
+{
+  "schema": "ostadix.rewind-candidate-study/v1",
+  "date": "2027-01-01",
+  "scope": "Diagnostic inspection of original Lua ldo.c verified MIR on three target profiles. The standalone Rust harness used the proposed compiler module directly with the canonical native emitter and frame verifier. No guest or target execution.",
+  "host": {
+    "os": "Linux",
+    "kernel": "7.0.14-38-ostadix-native",
+    "isa": "x86_64",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "compiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+  },
+  "source_files": {
+    "src/bin/olangc/native_runtime.rs": "38d749815b0c513faec2fb6a0ae415f2429472d64cc9017eb81778818019ac24",
+    "src/bin/olangc/native_runtime/nonlocal_buffer.rs": "5cbfe56ed66f58f15a2761eae6816283a2a6d6fe62f70865fe2e40702e28ee14",
+    "src/bin/olangc/native_runtime/nonlocal_buffer_tests.rs": "b23846e429adde7b0f2212d53751cfc3c2f850165454fc3282c83d73f624753c",
+    "src/bin/olangc/native_runtime/nonlocal_frame.rs": "8d262d2a3df9fe2ab2ba9244feebbd21ff4ff18f4cd299e4d9e92b46080f2cc0",
+    "src/bin/olangc/native_runtime/nonlocal_rewind.rs": "a4a3e179dc2aac66a8cf50815b0c6636f7348eeb61b581ab363a093fae0533bd"
+  },
+  "report_sha256": "e443a3f35806bbbc8924aa7d2a8b35a7d2f2458c3066794d5f4e92ccd00c83a6",
+  "object_frame_harness_sha256": "0d6b78e3d5ada3c5bb9bb38ffdf513d17e9e7fadfa10c47603aef8c707b50eea",
+  "observations": {
+    "riscv64-lp64d": {
+      "raw_module_sha256": "92e74fd26df1df62303e185d8e52bc99b5961b59899cca99a1c5df6b896b2506",
+      "target": "riscv64-unknown-linux-gnu",
+      "abi": "lp64d",
+      "rewind": {
+        "schema": "ocore-nonlocal-rewind-v1",
+        "function_index": 7,
+        "publication_function_index": 8,
+        "terminal_function_index": 3,
+        "state_parameter": 0,
+        "status_parameter": 1,
+        "link_offset": 88,
+        "previous_offset": 0,
+        "entry_block": 0,
+        "slot": 2,
+        "head": 3,
+        "first_block": 1,
+        "first_previous": 5,
+        "loop_block": 2,
+        "current": 7,
+        "next": 8,
+        "store_block": 3,
+        "forward_block": 4,
+        "live_handler_proved": false,
+        "provider_qualified": false,
+        "control_closure_complete": false
+      },
+      "held_controls": {
+        "inverted_and_reordered": {
+          "sha256": "10a01895d968f2f4d0cd3b8ca9996c20353d70fc0aaa7a7deacb18cd3940b521",
+          "count": 1
+        },
+        "different_slot": {
+          "sha256": "b5074d8790015bfeabadd0a0337838a94ce5c8f58d3b4ded0dd7586fefa3f983",
+          "count": 0
+        },
+        "wrong_guard": {
+          "sha256": "e599f77585052499521719411cc2081302e8633913acf803f5eb13ded0f389d3",
+          "count": 0
+        },
+        "skip_first_link": {
+          "sha256": "06cdd21db21609adedb1944f142d6b97194a8564f6c715e6e8d0efa29392bbd1",
+          "count": 0
+        },
+        "broken_backedge": {
+          "sha256": "9336e4b1f2e1966a4d54cc3a8df5531e169f6e650d7eefa40b666faef3cd6f0d",
+          "count": 0
+        },
+        "load_from_head": {
+          "sha256": "01cd835457ae51de883a1f4ca86885eb1677c2abd98cd7c4e93e11c5db6ab35c",
+          "count": 0
+        },
+        "store_terminal_null": {
+          "sha256": "945d891de09fd0376d1ca4fc288c907120982942644720e3f0488ce5b6e975e4",
+          "count": 0
+        },
+        "store_to_link": {
+          "sha256": "36c79942ed043e29ac24c1ebbab352d1b6efa029a6ab1019fff3e1bde313b0f4",
+          "count": 0
+        },
+        "wrong_state": {
+          "sha256": "0859e30794f3a02aa30abb34ea1fbc43e889fd03afcf8c743a3dd831ba58d66a",
+          "count": 0
+        },
+        "constant_status": {
+          "sha256": "6b072843bc193f101ccd40ec31e519168d3cede2f9dd09c24949e4c07e4479e2",
+          "count": 0
+        },
+        "recursive_target": {
+          "sha256": "13031c8a6d5dba8c7374213b28a90e4393b14c3cc2d9cc96691bf6420e72e3e1",
+          "count": 0
+        }
+      }
+    },
+    "x86_64-sysv": {
+      "raw_module_sha256": "803383e24b4d137208771dabc494c89ddf6b46018a14ee2ed8265968bbfbe4fc",
+      "target": "x86_64-unknown-linux-gnu",
+      "abi": null,
+      "rewind": {
+        "schema": "ocore-nonlocal-rewind-v1",
+        "function_index": 7,
+        "publication_function_index": 8,
+        "terminal_function_index": 3,
+        "state_parameter": 0,
+        "status_parameter": 1,
+        "link_offset": 88,
+        "previous_offset": 0,
+        "entry_block": 0,
+        "slot": 2,
+        "head": 3,
+        "first_block": 1,
+        "first_previous": 5,
+        "loop_block": 2,
+        "current": 7,
+        "next": 8,
+        "store_block": 3,
+        "forward_block": 4,
+        "live_handler_proved": false,
+        "provider_qualified": false,
+        "control_closure_complete": false
+      },
+      "held_controls": {
+        "inverted_and_reordered": {
+          "sha256": "de406b7cc00c2e9cb4cbc04a7bf858ae6e590eb3736541762a627acfa753a7de",
+          "count": 1
+        },
+        "different_slot": {
+          "sha256": "0e339ae255b734cfc22c895d027d30000e13b826c506342dfd12aa71f9594067",
+          "count": 0
+        },
+        "wrong_guard": {
+          "sha256": "9528cd00a192c0de87ba892e0e6a7941f76e1497b5f0cf1f425121216c393697",
+          "count": 0
+        },
+        "skip_first_link": {
+          "sha256": "5abaae09c88dcfae3beb0519039fdd34679cf1001478b9c89dde0e0db327376b",
+          "count": 0
+        },
+        "broken_backedge": {
+          "sha256": "3b416a27918554e38ce035496943ba17a172b4d0f36f66e669aaffcc956a0d57",
+          "count": 0
+        },
+        "load_from_head": {
+          "sha256": "1b761be96ef7145b06436e0206d73c515d328de47937dab97fca183a25a8916e",
+          "count": 0
+        },
+        "store_terminal_null": {
+          "sha256": "b585511b40fa75fdc42b3efce4f180a25514b4ef036f041ab4a399b6d1ddf13d",
+          "count": 0
+        },
+        "store_to_link": {
+          "sha256": "81b9e5142dd4d882567d187afe462c645cdd320d583daafa614a2331355c7fc4",
+          "count": 0
+        },
+        "wrong_state": {
+          "sha256": "1151c898245c27e0a48a0e9d2478f05add0b71c247551ca29350a5a3260a3487",
+          "count": 0
+        },
+        "constant_status": {
+          "sha256": "08855f023737f5d13354aa246763aa3e09e828f524c3163c8adab9610f8c0f8f",
+          "count": 0
+        },
+        "recursive_target": {
+          "sha256": "d5cbddb9761fe3d5e69ca1943e3bca3b9f45056dedf8f821aa2a61d5c8ba16d8",
+          "count": 0
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "raw_module_sha256": "713549016e34bb2425473594bad202c8cb7356a2eeaca3011e85819e7850e522",
+      "target": "aarch64-unknown-linux-gnu",
+      "abi": null,
+      "rewind": {
+        "schema": "ocore-nonlocal-rewind-v1",
+        "function_index": 7,
+        "publication_function_index": 8,
+        "terminal_function_index": 3,
+        "state_parameter": 0,
+        "status_parameter": 1,
+        "link_offset": 88,
+        "previous_offset": 0,
+        "entry_block": 0,
+        "slot": 2,
+        "head": 3,
+        "first_block": 1,
+        "first_previous": 5,
+        "loop_block": 2,
+        "current": 7,
+        "next": 8,
+        "store_block": 3,
+        "forward_block": 4,
+        "live_handler_proved": false,
+        "provider_qualified": false,
+        "control_closure_complete": false
+      },
+      "held_controls": {
+        "inverted_and_reordered": {
+          "sha256": "1ca7c5a12f4179ae35c9b77af1320c9cb6a20f8932c1464b807408a4d83b2af4",
+          "count": 1
+        },
+        "different_slot": {
+          "sha256": "658da134a53928640508c4af00aa5a7622b4cc75debffe0b23449c14c522cf92",
+          "count": 0
+        },
+        "wrong_guard": {
+          "sha256": "4bfe7cb9b99ed15fe4d31a52915abcbb3ec7dab2953914023ca94cfa611e2b28",
+          "count": 0
+        },
+        "skip_first_link": {
+          "sha256": "84c8d64e798514cffd6e92b1f046e1e5d8db9684d9f964b9e9706ab7bdf7eefb",
+          "count": 0
+        },
+        "broken_backedge": {
+          "sha256": "be9ab059e7705a3148700081580f8ad69c0b0e81a5ed65cff7c8c108ff8bb4ef",
+          "count": 0
+        },
+        "load_from_head": {
+          "sha256": "ff39d84d9e51c1fd22fe871439741a059be383e35cc0ed2ab126f7bf11195d03",
+          "count": 0
+        },
+        "store_terminal_null": {
+          "sha256": "d347c85d33ce38655946f1ca3281aad53d966658418e83314fd9ebd7d6ffe788",
+          "count": 0
+        },
+        "store_to_link": {
+          "sha256": "98deab8c8197f22e24eb0e779e3f44965fbb732c29c224c76033ce85235a7edf",
+          "count": 0
+        },
+        "wrong_state": {
+          "sha256": "1d9b69fb35cb6715453ef4eb940071f1e52d15594cb8c42deb76bddac347a6f7",
+          "count": 0
+        },
+        "constant_status": {
+          "sha256": "2472e78526246e83249f924530972a4557355ec4cabffdc3c5343d94be4043f5",
+          "count": 0
+        },
+        "recursive_target": {
+          "sha256": "29e33bea052a9f091b3eaa5df597a5191c27dece575318149b4af8ac778edfc8",
+          "count": 0
+        }
+      }
+    }
+  },
+  "checks": {
+    "native_unit_tests": 9,
+    "compiler_and_aot_source_tests": 16,
+    "summary": "The same candidate survived inverted comparisons with reversed successors and reordered phi incoming rows. Ten additional reverified variants per lane lost only the rewind candidate. The existing buffer and resume observations were unchanged."
+  },
+  "limitations": "The walk assumes a finite chain of live records and does not establish lifetime, effects across callbacks, restoration by an external provider or runtime acceptance.",
+  "live_handler_proved": false,
+  "provider_qualified": false,
+  "runtime_accepted": false
+}

@@ -11,6 +11,7 @@
 //! Missing facts, extra instructions in either sequence and unsupported
 //! forms produce no candidate. No result feeds symbol or artifact admission.
 
+use super::Candidates;
 use o_lang::ocore::{
     native_abi::{self, AbiPlan},
     native_ir::{
@@ -25,6 +26,8 @@ use std::collections::BTreeMap;
 
 #[path = "nonlocal_resume.rs"]
 mod resume;
+#[path = "nonlocal_rewind.rs"]
+mod rewind;
 
 struct Context<'a> {
     module: &'a NativeModule,
@@ -432,12 +435,12 @@ pub(super) fn candidates(
     module: &NativeModule,
     target: Target,
     report: &NativeNonlocalReport,
-) -> (Vec<Value>, Vec<Value>) {
+) -> Candidates {
     if report.functions.is_empty() {
-        return (Vec::new(), Vec::new());
+        return Default::default();
     }
     let Ok(layouts) = o_lang::ocore::native_verify::type_layouts(module) else {
-        return (Vec::new(), Vec::new());
+        return Default::default();
     };
     let cx = Context {
         module,
@@ -455,20 +458,25 @@ pub(super) fn candidates(
     for frame in &report.functions {
         for site in &frame.call_sites {
             if let Some(p) = publication(&cx, frame.function_index, site) {
-                if let Some(flow) = resume::inspect(&cx, frame, site, &p) {
+                let owner = resume::inspect(&cx, frame, site, &p).map(|flow| {
                     resumes.push(flow);
-                }
-                stores.entry((p.slot, p.offset)).or_default().push(p);
+                    frame.function_index
+                });
+                stores
+                    .entry((p.slot, p.offset))
+                    .or_default()
+                    .push((p, owner));
             }
         }
     }
     let mut out = Vec::new();
+    let mut pairs = BTreeMap::<_, Vec<_>>::new();
     if !stores.is_empty() {
         for (index, f) in module.functions.iter().enumerate() {
             let Some(t) = terminal(&cx, index, f) else {
                 continue;
             };
-            for p in stores.get(&(t.slot, t.offset)).into_iter().flatten() {
+            for (p, owner) in stores.get(&(t.slot, t.offset)).into_iter().flatten() {
                 if t.status < p.size
                     && p.typed_status.is_none_or(|status| t.status == status)
                     && p.call.source == t.call.source
@@ -480,6 +488,9 @@ pub(super) fn candidates(
                     && t.call.plan.args.len() == 2
                     && p.call.plan.args[0] == t.call.plan.args[0]
                 {
+                    if let Some(owner) = owner {
+                        pairs.entry((index, t.slot)).or_default().push(*owner);
+                    }
                     out.push(json!({
                         "state_field_offset":p.slot, "publication":p.site, "terminal":t.site,
                         "buffer_transport":p.call.plan.args[0], "live_handler_proved":false,
@@ -489,7 +500,19 @@ pub(super) fn candidates(
             }
         }
     }
-    (out, resumes)
+    let mut rewinds = Vec::new();
+    if !pairs.is_empty() {
+        for (index, f) in module.functions.iter().enumerate() {
+            if let Some(rows) = rewind::inspect(&cx, index, f, &pairs) {
+                rewinds.extend(rows);
+            }
+        }
+    }
+    Candidates {
+        buffers: out,
+        resumes,
+        rewinds,
+    }
 }
 
 #[cfg(test)]

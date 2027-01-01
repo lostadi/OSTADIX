@@ -17,15 +17,17 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
     buffer = "buffer_candidate_sha256" in expected
     typed = "buffer_layout" in expected
     resume = "resume_flow_sha256" in expected
+    rewind = "rewind_sha256" in expected
     jump.fields({"result": check(*args, required=current, require_buffer=buffer,
-                                require_layout=typed, require_resume=resume)}, result=expected)
+                                require_layout=typed, require_resume=resume, require_rewind=rewind)}, result=expected)
     count = 0
 
-    def refused(why, *, strict=False, require_buffer=buffer, require_layout=False, require_resume=False):
+    def refused(why, *, strict=False, require_buffer=buffer, require_layout=False, require_resume=False,
+                require_rewind=False):
         nonlocal count
         try:
             check(*args, required=strict, require_buffer=require_buffer, require_layout=require_layout,
-                  require_resume=require_resume)
+                  require_resume=require_resume, require_rewind=require_rewind)
         except jump.check.Unmet as exc:
             jump.require(why in str(exc), f"wrong frame receipt refusal: {exc}")
             count += 1
@@ -139,6 +141,30 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
         reject(flow, "provider_qualified", True, "unexpected nonlocal_resume_candidates")
     elif typed:
         refused("missing or crossed resume flow", require_resume=True)
+
+    key = "nonlocal_rewind_candidates"
+    if rewind:
+        record, = unit[key]
+        entries = unit.pop(key)
+        refused("missing or crossed handler rewind", require_rewind=True)
+        other[key] = entries
+        refused("missing or crossed handler rewind")
+        unit[key] = other.pop(key)
+        reject(other, key, entries, "missing or crossed handler rewind")
+        for invalid in (None, [], entries * 2, [dict(record, restore_pairing="innermost")]):
+            reject(unit, key, invalid, "unexpected nonlocal_rewind_candidates")
+        for field, actual in list(record.items()):
+            reject(record, field, missing, "unexpected nonlocal_rewind_candidates")
+            bad = not actual if type(actual) is bool else actual + 1 if type(actual) is int else "v0"
+            reject(record, field, bad, "unexpected nonlocal_rewind_candidates")
+        reject(record, "entry_block", False, "unexpected nonlocal_rewind_candidates")
+        reject(record, "current", record["next"], "unexpected nonlocal_rewind_candidates")
+        reject(record, "terminal_function_index", record["publication_function_index"],
+               "unexpected nonlocal_rewind_candidates")
+        reject(unit, "nonlocal_resume_candidates", missing, "handler rewind requires resume flow")
+        reject(lane["frame"]["handler_rewind"], "restore_pairing", "innermost", "unexpected handler_rewind")
+    elif resume:
+        refused("missing or crossed handler rewind", require_rewind=True)
 
     folder = Path(receipt["evidence_directory"])
     reject(receipt, "evidence_directory", str(folder.parent.parent / folder.name), "crossed object reproduction")
@@ -555,6 +581,7 @@ def main():
     jump.require(type(resume) is bool and len(flows) == 1, "invalid or mixed resume flow evidence")
     jump.require(flows == {False} or layouts == {True}, "resume flow lacks typed layout")
     jump.require(not resume or (layout_required and flows == {True}), "missing required resume flow")
+    jump.check_rewind_versions(result)
     if layout_required:
         jump.require(required and layouts == {True}, "missing required buffer layout or candidates")
     if required:

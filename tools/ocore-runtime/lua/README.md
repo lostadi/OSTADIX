@@ -437,6 +437,33 @@ handler before `_setjmp`, the callback and both paths to the restore.
 It also checks what happens without a local handler, including the main
 thread, panic callback and abort paths.
 
+For the current compiler, add `--require-rewind` to the frame or handler
+command. This includes the resume checks. It also compares the compiler's
+`nonlocal_rewind_candidates` with the original LLVM inventory and the
+verified MIR on every target. The two null checks can bypass the loop.
+On the loop path, the PHI must take the previous handler on entry and
+the next handler on the back edge. When there is no next handler, the
+current handler becomes the active one. Both paths must forward the same
+state and status to the same local throw function.
+
+```sh
+o lua-frames "$REPORT" --require-rewind --output "$RUN/rewind"
+o tool lua-handlers --require-rewind --report "$REPORT" --output "$RUN/rewind-guest"
+```
+
+For MCP, choose a new directory and keep the returned job ID.
+
+```json
+{"command":"lua-handlers","args":["--require-rewind","--report","RUN/acceptance/report.json","--output","REWIND_GUEST"],"background":true}
+```
+
+Require exit 0, `HOSTED_MATCH` and `rewind_checked` in `handlers.json`.
+Each frame receipt records `rewind_sha256`. A partial set of target
+receipts fails. A capture with no rewind records can still be read at
+its original evidence level. The walk assumes a finite chain of live
+records. See the [fresh compiler inventory](../validation/handler-walk-inventory-20270101.json)
+and [hosted comparison](../validation/lua-handler-walk-20270101.json).
+
 Inspect `frame.handler_rewind` for a reason the receiving handler remains
 unresolved. In `luaD_throwbaselevel`, a thread with nested handlers walks
 the previous links and publishes the oldest handler before calling

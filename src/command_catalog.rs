@@ -74,7 +74,7 @@ static COMMANDS: &[Capability] = &[
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("lua-provider-stage", "compiler", "Use a trusted Lua runtime-check report to rebuild and independently inventory 34 original units on three Linux targets. Check the ldo.c returns_twice blocker before provider group publication.", "tools/ocore-runtime/lua/test_provider_stage.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("lua-handlers", "compiler", "Compare nested Lua error handlers, main thread fallback or RV64 GNU jump providers in the original library and with O-core objects. Executes trusted guest images with hosted libc on x86-64 Linux and under AArch64 and RV64 QEMU user.", "tools/ocore-runtime/lua/check_lua_handlers.py", "python3", "compiler", "tools/ocore-runtime/lua/check_lua_handlers.py"),
-    script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
+    script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, handler rewind, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-asm", "compiler", "Capture configured glibc jump assembly for setjmp.S and __longjmp.S on x86-64, AArch64 and RV64GC. Reassemble nine GNU objects and save jump-asm.json.", "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-syntax", "compiler", "Inspect configured glibc jump assembly including setjmp.S and __longjmp.S from a trusted jump-asm.json. Use a pinned ocorec to report unsupported syntax without running target code.", "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -949,6 +949,10 @@ To check the two returns from the save call, use a fresh capture with recorded c
   o lua-frames RUN --require-resume-flow --output RESUME_FRAMES
   o_cli {"command":"lua-frames","args":["RUN","--require-resume-flow","--output","RESUME_FRAMES"],"background":true}
 
+To check how a base-level throw walks to the oldest handler, use --require-rewind. This includes the resume checks. A matching walk assumes a finite chain of live handlers.
+  o lua-frames RUN --require-rewind --output REWIND
+  o_cli {"command":"lua-frames","args":["RUN","--require-rewind","--output","REWIND"],"background":true}
+
 Exercise nested Lua error handlers
 Use the same trusted Lua runtime-check report with the original source, build trees and toolchain in place. This runs binaries on x86-64 Linux and under AArch64 and RV64 QEMU user. It needs GNU readelf, the recorded sysroots and their hosted libc. Select one route and a fresh destination.
   o tool lua-handlers --help
@@ -957,6 +961,9 @@ Use the same trusted Lua runtime-check report with the original source, build tr
   ostadix-mcp-client --background --cli lua-handlers --report RUN/report.json --require-resume-flow --output HANDLERS
   o_cli {"command":"lua-handlers","args":["--report","RUN/report.json","--require-resume-flow","--output","HANDLERS"],"background":true}
 Wait for exit 0 and HOSTED_MATCH in HANDLERS/handlers.json (ostadix.lua-nested-handlers/v1). Keep the command logs and raw observations. The result compares nested callbacks with hosted jump providers. Original provider closure and runtime qualification remain open.
+To require the same handler walk before any hosted observations, use --require-rewind in place of --require-resume-flow. Inspect rewind_checked in handlers.json.
+  o tool lua-handlers --require-rewind --report RUN/report.json --output REWIND_GUEST
+  o_cli {"command":"lua-handlers","args":["--require-rewind","--report","RUN/report.json","--output","REWIND_GUEST"],"background":true}
 For child errors and cleanup under protected main thread calls, use a fresh output directory. A successful run compares 96 records per positive image.
   o tool lua-handlers --main-thread --report RUN/report.json --require-resume-flow --output CHILD
   o_cli {"command":"lua-handlers","args":["--main-thread","--report","RUN/report.json","--require-resume-flow","--output","CHILD"],"background":true}

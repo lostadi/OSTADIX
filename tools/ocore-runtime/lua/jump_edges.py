@@ -275,6 +275,10 @@ def check_frame_versions(frames):
     require(type(resume) is bool and len(flows) == 1, "invalid or mixed resume flow evidence")
     require(flows == {False} or layouts == {True}, "resume flow requires typed buffer layout")
     require(not resume or (typed and flows == {True}), "missing required resume flow")
+    try:
+        replay.check_rewind_versions(frames)
+    except replay.check.Unmet as error:
+        raise ValueError(str(error)) from error
 
 
 def check_catalog(catalog, coverage, targets):
@@ -373,7 +377,8 @@ def lane(out, key, directory, inv, frames, native, cross, report, targets):
                                          read(inv["toolchain"]), required=True,
                                          require_buffer=frames.get("require_buffer_candidates", False),
                                          require_layout=frames.get("require_buffer_layout", False),
-                                         require_resume=frames.get("require_resume_flow", False))
+                                         require_resume=frames.get("require_resume_flow", False),
+                                         require_rewind=frames.get("require_rewind", False))
     require(jump.check.exact_json([detail, actual]) == jump.check.exact_json([frame["frame"], evidence]),
             "wrong caller receipt")
     for role, symbol in (("save", "_setjmp"), ("restore", "_longjmp")):

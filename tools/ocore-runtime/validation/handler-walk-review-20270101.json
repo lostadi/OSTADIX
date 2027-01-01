@@ -1,0 +1,195 @@
+{
+  "schema": "ostadix.lua-rewind-independent-review/v1",
+  "date": "2027-01-01",
+  "scope": "Independent structural replay over the three original ldo.c target modules in the earlier resume-flow capture. The original coverage files predate the new rewind field and remain unchanged. Rust matched the modules and produced candidate records in a private harness. New whole-inventory results are separate.",
+  "host": {
+    "system": "Linux",
+    "arch": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "reviewed_sources": {
+    "src/bin/olangc/native_runtime.rs": "38d749815b0c513faec2fb6a0ae415f2429472d64cc9017eb81778818019ac24",
+    "src/bin/olangc/native_runtime/nonlocal_buffer.rs": "5cbfe56ed66f58f15a2761eae6816283a2a6d6fe62f70865fe2e40702e28ee14",
+    "src/bin/olangc/native_runtime/nonlocal_rewind.rs": "a4a3e179dc2aac66a8cf50815b0c6636f7348eeb61b581ab363a093fae0533bd",
+    "src/bin/olangc/native_runtime/nonlocal_frame.rs": "8d262d2a3df9fe2ab2ba9244feebbd21ff4ff18f4cd299e4d9e92b46080f2cc0",
+    "src/bin/olangc/native_runtime/nonlocal_buffer_tests.rs": "b23846e429adde7b0f2212d53751cfc3c2f850165454fc3282c83d73f624753c",
+    "tools/ocore-runtime/lua/jump_frames.py": "5e57b9f010f3bf76558aa997b49002f5b688a3bd9480b2cb4719afb472b895cd",
+    "tools/ocore-runtime/lua/jump_edges.py": "7e1ed2193e73b98b6e0300787aaef852e9d285e716de04cd0907cf96c692b718",
+    "tools/ocore-runtime/lua/test_jump_frames.py": "b87a71c72eee575f8f99a0f2dc44df0f764c9002ef5a66d943e3aaa1ff11f59d",
+    "tools/ocore-runtime/lua/test_jump_edges.py": "8f16767e00997f00c2785c983f1c2fb753cc5b8c5de4d2cd1e4f4544379be9af"
+  },
+  "historical_lua_report_sha256": "e443a3f35806bbbc8924aa7d2a8b35a7d2f2458c3066794d5f4e92ccd00c83a6",
+  "historical_nested_observer_sha256": "89e58acc8e6ea5ed5249fc0254e44b0351e8048502665dc1325a2bb090e0b699",
+  "checks": {
+    "original_c_and_frontend_actions": 3,
+    "verified_native_modules": 3,
+    "reemitted_frame_maps": 3,
+    "rewind_candidates": 3,
+    "target_equivalent_branch_and_phi_controls": 3,
+    "altered_mir_inputs_without_rewind": 60,
+    "python_reader_negative_checks": 174,
+    "synthetic_control_walks": 3204,
+    "observed_single_final_stores": 1668,
+    "null_or_singleton_no_stores": 1536,
+    "compiler_nonlocal_frame_tests": 9,
+    "generated_source_materialization_tests": 2
+  },
+  "semantics": [
+    "The original C updates errorJmp repeatedly while a previous link exists. The selected LLVM and typed MIR collapse the assignments to one final store for chains of at least two nodes. The empty and singleton chains bypass the store.",
+    "A private structural evaluator followed the actual five MIR blocks and compared the final state, pointer reads, store count, forward arguments and status with the C algorithm. It stopped at the call to luaD_throw.",
+    "Synthetic addresses were disjoint. Lengths 0 through 3 used all 256 byte values as transport controls. Lengths 4 through 9, 17, 31, 64, 255 and 1024 used Lua error codes 2 through 5. Byte-domain checks do not assign Lua error semantics outside that range.",
+    "The selected LLVM signatures use zeroext on x86-64 and RV64. AArch64 uses its original convention. The three compared bodies have the same state slot offset 88 and previous link offset zero."
+  ],
+  "independent_reader": "Original Lua LLVM PHI edges, source inventory, ABI, exact MIR operands, nonlocal dependency and typed resume-path prerequisite were checked. Strict input mode rejected absent records in historical coverage. Positive in-memory replay used the separately emitted Rust record on each unchanged target.",
+  "compiler_tests_sha256": "e1d364293c0340fa8d68b7693b648b8d7965c3a6afa66cc09148599fefdc0dbb",
+  "rust_controls_sha256": "06f634bb8251974d7adbd6951ab8803a18d085a2d690141732052ac2a1fa6472",
+  "python_checks_sha256": "28e47cd3f8684567074afa27e4c4f24e4ba1da0ba08106a11a6e279c37e0f252",
+  "candidate_sha256": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52",
+  "record": {
+    "schema": "ocore-nonlocal-rewind-v1",
+    "function_index": 7,
+    "publication_function_index": 8,
+    "terminal_function_index": 3,
+    "state_parameter": 0,
+    "status_parameter": 1,
+    "link_offset": 88,
+    "previous_offset": 0,
+    "entry_block": 0,
+    "slot": 2,
+    "head": 3,
+    "first_block": 1,
+    "first_previous": 5,
+    "loop_block": 2,
+    "current": 7,
+    "next": 8,
+    "store_block": 3,
+    "forward_block": 4,
+    "live_handler_proved": false,
+    "provider_qualified": false,
+    "control_closure_complete": false
+  },
+  "generated_runtime": "The new module participates in the olangc compiler through nonlocal_frame and nonlocal_buffer. The generated runtime still embeds its own native_nonlocal implementation. The two tests check generated source and container materialization only.",
+  "lanes": {
+    "riscv64-lp64d": {
+      "files": {
+        "source": {
+          "bytes": 40717,
+          "sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8"
+        },
+        "module": {
+          "bytes": 1241034,
+          "sha256": "92e74fd26df1df62303e185d8e52bc99b5961b59899cca99a1c5df6b896b2506"
+        },
+        "claimed_module": {
+          "bytes": 1241034,
+          "sha256": "92e74fd26df1df62303e185d8e52bc99b5961b59899cca99a1c5df6b896b2506"
+        },
+        "source_inventory": {
+          "bytes": 574855,
+          "sha256": "83ef6bc80f3dda5b1a5fde8f8d54bb4afe5c26740fe81acd64a28625689b560f"
+        },
+        "original_llvm": {
+          "bytes": 152377,
+          "sha256": "ea6833a0bdedefe1b4329c554deadb84ca21f2b913ac3246d8ed2b05d0c1a189"
+        },
+        "object": {
+          "bytes": 51712,
+          "sha256": "d3b10e49647682bb1849a04ba89c35666b9e5b9f22734eaadf3b6253ab3fd768"
+        },
+        "mapped.o": {
+          "bytes": 51712,
+          "sha256": "d3b10e49647682bb1849a04ba89c35666b9e5b9f22734eaadf3b6253ab3fd768"
+        }
+      },
+      "samples": 1068,
+      "final_stores": 556,
+      "reader_negatives": 58,
+      "rewind_record_in_capture": false,
+      "checked_rewind_sha256": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+    },
+    "x86_64-sysv": {
+      "files": {
+        "source": {
+          "bytes": 40717,
+          "sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8"
+        },
+        "module": {
+          "bytes": 1226021,
+          "sha256": "803383e24b4d137208771dabc494c89ddf6b46018a14ee2ed8265968bbfbe4fc"
+        },
+        "claimed_module": {
+          "bytes": 1226021,
+          "sha256": "803383e24b4d137208771dabc494c89ddf6b46018a14ee2ed8265968bbfbe4fc"
+        },
+        "source_inventory": {
+          "bytes": 452790,
+          "sha256": "cad65608aedc66b4c7bc98c0f020066c32bf737188fcf6bf443902b9689ad96d"
+        },
+        "original_llvm": {
+          "bytes": 136356,
+          "sha256": "c70591b44f968b755c50616ca45f63e027aa2f493f1112b9c6b5afc169cd24aa"
+        },
+        "object": {
+          "bytes": 63480,
+          "sha256": "c4d7de4143dabcc6830ef83da21c4832b4ed0dcb7794b28b3a08604e2f536eae"
+        },
+        "mapped.o": {
+          "bytes": 63480,
+          "sha256": "c4d7de4143dabcc6830ef83da21c4832b4ed0dcb7794b28b3a08604e2f536eae"
+        }
+      },
+      "samples": 1068,
+      "final_stores": 556,
+      "reader_negatives": 58,
+      "rewind_record_in_capture": false,
+      "checked_rewind_sha256": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+    },
+    "aarch64-aapcs64": {
+      "files": {
+        "source": {
+          "bytes": 40717,
+          "sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8"
+        },
+        "module": {
+          "bytes": 1140493,
+          "sha256": "713549016e34bb2425473594bad202c8cb7356a2eeaca3011e85819e7850e522"
+        },
+        "claimed_module": {
+          "bytes": 1140493,
+          "sha256": "713549016e34bb2425473594bad202c8cb7356a2eeaca3011e85819e7850e522"
+        },
+        "source_inventory": {
+          "bytes": 445938,
+          "sha256": "3e9066c7bce491c5c9647e34931fb05ce6b460f7cf29e894d74a609f8933810f"
+        },
+        "original_llvm": {
+          "bytes": 129440,
+          "sha256": "2a2c859d24c92a41ab1f064701f79a4c20f4f19798f5c4f62dd273473d058fa6"
+        },
+        "object": {
+          "bytes": 61168,
+          "sha256": "08a2e289f92cb50eb7ab80412f734ba083d7db981375d505d509dd81ba34b7d9"
+        },
+        "mapped.o": {
+          "bytes": 61168,
+          "sha256": "08a2e289f92cb50eb7ab80412f734ba083d7db981375d505d509dd81ba34b7d9"
+        }
+      },
+      "samples": 1068,
+      "final_stores": 556,
+      "reader_negatives": 58,
+      "rewind_record_in_capture": false,
+      "checked_rewind_sha256": "8925814263133015fca105d8f76620c0e309e77527edd8acba3ea85493667e52"
+    }
+  },
+  "limitations": [
+    "A finite live, null-terminated chain, disjoint valid storage and stable links are preconditions. No linked runtime state identity, external provider contract or saved-frame lifetime follows from these checks.",
+    "No new guest, target-native, WebAssembly or end-to-end nonlocal execution was performed by this structural review. The source unit and cross-module returns_twice closure remain blocked."
+  ],
+  "control_closure_complete": false,
+  "provider_qualified": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}
