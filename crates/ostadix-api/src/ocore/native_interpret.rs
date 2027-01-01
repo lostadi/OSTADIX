@@ -873,6 +873,7 @@ mod tests {
             globals: vec![],
             functions: vec![],
             aliases: vec![],
+            initial_exec_tls_aliases: vec![],
             comdats: vec![],
             noalias_metadata: NoAliasMetadata::default(),
             atomic_sync_scopes: vec![],

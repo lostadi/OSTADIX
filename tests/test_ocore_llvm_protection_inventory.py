@@ -36,6 +36,56 @@ class ProtectionInventoryTests(unittest.TestCase):
         baseline.LlvmImportTests.setUpClass.__func__(cls)
         cls.reader = Reader(cls.library, cls.library_sha256)
 
+    def test_initial_exec_tls_aliases_bind_one_template_and_preserve_the_source_order(self):
+        body = """
+            @state = thread_local(initialexec) global i32 0, align 4
+            @choose = hidden thread_local(initialexec) alias i32, ptr @state
+            @second = hidden thread_local(initialexec) alias i32, ptr @state
+        """
+        options = dict(library_path=self.library, expected_sha256=self.library_sha256)
+        for triple in baseline.TRIPLES:
+            source = self.write(body + (CET if triple.startswith("x86_64") else ""), triple=triple)
+            for path in (source, self.bitcode(source)):
+                with self.subTest(triple=triple, fmt=path.suffix):
+                    with self.assertRaises(baseline.importer.ImportFailure):
+                        baseline.importer.import_module(path, **options)
+                    module = baseline.importer.import_module(
+                        path, tls_profile="linux-elf-static-nonpreemptive-v1", **options)
+                    original = self.reader.read(path)
+                    check_inventory(original, module)
+                    self.assertEqual(module["target"]["strict_fp_profile"], "integer_only_v1")
+                    with self.assertRaises(InventoryMismatch):
+                        check_inventory(original, {**module, "target": {**module["target"], "strict_fp_profile": None}})
+                    self.assertEqual(module["initial_exec_tls_aliases"], ["choose", "second"])
+                    self.assertEqual([g["name"] for g in module["globals"]], ["state"])
+                    for key, names in (("initial_exec_tls_aliases", []),
+                                       ("initial_exec_tls_aliases", ["choose", "choose"]),
+                                       ("initial_exec_tls_aliases", ["second", "choose"]),
+                                       ("aliases", module["aliases"][::-1])):
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(original, {**module, key: names})
+                    del module["initial_exec_tls_aliases"]
+                    with self.assertRaises(InventoryMismatch):
+                        check_inventory(original, module)
+
+    def test_initial_exec_tls_alias_storage_does_not_generalize_to_unbound_aliases(self):
+        body = """
+            @state = thread_local(initialexec) global i32 0, align 4
+            @other = hidden thread_local(initialexec) alias i32, ptr @state
+        """
+        for change in (body.replace("hidden ", ""), body.replace("hidden", "weak hidden"),
+                       body.replace("initialexec) global", "localexec) global"),
+                       body.replace("initialexec) alias", "localexec) alias"),
+                       body.replace("i32 0", "i32 7"),
+                       body + "define void @called() { ret void }"):
+            source = self.write(change, triple="x86_64-unknown-linux-gnu")
+            for path in (source, self.bitcode(source)):
+                with self.subTest(body=change, fmt=path.suffix):
+                    with self.assertRaises(baseline.importer.ImportFailure):
+                        baseline.importer.import_module(
+                            path, library_path=self.library, expected_sha256=self.library_sha256,
+                            tls_profile="linux-elf-static-nonpreemptive-v1")
+
     def test_protected_tls_address_and_function_alias_chain_are_source_bound(self):
         body = f"""
             @state = external thread_local(initialexec) global i32, align 4

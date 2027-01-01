@@ -360,7 +360,9 @@ fn emit_impl(
     for alias in &module.aliases {
         visibility(&mut out, &alias.name, &alias.linkage);
         elf_visibility(&mut out, &alias.name, alias.visibility);
-        let kind = if matches!(module.types[alias.ty], Type::Function { .. }) {
+        let kind = if !module.initial_exec_tls_aliases.is_empty() {
+            "tls_object"
+        } else if matches!(module.types[alias.ty], Type::Function { .. }) {
             "function"
         } else {
             "object"

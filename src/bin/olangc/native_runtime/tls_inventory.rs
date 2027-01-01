@@ -344,9 +344,13 @@ pub(super) fn inspect(
     if consumed != fixups.values().map(Vec::len).sum::<usize>() {
         bail!("ELF TLS fixups occur outside source-owned address operations");
     }
-    Ok(
-        json!({"addresses":observations,"storage":storage,"profile":module.target.tls_profile,
+    let mut evidence = json!({"addresses":observations,"storage":storage,"profile":module.target.tls_profile,
         "scope":"exact_source_owned_local_exec_symbols_addends_and_opcodes",
-        "tls_platform_execution_qualified":false,"provider_closure_complete":false}),
-    )
+        "tls_platform_execution_qualified":false,"provider_closure_complete":false});
+    // The definition pass already proved identical STT_TLS extents. Count
+    // each template only once, retaining secondary names separately.
+    if module.is_initial_exec_tls_storage() {
+        evidence["initial_exec_aliases"] = json!(module.aliases);
+    }
+    Ok(evidence)
 }

@@ -2079,6 +2079,7 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
     module.has_nonlocal_control_effects()
+        || !module.initial_exec_tls_aliases.is_empty()
         || module.has_x86_fs_reads()
         || module.has_declaration_sections()
         || module.elf_module_symbols.is_some()

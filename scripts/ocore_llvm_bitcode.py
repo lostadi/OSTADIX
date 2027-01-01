@@ -295,6 +295,13 @@ def _module_record(bits, code, values, blob, result):
             if record[key] > maximum:
                 bits.fail(f"invalid {context} {key}")
         for key in ("dll_storage_class", "thread_local_mode", "partition_length"):
+            # GlobalVariable TLS getters are invalid for aliases. Preserve
+            # only the pinned writer's strong hidden initial-exec form here.
+            # The importer must still prove the profile, owner and storage.
+            if (key == "thread_local_mode" and record[key] == 3
+                    and record["linkage_encoding"] == 0 and record["visibility"] == 1
+                    and not record["unnamed_address"] and record["dso_local"] == 1):
+                continue
             if record[key]:
                 bits.fail(f"unsupported {context} {key}")
         # Empty strings may have a nonzero string-table offset. The verifier

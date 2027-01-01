@@ -2779,6 +2779,9 @@ pub(super) fn verify_x86_pointer_rotates(
 pub fn verify(module: &NativeModule) -> Result<()> {
     super::native_module_symbols::verify(module)?;
     super::native_platform::verify(module)?;
+    if !module.initial_exec_tls_aliases.is_empty() && !module.is_initial_exec_tls_storage() {
+        return Err(fail("aliases", "invalid initial-exec TLS storage unit"));
+    }
     super::native_branch_protection::verify(module)?;
     verify_stack_protection(module)?;
     if module.format != FORMAT {
@@ -3345,7 +3348,7 @@ impl<'a> Verifier<'a> {
                 if global.initializer.is_none() || global.linkage == "available_externally" {
                     return Err(fail(&context, "alias target must be an emitted definition"));
                 }
-                if global.thread_local {
+                if global.thread_local && self.module.initial_exec_tls_aliases.is_empty() {
                     return Err(fail(
                         &context,
                         "TLS aliases require explicit storage/model lowering",
@@ -13139,6 +13142,50 @@ mod tests {
             },
         }];
         m
+    }
+
+    #[test]
+    fn initial_exec_tls_aliases_require_an_exact_storage_unit() {
+        let mut module = tls_module("x86_64-unknown-linux-gnu");
+        let code = module.functions.pop().unwrap();
+        module.target.strict_fp_profile = Some(StrictFpProfile::IntegerOnlyV1);
+        module.provenance.source_function_count = 0;
+        module.globals[0].tls_model = Some(TlsModel::InitialExec);
+        for name in ["secondary", "another"] {
+            module.aliases.push(Alias {
+                name: name.into(),
+                ty: 2,
+                aliasee: "tls_counter".into(),
+                linkage: "external".into(),
+                visibility: Visibility::Hidden,
+            });
+            module.provenance.source_alias_count += 1;
+            module.initial_exec_tls_aliases.push(name.into());
+        }
+        verify(&module).unwrap();
+        for change in 0..14 {
+            let mut bad = module.clone();
+            match change {
+                0 => bad.initial_exec_tls_aliases.clear(),
+                1 => bad.initial_exec_tls_aliases.reverse(),
+                2 => bad.initial_exec_tls_aliases[1] = "secondary".into(),
+                3 => bad.aliases[0].aliasee = "another".into(),
+                4 => bad.aliases[0].ty = 3,
+                5 => bad.aliases[0].visibility = Visibility::Default,
+                6 => bad.aliases[1].linkage = "weak".into(),
+                7 => bad.globals[0].tls_model = Some(TlsModel::LocalExec),
+                8 => bad.globals[0].initializer = None,
+                9 => bad.globals[0].initializer.as_mut().unwrap().bytes[3] = 5,
+                10 => bad.globals[0].constant = true,
+                11 => bad.target.tls_profile = None,
+                12 => bad.target.strict_fp_profile = None,
+                _ => {
+                    bad.functions.push(code.clone());
+                    bad.provenance.source_function_count = 1;
+                }
+            }
+            assert!(verify(&bad).is_err(), "accepted TLS mutation {change}");
+        }
     }
 
     #[test]

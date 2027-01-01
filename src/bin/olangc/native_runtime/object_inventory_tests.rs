@@ -241,6 +241,62 @@ impl TlsFixture {
 }
 
 #[test]
+fn initial_exec_tls_aliases_never_exempt_code_from_cet() {
+    use o_lang::ocore::native_ir::{StrictFpProfile, TlsModel, X86BranchProtection};
+    let mut m = TlsFixture::new(62, "x86_64").module;
+    m.target.triple = "x86_64-unknown-linux-gnu".into();
+    m.globals[0].tls_model = Some(TlsModel::InitialExec);
+    m.target.strict_fp_profile = Some(StrictFpProfile::IntegerOnlyV1);
+    m.functions.clear();
+    m.provenance.source_function_count = 0;
+    m.provenance.source_alias_count = 1;
+    m.aliases.push(Alias {
+        name: "secondary".into(),
+        ty: 1,
+        aliasee: "g".into(),
+        linkage: "external".into(),
+        visibility: Visibility::Hidden,
+    });
+    m.initial_exec_tls_aliases.push("secondary".into());
+    assert!(needs_object_reproduction(&m));
+    m.x86_branch_protection = Some(X86BranchProtection {
+        cf_protection_branch: 1,
+        cf_protection_return: 1,
+    });
+    let check = |size, rows| {
+        branch_protection_inventory::x86_entries(
+            &[0xc3],
+            &m,
+            &[Section {
+                kind: 1,
+                flags: 6,
+                offset: 0,
+                size,
+                link: 0,
+                info: 0,
+                alignment: 1,
+                stride: 0,
+            }],
+            &BTreeMap::from([(1, rows)]),
+        )
+    };
+    assert!(check(0, vec![]).unwrap().is_empty());
+    assert!(check(1, vec![]).is_err());
+    for kind in [2, 10] {
+        let entry = ObjectSymbol {
+            name: "f".into(),
+            kind,
+            binding: 1,
+            visibility: 0,
+            section: 1,
+            value: 0,
+            size: 1,
+        };
+        assert!(check(0, vec![entry]).is_err());
+    }
+}
+
+#[test]
 fn tls_objects_preserve_models_storage_and_exact_owned_tp_sequences() {
     use o_lang::ocore::native_ir::TlsModel;
     for (machine, arch) in [(62, "x86_64"), (183, "aarch64"), (243, "riscv64")] {

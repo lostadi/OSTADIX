@@ -303,15 +303,23 @@ class WeakNativeTests(unittest.TestCase):
             self.addCleanup(temporary.cleanup); self.directory = Path(temporary.name)
         self.compiler_sha = artifact(self.compiler)["sha256"]
         self.sequence = 0
-        tools={"ocorec":self.compiler,"clang":self.sdk/"clang","own_assembler":self.assembler,
-               "llvm-as":self.sdk/"llvm-as","llvm-nm":self.sdk/"llvm-nm",
-               "llvm-readobj":self.sdk/"llvm-readobj","linker":self.linker}
-        if self.llvm_flags:
-            tools["explicit_llvm_parser"]=self.llvm_flags[1]
-        self.evidence=RunEvidence([__file__],tools)
+        WeakNativeTests.start_command_evidence(self)
+
+    def start_command_evidence(self):
+        tools = {"clang": self.sdk/"clang", "own_assembler": self.assembler, "llvm-as": self.sdk/"llvm-as",
+                 "llvm-nm": self.sdk/"llvm-nm", "llvm-readobj": self.sdk/"llvm-readobj", "linker": self.linker}
+        # Only setUpClass selects ocorec and its parser. Clang-only callers may omit both.
+        if hasattr(self, "llvm_flags"):
+            tools["ocorec"] = self.compiler
+            if self.llvm_flags:
+                tools["explicit_llvm_parser"] = self.llvm_flags[1]
+        self.evidence = RunEvidence([__file__], tools)
         self.addCleanup(self.evidence.verify_unchanged)
 
     def command(self, argv, success=True, cwd=ROOT):
+        # Peer suites borrow this method but manage their own test directories.
+        if not hasattr(self, "evidence"):
+            WeakNativeTests.start_command_evidence(self)
         argv = [str(item) for item in argv]
         result = self.evidence.run(argv,cwd=cwd)
         (self.directory/f"command-{self.sequence:03}.json").write_text(json.dumps({

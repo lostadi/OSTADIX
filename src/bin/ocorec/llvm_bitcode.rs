@@ -318,6 +318,11 @@ impl<'a> Audit<'a> {
             }
         }
         for i in [7, 8, 12] {
+            // Only the strong hidden initial-exec form can reach the
+            // importer's dedicated TLS storage and ownership checks.
+            if i == 8 && v[8] == 3 && v[5] == 0 && v[6] == 1 && v[9] == 0 && v[10] == 1 {
+                continue;
+            }
             if v[i] != 0 {
                 return Err(bits.error(format!("unsupported alias #{n} {}", KEYS[i])));
             }

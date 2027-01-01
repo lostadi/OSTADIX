@@ -139,9 +139,12 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
         .filter(|g| !g.thread_local)
         .map(|g| g.name.as_str())
         .collect();
+    // The protected storage object has no executable entry. Its paired
+    // property is still emitted and checked in the actual ELF.
+    let storage = module.is_initial_exec_tls_storage();
     if module.has_nonlocal_control_effects()
         || !module.comdats.is_empty()
-        || !module.functions.iter().any(|f| f.entry.is_some())
+        || (!storage && !module.functions.iter().any(|f| f.entry.is_some()))
         || module.types.iter().any(|ty| {
             !matches!(
                 ty,
@@ -157,6 +160,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
             let private_label =
                 g.linkage == "private" && g.initializer.is_some() && private_data_label(&g.name);
             (g.thread_local
+                && !storage
                 && (!static_tls
                     || g.linkage != "external"
                     || g.initializer.is_some()
@@ -170,6 +174,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                 })
         })
         || module.aliases.iter().any(|alias| {
+            if storage {
+                return !x86_symbol(&alias.name);
+            }
             !x86_symbol(&alias.name)
                 // A weak entry can be interposed independently at link time.
                 // Only export a second name for an existing protected body.

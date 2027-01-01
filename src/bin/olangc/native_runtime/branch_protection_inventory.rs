@@ -170,6 +170,14 @@ pub(super) fn x86_entries(
         }
         required.insert(name, (name, binding, visibility_bits(f.visibility)));
     }
+    if module.is_initial_exec_tls_storage() {
+        if sections.iter().any(|s| s.flags & 4 != 0 && s.size != 0)
+            || symbols.values().flatten().any(|s| matches!(s.kind, 2 | 10))
+        {
+            bail!("unexpected code in x86 CET TLS storage unit");
+        }
+        return Ok(Vec::new());
+    }
     if required.is_empty() {
         bail!("paired x86 CET requires defined functions");
     }

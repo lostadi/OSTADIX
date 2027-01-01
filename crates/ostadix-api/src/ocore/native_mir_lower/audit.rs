@@ -157,6 +157,7 @@ pub(super) fn audit(module: &NativeModule, target: Target) -> Vec<Refusal> {
         globals,
         functions,
         aliases,
+        initial_exec_tls_aliases,
         comdats,
         // Scoped-alias metadata is retained source evidence; no route reads it.
         noalias_metadata: _,
@@ -216,6 +217,12 @@ pub(super) fn audit(module: &NativeModule, target: Target) -> Vec<Refusal> {
         out.module(
             "global",
             format!("global `{}` (globals are not lowered)", global.name),
+        );
+    }
+    if !initial_exec_tls_aliases.is_empty() {
+        out.module(
+            "realization-profile",
+            "MIR does not retain static TLS storage aliases",
         );
     }
     for alias in aliases {

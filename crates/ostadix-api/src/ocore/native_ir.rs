@@ -26,6 +26,10 @@ pub struct NativeModule {
     /// Additional source symbols for existing storage/code, never copied bodies.
     #[serde(default)]
     pub aliases: Vec<Alias>,
+    /// Source-ordered, explicitly initial-exec TLS aliases. Only a dedicated
+    /// storage unit can carry this witness. Aliases allocate no template bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub initial_exec_tls_aliases: Vec<String>,
     /// Linker selection applies to every member of a group together.
     #[serde(default)]
     pub comdats: Vec<Comdat>,
@@ -893,7 +897,7 @@ pub struct Global {
 
 /// A direct, zero-offset alias to a definition in the same native module.
 /// Symbol names remain distinct for calls, addresses and linker resolution.
-/// Constant-expression/chained/TLS aliases require separate representation.
+/// TLS requires the module's explicit initial-exec storage witness.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Alias {
@@ -1614,6 +1618,42 @@ pub enum Terminator {
 }
 
 impl NativeModule {
+    /// Data-only exception to the ordinary alias and CET entry rules.
+    /// The verifier also checks every aliasee, type, name and storage extent.
+    pub fn is_initial_exec_tls_storage(&self) -> bool {
+        self.target.tls_profile == Some(TlsProfile::LinuxElfStaticNonpreemptiveV1)
+            && self.target.strict_fp_profile == Some(StrictFpProfile::IntegerOnlyV1)
+            && self.functions.is_empty()
+            && self.comdats.is_empty()
+            && !self.globals.is_empty()
+            && !self.aliases.is_empty()
+            && self
+                .initial_exec_tls_aliases
+                .iter()
+                .eq(self.aliases.iter().map(|a| &a.name))
+            && self
+                .aliases
+                .iter()
+                .all(|a| a.linkage == "external" && a.visibility == Visibility::Hidden)
+            && self.globals.iter().all(|g| {
+                g.linkage == "external"
+                    && g.visibility == Visibility::Default
+                    && g.thread_local
+                    && g.tls_model == Some(TlsModel::InitialExec)
+                    && !g.constant
+                    && g.comdat.is_none()
+                    && matches!(
+                        self.types.get(g.ty),
+                        Some(Type::Int {
+                            bits: 8 | 16 | 32 | 64
+                        })
+                    )
+                    && g.initializer.as_ref().is_some_and(|i| {
+                        i.relocations.is_empty() && i.bytes.iter().all(|b| *b == 0)
+                    })
+            })
+    }
+
     /// Include either side so a missing witness cannot hide a platform operation.
     pub fn has_x86_fs_reads(&self) -> bool {
         !self.provenance.x86_fs_reads.is_empty()

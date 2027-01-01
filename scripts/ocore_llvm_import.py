@@ -2707,11 +2707,16 @@ class Importer:
                 or audit["dll_storage_class"] != a.GetDLLStorageClass(value)
                 or audit["unnamed_address"] != unnamed):
             self.reject("LLVM C API and verified bitcode alias contracts disagree")
-        if (audit["address_space"] != 0 or audit["dll_storage_class"]
-                or audit["thread_local_mode"] or audit["partition_length"]):
-            self.reject("alias address spaces, DLL storage, TLS and partitions require explicit lowering")
+        if audit["address_space"] != 0 or audit["dll_storage_class"] or audit["partition_length"]:
+            self.reject("alias address spaces, DLL storage and partitions require explicit lowering")
         self.scalar(a.TypeOf(value))
         target = a.AliasGetAliasee(value)
+        tls = audit["thread_local_mode"]
+        if tls and (tls != 3 or self.tls_profile != self.TLS_PROFILE
+                    or linkage != "external" or visibility != "hidden" or unnamed
+                    or not target or not a.IsAGlobalVariable(target)
+                    or a.GetThreadLocalMode(target) != 3 or not a.IsThreadLocal(target)):
+            self.reject("TLS alias requires a direct hidden initial-exec storage binding")
         if target and a.IsAGlobalAlias(target):
             # Preserve each symbol independently but bind its address to the
             # shared body. Never fold through a replaceable intermediate alias.
@@ -2734,7 +2739,7 @@ class Importer:
             self.reject("alias target requires a definition in the same module")
         if a.IsAFunction(target) and a.GetIntrinsicID(target):
             self.reject("owned intrinsic cannot be an alias target")
-        if a.IsAGlobalVariable(target) and a.IsThreadLocal(target):
+        if a.IsAGlobalVariable(target) and a.IsThreadLocal(target) and not tls:
             self.reject("TLS aliases require explicit thread-local alias lowering")
         if a.GlobalGetValueType(value) != a.GlobalGetValueType(target):
             self.reject("alias and target require the exact same value type, not merely the same opaque pointer type")
@@ -4294,6 +4299,18 @@ class Importer:
             definitions = {value for value in source_functions if a.GetFirstBasicBlock(value)}
             definitions.update(value for value in source_globals if a.GetInitializer(value))
             aliases = [self.alias(value, definitions) for value in source_aliases]
+            tls_aliases = [a.name(v) for v in source_aliases if self.alias_contracts[v]["thread_local_mode"]]
+            if tls_aliases:
+                if (functions or len(tls_aliases) != len(aliases) or not globals_
+                        or any(g["linkage"] != "external" or g["visibility"] != "default"
+                               or not g["thread_local"] or g["tls_model"] != "initial_exec"
+                               or g["constant"] or g["comdat"] or not g["initializer"]
+                               or g["initializer"]["relocations"] or any(g["initializer"]["bytes"])
+                               or self.types[g["ty"]]["kind"] != "int"
+                               or self.types[g["ty"]]["bits"] not in (8, 16, 32, 64)
+                               for g in globals_)):
+                    self.reject("initial-exec aliases require a data-only unit of strong zero-filled TLS integers")
+                self.refinements.add("Hidden initial-exec aliases retain distinct symbol names for their direct TLS definitions. No additional TLS storage, dynamic binding or thread lifecycle provider inferred.")
             if frontend_version == "producer version not declared" and self.producer_ident:
                 frontend_version = "self-reported !llvm.ident: " + "; ".join(self.producer_ident)
             self.refinements.add("LLVM poison/undef may be refined deterministically; dropped assumptions are never used for optimization")
@@ -4306,7 +4323,11 @@ class Importer:
                 for symbol, site, index in self.strict_fp_sites:
                     self.refinements.add(f"{symbol}: strictfp-scalar-dynamic-mul-v1 {site} attribute index {index}: audited scalar32/64 transport, bit/sign operations and ordered dynamic-rounding multiplication; ambient controls retained, exception-ignore not strict flags/traps; required original calls/providers remain separate obligations")
             target = {"triple": triple, "data_layout": layout, "pointer_bits": 64, "little_endian": True}
-            if self.fp_register_barrier_seen:
+            if tls_aliases:
+                # This bounded storage unit has no executable operations.
+                # Record its realization without inventing a strictfp attribute.
+                target["strict_fp_profile"] = "integer_only_v1"
+            elif self.fp_register_barrier_seen:
                 target["strict_fp_profile"] = "scalar_dynamic_mul_register_barrier_v1"
             elif self.strict_fp_sites:
                 target["strict_fp_profile"] = ("scalar_dynamic_mul_v1" if self.constrained_mul_seen else "integer_linux_syscall_v1" if self.linux_syscall_profile else "integer_only_v1")
@@ -4341,6 +4362,8 @@ class Importer:
                                    "referenced_comdat_count": len(self.comdats),
                                    "noalias_metadata_source": [],
                                    "refinements": sorted(self.refinements)}}
+            if tls_aliases:
+                result["initial_exec_tls_aliases"] = tls_aliases
             if self.x86_fs_reads:
                 if target.get("strict_fp_profile") not in (None, "integer_only_v1"):
                     self.reject("unsupported x86 FS mixed FP profile")

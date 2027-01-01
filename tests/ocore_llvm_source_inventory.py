@@ -1523,6 +1523,20 @@ class Reader:
             for alias in self.sequence(self.GetFirstGlobalAlias, self.GetNextGlobalAlias, module):
                 symbol, offset = self.address(self.AliasGetAliasee(alias))
                 output["aliases"][self.name(alias)] = {"type": self.shape(self.GlobalGetValueType(alias)), "aliasee": symbol, "offset": offset, **self.contract(alias)}
+                # The C API's TLS-mode getter requires a GlobalVariable.
+                # Independently check the exact parsed alias spelling for this
+                # data-only profile, including the absence of a GEP or cast.
+                storage = output["globals"].get(symbol)
+                rendered = self.printed(alias)
+                if (storage and storage["thread_local"]) or " thread_local" in rendered.partition(" alias ")[0]:
+                    if not storage or storage["type"]["kind"] != "int":
+                        raise InventoryMismatch("unsupported TLS alias target")
+                    width = storage["type"]["bits"]
+                    expected = f"@{self.name(alias)} = hidden thread_local(initialexec) alias i{width}, ptr @{symbol}\n"
+                    if (rendered != expected or not self.IsAGlobalVariable(self.AliasGetAliasee(alias))
+                            or storage["tls_model"] != "initial_exec"):
+                        raise InventoryMismatch("expected hidden initial-exec TLS alias")
+                    output.setdefault("initial_exec_tls_aliases", []).append(self.name(alias))
             if artifact(path) != source:
                 raise InventoryMismatch("source changed during independent inventory")
             return output
@@ -2601,6 +2615,17 @@ def check_inventory(source, module):
     if any(g["thread_local"] for g in source["globals"].values()):
         require(module["target"].get("tls_profile") == "linux_elf_static_nonpreemptive_v1",
                 "missing static TLS execution profile")
+    tls_aliases = source.get("initial_exec_tls_aliases", [])
+    require(module.get("initial_exec_tls_aliases", []) == tls_aliases, "TLS alias inventory changed")
+    if tls_aliases:
+        require(module["target"].get("strict_fp_profile") == "integer_only_v1"
+                and not source["functions"] and [a["name"] for a in module["aliases"]] == tls_aliases
+                and all(g["thread_local"] and g["tls_model"] == "initial_exec" and not g["constant"]
+                        and g["linkage"] == "external" and g["visibility"] == "default"
+                        and g["type"]["kind"] == "int" and g["type"]["bits"] in (8, 16, 32, 64)
+                        and g["initializer"] and not g["initializer"]["relocations"]
+                        and not any(g["initializer"]["bytes"]) for g in source["globals"].values()),
+                "expected data-only initial-exec alias storage")
     mappings = {"functions": [], "globals": [], "aliases": [], "external_declarations": [],
                 "intrinsic_bindings": [], "intrinsic_sites": [], "initializer_references": [], "function_references": [],
                 "indirect_control_flow": [], "declaration_extension_vectors": [], "ordinary_direct_call_extensions": [], "call_target_constraints": [],
