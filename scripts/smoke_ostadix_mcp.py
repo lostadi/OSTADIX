@@ -408,7 +408,7 @@ def _run_agent_surface_smoke(
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
-    for topic in ("compiler", "musl", "musl-fnmatch", "musl-reimport", "musl-reimport-check",
+    for topic in ("compiler", "musl", "musl-fnmatch", "musl-assembly", "musl-reimport", "musl-reimport-check",
                   "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
@@ -417,6 +417,9 @@ def _run_agent_surface_smoke(
     if ("--with-providers" not in guides["musl-fnmatch"]["guide"]
             or "MODULE_AND_C_PROVIDERS_MATCH" not in guides["musl"]["guide"]):
         raise SmokeError("musl fnmatch provider option or result missing from discovery")
+    if ("--audit" not in guides["musl-assembly"]["guide"]
+            or "REPLAY_BYTES_MATCH" not in guides["musl"]["guide"]):
+        raise SmokeError("musl assembly audit or replay result missing from discovery")
     ref = guides["ocorec"]
     help_call = {"tool":"o_cli", "arguments":{"command":"ocorec", "args":["--help"]}}
     if (ref.get("guide_topic") != "core" or ref.get("help", {}).get("mcp") != help_call
@@ -456,6 +459,8 @@ def _run_agent_surface_smoke(
         "musl-reimport-check": ("run out", "--compare-default"),
     }
     catalog_help = {
+        "musl-assembly": ("--source", "--abi-dir", "--trust", "--reference", "--replay", "--audit REPORT_SHA256",
+                          "No target program runs"),
         "musl-fnmatch": ("fnmatch", "locales", "--build-root", "--llvm-bin", "--qemu-bin",
                          "--llvm-library", "--ocorec-sha256", "--reader-root", "--with-providers"),
         "musl-abi": ("--isa", "--source", "--build", "--capture", "--llvm-library", "--compare", "offline measurement"),
