@@ -142,6 +142,35 @@ same file, `STAGE_ALIASES_OBJECT` prevents the worker from counting
 the object as assembly. These checks establish byte retention only.
 Assembly lowering and target execution remain unqualified.
 
+## Reconstruct an archive report
+
+The capture worker checks the tool recorded for each archive member.
+Within one reconstruction it can reuse a file digest for the same unchanged
+tool path. It checks the tool again at the end. A different owner, path,
+file identity or digest still has to pass the original provenance checks.
+A later reconstruction starts with an empty cache.
+
+The [five-target comparison](../validation/musl-archive-reconstruction-20270101.json)
+records two fresh builds using the command above for each target.
+They used two Make jobs. The older i686 and ARMv7 baselines used three.
+All 6,887 production Clang commands, source hashes, object hashes and
+6,736 C IR hashes matched the earlier inputs. An independent comparison
+checked 6,862 archive members and 25 startup objects. Generated x86-64
+wrapper scripts embed their respective build directories.
+
+With the prior worker digest explicitly pinned, all five old reports
+reconstructed byte for byte. In the instrumented x86-64 run, the worker
+avoided hashing 282,278,957,952 bytes of repeated archive-tool data.
+That count measures input to the digest calculation. It gives no estimate
+of disk traffic or elapsed time. For a single member the final check can
+add a read.
+
+All ten fresh frontend diagnostics exited 1. Both sets retained the
+151 assembly object candidates, and the same 139 plain assembly records
+passed retention. Each [separate replay](reimport/README.md#check-original-assembly-and-save-a-separate-replay)
+recreated the twelve missing preprocessing stages. The original stages
+remain unavailable. Assembly import and whole-runtime acceptance remain open.
+
 ## Original i686 and ARMv7 diagnostics
 
 The additional 32-bit builds use Clang 22.1.6 directly on the same upstream

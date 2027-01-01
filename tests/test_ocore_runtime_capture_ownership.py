@@ -306,6 +306,109 @@ class CaptureOwnershipTests(unittest.TestCase):
         self.assertFalse(result["source_provider_ownership_complete"])
         self.assertTrue(any("changed during reconstruction" in issue for issue in result["issues"]))
 
+    def archive_tool_fixture(self):
+        compiler = self.compiler("unit")
+        data = Path(compiler["outputs"][0]["path"]).read_bytes()
+        archive, owner = self.ordinary_archive(compiler, [("unit.o", data)] * 6)
+        tool = self.write("archive.tool", b"synthetic archive tool identity\n")
+        owner["tool"] = dict(tool, invoked_path=tool["path"])
+        return [compiler, owner], archive, Path(tool["path"])
+
+    def test_archive_tool_cache_hashes_once_per_walk_with_independent_trace_and_final_checks(self):
+        events, archive, tool = self.archive_tool_fixture()
+        with mock.patch.object(capture, "file_info", wraps=capture.file_info) as seen:
+            for iteration in (1, 2):
+                result = self.evaluate(events, archive)
+                self.assertTrue(result["source_provider_ownership_complete"])
+                self.assertEqual(len(result["archive_member_ownership"]), 6)
+                self.assertEqual(seen.call_args_list.count(mock.call(tool)), iteration * 3)
+
+    def test_archive_tool_cache_checks_each_owner_pin_on_hits(self):
+        events, archive, tool = self.archive_tool_fixture()
+        for key, wrong in [("path", str(tool) + ".wrong"), ("bytes", 1), ("sha256", "f" * 64)]:
+            with self.subTest(key=key):
+                other = copy.deepcopy(events[1])
+                other["id"] = "other"
+                other["tool"][key] = wrong
+                result = self.evaluate([*events, other], archive)
+                self.assertFalse(result["provider_identity_complete"])
+                for row in result["archive_member_ownership"]:
+                    self.assertEqual([edge["archive_producer_invocation_id"] for edge in row["observed_input_edges"]],
+                                     ["archive"])
+
+    def test_archive_tool_cache_rejects_replacement_while_hashing(self):
+        events, archive, tool = self.archive_tool_fixture()
+        original = capture.file_info
+        calls = []
+
+        def replace_during_hash(path):
+            result = original(path)
+            if path == tool:
+                calls.append(path)
+                if len(calls) == 2:  # first member, after the independent native trace check
+                    old = path.stat()
+                    replacement = path.with_suffix(".replacement")
+                    replacement.write_bytes(b"x" * old.st_size)
+                    os.utime(replacement, ns=(old.st_atime_ns, old.st_mtime_ns))
+                    replacement.replace(path)
+            return result
+
+        with mock.patch.object(capture, "file_info", side_effect=replace_during_hash):
+            with self.assertRaisesRegex(capture.CaptureError, "archive tool changed while hashing"):
+                self.evaluate(events, archive)
+
+    def test_archive_tool_cache_rechecks_resolved_path_even_for_same_inode(self):
+        events, archive, tool = self.archive_tool_fixture()
+        alias, other = tool.with_suffix(".alias"), tool.with_suffix(".hardlink")
+        os.link(tool, other)
+        alias.symlink_to(tool)
+        events[1]["tool"]["invoked_path"] = str(alias)
+        original = capture.native_archive_members
+
+        def switch_after_first(path):
+            members = original(path)
+            yield members[0]
+            alias.unlink()
+            alias.symlink_to(other)
+            yield from members[1:]
+
+        with mock.patch.object(capture, "native_archive_members", side_effect=switch_after_first):
+            with self.assertRaisesRegex(capture.CaptureError, "archive tool changed during reconstruction"):
+                self.evaluate(events, archive)
+
+    def test_archive_tool_cache_requires_final_digest_even_when_stat_is_stable(self):
+        events, archive, tool = self.archive_tool_fixture()
+        original = capture.file_info
+        calls = []
+
+        def final_digest_mismatch(path):
+            result = original(path)
+            if path == tool:
+                calls.append(path)
+                if len(calls) == 3:
+                    result["sha256"] = "f" * 64
+            return result
+
+        with mock.patch.object(capture, "file_info", side_effect=final_digest_mismatch):
+            result = self.evaluate(events, archive)
+        self.assertIn("archive tool changed during reconstruction", " ".join(result["issues"]))
+        self.assertFalse(result["provider_identity_complete"])
+
+    def test_archive_tool_cache_invalidates_proofs_after_last_member(self):
+        events, archive, tool = self.archive_tool_fixture()
+        original = capture.native_archive_members
+
+        def remove_after_walk(path):
+            yield from original(path)
+            tool.unlink()
+
+        with mock.patch.object(capture, "native_archive_members", side_effect=remove_after_walk):
+            result = self.evaluate(events, archive)
+        self.assertIn("archive tool unavailable", " ".join(result["issues"]))
+        for key in ("provider_identity_complete", "source_provider_ownership_complete",
+                    "native_source_ownership_complete", "llvm_replay_ownership_complete"):
+            self.assertFalse(result[key])
+
     def test_assembly_source_origin_does_not_claim_a_corresponding_llvm_replay(self):
         compiler = self.compiler("assembly", assembly=True)
         archive, archiver = self.ordinary_archive(compiler)

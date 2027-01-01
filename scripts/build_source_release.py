@@ -393,6 +393,7 @@ NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
         "tools/ocore-runtime/validation/musl-reimport-linux-syscall-20270101.json",
         "tools/ocore-runtime/validation/musl-reimport-thread-read-20270101.json",
         "tools/ocore-runtime/validation/musl-reimport-tls-20270101.json",
+        "tools/ocore-runtime/validation/musl-archive-reconstruction-20270101.json",
         "tools/ocore-runtime/validation/musl-assembly-retention-review-20270101.json",
         "tools/ocore-runtime/validation/musl-reimport-fnmatch-20270101.json",
         "tools/ocore-runtime/validation/musl-errno-thread-20270101.json",

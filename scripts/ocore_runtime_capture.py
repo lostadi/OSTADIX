@@ -5616,6 +5616,28 @@ def linkage_evidence(events: list[dict], membership: dict, rust_context=None) ->
             raise CaptureError("native provider snapshot changed: " + provider["spelling"])
         return Path(snapshot["path"])
 
+    # One traversal only. Repeated archive members can share the observed
+    # tool bytes, never the decision that a particular owner's pin matches.
+    archive_tools = {}
+
+    def tool_stamp(path):
+        stat = path.stat()
+        resolved = path.resolve(strict=True)
+        return (str(resolved), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+    def archive_tool_matches(tool):
+        path = Path(tool["invoked_path"])
+        stamp = tool_stamp(path)
+        cached = archive_tools.get(path)
+        if cached is None:
+            artifact = file_info(path)
+            if tool_stamp(path) != stamp or artifact["path"] != stamp[0]:
+                raise CaptureError("archive tool changed while hashing: " + str(path))
+            cached = archive_tools[path] = {"stat": stamp, "artifact": artifact}
+        elif cached["stat"] != stamp:
+            raise CaptureError("archive tool changed during reconstruction: " + str(path))
+        return cached["artifact"] == {field: tool[field] for field in ("path", "sha256", "bytes")}
+
     def member_ownership(archive, member, consumer=None):
         """Walk observed ar/ranlib inputs; preserve old/cold and duplicate members."""
         result = {"archive": archive, "archive_member": member,
@@ -5644,7 +5666,7 @@ def linkage_evidence(events: list[dict], membership: dict, rust_context=None) ->
                         or trace.get("complete") is not True or not preceding(owner, observed)):
                     continue
                 tool = owner.get("tool", {})
-                if file_info(Path(tool["invoked_path"])) != {field: tool[field] for field in ("path", "sha256", "bytes")}:
+                if not archive_tool_matches(tool):
                     continue
                 for index, provider in enumerate(trace["providers"]):
                     path = provider_bytes(provider)
@@ -5774,6 +5796,13 @@ def linkage_evidence(events: list[dict], membership: dict, rust_context=None) ->
                 issues.append("source producer worker/frontend identity changed during reconstruction: " + path)
         except OSError as error:
             issues.append("source producer worker/frontend identity unavailable: " + str(error))
+    for path, cached in archive_tools.items():
+        try:
+            if (tool_stamp(path) != cached["stat"] or file_info(path) != cached["artifact"]
+                    or tool_stamp(path) != cached["stat"]):
+                issues.append("archive tool changed during reconstruction: " + str(path))
+        except OSError as error:
+            issues.append("archive tool unavailable: " + str(error))
     all_proofs = member_evidence + provider_evidence
     origin_complete = all(proof["native_source_owned"] or proof.get("propagated_linker_invocation_ids") for proof in all_proofs)
     return {"schema": "ocore-native-linkage-evidence-v1", "actual_tool_traces": traces,

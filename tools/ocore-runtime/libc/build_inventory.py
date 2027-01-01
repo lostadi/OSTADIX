@@ -45,6 +45,7 @@ WORKER_SHAS = frozenset({
     "69309fd55d5b674f1bc9610ad26dcab679777dc74b8cb9cbe42bb8d4a18810b7",
     "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
     "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459",
+    "45145cc1b1b83c8f30a17bc113af696842e5a28ed42e445f1119358314d06b6f",
 })
 PROFILES = {
     "x86_64": {"triple": "x86_64-unknown-linux-musl", "flags": []},

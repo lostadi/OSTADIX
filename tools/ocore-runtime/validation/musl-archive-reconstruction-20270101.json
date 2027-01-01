@@ -1,0 +1,655 @@
+{
+  "abi_qualified": false,
+  "assembly_lowered": false,
+  "builds": {
+    "candidate": {
+      "assembly_replay": {
+        "actions": 151,
+        "assembly_lowered": false,
+        "audit": true,
+        "capture_complete": false,
+        "replay_only_stages": 12,
+        "report_sha256": "87c9c0e29b82ad758ab1cbea0e2b183f197fabf3e5dc76d87ed3f63e69e87c37",
+        "runtime_accepted": false,
+        "status": "REPLAY_BYTES_MATCH"
+      },
+      "helper_sha256": "ceda42efb512c3612b953683f0f618f5c1eb3c93f8765d8e4f066dabd475f1c4",
+      "olangc_sha256": "51be42f7d5fbc82e1a0e6db3541ec4ca54335d4b0eedf2e69826743e26c743ad",
+      "worker_sha256": "45145cc1b1b83c8f30a17bc113af696842e5a28ed42e445f1119358314d06b6f"
+    },
+    "prior": {
+      "assembly_replay": {
+        "actions": 151,
+        "assembly_lowered": false,
+        "audit": true,
+        "capture_complete": false,
+        "replay_only_stages": 12,
+        "report_sha256": "5542c02281d0d9ad0dbb4d549c8bdc47a7383ffb4e53496b9657f7a0a6814441",
+        "runtime_accepted": false,
+        "status": "REPLAY_BYTES_MATCH"
+      },
+      "helper_sha256": "9fc5c30339cca67fde6a5a0319a925387d6391e0da1d84395249cd880171c83d",
+      "olangc_sha256": "0d8b64e7e16f0b10ab891247dbbf0ada300a9459e4fe10ac905483818c47161e",
+      "worker_sha256": "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459"
+    }
+  },
+  "capture_complete": false,
+  "content_digest": "SHA-256 of compact JSON in inventory order, encoding each [source, source_sha256, object_sha256] plus the IR SHA-256 as the final C field.",
+  "date": "2027-01-01",
+  "independent_review": "Compared original sources, frontend commands, outputs, C IR, dependency references and archive members across five configurations. Generated x86-64 wrapper scripts contain run-specific paths. Full reports retain distinct build locations.",
+  "measurement": {
+    "archive_tool": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "archive_tool_bytes": 52390304,
+    "candidate_worker_bytes": 408908,
+    "candidate_worker_sha256": "45145cc1b1b83c8f30a17bc113af696842e5a28ed42e445f1119358314d06b6f",
+    "citation": {
+      "statement_verified": false,
+      "status": "cited"
+    },
+    "compiler": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "fresh_capture": {
+      "captures": [
+        {
+          "archive": "627b899d47d6a3957d5242751bbe0d650034d58d189eb9a71aab7d347bb39169",
+          "archive_member_proofs": 4,
+          "cross_worker_default_refused": true,
+          "cross_worker_with_held_pin_exact": true,
+          "receipt_sha": "1645039234d2dd8ffd5bd9179fb2f8155951cbc51c97b5fee79e45e61f300a59",
+          "report": "663fefb26de17aa030b9be6012bc403b7160d011a5f95b83e738046f92aa6c7a",
+          "runtime_complete": false,
+          "source": "0784374d561435f7c787a555aeab8ede699ed298",
+          "source_owned": true,
+          "tools": {
+            "clang": "690ac43e62210d7816e8d2c6a828549b5e690368c8c8b24dc1aa30fb5530b4c4",
+            "llvm-ar": "a34f915d67922de87b6ecb812c25cae03c91eb7455e124b260c4ea11df28bb15",
+            "llvm-ranlib": "a34f915d67922de87b6ecb812c25cae03c91eb7455e124b260c4ea11df28bb15"
+          },
+          "variant": "prior",
+          "verified": true,
+          "worker": "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459"
+        },
+        {
+          "archive": "627b899d47d6a3957d5242751bbe0d650034d58d189eb9a71aab7d347bb39169",
+          "archive_member_proofs": 4,
+          "cross_worker_default_refused": true,
+          "cross_worker_with_held_pin_exact": true,
+          "receipt_sha": "da2d5bbd289c3cf643cdaa42dccbf884735b1190bbac2b64a6372f562252f760",
+          "report": "ac2d1620aac40c20320575ba6c611fec640b4d8012cf02a26ccebaa1ac0bb4f1",
+          "runtime_complete": false,
+          "source": "0784374d561435f7c787a555aeab8ede699ed298",
+          "source_owned": true,
+          "tools": {
+            "clang": "690ac43e62210d7816e8d2c6a828549b5e690368c8c8b24dc1aa30fb5530b4c4",
+            "llvm-ar": "a34f915d67922de87b6ecb812c25cae03c91eb7455e124b260c4ea11df28bb15",
+            "llvm-ranlib": "a34f915d67922de87b6ecb812c25cae03c91eb7455e124b260c4ea11df28bb15"
+          },
+          "variant": "candidate",
+          "verified": true,
+          "worker": "45145cc1b1b83c8f30a17bc113af696842e5a28ed42e445f1119358314d06b6f"
+        }
+      ],
+      "note": "Separate x86-64 host Clang/LLVM 18.1.8 source-only capture and verify-report using original musl abs.c and labs.c and llvm-ar/llvm-ranlib. Each archive contains two members, with four ownership proofs from the archive input and final root. Each worker independently required its own pin. Cross-version report comparison used an explicit held worker hash only for comparison."
+    },
+    "held_x86_64_reconstruction": {
+      "claims": {
+        "capture_complete": false,
+        "dependency_closure_complete": false,
+        "native_execution_qualified": false,
+        "runtime_complete": false
+      },
+      "cpu_seconds": 80.925,
+      "elapsed_seconds": 88.795,
+      "events": 1441,
+      "exact_original": true,
+      "rchar": 14581800740,
+      "report_bytes": 166088962,
+      "report_sha256": "46d7631bef06ea2e3955f838a2de7e04e08b892c26f325bf21957e928bf2828d",
+      "total_peak_kib": 143604,
+      "units": 1374
+    },
+    "host": {
+      "address_space_limit_bytes": 209715200,
+      "architecture": "x86_64",
+      "cores_available": 1,
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "kernel": "7.0.14-38-ostadix-native",
+      "python": "3.14.4",
+      "system": "Linux"
+    },
+    "llvm": "22.1.6",
+    "method": "Production make_report(persist=False) with a fixed original worker pin against the existing journal. Instrumented count of calls to file_info on the original with repeat member hashes elided only in the profiler. Candidate hashes were only observed. Streaming canonical JSON including newline was compared with the retained original. Counts describe logical bytes passed to digest. Timings vary with concurrent host load.",
+    "musl_commit": "0784374d561435f7c787a555aeab8ede699ed298",
+    "patch_sha256": "8d524a1ac24a29dc8587d60477a7341812ed92fdd79c0b3d681138ae10911fa9",
+    "per_reconstruction": {
+      "candidate_all_recorded_tool_hashes": {
+        "clang": 2,
+        "llvm-ar": 11,
+        "llvm-ranlib": 3
+      },
+      "candidate_member_and_postcheck_digest_bytes": 209561216,
+      "digest_bytes_avoided": 282278957952,
+      "original_archive_member_hash_requests": {
+        "llvm-ar": 4047,
+        "llvm-ranlib": 1345
+      },
+      "per_invoked_path_early_and_final_hashes": 2,
+      "prior_and_current_direct_trace_hashes": 10,
+      "prior_member_digest_bytes": 282488519168
+    },
+    "prior_worker_sha256": "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459",
+    "sample": {
+      "candidate": {
+        "cpu_seconds": 3.275,
+        "elapsed_seconds": 5.731,
+        "members": 24,
+        "peak_kib": 136088,
+        "rchar": 1505326244,
+        "sample_sha256": "9f84899bf60b37d90752eb90762a28dd5cf26b29c2dece9743bd7ee4d437ab8e",
+        "traces": 10
+      },
+      "prior": {
+        "cpu_seconds": 4.462,
+        "elapsed_seconds": 5.12,
+        "members": 24,
+        "peak_kib": 120860,
+        "rchar": 3810499627,
+        "sample_sha256": "9f84899bf60b37d90752eb90762a28dd5cf26b29c2dece9743bd7ee4d437ab8e",
+        "traces": 10
+      },
+      "sample_equal": true,
+      "scope": "First twelve members of each archive ownership traversal, all trace checks intact."
+    },
+    "scope": "Capture reconstruction and tool validation on one x86-64 host. No runtime lowering, execution, archive delivery or qualification.",
+    "tests": {
+      "candidate": 22,
+      "candidate_including_adjacent": 101,
+      "excluded": "Whole-worker pin updates and the 41 assembly-action tests require independent integration. The earlier loader refused the new worker before execution. Adjacent controls used Clang 18.1.8 after the Clang 22 binary exceeded their 200 MiB read_bytes budget.",
+      "new_cases": 6,
+      "new_cases_failed_with_prior": 5,
+      "prior": 16,
+      "remaining_new_case": "Both versions correctly discriminate a second owner's invalid path, size or digest."
+    }
+  },
+  "native_execution_qualified": false,
+  "per_build_set": {
+    "assembly_actions": 151,
+    "assembly_records_passing_retention": 139,
+    "c_ir_units": 6736,
+    "missing_stages": 12,
+    "production_actions": 6887
+  },
+  "profiles": {
+    "aarch64": {
+      "abi_inventory": {
+        "alignstack": 171,
+        "assembly": 16,
+        "c": 1334,
+        "convention_0": 8731,
+        "convention_8": 488,
+        "declaration": 2571,
+        "definition": 1826,
+        "different_alignment_only_calls": 5,
+        "different_direct_calls": 6,
+        "different_variadic_calls": 1,
+        "direct": 4673,
+        "indirect": 149,
+        "inline_assembly": 1033,
+        "intrinsic_call": 6585,
+        "intrinsic_declaration": 2069,
+        "variadic_declaration": 98,
+        "variadic_definition": 39,
+        "variadic_direct": 132,
+        "verified_modules": 1334
+      },
+      "configure_partition": {
+        "blocked_assembly": 16,
+        "configure_ir": 53,
+        "failed_configure_calls": 20,
+        "incomplete_requirements": 16,
+        "original_units": 1350,
+        "production_c": 1334
+      },
+      "counts": {
+        "assembly_actions": 16,
+        "assembly_records_passing_retention": 14,
+        "c_ir_units": 1334,
+        "production_actions": 1350
+      },
+      "missing_stages": [
+        "src/string/aarch64/memcpy.S",
+        "src/string/aarch64/memset.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "7a01ced94f4395863d86614ace9fbc2dd2929ade4a7f78d4e96ec41dddd8c631",
+      "reconstruction": {
+        "events": 1445,
+        "isa": "aarch64",
+        "issues": 35,
+        "reconstruction_cpu_seconds": 68.884,
+        "report_bytes": 160637449,
+        "sha256": "08a7e61d92984af957271fa937e020f4e3d81dc80cd60ad6e759d9a12f960b89",
+        "units": 1387,
+        "wrong_worker_refused": true
+      },
+      "runs": {
+        "candidate": {
+          "driver_exit": 1,
+          "inventory_sha256": "f39892db051a933328a333528d72d80f3fa2ace7156915c9e8408b55662d735f",
+          "recipe_sha256": "5856153f942c6c782934e577c7915ca5728647bf63b70ac9dcf0c2e4f3b0bd71",
+          "report_bytes": 160637477,
+          "report_sha256": "c9307354034993abd761517a989be59617d18290585c071d4428865ca1a6ed13",
+          "source_recipe_sha256": "13814c5f7f4a254909764b0e5264171397a63e9ce22d58fbb7cfa0f9b9c8d7b6",
+          "trust": {
+            "canonical_roles_sha256": "e42aee109ce0b153112f3b20d6f4cd212669e13d823d76df6d8fe60fbcf24c0e",
+            "diagnostic_sha256": "11472c59ac73c41799ac45fdc9204772cca4f7d7338e790f82bd7f6a8322cc8d",
+            "isa": "aarch64",
+            "proposed_inventory_sha256": "0a3ac860f0a9a80c4a91f9bed9f311fc0038c79c3ab0cb8af0c6c18171d173c1",
+            "report_sha256": "f7cd9f6fa291fccf5215942c50c1b7b3ebca71cdc57a768ac6e3eb94e2b0d636",
+            "roles_sha256": "257e16e530c2ae57be24c92429e5a4d36645f4afcd23bc5c3e335b7c9148eea0",
+            "sites_sha256": "435302870460abc50ca0fcca8ebc388b3721cf5dceddc5355c0198968a395ab7"
+          }
+        },
+        "prior": {
+          "driver_exit": 1,
+          "inventory_sha256": "4a3923fd19e66c8cd79bf2f96014e9700160f3193e82f20e9970e75fdfb8aaf4",
+          "recipe_sha256": "56aabe2b7040f2b016d862060e5ee5ec22e2488b117d687601a72a3c0f007f3b",
+          "report_bytes": 160637449,
+          "report_sha256": "08a7e61d92984af957271fa937e020f4e3d81dc80cd60ad6e759d9a12f960b89",
+          "source_recipe_sha256": "bb3502b245bf39f2e387e6e2899948e193dabe7aba957e373bb32376ac8b37ab",
+          "trust": {
+            "canonical_roles_sha256": "7df7fff8676670b41df7364ed0c226be05d2797dc18b0c9967bbb2289c7affc5",
+            "diagnostic_sha256": "04632fa4d43bf552cdfe64aeeb807a5a48353947acd0bdc3b8c037af325ec96b",
+            "isa": "aarch64",
+            "proposed_inventory_sha256": "6620ca92831b8253b5a3d4f46bff201ee4e7ce3c6493e742a388d5874382f5d5",
+            "report_sha256": "5f0ce8715c7d36c37e630634c65c84514743a24e3fe8617d1b5ac9aa2868fdb3",
+            "roles_sha256": "ab92c74d93a19212843dec79ebebb656a096f40c3faafd7c5e2b55928041eda1",
+            "sites_sha256": "15dfee17ece6f0318305628b3f010e4a13558145ed3c5d45eddf07fa33da563f"
+          }
+        }
+      },
+      "source_objects_and_ir_sha256": "3399db7beeb0ca2fe7e2cf847472af3362a50a659f6d858409145d4566696fb9",
+      "target": "aarch64-unknown-linux-musl"
+    },
+    "armv7": {
+      "abi_inventory": {
+        "assembly": 19,
+        "c": 1402,
+        "convention_0": 8925,
+        "convention_8": 492,
+        "declaration": 2640,
+        "definition": 1886,
+        "different_alignment_only_calls": 5,
+        "different_direct_calls": 11,
+        "different_variadic_calls": 6,
+        "direct": 4741,
+        "indirect": 150,
+        "inline_assembly": 1342,
+        "intrinsic_call": 3186,
+        "intrinsic_declaration": 1201,
+        "signext": 3,
+        "sret": 7,
+        "variadic_declaration": 103,
+        "variadic_definition": 39,
+        "variadic_direct": 132,
+        "verified_modules": 1402,
+        "zeroext": 39
+      },
+      "configure_partition": {
+        "blocked_assembly": 19,
+        "configure_ir": 55,
+        "failed_configure_calls": 21,
+        "incomplete_requirements": 19,
+        "original_units": 1421,
+        "production_c": 1402
+      },
+      "counts": {
+        "assembly_actions": 19,
+        "assembly_records_passing_retention": 13,
+        "c_ir_units": 1402,
+        "production_actions": 1421
+      },
+      "missing_stages": [
+        "src/fenv/arm/fenv-hf.S",
+        "src/ldso/arm/dlsym_time64.S",
+        "src/ldso/arm/tlsdesc.S",
+        "src/setjmp/arm/longjmp.S",
+        "src/setjmp/arm/setjmp.S",
+        "src/string/arm/memcpy.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "7df987971362e43769b1d31ce5463af005da079ec83a70d0f7dec7d546da04e5",
+      "reconstruction": {
+        "events": 1519,
+        "isa": "armv7",
+        "issues": 45,
+        "reconstruction_cpu_seconds": 71.506,
+        "report_bytes": 174247459,
+        "sha256": "69754a8fca25118fbd7f23d11583fb1c0305d2739f2bbba9e1bc16bd73a2ec9f",
+        "units": 1457,
+        "wrong_worker_refused": true
+      },
+      "runs": {
+        "candidate": {
+          "driver_exit": 1,
+          "inventory_sha256": "dd74bed3420e18f5fda8b27215281a9cc31ac20b5bc528904ae52bc3b541a912",
+          "recipe_sha256": "8996098f7fcb63633deec38db60a33f511516738cc004befbb4402e06be85d41",
+          "report_bytes": 174247459,
+          "report_sha256": "4920015942fb3be92fcd2960f1917c348bc01d6b20ca8185609cc82f1f90db64",
+          "source_recipe_sha256": "6e75d39fb7752f31c858b93e3997562507b283a309ba3f8e6df6ebf8ba2bd3f9",
+          "trust": {
+            "canonical_roles_sha256": "1e2bbcbdaf25bed0dc40e80efd345ad3655c3f3e373b7c4da84dc6b8b22662e9",
+            "diagnostic_sha256": "bba42f6172f982dcc1aaccdc697f048516f6d8c30e12fce087d5cc63decb0c3a",
+            "isa": "armv7",
+            "proposed_inventory_sha256": "76bd5ed6cc764f8e580f682a88dbfafc83a92b7077473be3567b741e37f6be05",
+            "report_sha256": "a6ffe44dae12fdbc4004b6c5c097857ea82c1b04724bad487f15ef7fa172e24e",
+            "roles_sha256": "3589fca79231dfd1ff5ef7fbe89839e2251a1408d177d2bee0b3412f456ec5c7",
+            "sites_sha256": "45b7b848d907e5b0d70b432280a795d7f00fc69e4f2b9dae147a793a5a94e346"
+          }
+        },
+        "prior": {
+          "driver_exit": 1,
+          "inventory_sha256": "b96f8e1b23b53fff4de788e1c1c968325df53a0bfff723aee6cb13636af015ba",
+          "recipe_sha256": "5d264bc4bab7e881d743057d9d6a13c56361df7bee0f9b9ec3d02db67ea3b9a9",
+          "report_bytes": 174247459,
+          "report_sha256": "69754a8fca25118fbd7f23d11583fb1c0305d2739f2bbba9e1bc16bd73a2ec9f",
+          "source_recipe_sha256": "d77613463729a2e6b7ce44f9ef83c94d795c9b9e1b811845c950a9f4d01f9a9d",
+          "trust": {
+            "canonical_roles_sha256": "65db0aecbd25e0879aef1edef7f136e64d1803803f3dd3c6110c2c518e204c09",
+            "diagnostic_sha256": "9b014b239c004894be8631758be63b778951d9dfe3259963dcf5966249701194",
+            "isa": "armv7",
+            "proposed_inventory_sha256": "812338d00bffc5efdf6f8eeaa37a8a4c63fb94ebf8f6b3a4294378e03f84e50d",
+            "report_sha256": "5adfd2209350598713eb4c90671135a43b5e015ede0ff85a7f079013ba3e0a68",
+            "roles_sha256": "ea64bdda27a25c8b1b02655f7d7ea934b2aa06e3ac79815d5011f42c98d3fe32",
+            "sites_sha256": "3d894b2c509463368db23a196e565c036fee4cfeefd08545e5abac5d75c78374"
+          }
+        }
+      },
+      "source_objects_and_ir_sha256": "26247386e3b39a4b36688da33bf53c01a362d7a935f4da6d491a3811db66f1d7",
+      "target": "armv7-unknown-linux-musleabihf"
+    },
+    "i686": {
+      "abi_inventory": {
+        "assembly": 72,
+        "byval": 269,
+        "c": 1343,
+        "convention_0": 8935,
+        "convention_8": 499,
+        "declaration": 2636,
+        "definition": 1843,
+        "different_alignment_only_calls": 5,
+        "different_direct_calls": 13,
+        "different_sret_calls": 2,
+        "different_variadic_calls": 6,
+        "direct": 4808,
+        "indirect": 147,
+        "inline_assembly": 944,
+        "intrinsic_call": 7840,
+        "intrinsic_declaration": 2260,
+        "signext": 9,
+        "sret": 109,
+        "variadic_declaration": 103,
+        "variadic_definition": 39,
+        "variadic_direct": 132,
+        "verified_modules": 1343,
+        "zeroext": 33
+      },
+      "configure_partition": {
+        "blocked_assembly": 72,
+        "configure_ir": 54,
+        "failed_configure_calls": 20,
+        "incomplete_requirements": 73,
+        "original_units": 1415,
+        "production_c": 1343
+      },
+      "counts": {
+        "assembly_actions": 72,
+        "assembly_records_passing_retention": 71,
+        "c_ir_units": 1343,
+        "production_actions": 1415
+      },
+      "missing_stages": [
+        "src/ldso/i386/dlsym_time64.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "73de7a3cdb69c3569738b3691bb3567e7d86b91ba8bf91e682e63d20ad436132",
+      "reconstruction": {
+        "events": 1512,
+        "isa": "i686",
+        "issues": 147,
+        "reconstruction_cpu_seconds": 55.954,
+        "report_bytes": 2200416726,
+        "sha256": "a8edbe976b3920901af8a6b3bb42a9df34f1e6a59b93cb56de341adde09f7218",
+        "units": 1397,
+        "wrong_worker_refused": true
+      },
+      "runs": {
+        "candidate": {
+          "driver_exit": 1,
+          "inventory_sha256": "be8b7ca4f6314a0ae583dbe0e227c25cda1f053b99a51d43e75d4c3d38c31684",
+          "recipe_sha256": "f8c39fc8d9ee708d4387587ca59be3e884507140e9c3eadb676784ca52bc0260",
+          "report_bytes": 2200416752,
+          "report_sha256": "f40d9388812dc72897b77fed44d0f25c415ce6ad7a4202df06b5a033e756b4e0",
+          "source_recipe_sha256": "d6f1cc2e8e9e87eda3da5af115fa1457761e81f7f3de8ba086f879874c11654c",
+          "trust": {
+            "canonical_roles_sha256": "3cf04d7079fb80536231c084d733349d9d4f26ca7fabcf0b72cd5dc1462c6830",
+            "diagnostic_sha256": "43398dec27c7a0ecde2208bfde41bbe3376bf26d835d7bb6f3561e724ee2600b",
+            "isa": "i686",
+            "proposed_inventory_sha256": "531bcbb94fd520d0945d6f18b8497300b6a3fcf012ba22ed987be4eb05fa71bd",
+            "report_sha256": "ce84e8eb2f145639f1de3d8cd77478113b4316c533b31b6bb32ea63140dd1cd9",
+            "roles_sha256": "83ce6c853ab146cd9e5e2c1cd1bb1632055e02a742a5589fd9b6d4422f08ef91",
+            "sites_sha256": "8defa97035a3a59d2edc8cb80855a9309c20671ae369577b9e6a7d8cf4ee726e"
+          }
+        },
+        "prior": {
+          "driver_exit": 1,
+          "inventory_sha256": "27f10909c0401968be0c50e2d22ae0750eff03d10c966b638c8c01934841612b",
+          "recipe_sha256": "b525b4cfa32cf6911f9bcb275678e0c0d7f38c10d851e70af98bb2629485cc56",
+          "report_bytes": 2200416726,
+          "report_sha256": "a8edbe976b3920901af8a6b3bb42a9df34f1e6a59b93cb56de341adde09f7218",
+          "source_recipe_sha256": "94f9545dbc54a38ae6735a99164d4c20efaa4f0712ff693fbe50502a2eee6866",
+          "trust": {
+            "canonical_roles_sha256": "ea85da530e6c30dfd6399b0b75c95f180f34bbe263f2f9aa3b35807736516eb9",
+            "diagnostic_sha256": "d01f09617cea9f75893b9dca5077a5bcf8304b06e73c417652047f35c7613a93",
+            "isa": "i686",
+            "proposed_inventory_sha256": "c7c2d7a8530453c54622100a73311cffab28a3968ca44363798002ef7d706c35",
+            "report_sha256": "34424a585596a0898f608264497865994f311dc8dc2e494b4025054c40265267",
+            "roles_sha256": "0d48a8e6b62cea06d1579bc10a4e432722039b332aeb42e6234f1ac0f9f9c1c2",
+            "sites_sha256": "4d7cd43498d7afabb46fcdcd35f55c343c7aba93ced1eeb259a4eb7a00beaa71"
+          }
+        }
+      },
+      "source_objects_and_ir_sha256": "88442c06d56506e8d652019d3ec24c23d9a90f6181d8935b8d951cc92ac003be",
+      "target": "i686-unknown-linux-musl"
+    },
+    "riscv64": {
+      "abi_inventory": {
+        "assembly": 12,
+        "c": 1339,
+        "convention_0": 8745,
+        "convention_8": 505,
+        "declaration": 2584,
+        "definition": 1833,
+        "different_alignment_only_calls": 5,
+        "different_direct_calls": 7,
+        "different_sret_calls": 1,
+        "different_variadic_calls": 1,
+        "direct": 4687,
+        "indirect": 146,
+        "inline_assembly": 787,
+        "intrinsic_call": 6671,
+        "intrinsic_declaration": 2155,
+        "signext": 7301,
+        "sret": 43,
+        "variadic_declaration": 96,
+        "variadic_definition": 39,
+        "variadic_direct": 132,
+        "verified_modules": 1339,
+        "zeroext": 39
+      },
+      "configure_partition": {
+        "blocked_assembly": 12,
+        "configure_ir": 54,
+        "failed_configure_calls": 20,
+        "incomplete_requirements": 12,
+        "original_units": 1351,
+        "production_c": 1339
+      },
+      "counts": {
+        "assembly_actions": 12,
+        "assembly_records_passing_retention": 9,
+        "c_ir_units": 1339,
+        "production_actions": 1351
+      },
+      "missing_stages": [
+        "src/fenv/riscv64/fenv.S",
+        "src/setjmp/riscv64/longjmp.S",
+        "src/setjmp/riscv64/setjmp.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "8bb66cf280768bb11edb53ba2b0fe78af0b424c6d7ce8b38b36d462634008430",
+      "reconstruction": {
+        "events": 1447,
+        "isa": "riscv64",
+        "issues": 28,
+        "reconstruction_cpu_seconds": 70.066,
+        "report_bytes": 163571332,
+        "sha256": "7c4723ad84c1d2813dc355be0a150776abfb0f33a158923e1a2366e3be03457c",
+        "units": 1393,
+        "wrong_worker_refused": true
+      },
+      "runs": {
+        "candidate": {
+          "driver_exit": 1,
+          "inventory_sha256": "72074dac70001560ade7b9be1bd021545ce8bf334ec6dba17fc8d8d9c44ccddb",
+          "recipe_sha256": "9da4815430e6edc59cebccbd5899be7d138e945d5aafba5168ecc723be2ed00a",
+          "report_bytes": 163571366,
+          "report_sha256": "6aa60fd6620fb7b7e87d59d85e242f71f896997d20e9f677fec76e7d2aca3bc4",
+          "source_recipe_sha256": "2cd8b6acd143cd5bb5cd312d949339f2d192384c2fad249c5716059209c87f65",
+          "trust": {
+            "canonical_roles_sha256": "33763b3dd39fc4398c353f969e393f278f2f07ff107990fd7c610041a7bb1277",
+            "diagnostic_sha256": "ddf37b8825d1702caad09a05743b0ac6c5684fec108bd0bb740fbd0a6f203d30",
+            "isa": "riscv64",
+            "proposed_inventory_sha256": "9cc34f4b460f90f185f16b276c2031f5d319cbd5ad8ed8d33592b41e5eecb239",
+            "report_sha256": "fda9868414a5c6ec3ec6344b2699e0e09eb6b94c25d46ac6bdf92bed7c9c076d",
+            "roles_sha256": "7c2033f6e793c7f5a22b1481072f9a1fdbec2a8c4225fed64ff774b4e7126788",
+            "sites_sha256": "f82a5ecf96973d2b942b366db256899d9d693be7d856361827eec3f0ea611226"
+          }
+        },
+        "prior": {
+          "driver_exit": 1,
+          "inventory_sha256": "99b9745c408b3351128a04dce1ef53fc96a45d9d2c1de34b7f68980180e79701",
+          "recipe_sha256": "fa71b530419f3860d4f6f820a13df641b765267a9cf4718a105c19c9254fc65e",
+          "report_bytes": 163571332,
+          "report_sha256": "7c4723ad84c1d2813dc355be0a150776abfb0f33a158923e1a2366e3be03457c",
+          "source_recipe_sha256": "4477b6cab3749a7cc6f1365ecaa9d556e08944c0d04f2551df5d917ca3eb3b22",
+          "trust": {
+            "canonical_roles_sha256": "f229dfd47d154cd66529e15b5584e058ad92a9ff0a5ec7854b0af8d7585722b3",
+            "diagnostic_sha256": "47070ace53aa2714002b93c6b8d28785ce79a9d6c692b97e3a509899d8c064b9",
+            "isa": "riscv64",
+            "proposed_inventory_sha256": "0e15a024957a9711fffd88dfe51d70be67b7f620dd85f20a516f46b5be79fc80",
+            "report_sha256": "f84a1d3c323d6557796c971b37beb68daa1ec9546f023d83501e4723bfaec336",
+            "roles_sha256": "873cfc7a4fc0d0bb53affe0adea7ec4c36c4cce4e29ef0633316d44247aa1e1d",
+            "sites_sha256": "be962e263c24481efcac71c09c4cbeafdf9ae9a8cf5b8a4734fc3bf74fa34447"
+          }
+        }
+      },
+      "source_objects_and_ir_sha256": "94efd6683819e3dd9f6ea49ab8917a5274d7d9d7397850bf2333d939bc7e0a17",
+      "target": "riscv64-unknown-linux-musl"
+    },
+    "x86_64": {
+      "abi_inventory": {
+        "assembly": 32,
+        "byval": 50,
+        "c": 1318,
+        "convention_0": 8770,
+        "convention_8": 494,
+        "declaration": 2583,
+        "definition": 1816,
+        "different_alignment_only_calls": 5,
+        "different_direct_calls": 5,
+        "direct": 4717,
+        "indirect": 148,
+        "inline_assembly": 904,
+        "intrinsic_call": 7267,
+        "intrinsic_declaration": 2153,
+        "signext": 9,
+        "sret": 2,
+        "variadic_declaration": 97,
+        "variadic_definition": 39,
+        "variadic_direct": 133,
+        "variadic_indirect": 6,
+        "verified_modules": 1318,
+        "zeroext": 33
+      },
+      "configure_partition": {
+        "blocked_assembly": 32,
+        "configure_ir": 56,
+        "failed_configure_calls": 13,
+        "incomplete_requirements": 33,
+        "original_units": 1350,
+        "production_c": 1318
+      },
+      "counts": {
+        "assembly_actions": 32,
+        "assembly_records_passing_retention": 32,
+        "c_ir_units": 1318,
+        "production_actions": 1350
+      },
+      "missing_stages": [],
+      "original_commands_match": true,
+      "original_report_sha256": "c38444bfb50da7cbf2fbd2c909deac4295c4f332e81e311f36263a7b43ed460a",
+      "reconstruction": {
+        "events": 1441,
+        "isa": "x86_64",
+        "issues": 66,
+        "reconstruction_cpu_seconds": 69.337,
+        "report_bytes": 166088962,
+        "sha256": "46d7631bef06ea2e3955f838a2de7e04e08b892c26f325bf21957e928bf2828d",
+        "units": 1374,
+        "wrong_worker_refused": true
+      },
+      "runs": {
+        "candidate": {
+          "driver_exit": 1,
+          "inventory_sha256": "c4d7a4073ffdc69dee9ffd1709449172cc657cfa4809add4e8dd2fd2b59cb7cf",
+          "recipe_sha256": "ba4376ec72279c425fe9111180ed221e928fe13f370b1e228356af216746b111",
+          "report_bytes": 166088854,
+          "report_sha256": "02f312fcfa57d176ae656adab377664c5f36b1df155f5fe3bbec44bc336bc467",
+          "source_recipe_sha256": "afd91d86925c53127aa10cef0ac07ff2b495a02a782e5bb395ded267fc86af96",
+          "trust": {
+            "canonical_roles_sha256": "4b65fdadf310f4ee839ad57fd998250cadbfacbc3ce2bf568b57f10c6bd605ec",
+            "diagnostic_sha256": "bf6974d5fdcb902188747c47d74107de19cddcf71ce6b6fb281cd5a55a1073b7",
+            "isa": "x86_64",
+            "proposed_inventory_sha256": "d4aafa43db4d5c2f021d8d312432b4eee5fe3612bcc783d56f43e529748860fd",
+            "report_sha256": "230bd2fe98e9fbbcd55ebce0cd418d715a90ab521fa9b2c327444b37d0a576ad",
+            "roles_sha256": "85117eda812293c8bcd8d84640a58c60713210ffb61126b0ab8c65d3c9320a25",
+            "sites_sha256": "8d66db8b95639fe6946461c3d8ca187184f064d3d25c6fd6488b4eaeb7d24f56"
+          }
+        },
+        "prior": {
+          "driver_exit": 1,
+          "inventory_sha256": "6da9b733b2683e46779044f7b063479b7a2225ad37d614929d82b0ba85caedbb",
+          "recipe_sha256": "0ea6874d8814a08c973f0e3d06c9e68b5aba22706219ec399fd73ec321df1886",
+          "report_bytes": 166088962,
+          "report_sha256": "46d7631bef06ea2e3955f838a2de7e04e08b892c26f325bf21957e928bf2828d",
+          "source_recipe_sha256": "0d871630e4d69d4d492b3f6c3657e27c3f1e7707c92ba06af13bd96cf256fee8",
+          "trust": {
+            "canonical_roles_sha256": "bc37c5eada57494f4056e13079fc0eba12d78c5052c59cee72a27533cf33ed1a",
+            "diagnostic_sha256": "0776cf8218c34d2f73144fdb7fc62d3bcf5ae7d5c7b2320d9f10b6081afefeb1",
+            "isa": "x86_64",
+            "proposed_inventory_sha256": "db3dae34072972a8853679e3bffc6151ca231438317e54735c46b8caa6339af3",
+            "report_sha256": "167c0f21a549d97484cd51106f34c625bfdd5ed2075595f2b02c171096e875b8",
+            "roles_sha256": "f3736b4f92c60c1559c71613194e12b8d1152c00737dd714bd370ee4fffb6aca",
+            "sites_sha256": "e9826c40dc7903052dedaf0d26797505763dbbab5bd4651b378b25f43e3326a5"
+          }
+        }
+      },
+      "source_objects_and_ir_sha256": "cde30db3f92aec96ac513ff5a5973ec9a39212d11314e29f8e4e1ecbc35d91a2",
+      "target": "x86_64-unknown-linux-musl"
+    }
+  },
+  "role": "Each reconstruction uses the prior worker digest explicitly. The fresh builds use their own worker and recipe pins.",
+  "runtime_accepted": false,
+  "schema": "ostadix.musl.archive-reconstruction.v1",
+  "scope": "Capture diagnostics for the original static musl recipes and a separate tool-read measurement. Every fresh olangc frontend-diagnostic run returned 1. No linked runtime or target execution."
+}
