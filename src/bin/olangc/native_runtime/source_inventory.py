@@ -150,6 +150,7 @@ class Reader:
             "GetNumMaskElements": (U, [P]), "GetMaskValue": (c.c_int, [P, U]),
             "GetUndefMaskElem": (c.c_int, []), "GetOrdering": (U, [P]),
             "GetAllocatedType": (P, [P]), "GetTypeAttributeValue": (P, [P]),
+            "IsLiteralStruct": (c.c_int, [P]), "IsInBounds": (c.c_int, [P]), "GetFirstGlobalIFunc": (P, [P]),
             "GetStructElementTypes": (None, [P, c.POINTER(P)]), "IsPackedStruct": (c.c_int, [P]),
             "IsOpaqueStruct": (c.c_int, [P]), "GetStructName": (c.c_char_p, [P]),
             "CountParamTypes": (U, [P]), "GetParamTypes": (None, [P, c.POINTER(P)]),
@@ -421,6 +422,72 @@ class Reader:
             copies.append(dict(param=index, type=shape, alignment=alignments[0]))
         self.byval_payloads[owner] = [self.GetTypeAttributeValue(a) for _, a, _ in typed]
         return copies
+
+    def x87_projection(self, module, functions, output):
+        """Read the two permitted byte offsets directly from the LLVM use chain."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("strict FP byval requires integer-only values or an x87 pair projection")
+        require(len(functions) == 1 and not output["globals"] and not output["aliases"]
+                and not self.GetFirstGlobalIFunc(module) and not output.get("x86_branch_protection"))
+        fn, = functions
+        record = output["functions"][self.name(fn)]
+        fp = dict(kind="float", bits=80)
+        pair = dict(kind="struct", fields=[fp, fp], packed=False)
+        require(record["defined"] and record["type"]["result"] == fp and self.CountParams(fn) == 1
+                and record.get("argument_storage") == [dict(param=0, type=pair, alignment=16)]
+                and self.IsLiteralStruct(self.byval_payloads[fn][0])
+                and self.source_data_layout == X86_LINUX_DATA_LAYOUT
+                and record["source_abi"] == X86_BASELINE_ABI
+                and not self.GetPointerAddressSpace(self.TypeOf(fn))
+                and not self.GetGC(fn) and not self.GetComdat(fn)
+                and not self.HasPrefixData(fn) and not self.HasPrologueData(fn)
+                and record["block_ids"] == [0])
+        size = c.c_size_t()
+        self.GetModuleInlineAsm(module, c.byref(size))
+        require(not size.value)
+        metadata = self.GlobalCopyAllMetadata(fn, c.byref(size))
+        if metadata:
+            self.DisposeValueMetadataEntries(metadata)
+        require(not size.value)
+        # Instrumentation can insert additional operations into a leaf.
+        allowed = {self.GetEnumAttributeKindForName(k, len(k)) for k in
+                   (b"mustprogress", b"nofree", b"norecurse", b"nosync", b"nounwind",
+                    b"strictfp", b"willreturn", b"memory")}
+        for attr in self.slot_attributes(fn, 0xffffffff, False):
+            if self.IsStringAttribute(attr):
+                n = c.c_uint()
+                key = self.GetStringAttributeKind(attr, c.byref(n))
+                require(c.string_at(key, n.value) in (
+                    b"min-legal-vector-width", b"no-builtins", b"no-trapping-math",
+                    b"stack-protector-buffer-size", b"target-cpu", b"target-features", b"tune-cpu"))
+            else:
+                require(self.IsEnumAttribute(attr) and self.GetEnumAttributeKind(attr) in allowed)
+        params = (c.c_void_p * 1)()
+        self.GetParams(fn, params)
+        start = params[0]
+        body = list(self.sequence(self.GetFirstInstruction, self.GetNextInstruction, self.GetFirstBasicBlock(fn)))
+        opcodes = [self.GetInstructionOpcode(inst) for inst in body]
+        require(opcodes in ([27, 1], [29, 27, 1]))
+        for inst in body:
+            entries = self.InstructionGetAllMetadataOtherThanDebugLoc(inst, c.byref(size))
+            if entries:
+                self.DisposeValueMetadataEntries(entries)
+            require(not size.value)
+        if len(body) == 3:
+            gep = body[0]
+            require(self.IsInBounds(gep) and self.GetNumOperands(gep) == 2
+                    and self.shape(self.GetGEPSourceElementType(gep)) == dict(kind="int", bits=8)
+                    and self.GetOperand(gep, 0) == start)
+            index = self.GetOperand(gep, 1)
+            require(self.IsAConstantInt(index) and self.GetIntTypeWidth(self.TypeOf(index)) == 64
+                    and self.ConstIntGetZExtValue(index) == 16)
+            start = gep
+        load, ret = body[-2:]
+        require(self.shape(self.TypeOf(load)) == fp and self.GetOperand(load, 0) == start
+                and self.GetAlignment(load) == 16 and not self.GetOrdering(load) and not self.GetVolatile(load)
+                and self.GetNumOperands(ret) == 1 and self.GetOperand(ret, 0) == load)
+        return dict(function=self.name(fn), offset=16 if len(body) == 3 else 0)
 
     def protected_signature(self, value, call=False):
         """Check both sides of each direct call. Opaque pointers can hide storage ABI attributes."""
@@ -1556,6 +1623,9 @@ class Reader:
             if metadata not in self.platform_locations:
                 self.platform_locations[metadata] = len(self.platform_locations)
             location = {"node":self.platform_locations[metadata], "storage":storage, "operands":integers}
+        if instruction not in values:
+            raise InventoryMismatch(f"{function}: inline assembly at block {block}, instruction {ordinal} "
+                                    "requires an SSA result in this inventory")
         return {"site":{"function":function,"block":block,"source_instruction":ordinal},
                 "assembly":bytes_(self.GetInlineAsmAsmString),
                 "constraints":bytes_(self.GetInlineAsmConstraintString),
@@ -2555,7 +2625,7 @@ class Reader:
             if artifact(path) != source:
                 raise InventoryMismatch("source changed during independent inventory")
             if self.byval_uses_fp and output["strict_fp_required"]:
-                raise InventoryMismatch("strict FP byval requires integer-only payloads and interfaces")
+                output["x87_byval_projection"] = self.x87_projection(module, effects, output)
             return output
         finally:
             if error.value:
@@ -4235,6 +4305,54 @@ def check_fixed_guard(source, module):
     return True
 
 
+def check_x87_projection(source, module):
+    """Bind one leaf to the precise projected field and the returned load."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed x87 byval projection")
+    profile = "x87_byval_projection_v1"
+    witness = source.get("x87_byval_projection")
+    require((witness is not None) == (module["target"].get("strict_fp_profile") == profile))
+    if witness is None:
+        return
+    require(source["strict_fp_required"] and len(module["functions"]) == 1
+            and not any(module.get(k) for k in ("globals", "aliases", "comdats", "atomic_sync_scopes",
+                                               "stack_protection", "x86_branch_protection"))
+            and module.get("elf_module_symbols") is None and module.get("aarch64_branch_protection") is None
+            and not any(module.get("noalias_metadata", {}).values()))
+    fn = module["functions"][0]
+    require(source["data_layout"] == module["target"]["data_layout"] == X86_LINUX_DATA_LAYOUT)
+    require(source["functions"][fn["name"]].get("source_abi") == fn.get("source_abi") == X86_BASELINE_ABI)
+    offset = witness["offset"]
+    require(fn["name"] == witness["function"] and type(offset) is int and offset in (0, 16)
+            and type(fn["entry"]) is int and fn["entry"] == 0
+            and all(fn.get(k) is None for k in ("comdat", "managed_method", "intrinsic", "exception_handling"))
+            and not fn.get("call_target_constraints") and not fn.get("control_effects"))
+    types = module["types"]
+    signature = fn["signature"]
+    pointer, = signature["params"]
+    result = signature["result"]
+    slot, = signature["argument_storage"]
+    require(native_shape(types, result) == dict(kind="float", bits=80)
+            and native_shape(types, pointer) == dict(kind="pointer", address_space=0)
+            and types[slot["ty"]] == dict(kind="struct", fields=[result, result], packed=False))
+    instructions = []
+    if offset:
+        block, = fn["blocks"]
+        index = block["instructions"][0]["operation"]["offset"]["ty"]
+        require(native_shape(types, index) == dict(kind="int", bits=64))
+        instructions.append(dict(result=dict(id=1, ty=pointer),
+                                 operation=dict(op="gep", base=dict(kind="value", id=0),
+                                                offset=dict(kind="int", ty=index, bits="16"), inbounds=True)))
+    address = len(instructions)
+    instructions.append(dict(result=dict(id=address + 1, ty=result),
+                             operation=dict(op="load", pointer=dict(kind="value", id=address),
+                                            alignment=16, volatile=False)))
+    term = dict(op="return", value=dict(kind="value", id=address + 1))
+    expected = [[dict(id=0, ty=pointer)], [dict(id=0, instructions=instructions, terminator=term)]]
+    require(json.dumps([fn["params"], fn["blocks"]], sort_keys=True) == json.dumps(expected, sort_keys=True))
+
+
 def check_inventory(source, module):
     """Fail closed on a missing or changed source interface/static datum.
 
@@ -4245,6 +4363,10 @@ def check_inventory(source, module):
     def require(condition, message):
         if not condition:
             raise InventoryMismatch(message)
+    try:
+        check_x87_projection(source, module)
+    except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
+        raise InventoryMismatch("malformed x87 byval projection") from exc
     try:
         check_symbol_versions(source, module)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
@@ -4314,7 +4436,16 @@ def check_inventory(source, module):
     if source.get("strict_fp_required") or barriers:
         constrained_mul = any(site["name"] in {"llvm.experimental.constrained.fmul.f32", "llvm.experimental.constrained.fmul.f64"}
                               for function in source["functions"].values() for site in function["intrinsic_sites"])
-        expected_strict = ("scalar_dynamic_mul_register_barrier_v1" if barriers else "scalar_dynamic_mul_v1" if constrained_mul else "integer_linux_syscall_v1" if module["target"].get("linux_syscall_profile") == "linux_user_raw_v1" else "integer_only_v1")
+        if source.get("x87_byval_projection"):
+            expected_strict = "x87_byval_projection_v1"
+        elif barriers:
+            expected_strict = "scalar_dynamic_mul_register_barrier_v1"
+        elif constrained_mul:
+            expected_strict = "scalar_dynamic_mul_v1"
+        elif module["target"].get("linux_syscall_profile") == "linux_user_raw_v1":
+            expected_strict = "integer_linux_syscall_v1"
+        else:
+            expected_strict = "integer_only_v1"
         require(module["target"].get("strict_fp_profile") == expected_strict,
                 "original strictfp requires its independently verified realization profile")
     types = module["types"]
@@ -4379,6 +4510,8 @@ def check_inventory(source, module):
                 if "argument_storage" in original:
                     target = module["target"]
                     strict = "integer_only_v1" if source["strict_fp_required"] else None
+                    if source.get("x87_byval_projection"):
+                        strict = "x87_byval_projection_v1"
                     require(target.get("abi") is None and target.get("strict_fp_profile") == strict
                             and not any(k.endswith("_profile") and k != "strict_fp_profile" and v is not None
                                         for k, v in target.items()) and target.get("little_endian") is True

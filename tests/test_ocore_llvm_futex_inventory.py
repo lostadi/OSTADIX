@@ -67,6 +67,17 @@ define double @identity(double %x) {
                     with self.assertRaisesRegex(independent.InventoryMismatch, "ABI storage"):
                         independent.check_inventory(src, candidate)
 
+    def test_void_inline_assembly_has_no_result_to_bind(self):
+        body = """
+define void @fence() {
+  tail call void asm sideeffect "", "~{memory},~{dirflag},~{fpsr},~{flags}"() nounwind, !srcloc !0
+  ret void
+}
+!0 = !{i64 7}
+"""
+        with self.assertRaisesRegex(independent.InventoryMismatch, "fence: inline assembly .*requires an SSA result"):
+            self.reader.read(self.write(body, layout=LAYOUT))
+
     def test_canonical_and_absent_target_attributes(self):
         self.inventory(BODY)
         self.inventory(BODY.replace(CPU, ""))

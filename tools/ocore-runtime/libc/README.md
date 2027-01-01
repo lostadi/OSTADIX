@@ -373,10 +373,51 @@ the O-core object. All 12 traces matched. Changing each callback produced
 48 expected failures. Four links with no provider and four LLVM inputs
 with unsupported arguments in unused functions were also rejected.
 
-Across the [23 x86-64 musl units that use byval](../validation/sysv-byval-inventory-20270101.json),
-only `fopencookie.c` reached native emission. Eighteen have an unsupported
-aggregate result and four require strict extended-precision transport.
-This comparison does not establish complete libc or cross-ISA execution.
+The [first inventory of 23 x86-64 musl units using byval](../validation/sysv-byval-inventory-20270101.json)
+recorded one native object, `fopencookie.c`. The extended-precision checks
+below add two more. Eighteen units still have unsupported aggregate results.
+The strict floating-point operations in `cabsl.c` and `cargl.c` also remain
+unsupported.
+
+## Compare the real and imaginary parts of a long double complex value
+
+Use the same native x86-64 Linux build and tools as the callback check.
+Choose a fresh output directory. The script recompiles the pinned musl
+sources, checks the original archive members, and imports each complete
+translation unit from LLVM text and bitcode.
+
+```bash
+python3 -IB tools/ocore-runtime/libc/compare_x87.py \
+  --source "$MUSL_SOURCE" --build "$lane/build" --llvm-bin "$LLVM_BIN" \
+  --ocorec target/debug/ocorec --output "$lane/x87-comparison"
+```
+
+The [native comparison](../validation/musl-x87-projections-20270101.json)
+covers `creall.c` and `cimagl.c`. Each function returns one component from
+the caller's 32-byte argument copy. Only these two original implementations
+are replaced with O-core objects in the test images. The caller, startup
+objects and remaining library code come from the test harness and the
+original build.
+
+For each of the Clang/LLD and GCC/GNU ld.bfd builds, compare three static
+executables using the original archive and the objects from the two LLVM
+formats. Each executable makes 169,344 ordinary calls across all pairs of 28 values,
+both getters, four rounding modes, three precision settings and nine
+initial flag and mask settings. The caller checks the 80-bit return value
+in ST(0) and after storing it, the original argument copy, the x87 control,
+status and tag fields, and MXCSR. Replacing the real getter with the
+imaginary one in a second pass must fail on every unequal pair. That gives
+81,648 expected mismatches per image. The driver also checks four
+links with a missing implementation.
+
+Read `summary.json` for the result and `report.json` for local commands and
+artifact paths. The module name records the input path, so a new output
+directory changes the module and verification receipt digests. Compare the
+native objects and observed values separately. The experiment starts with an empty x87 stack and uses
+canonical encodings with no pending unmasked exception. It excludes trap
+timing, instruction and data pointers, and the last x87 opcode. These two
+getters do not qualify general arithmetic, a complete libc or cross-ISA
+execution.
 
 ## Inventory tests
 

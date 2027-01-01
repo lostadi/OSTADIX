@@ -151,6 +151,13 @@ impl Emitter<'_> {
                 }
                 AbiClass::X87 => {
                     self.load_x87(out, value, part.leaf, part.bit_offset);
+                    // This audited leaf has exactly one x87 operation. Match
+                    // the strict source frontend's exception boundary at RET.
+                    if self.module.target.strict_fp_profile
+                        == Some(StrictFpProfile::X87ByvalProjectionV1)
+                    {
+                        out.push_str("  fwait\n");
+                    }
                 }
             },
             AbiLocation::Stack { offset } => {

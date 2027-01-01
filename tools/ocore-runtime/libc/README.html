@@ -384,10 +384,44 @@ implementations per pairing, using the archive, its extracted member and
 the O-core object. All 12 traces matched. Changing each callback produced
 48 expected failures. Four links with no provider and four LLVM inputs
 with unsupported arguments in unused functions were also rejected.</p>
-<p>Across the <a href="../validation/sysv-byval-inventory-20270101.json">23 x86-64 musl units that use byval</a>,
-only <code>fopencookie.c</code> reached native emission. Eighteen have an unsupported
-aggregate result and four require strict extended-precision transport.
-This comparison does not establish complete libc or cross-ISA execution.</p>
+<p>The <a href="../validation/sysv-byval-inventory-20270101.json">first inventory of 23 x86-64 musl units using byval</a>
+recorded one native object, <code>fopencookie.c</code>. The extended-precision checks
+below add two more. Eighteen units still have unsupported aggregate results.
+The strict floating-point operations in <code>cabsl.c</code> and <code>cargl.c</code> also remain
+unsupported.</p>
+<h2>Compare the real and imaginary parts of a long double complex value</h2>
+<p>Use the same native x86-64 Linux build and tools as the callback check.
+Choose a fresh output directory. The script recompiles the pinned musl
+sources, checks the original archive members, and imports each complete
+translation unit from LLVM text and bitcode.</p>
+<pre><code class="language-bash">python3 -IB tools/ocore-runtime/libc/compare_x87.py \
+  --source &quot;$MUSL_SOURCE&quot; --build &quot;$lane/build&quot; --llvm-bin &quot;$LLVM_BIN&quot; \
+  --ocorec target/debug/ocorec --output &quot;$lane/x87-comparison&quot;
+</code></pre>
+<p>The <a href="../validation/musl-x87-projections-20270101.json">native comparison</a>
+covers <code>creall.c</code> and <code>cimagl.c</code>. Each function returns one component from
+the caller&#39;s 32-byte argument copy. Only these two original implementations
+are replaced with O-core objects in the test images. The caller, startup
+objects and remaining library code come from the test harness and the
+original build.</p>
+<p>For each of the Clang/LLD and GCC/GNU ld.bfd builds, compare three static
+executables using the original archive and the objects from the two LLVM
+formats. Each executable makes 169,344 ordinary calls across all pairs of 28 values,
+both getters, four rounding modes, three precision settings and nine
+initial flag and mask settings. The caller checks the 80-bit return value
+in ST(0) and after storing it, the original argument copy, the x87 control,
+status and tag fields, and MXCSR. Replacing the real getter with the
+imaginary one in a second pass must fail on every unequal pair. That gives
+81,648 expected mismatches per image. The driver also checks four
+links with a missing implementation.</p>
+<p>Read <code>summary.json</code> for the result and <code>report.json</code> for local commands and
+artifact paths. The module name records the input path, so a new output
+directory changes the module and verification receipt digests. Compare the
+native objects and observed values separately. The experiment starts with an empty x87 stack and uses
+canonical encodings with no pending unmasked exception. It excludes trap
+timing, instruction and data pointers, and the last x87 opcode. These two
+getters do not qualify general arithmetic, a complete libc or cross-ISA
+execution.</p>
 <h2>Inventory tests</h2>
 <p>Run the inventory regression gate with:</p>
 <pre><code class="language-bash">python3 -m unittest discover -s tools/ocore-runtime/libc -p &#39;test_*.py&#39; -v

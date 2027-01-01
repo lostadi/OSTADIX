@@ -1225,6 +1225,25 @@ Unknown profiles, other constrained operations or rounding/exception modes, and
 floating atomic operations are rejected. Modules without a strict-FP profile
 retain their ordinary realization.
 
+The `x87_byval_projection_v1` profile accepts one strict C function on
+x86-64 Linux SysV. Its only argument is an address-space-zero pointer
+to a literal unpacked pair of `x86_fp80` fields passed by value with
+16-byte alignment. The function loads either the first field directly
+or the second at byte offset 16 through an inbounds byte GEP with a
+constant i64 index. It returns that aligned, nonvolatile, nonatomic load
+directly. There are no other functions, calls, globals or arithmetic.
+Import requires the exact Clang 22 Linux data layout, CPU `x86-64` and
+features `+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87`. These checks rule out
+soft-float return conventions and incompatible pointer or component layouts.
+
+The emitter transports the ten value bytes without converting to a host
+float and returns in ST(0) with `fld` followed by `fwait`. The
+[original musl comparison](../tools/ocore-runtime/libc/README.md#compare-the-real-and-imaginary-parts-of-a-long-double-complex-value)
+requires canonical encodings, an initially empty x87 stack and no pending
+unmasked exception. It checks the returned bits and floating-point state
+on native x86-64 Linux. It leaves trap timing, the saved instruction and
+data pointers, the last opcode and other architectures unqualified.
+
 Constrained multiplication uses the target's current rounding mode: scalar SSE
 on x86-64, FPCR-governed scalar arithmetic on AArch64, and dynamic rounding on
 RV64 LP64D. Raw result bits, accrued flags and control state matched the

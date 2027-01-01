@@ -1363,7 +1363,10 @@ pub fn audit_signature(
             || sig.abi != "c"
             || sig.variadic
             || sig.return_storage.is_some()
-            || !matches!(module.target.strict_fp_profile, None | Some(StrictFpProfile::IntegerOnlyV1))
+            || !matches!(
+                module.target.strict_fp_profile,
+                None | Some(StrictFpProfile::IntegerOnlyV1 | StrictFpProfile::X87ByvalProjectionV1)
+            )
             || !matches!(
                 ty(sig.result)?,
                 Type::Void | Type::Int { .. } | Type::Pointer { .. } | Type::Float { .. }
@@ -1418,7 +1421,7 @@ pub fn audit_signature(
             Type::Int { bits: 1..=64 } | Type::Pointer { address_space: 0 } => (),
             Type::Int { bits: 128 } if storage || (!nested && sig.abi == "c") => (),
             Type::Int { bits: 128 } => return Err(fail("i128 aggregate value ABI and fastcc require explicit lowering")),
-            Type::Float { .. } if !sig.argument_storage.is_empty() && module.target.strict_fp_profile.is_some() => return Err(fail("strict byval requires an integer-only signature and storage")),
+            Type::Float { .. } if !sig.argument_storage.is_empty() && module.target.strict_fp_profile == Some(StrictFpProfile::IntegerOnlyV1) => return Err(fail("strict byval requires an integer-only signature and storage")),
             Type::Float { bits } if storage => audit_float_format(target, *bits)?,
             Type::Float { bits } if !nested => audit_float_type(module, target, &sig.abi, *bits)?,
             Type::Float { .. } => return Err(fail("floating-point aggregate ABI/HFA requires explicit lowering")),

@@ -466,6 +466,9 @@ pub enum StrictFpProfile {
     /// Audited scalar integer/pointer operations preserve ambient FP state;
     /// ordered original provider calls retain their own observable effects.
     IntegerOnlyV1,
+    /// One aligned x86-64 SysV extended-precision component returned via
+    /// FLD and FWAIT, with no arithmetic or control-word changes.
+    X87ByvalProjectionV1,
     /// IntegerOnlyV1 plus the separately audited opaque Linux platform operation.
     /// The original Linux provider remains an external execution obligation.
     IntegerLinuxSyscallV1,

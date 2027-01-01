@@ -26,7 +26,7 @@ class LlvmByvalImportTests(unittest.TestCase):
         self.source = self.directory / "input.ll"
 
     def write(self, body, triple):
-        layout = memory.LAYOUT + ("-f80:128" if triple.startswith("x86_64-") else "")
+        layout = getattr(self, "layout", memory.LAYOUT + ("-f80:128" if triple.startswith("x86_64-") else ""))
         self.source.write_text(f'target triple = "{triple}"\ntarget datalayout = "{layout}"\n' + body)
         return self.source
 
@@ -135,6 +135,44 @@ declare void @wide(ptr byval([2 x {i128, float, double, x86_fp80}]) align 16)
                               f"define void @f(ptr %p) {{ call void @target(ptr %p, {SLOT} %p)\n ret void }}", GNU, "byval")
         self.reject_roundtrip(f"declare void @target({SLOT}, i8 signext)\n"
                               f"define void @f(ptr %p) {{ call void @target({SLOT} %p, i8 1)\n ret void }}", GNU, "byval")
+
+    def test_strict_x87_projection_requires_a_hardware_return_and_exact_source(self):
+        self.layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+        features = "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"
+        cpu = '"target-cpu"="x86-64"'
+        witness = f'{cpu} "target-features"="{features}"'
+        body = """define x86_fp80 @get(ptr byval({x86_fp80, x86_fp80}) align 16 %arg) strictfp FEATURES {
+  %next = getelementptr inbounds i8, ptr %arg, i64 16
+  %v = load x86_fp80, ptr %next, align 16
+  ret x86_fp80 %v
+}
+""".replace("FEATURES", witness)
+        first = body.replace("  %next = getelementptr inbounds i8, ptr %arg, i64 16\n", "").replace("%next", "%arg")
+        for valid in (first, body):
+            for triple in (GNU, "x86_64-unknown-linux-musl"):
+                source = self.write(valid, triple)
+                for path in (source, self.bitcode(source)):
+                    module = importer.import_module(path, library_path=self.library)
+                    self.assertEqual(module["target"]["strict_fp_profile"], "x87_byval_projection_v1")
+                    notes = "\n".join(module["provenance"]["refinements"])
+                    self.assertIn("FLD and FWAIT", notes)
+                    self.assertNotIn("strictfp-integer-v1", notes)
+                    self.assertNotIn("no FP/vector", notes)
+        for old, new in (
+            (cpu, ""), ("x86-64", "haswell"), (witness, cpu),
+            ("+x87", "-x87"), ("+x87", "+x87,+soft-float"),
+            ("i64 16", "i32 16"), ("i64 16", "i64 0"), ("inbounds ", ""),
+            ("i8, ptr %arg, i64 16", "i16, ptr %arg, i64 8"),
+            ("load x86_fp80", "load volatile x86_fp80"),
+            ("ptr %next, align 16", "ptr %next, align 8"),
+            ("ret x86_fp80 %v", "ret x86_fp80 zeroinitializer"),
+        ):
+            self.reject_roundtrip(body.replace(old, new), GNU)
+        self.reject_roundtrip(body + "declare i32 @cold()\n", GNU)
+        self.reject_roundtrip(body + "@cold = global i8 0\n", GNU)
+
+        self.layout = self.layout.replace("f80:128", "f80:64")
+        self.reject_roundtrip(body, GNU)
 
     def test_strictfp_integer_only_walks_every_storage_type(self):
         body = """

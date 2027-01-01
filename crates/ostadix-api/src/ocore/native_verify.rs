@@ -3425,12 +3425,128 @@ pub fn verify(module: &NativeModule) -> Result<()> {
     verify_strict_fp_profile(module)
 }
 
+/// The strict profile is a complete leaf. The source reader checks the
+/// original LLVM GEP type. Here offsets are normalized to bytes and
+/// TypeIds remain module-local.
+fn verify_x87_projection(m: &NativeModule) -> Result<()> {
+    let bad = || {
+        fail(
+            "x87_byval_projection_v1",
+            "expected one strict x86-64 SysV component load and return",
+        )
+    };
+    let t = &m.target;
+    let triple: Vec<_> = t.triple.split('-').collect();
+    if !matches!(triple.as_slice(), ["x86_64", _, "linux", "gnu" | "musl"])
+        || t.data_layout
+            != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+        || t.abi.is_some()
+        || t.pointer_bits != 64
+        || !t.little_endian
+        || t.tls_profile.is_some()
+        || t.linux_syscall_profile.is_some()
+        || t.atomic_profile.is_some()
+        || t.wide_volatile_profile.is_some()
+        || !m.globals.is_empty()
+        || !m.aliases.is_empty()
+        || !m.comdats.is_empty()
+        || !m.stack_protection.is_empty()
+        || m.elf_module_symbols.is_some()
+        || m.x86_branch_protection.is_some()
+        || m.aarch64_branch_protection.is_some()
+    {
+        return Err(bad());
+    }
+    let [f] = m.functions.as_slice() else {
+        return Err(bad());
+    };
+    let [arg] = f.params.as_slice() else {
+        return Err(bad());
+    };
+    let [block] = f.blocks.as_slice() else {
+        return Err(bad());
+    };
+    let sig = &f.signature;
+    let [storage] = sig.argument_storage.as_slice() else {
+        return Err(bad());
+    };
+    let abi = f.source_abi.as_ref().ok_or_else(bad)?;
+    if abi.target_cpu.as_deref() != Some("x86-64")
+        || abi.target_features.as_deref() != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+        || f.entry != Some(block.id)
+        || f.intrinsic.is_some()
+        || f.managed_method.is_some()
+        || f.exception_handling.is_some()
+        || !f.control_effects.is_empty()
+        || !f.call_target_constraints.is_empty()
+        || f.comdat.is_some()
+        || sig.abi != "c"
+        || sig.variadic
+        || sig.params != [arg.ty]
+        || sig.return_storage.is_some()
+        || !sig.result_attributes.is_empty()
+        || sig.param_attributes.iter().any(|attrs| !attrs.is_empty())
+        || storage.param != 0
+        || storage.alignment != 16
+        || !matches!(
+            m.types.get(arg.ty),
+            Some(Type::Pointer { address_space: 0 })
+        )
+        || !matches!(m.types.get(sig.result), Some(Type::Float { bits: 80 }))
+        || !matches!(m.types.get(storage.ty), Some(Type::Struct { fields, packed: false })
+            if fields.as_slice() == [sig.result, sig.result])
+    {
+        return Err(bad());
+    }
+    let (address, load) = match block.instructions.as_slice() {
+        [load] => (arg.id, load),
+        [Instruction {
+            result: Some(ptr),
+            operation:
+                Operation::Gep {
+                    base: Operand::Value { id },
+                    offset: Operand::Int { ty, bits },
+                    inbounds: true,
+                },
+        }, load]
+            if *id == arg.id
+                && ptr.ty == arg.ty
+                && bits == "16"
+                && matches!(m.types.get(*ty), Some(Type::Int { bits: 64 })) =>
+        {
+            (ptr.id, load)
+        }
+        _ => return Err(bad()),
+    };
+    let Instruction {
+        result: Some(component),
+        operation:
+            Operation::Load {
+                pointer: Operand::Value { id },
+                alignment: 16,
+                volatile: false,
+            },
+    } = load
+    else {
+        return Err(bad());
+    };
+    if *id != address
+        || component.ty != sig.result
+        || !matches!(&block.terminator, Terminator::Return { value: Some(Operand::Value { id }) }
+            if *id == component.id)
+    {
+        return Err(bad());
+    }
+    Ok(())
+}
+
 /// A required strictfp realization, independently enforced again by emission.
 /// Keep every operation/type match exhaustive: new default-profile support
 /// must not silently expand this ambient-environment preservation contract.
 pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
     match module.target.strict_fp_profile {
         None => return Ok(()),
+        Some(StrictFpProfile::X87ByvalProjectionV1) => return verify_x87_projection(module),
         Some(
             StrictFpProfile::IntegerOnlyV1
             | StrictFpProfile::IntegerLinuxSyscallV1
@@ -6589,6 +6705,65 @@ mod tests {
             let mut bad = m.clone();
             bad.target.data_layout = layout.into();
             assert!(verify(&bad).is_err(), "{layout}");
+        }
+    }
+
+    #[test]
+    fn strict_x87_projection_checks_operand_chain_and_return_abi_before_emission() {
+        let mut base = serde_json::to_value(module()).unwrap();
+        base["target"]["strict_fp_profile"] = json!("x87_byval_projection_v1");
+        base["target"]["data_layout"] = json!(
+            "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+        );
+        base["types"] = json!([
+            {"kind":"pointer","address_space":0}, {"kind":"float","bits":80},
+            {"kind":"struct","packed":false,"fields":[1,1]}, {"kind":"int","bits":64}
+        ]);
+        base["functions"][0] = json!({
+            "name":"component", "linkage":"external",
+            "source_abi":{"target_cpu":"x86-64","target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"},
+            "signature":{"params":[0],"result":1,"abi":"c","variadic":false,
+                "argument_storage":[{"param":0,"ty":2,"alignment":16}]},
+            "params":[{"id":0,"ty":0}], "entry":0,
+            "blocks":[{"id":0, "instructions":[
+                {"result":{"id":1,"ty":0},"operation":{"op":"gep","base":{"kind":"value","id":0},
+                  "offset":{"kind":"int","ty":3,"bits":"16"},"inbounds":true}},
+                {"result":{"id":2,"ty":1},"operation":{"op":"load","pointer":{"kind":"value","id":1},
+                  "alignment":16,"volatile":false}}
+            ],"terminator":{"op":"return","value":{"kind":"value","id":2}}}]
+        });
+        let target = super::super::Target::X86_64UnknownNone;
+        let emit = |m: &NativeModule| super::super::native_codegen::emit(m, target);
+        let valid: NativeModule = serde_json::from_value(base.clone()).unwrap();
+        verify(&valid).unwrap();
+        let asm = emit(&valid).unwrap();
+        assert_eq!(asm.matches("fld tbyte ptr [r11]\n  fwait\n").count(), 1);
+        assert_eq!(asm.matches("fwait").count(), 1);
+        for layout in ["f80:64", "f80:32", "f80:128-p:64:64:64:32"] {
+            let mut changed = valid.clone();
+            changed.target.data_layout = valid.target.data_layout.replace("f80:128", layout);
+            assert!(verify(&changed).is_err(), "{layout}");
+            assert!(emit(&changed).is_err(), "{layout}");
+        }
+        for (path, change) in [
+            ("/source_abi", json!(null)),
+            ("/source_abi/target_cpu", json!("haswell")),
+            ("/source_abi/target_features", json!("+sse2,-x87")),
+            ("/source_abi/target_features", json!("+x87,+soft-float")),
+            ("/signature/argument_storage/0/alignment", json!(8)),
+            ("/blocks/0/instructions/0/operation/inbounds", json!(false)),
+            ("/blocks/0/instructions/0/operation/offset/bits", json!("8")),
+            ("/blocks/0/instructions/1/operation/pointer/id", json!(0)),
+            ("/blocks/0/instructions/1/operation/volatile", json!(true)),
+            ("/blocks/0/instructions/1/operation/alignment", json!(8)),
+            ("/blocks/0/terminator/value/id", json!(1)),
+        ] {
+            let mut altered = base.clone();
+            *altered["functions"][0].pointer_mut(path).unwrap() = change;
+            let invalid: NativeModule = serde_json::from_value(altered).unwrap();
+            assert!(verify_strict_fp_profile(&invalid).is_err(), "{path}");
+            assert!(verify(&invalid).is_err(), "{path}");
+            assert!(emit(&invalid).is_err(), "{path}");
         }
     }
 

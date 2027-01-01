@@ -517,7 +517,7 @@ class LLVM:
             "LLVMGetUndefMaskElem": (B, []),
             "LLVMCountStructElementTypes": (U, [P]), "LLVMGetStructElementTypes": (None, [P, C.POINTER(P)]),
             "LLVMIsPackedStruct": (B, [P]), "LLVMIsOpaqueStruct": (B, [P]),
-            "LLVMGetStructName": (C.c_char_p, [P]),
+            "LLVMGetStructName": (C.c_char_p, [P]), "LLVMIsLiteralStruct": (B, [P]),
             "LLVMTypeIsSized": (B, [P]),
             "LLVMCountParamTypes": (U, [P]), "LLVMGetParamTypes": (None, [P, C.POINTER(P)]),
             "LLVMGetReturnType": (P, [P]), "LLVMIsFunctionVarArg": (B, [P]),
@@ -5183,7 +5183,19 @@ class Importer:
             if frontend_version == "producer version not declared" and self.producer_ident:
                 frontend_version = "self-reported !llvm.ident: " + "; ".join(self.producer_ident)
             self.refinements.add("LLVM poison/undef may be refined deterministically; dropped assumptions are never used for optimization")
-            if self.strict_fp_sites or self.fp_register_barrier_seen:
+            projection = (self.strict_fp_sites and len(functions) == 1 and not globals_ and not aliases
+                          and not self.comdats and not self.stack_protection and not module_symbols
+                          and not self.x86_module_protection and not self.aarch64_module_protection
+                          and self.strict_x87_projection(source_functions[0], functions[0]))
+            if projection:
+                self.refinements = {
+                    note.replace("no FP/vector/stack-protector operation",
+                                 "x87 component transport only, no FP arithmetic or vector operation")
+                    if note.startswith("erased scalar codegen preference ") else note
+                    for note in self.refinements if ": strictfp-integer-v1 " not in note
+                }
+                self.refinements.add(f"{functions[0]['name']}: strictfp-x87-byval-projection-v1 function attribute index 4294967295: load one aligned extended-precision component from a SysV byval pair and return via FLD and FWAIT with unchanged controls. Requires valid x87 encodings, an empty x87 stack and no pending unmasked exceptions. No arithmetic or general strict FP support.")
+            elif self.strict_fp_sites or self.fp_register_barrier_seen:
                 self.audit_strict_fp_integer_operations(functions)
             if self.constrained_mul_seen:
                 if self.linux_syscall_profile is not None:
@@ -5196,11 +5208,13 @@ class Importer:
                 # This bounded storage unit has no executable operations.
                 # Record its realization without inventing a strictfp attribute.
                 target["strict_fp_profile"] = "integer_only_v1"
+            elif projection:
+                target["strict_fp_profile"] = "x87_byval_projection_v1"
             elif self.fp_register_barrier_seen:
                 target["strict_fp_profile"] = "scalar_dynamic_mul_register_barrier_v1"
             elif self.strict_fp_sites:
                 target["strict_fp_profile"] = ("scalar_dynamic_mul_v1" if self.constrained_mul_seen else "integer_linux_syscall_v1" if self.linux_syscall_profile else "integer_only_v1")
-            if self.byval_signatures and target.get("strict_fp_profile") not in (None, "integer_only_v1"):
+            if self.byval_signatures and not projection and target.get("strict_fp_profile") not in (None, "integer_only_v1"):
                 self.reject("byval allows only the audited integer-only strict FP profile")
             if self.thread_pointer_site is not None:
                 if target.get("strict_fp_profile") not in (None, "integer_only_v1"):
@@ -5326,6 +5340,61 @@ class Importer:
         finally:
             a.DisposeTargetData(self.layout)
 
+
+    def strict_x87_projection(self, source, fn):
+        """Require the original load of one component, even before GEP folding."""
+        a = self.a
+        sig = fn["signature"]
+        if (self.strict_fp_sites != {(fn["name"], "function", 0xffffffff)}
+                or a.GetDataLayoutStr(self.module) != b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                or fn.get("source_abi") != {"target_cpu": "x86-64",
+                                            "target_features": "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}
+                or sig["abi"] != "c" or sig["variadic"] or len(sig["params"]) != 1
+                or self.types[sig["result"]] != {"kind": "float", "bits": 80}
+                or len(sig.get("argument_storage", [])) != 1
+                or len(fn["blocks"]) != 1 or fn.get("control_effects")
+                or fn.get("exception_handling") or fn.get("managed_method")
+                or fn.get("intrinsic") or fn.get("comdat")):
+            return False
+        byval = sig["argument_storage"][0]
+        fields = [sig["result"]] * 2
+        if (byval["param"] != 0 or byval["alignment"] != 16
+                or self.types[byval["ty"]] != {"kind": "struct", "fields": fields, "packed": False}):
+            return False
+        attr = next(attr for attr in self.attribute_records(source, 1, False)
+                    if a.IsTypeAttribute(attr) and self.attribute_names.get(a.GetEnumAttributeKind(attr)) == "byval")
+        if not a.IsLiteralStruct(a.GetTypeAttributeValue(attr)):
+            return False
+        # Require an actual LLVM i8 GEP by the constant i64 16. A dynamic
+        # expression or a differently typed index can fold to the same bytes.
+        body = a.GetFirstBasicBlock(source)
+        rows = list(a.sequence(a.GetFirstInstruction, a.GetNextInstruction, body))
+        for row in (source, *rows):
+            count = S()
+            getter = a.GlobalCopyAllMetadata if row == source else a.InstructionGetAllMetadataOtherThanDebugLoc
+            entries = getter(row, C.byref(count))
+            if entries:
+                a.DisposeValueMetadataEntries(entries)
+            if count.value:
+                return False
+        params = (P * 1)()
+        a.GetParams(source, params)
+        address = params[0]
+        if len(rows) == 3:
+            gep = rows.pop(0)
+            if a.GetInstructionOpcode(gep) != 29 or a.GetNumOperands(gep) != 2 or not a.IsInBounds(gep):
+                return False
+            byte = a.GetGEPSourceElementType(gep)
+            index = a.GetOperand(gep, 1)
+            if (a.GetTypeKind(byte) != 8 or a.GetIntTypeWidth(byte) != 8
+                    or a.GetOperand(gep, 0) != address or not a.IsAConstantInt(index)
+                    or a.GetIntTypeWidth(a.TypeOf(index)) != 64 or self.bounded_integer(index) != 16):
+                return False
+            address = gep
+        return ([a.GetInstructionOpcode(inst) for inst in rows] == [27, 1]
+                and a.GetOperand(rows[0], 0) == address and a.GetAlignment(rows[0]) == 16
+                and not a.GetVolatile(rows[0]) and not a.GetOrdering(rows[0])
+                and a.GetOperand(rows[1], 0) == rows[0])
 
     def audit_strict_fp_integer_operations(self, functions):
         """Bound the strictfp realization independently of future IR expansion."""

@@ -7,6 +7,8 @@ from tests import test_ocore_llvm_memory_import as memory
 from tests.ocore_llvm_source_inventory import Reader, check_inventory, InventoryMismatch, X86_LINUX_DATA_LAYOUT
 
 
+OTHER_LAYOUT = "e-p:64:64-i64:64-i128:128-n8:16:32:64-S128-f80:128"
+X87_ABI = '"target-cpu"="x86-64" "target-features"="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"'
 SLOT = "ptr byval({i64, i64, i64}) align 8"
 BODY = """
 %pair = type { i64, [2 x ptr] }
@@ -129,6 +131,104 @@ class ByvalInventoryTests(unittest.TestCase):
                     caller["signature"]["argument_storage"] = [argument]
                 with self.subTest(change=change), self.assertRaises(InventoryMismatch):
                     check_inventory(original, mutant)
+
+    def test_x87_projection_source_is_one_exact_chain(self):
+        pair = "{x86_fp80, x86_fp80}"
+        header = f"define x86_fp80 @part(ptr byval({pair}) align 16 %p) strictfp {X87_ABI} {{\n"
+        address = "%q = getelementptr inbounds nuw i8, ptr %p, i64 16\n"
+        load = "%v = load x86_fp80, ptr %q, align 16\n"
+        end = "ret x86_fp80 %v\n}\n"
+        second = header + address + load + end
+        first = header + load.replace("%q", "%p") + end
+        for offset, body in ((0, first), (16, second)):
+            path = self.write(body, layout=X86_LINUX_DATA_LAYOUT)
+            for version in (path, self.bitcode(path)):
+                source = self.reader.read(version)
+                self.assertEqual(source["x87_byval_projection"], {"function": "part", "offset": offset})
+
+        path = self.write(second, layout=OTHER_LAYOUT)
+        for version in (path, self.bitcode(path)):
+            with self.assertRaises(InventoryMismatch):
+                self.reader.read(version)
+
+        for body in (
+                second.replace(X87_ABI, ""), second.replace(X87_ABI, '"target-cpu"="x86-64"'),
+                second.replace("x86-64", "haswell"), second.replace("+x87", "-x87"),
+                second.replace("+x87", "+x87,+soft-float"),
+                second.replace("strictfp", 'strictfp "use-soft-float"="true"'),
+                second.replace("inbounds nuw ", ""), second.replace("i64 16", "i32 16"),
+                second.replace("i64 16", "i64 0"), second.replace("i64 16", "i64 32"),
+                second.replace("i8, ptr %p, i64 16", "x86_fp80, ptr %p, i64 1"),
+                second.replace("load x86_fp80", "load volatile x86_fp80"),
+                second.replace("%q, align 16", "%q, align 8"),
+                second.replace("ptr %q, align", "ptr %p, align"),
+                second.replace("ret x86_fp80 %v", "ret x86_fp80 undef"),
+                second.replace("ret ", "%other = fneg x86_fp80 %v\nret "),
+                second.replace("strictfp", "strictfp sanitize_address"),
+                second.replace("strictfp", 'strictfp "instrument-function-entry"="trace"'),
+                second.replace(pair, f"<{pair}>"), f"%pair = type {pair}\n" + second.replace(pair, "%pair"),
+                f"%0 = type {pair}\n" + second.replace(pair, "%0"),
+                "$part = comdat any\n" + second.replace(X87_ABI, X87_ABI + " comdat"),
+                second + "@copy = alias x86_fp80 (ptr), ptr @part",
+                second.replace(end, "br label %exit\nexit:\n" + end),
+                second + "declare void @other()", second + "@x = global i32 1"):
+            with self.subTest(body=body):
+                path = self.write(body, layout=X86_LINUX_DATA_LAYOUT)
+                for version in (path, self.bitcode(path)):
+                    with self.assertRaises(InventoryMismatch):
+                        self.reader.read(version)
+
+    def test_x87_projection_preserves_offset_and_return(self):
+        body = """define x86_fp80 @part(ptr byval({x86_fp80, x86_fp80}) align 16 %p) strictfp {
+  %q = getelementptr inbounds i8, ptr %p, i64 16
+  %v = load x86_fp80, ptr %q, align 16
+  ret x86_fp80 %v
+}""".replace("strictfp", "strictfp " + X87_ABI)
+        for original, module in self.versions(body, "x86_64-unknown-linux-musl"):
+            check_inventory(original, module)
+            bad = dict(module, target=dict(module["target"], data_layout=OTHER_LAYOUT))
+            for facts in (original, dict(original, data_layout=OTHER_LAYOUT)):
+                with self.assertRaises(InventoryMismatch):
+                    check_inventory(facts, bad)
+            for mismatch in (None, {"target_cpu": "x86-64"},
+                             {"target_cpu": "x86-64", "target_features": "-x87"}):
+                bad = copy.deepcopy(module)
+                bad["functions"][0]["source_abi"] = mismatch
+                altered = copy.deepcopy(original)
+                altered["functions"]["part"]["source_abi"] = mismatch
+                for facts in (original, altered):
+                    with self.subTest(witness=mismatch), self.assertRaises(InventoryMismatch):
+                        check_inventory(facts, bad)
+            for change in ("profile", "entry", "offset", "base", "inbounds", "load", "volatile",
+                           "alignment", "extra", "return", "annotation"):
+                bad = copy.deepcopy(module)
+                fn = bad["functions"][0]
+                block = fn["blocks"][0]
+                gep, load = (row["operation"] for row in block["instructions"])
+                if change == "profile":
+                    bad["target"]["strict_fp_profile"] = "integer_only_v1"
+                elif change == "entry":
+                    fn["entry"] = 1
+                elif change == "offset":
+                    gep["offset"]["bits"] = "0"
+                elif change == "base":
+                    gep["base"]["id"] = 1
+                elif change == "inbounds":
+                    gep["inbounds"] = False
+                elif change == "load":
+                    load["pointer"]["id"] = 0
+                elif change == "volatile":
+                    load["volatile"] = True
+                elif change == "alignment":
+                    load["alignment"] = 8
+                elif change == "extra":
+                    block["instructions"].append(block["instructions"][-1])
+                elif change == "return":
+                    block["terminator"]["value"]["id"] = 1
+                else:
+                    fn["exception_handling"] = {"kind": "unexpected"}
+                with self.subTest(change=change), self.assertRaises(InventoryMismatch):
+                    check_inventory(original, bad)
 
     def test_integer_only_and_original_profile_required(self):
         body = "define void @take(ptr byval({i128, [2 x ptr]}) align 16 %p) strictfp { ret void }"
