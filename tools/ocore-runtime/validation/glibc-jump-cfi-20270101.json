@@ -1,0 +1,1198 @@
+{
+  "schema": "ostadix.glibc-assembly-reader-check/v1",
+  "date": "2027-01-01",
+  "status": "BLOCKED",
+  "scope": "Configured glibc assembly on x86-64 Linux with a pinned Rust 1.97.1 host compiler. Each of nine held intermediates was read twice. No target execution.",
+  "command": "python3 -IB tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py --jump-asm CAPTURE --ocorec COMPILER --ocorec-sha256 EXPECTED --output NEW_DIRECTORY",
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "ocorec": {
+    "bytes": 44129472,
+    "sha256": "5271d0aa5c3be5526a635a245d3f964131ad80d1e6ba248312192237e9233501"
+  },
+  "report": {
+    "bytes": 36244,
+    "sha256": "3f4661eebe359d6f4bf524615f73440649146d983179cc31c77071ccb1b9023d"
+  },
+  "helpers": {
+    "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py": {
+      "bytes": 14055,
+      "sha256": "e4c952de8820c1cc5dea5be01ddf0dcf6d77f707c42c00820ae022be6c68ddcd"
+    },
+    "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py": {
+      "bytes": 29215,
+      "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+    }
+  },
+  "lanes": {
+    "riscv64-lp64d": {
+      "setjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 6354,
+          "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+        },
+        "selection": {
+          "bytes": 976,
+          "sha256": "75d72beac95cefaffec62622e364f2d248ce1b4fcc20b8182e0a9452127cca7c"
+        },
+        "report_both_reads": {
+          "bytes": 62045,
+          "sha256": "877b2e275d6876185a0b9ef70f8191010e7457e0e46f7ba8de66a0929bc18201"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 165,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": [
+          164
+        ]
+      },
+      "__longjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "selection": {
+          "bytes": 985,
+          "sha256": "72bfb67531692c1d85c328c258c6495490f2faf3e2e1a27ab5c98a370c693ec3"
+        },
+        "report_both_reads": {
+          "bytes": 55080,
+          "sha256": "34c90cfabdd2f9cd1b393b800dc46d32514ac86072814ee2e22476c6d8a9afd0"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 145,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": []
+      }
+    },
+    "x86_64-sysv": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 7622,
+          "sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab"
+        },
+        "selection": {
+          "bytes": 1025,
+          "sha256": "f6f882457045342c911bb7b19613e1125e1db33f473f7acf7241ecb4574c6c75"
+        },
+        "report_both_reads": {
+          "bytes": 76344,
+          "sha256": "6975b4dc5f4734499bee5fb8e5da19211f3e63de91e816832a820986b9fc9d7c"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 202,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedDirective": 2,
+          "UnsupportedInstruction": 2,
+          "Operand": 1
+        },
+        "removed_problem_records": []
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 8310,
+          "sha256": "d37ddad6dceeb186961457e27213a28a458dd6fe302f96156fe9dc3d6382ca6b"
+        },
+        "selection": {
+          "bytes": 1034,
+          "sha256": "e467a08a5cc24133b6594f5cb491eb481643266e16117361fdc97777644020bf"
+        },
+        "report_both_reads": {
+          "bytes": 90008,
+          "sha256": "01d0d9a713b2dc659b213abc8ba50c650aaa20cf405d50dbec6481df221f900b"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 239,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedDirective": 2,
+          "UnsupportedInstruction": 7,
+          "Operand": 1
+        },
+        "removed_problem_records": [
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227
+        ]
+      },
+      "bsd-_setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6462,
+          "sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848"
+        },
+        "selection": {
+          "bytes": 1040,
+          "sha256": "10f2309b3537dc30840dff0aebc1a62340b2824c799f9bcf419c801bbe262d95"
+        },
+        "report_both_reads": {
+          "bytes": 64314,
+          "sha256": "f6394f92a7ebaadaafb8632ffef65e1a754dbd42d537ef06c4fdfd1d112e2ee3"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 169,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedDirective": 2,
+          "UnsupportedInstruction": 1
+        },
+        "removed_problem_records": []
+      },
+      "bsd-setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6402,
+          "sha256": "c34c755d79dba07b046eb56bf306170a414c6f3f5eb906ff9eec40ad8be53a8b"
+        },
+        "selection": {
+          "bytes": 1037,
+          "sha256": "97ca07705e0ba1c9362a90787ae5ef00336e8ca2a4d78a29ca65f761c872485e"
+        },
+        "report_both_reads": {
+          "bytes": 63609,
+          "sha256": "c29480f25a688d577d8f24574d6e2ea83b04e8e878a545313ae50187c5b3083b"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 167,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedDirective": 2,
+          "UnsupportedInstruction": 1
+        },
+        "removed_problem_records": []
+      }
+    },
+    "aarch64-aapcs64": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7372,
+          "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+        },
+        "selection": {
+          "bytes": 1005,
+          "sha256": "1c09c26f5a1d0d6cb0b3b49f1468ab643be6ff14de7d82ad79bd51dd7110fb9f"
+        },
+        "report_both_reads": {
+          "bytes": 70167,
+          "sha256": "b589d0ad38c3754e407c9b81c66bbe51b9c688ee7eb30cb660d450724005e8a1"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 186,
+        "local_label_uses": 2,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 2,
+          "Operand": 2
+        },
+        "removed_problem_records": []
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 8193,
+          "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+        },
+        "selection": {
+          "bytes": 1014,
+          "sha256": "f383dbf72763cc6adc514eafab0f8e900d89700901019a4f3f1b2ddc129d1cc2"
+        },
+        "report_both_reads": {
+          "bytes": 80142,
+          "sha256": "04823d21cc0c7377ddaf6c6668c256540feaea0856c7a7e9e3b3977fd4443ae0"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 215,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 4,
+          "Operand": 2
+        },
+        "removed_problem_records": [
+          138,
+          139,
+          140,
+          141,
+          142,
+          143,
+          144,
+          145,
+          146,
+          147,
+          148,
+          149,
+          150,
+          151,
+          152,
+          153,
+          154,
+          155,
+          156,
+          157,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202
+        ]
+      },
+      "__arm_za_disable": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7549,
+          "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+        },
+        "selection": {
+          "bytes": 1035,
+          "sha256": "f5a7d88f76a52b62fc6e6a28c8a547fca92cc5e0208bad61f0fe88728b6a2c3a"
+        },
+        "report_both_reads": {
+          "bytes": 75099,
+          "sha256": "9884d368a97038426dda1fedb01deaed962d457abab470a17c2c235f355a0ddc"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 192,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 3,
+          "Operand": 2,
+          "UnsupportedDirective": 23
+        },
+        "removed_problem_records": []
+      }
+    }
+  },
+  "original_source_authenticated": false,
+  "selected_floor_authority_authenticated": false,
+  "original_unit_completeness_qualified": false,
+  "instruction_semantics_lifted": false,
+  "machine_body_admitted": false,
+  "provider_qualified": false,
+  "native_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false,
+  "units": 9,
+  "invocations": 18,
+  "bytes": 64257,
+  "records": 1680,
+  "problems": 59,
+  "local_label_uses": 26,
+  "previous": {
+    "bytes": 36152,
+    "sha256": "1c623caa0f47f2c2a1afc73f7c64681ac9b10a292e88e9ed95d8b5e58495cc09"
+  },
+  "final_reader_sha256": "17f5d2d17421d474f5a90579ce99048acc7b9a00bc53ed42ec0b3252bf88dc7c",
+  "comparison": "All 1680 record spans, origins, target profiles and numeric label uses agree. Only RV64GC setjmp record 164 changed kind. The reader now identifies the original symbol assignment as an alias. Neither RV64GC unit has remaining syntax problems.",
+  "removed_problems": {
+    "UnsupportedInstruction": 1,
+    "UnsupportedDirective": 48
+  },
+  "review": "The GNU frame probes used the CFI change before the symbol alias addition. The final compiler run includes both changes. GNU .eh_frame observations are distinct from unwind execution. Assembly alias comparisons do not establish provider closure.",
+  "frame_controls": {
+    "base_reader_sha256": "1b275e079d585b41bc2b0d46a61e23749b231a808942a69d13281baf4c3259b8",
+    "comparison": "Typed DWARF register numbers, byte displacements and rule order compared with independent CIE/FDE decoding. Replacing named registers and scaled offsets by equivalent numeric forms preserved every byte of all three original __longjmp ELF objects. Each of four register substitutions changed .eh_frame while preserving .text.",
+    "controls": "Independent binary comparison of 3262 generated CFI records over 808 register names and numbers plus signed offsets. 15 isolated rustc tests passed including 3 new portable tests. The general correctness claim remains unproved.",
+    "lanes": {
+      "aarch64-aapcs64": {
+        "aliases": 516,
+        "assembler_sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+        "evidence": [
+          [
+            "offset",
+            19,
+            0
+          ],
+          [
+            "offset",
+            20,
+            8
+          ],
+          [
+            "offset",
+            21,
+            16
+          ],
+          [
+            "offset",
+            22,
+            24
+          ],
+          [
+            "offset",
+            23,
+            32
+          ],
+          [
+            "offset",
+            24,
+            40
+          ],
+          [
+            "offset",
+            25,
+            48
+          ],
+          [
+            "offset",
+            26,
+            56
+          ],
+          [
+            "offset",
+            27,
+            64
+          ],
+          [
+            "offset",
+            28,
+            72
+          ],
+          [
+            "offset",
+            29,
+            80
+          ],
+          [
+            "offset",
+            30,
+            88
+          ],
+          [
+            "offset",
+            72,
+            112
+          ],
+          [
+            "offset",
+            73,
+            120
+          ],
+          [
+            "offset",
+            74,
+            128
+          ],
+          [
+            "offset",
+            75,
+            136
+          ],
+          [
+            "offset",
+            76,
+            144
+          ],
+          [
+            "offset",
+            77,
+            152
+          ],
+          [
+            "offset",
+            78,
+            160
+          ],
+          [
+            "offset",
+            79,
+            168
+          ],
+          [
+            "same",
+            19
+          ],
+          [
+            "same",
+            20
+          ],
+          [
+            "same",
+            21
+          ],
+          [
+            "same",
+            22
+          ],
+          [
+            "same",
+            23
+          ],
+          [
+            "same",
+            24
+          ],
+          [
+            "same",
+            25
+          ],
+          [
+            "same",
+            26
+          ],
+          [
+            "same",
+            27
+          ],
+          [
+            "same",
+            28
+          ],
+          [
+            "same",
+            29
+          ],
+          [
+            "same",
+            30
+          ],
+          [
+            "same",
+            72
+          ],
+          [
+            "same",
+            73
+          ],
+          [
+            "same",
+            74
+          ],
+          [
+            "same",
+            75
+          ],
+          [
+            "same",
+            76
+          ],
+          [
+            "same",
+            77
+          ],
+          [
+            "same",
+            78
+          ],
+          [
+            "same",
+            79
+          ]
+        ],
+        "frame": "73e001daacf4648b4bc568ed938d1d6d2ad97c4949191e10201de562e3185111",
+        "mutants": {
+          "offset": "dd4ad3455cc0b5c0bd84afd652196fd1cb96ba98c580d8e8e5a94029fc0868a7",
+          "same_value": "6588c3c7ead2173f5d34c2acb31ac0582026ac3e6ba93bbe43b3f3c5ebe1791b"
+        },
+        "original": "1e2555fdd7e336ffd4f0c9ab08e341440a6d6d498025ecf232e9557aa177e24e",
+        "original_records": {
+          "__arm_za_disable": {
+            "after": 28,
+            "before": 28,
+            "record_count": 192
+          },
+          "__longjmp": {
+            "after": 6,
+            "before": 46,
+            "record_count": 215
+          },
+          "setjmp": {
+            "after": 4,
+            "before": 4,
+            "record_count": 186
+          }
+        },
+        "synthetic": 2074,
+        "synthetic_input_sha256": "30d5b4b499e8399894113d007dfa57cc679ca707ee7e5d97031dad6a2f42693a",
+        "synthetic_object_sha256": "1c06e748fee2ae9d783b639e27012260d03ce138d99c0358e13e909e1a7013dc"
+      },
+      "riscv64-lp64d": {
+        "aliases": 193,
+        "assembler_sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+        "evidence": [],
+        "frame": "c16880e4fb884a25bedc3b1e5c86180bf9990ce88273c21c075869f5e645a66a",
+        "mutants": {},
+        "original": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726",
+        "original_records": {
+          "__longjmp": {
+            "after": 0,
+            "before": 0,
+            "record_count": 145
+          },
+          "setjmp": {
+            "after": 1,
+            "before": 1,
+            "record_count": 165
+          }
+        },
+        "synthetic": 782,
+        "synthetic_input_sha256": "faf54e92ab034b81a945f54788157429f3462135f8f05724e42eb69e05366343",
+        "synthetic_object_sha256": "c059cc234eec5920d90dc9257fb6c8be9fb5bde175899579fb004256fb3844f5"
+      },
+      "x86_64-sysv": {
+        "aliases": 99,
+        "assembler_sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+        "evidence": [
+          [
+            "register",
+            7,
+            8
+          ],
+          [
+            "register",
+            6,
+            9
+          ],
+          [
+            "register",
+            16,
+            1
+          ],
+          [
+            "offset",
+            3,
+            0
+          ],
+          [
+            "offset",
+            12,
+            16
+          ],
+          [
+            "offset",
+            13,
+            24
+          ],
+          [
+            "offset",
+            14,
+            32
+          ],
+          [
+            "offset",
+            15,
+            40
+          ]
+        ],
+        "frame": "08fff25083b883fd561367787144a494598126418deef43bbff2faf9e26b0956",
+        "mutants": {
+          "offset": "d30ee4b3c34df3f98096f6b8bdb1489c33f7e29a4fe0c4e9aa5dc71a0fa02fb1",
+          "register": "2ceddaafb06d16a0f7f2915a76c76165f7e0824e7fd8935345143cf7ce048b10"
+        },
+        "original": "3c392c1ef8649fc2c424828a991ed991ec0232bad3f2901d0d37c951ca1cdbf0",
+        "original_records": {
+          "__longjmp": {
+            "after": 13,
+            "before": 21,
+            "record_count": 239
+          },
+          "bsd-_setjmp": {
+            "after": 3,
+            "before": 3,
+            "record_count": 169
+          },
+          "bsd-setjmp": {
+            "after": 3,
+            "before": 3,
+            "record_count": 167
+          },
+          "setjmp": {
+            "after": 8,
+            "before": 8,
+            "record_count": 202
+          }
+        },
+        "synthetic": 406,
+        "synthetic_input_sha256": "7af0d4b7eaa7272f26372ecaf64acc5a60cbd8cf07cfff0e57faeeda4d1217be",
+        "synthetic_object_sha256": "ae35ea5347e51f8779661c617f21853ccebade4fddae09c24e903ec2b3bb90ce"
+      }
+    },
+    "origin": "Nine glibc actions with all 1680 records preserved. The 48 new typed records were in the two __longjmp units. Every remaining issue was present at the same record with identical description before the change.",
+    "original_report_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "schema": "ostadix.gnu-assembly-cfi-review/v1",
+    "scope": "Independent syntax checks and GNU assembly on three Linux ELF targets. No linked code execution, unwinding or semantic qualification.",
+    "source_reader_sha256": "38daafb48c7a82884199608cae70ee144b4aefe6a0728d5abc295acc09b9b63a"
+  },
+  "signed_offsets": {
+    "schema": "ostadix.glibc-cfi-operand-review/v1",
+    "scope": "On 269 authored GNU CFI cases the bounded reader agreed with all 176 GNU frame rules that it recognized. It rejected 64 cases rejected by GNU and left another 29 GNU-accepted spellings outside this profile. No target code or unwind path ran.",
+    "authority": "Isolated rustc tests using the reader, the existing cfi() converter and extracted fixture dependencies. GNU as and readelf provided the frame observations.",
+    "source_capture_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "reader_sha256": "38daafb48c7a82884199608cae70ee144b4aefe6a0728d5abc295acc09b9b63a",
+    "controls": [
+      {
+        "path": "native_machine_asm_reader_tests.rs",
+        "sha256": "5b1de9293e823428ee8facc8880b97a1fb07dc949db5aee08b15644e66ba72df"
+      },
+      {
+        "path": "native_machine_asm_unit_tests.rs",
+        "sha256": "fc02c72f52a05370b291c15344176053c2728a6a578965b2d5c4474fc066a3d7"
+      }
+    ],
+    "original_upstream_controls": "Independent original .eh_frame and substitution evidence is recorded separately.",
+    "constraints": "The signed scale accepts one checked product or left shift with an optional leading sign. Register transfer and same-value rules remain unsupported by the stateful unit converter. The existing saved-offset path retains byte displacements.",
+    "command": "AS --noexecstack -o case.o case.s then readelf -W --debug-dump=frames case.o",
+    "fixture": ".text\n.cfi_startproc\nDIRECTIVE\nnop\n.cfi_endproc\n",
+    "profiles": {
+      "riscv64-lp64d": {
+        "gnu_as_sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+        "gnu_readelf_sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+        "observations": 93,
+        "matched_rules": 62,
+        "mutual_refusals": 22,
+        "retained_unsupported": [
+          ".cfi_same_value v0",
+          ".cfi_same_value 65",
+          ".cfi_register v0, s1",
+          ".cfi_register 65, s1",
+          ".cfi_offset s1, 2 << 63",
+          ".cfi_offset s1, 1*-8",
+          ".cfi_offset s1, (-2*8)",
+          ".cfi_offset s1, (-2)<<3",
+          ".cfi_offset s1, -1<<63"
+        ],
+        "sample": {
+          "1*3": {
+            "gnu": "rejected",
+            "reader": "unsupported"
+          },
+          "2*2": {
+            "gnu": "cfa+4",
+            "reader": "matched"
+          },
+          "2 << 63": {
+            "gnu": "cfa+0",
+            "reader": "unsupported"
+          },
+          "-2*8": {
+            "gnu": "cfa-16",
+            "reader": "matched"
+          },
+          "-2<<3": {
+            "gnu": "cfa-16",
+            "reader": "matched"
+          },
+          "-8": {
+            "gnu": "cfa-8",
+            "reader": "matched"
+          },
+          "-4": {
+            "gnu": "cfa-4",
+            "reader": "matched"
+          },
+          "1<<62": {
+            "gnu": "cfa+4611686018427387904",
+            "reader": "matched"
+          }
+        }
+      },
+      "x86_64-sysv": {
+        "gnu_as_sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+        "gnu_readelf_sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+        "observations": 85,
+        "matched_rules": 51,
+        "mutual_refusals": 21,
+        "retained_unsupported": [
+          ".cfi_same_value %ymm0",
+          ".cfi_same_value 33",
+          ".cfi_same_value rsp",
+          ".cfi_register %ymm0, %r8",
+          ".cfi_register 33, %r8",
+          ".cfi_register rsp, %r8",
+          ".cfi_offset %r8, 2 << 63",
+          ".cfi_same_value %xmm16",
+          ".cfi_register %xmm16, %r8",
+          ".cfi_offset %r8, 1*-8",
+          ".cfi_offset %r8, (-2*8)",
+          ".cfi_offset %r8, (-2)<<3",
+          ".cfi_offset %r8, -1<<63"
+        ],
+        "sample": {
+          "1*3": {
+            "gnu": "rejected",
+            "reader": "unsupported"
+          },
+          "2*2": {
+            "gnu": "rejected",
+            "reader": "unsupported"
+          },
+          "2 << 63": {
+            "gnu": "cfa+0",
+            "reader": "unsupported"
+          },
+          "-2*8": {
+            "gnu": "cfa-16",
+            "reader": "matched"
+          },
+          "-2<<3": {
+            "gnu": "cfa-16",
+            "reader": "matched"
+          },
+          "-8": {
+            "gnu": "cfa-8",
+            "reader": "matched"
+          },
+          "-4": {
+            "gnu": "rejected",
+            "reader": "unsupported"
+          },
+          "1<<62": {
+            "gnu": "cfa+4611686018427387904",
+            "reader": "matched"
+          }
+        }
+      },
+      "aarch64-aapcs64": {
+        "gnu_as_sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+        "gnu_readelf_sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+        "observations": 91,
+        "matched_rules": 63,
+        "mutual_refusals": 21,
+        "retained_unsupported": [
+          ".cfi_same_value 46",
+          ".cfi_register 46, x1",
+          ".cfi_offset x1, 2 << 63",
+          ".cfi_offset x1, 1*-8",
+          ".cfi_offset x1, (-2*8)",
+          ".cfi_offset x1, (-2)<<3",
+          ".cfi_offset x1, -1<<63"
+        ],
+        "sample": {
+          "1*3": {
+            "gnu": "rejected",
+            "reader": "unsupported"
+          },
+          "2*2": {
+            "gnu": "rejected",
+            "reader": "unsupported"
+          },
+          "2 << 63": {
+            "gnu": "cfa+0",
+            "reader": "unsupported"
+          },
+          "-2*8": {
+            "gnu": "cfa-16",
+            "reader": "matched"
+          },
+          "-2<<3": {
+            "gnu": "cfa-16",
+            "reader": "matched"
+          },
+          "-8": {
+            "gnu": "cfa-8",
+            "reader": "matched"
+          },
+          "-4": {
+            "gnu": "rejected",
+            "reader": "unsupported"
+          },
+          "1<<62": {
+            "gnu": "cfa+4611686018427387904",
+            "reader": "matched"
+          }
+        }
+      }
+    }
+  },
+  "symbol_controls": {
+    "controls": "All five changes per site produced different objects. These were undefined target, addend +4, swapped global/weak binding, missing assignment, and double equals. All self-cycles failed assembly. GNU accepted the double-equals form with different ELF, so it cannot stand in for a single equals.",
+    "lanes": {
+      "aarch64-aapcs64": {
+        "assembler_sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+        "sources": {
+          "__GI___sigsetjmp": {
+            "controls": {
+              "different_elf": {
+                "comparison": "31f5c110ba7b841b20aea5776facefaa67f8035f6815b998d89d2d4108923b25",
+                "missing": "2717070902d6d7e0c293cb8ce1c345e83040163c969f7285300520533893bd01",
+                "nonzero": "6775168ba2964127b14bbbd46d60ca0e14cb4ebb623a856ac40536ce6e4566c2",
+                "swapped_binding": "3830dc28e3d64914bdfdf3da94b769dde0cef1e0c08e0f932d9a405f07345af3",
+                "undefined": "fa030f3f5a7371f83a5a6a8a8790d5b0d5af9f5a22ff539c5a6255eeac1a5694"
+              },
+              "rejected": [
+                "cycle"
+              ]
+            },
+            "original_sha256": "92c224c3a8095d6e06bd7ab287e691157d1f2773dfa53d8d4b8b4f8c7c79b8ff",
+            "owner": "__sigsetjmp",
+            "owner_symbol": {
+              "binding": 1,
+              "index": 17,
+              "kind": 2,
+              "section": 1,
+              "size": 88,
+              "value": 128,
+              "visibility": 0
+            },
+            "source_sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56",
+            "symbol": {
+              "binding": 1,
+              "index": 20,
+              "kind": 2,
+              "section": 1,
+              "size": 88,
+              "value": 128,
+              "visibility": 0
+            },
+            "unit": "setjmp"
+          }
+        },
+        "synthetic_equal": 18,
+        "synthetic_rejected": [
+          "cycle",
+          "intervening",
+          "redefine-body"
+        ]
+      },
+      "riscv64-lp64d": {
+        "assembler_sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+        "sources": {
+          "__GI___sigsetjmp": {
+            "controls": {
+              "different_elf": {
+                "comparison": "bd3797524d77236eab1d17da8fa085b47261eca487cb13ded551e7976b35685d",
+                "missing": "85fea3c6720f410d3f42c3a4c58f382d56a171d18f2bb6e68a1345217a3c9cb6",
+                "nonzero": "98df81478dc63231d2e772ce8817983d05646ede697ea2960221abcf235ef090",
+                "swapped_binding": "0c64cf530ef5a504c9d5c62932bad8c9ac2d7f591e30e6d952b73b6ff6e0c584",
+                "undefined": "b97c7f36e97a70e084f7ee3581d887ac38dc872ff632a0ae23ba4b51219a6d06"
+              },
+              "rejected": [
+                "cycle"
+              ]
+            },
+            "original_sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a",
+            "owner": "__sigsetjmp",
+            "owner_symbol": {
+              "binding": 1,
+              "index": 67,
+              "kind": 2,
+              "section": 1,
+              "size": 100,
+              "value": 12,
+              "visibility": 0
+            },
+            "source_sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e",
+            "symbol": {
+              "binding": 1,
+              "index": 65,
+              "kind": 2,
+              "section": 1,
+              "size": 100,
+              "value": 12,
+              "visibility": 0
+            },
+            "unit": "setjmp"
+          },
+          "__GI__setjmp": {
+            "controls": {
+              "different_elf": {
+                "comparison": "31ae1199ee41c5a5a9699db315830316f0cc1e5bb2ba4bd1687abee90edfe2c7",
+                "missing": "26a5588fa6f7a8cf0fd43e0ea2c7226d6d542a98636dfca946847ebf12b35b58",
+                "nonzero": "2cc7033ced570f8a2c6391a625a27f264623535ba65de5fec850042dba1db5fe",
+                "swapped_binding": "1e3e3b85b78fdb98a6a2a119025460226e2b7f1ebd4678c0ab777c4892177dc4",
+                "undefined": "7d36e28d099fcbf9a2eb2b631d542bb68f51823b9bfe8049ac8c5d90bc17fe33"
+              },
+              "rejected": [
+                "cycle"
+              ]
+            },
+            "original_sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a",
+            "owner": "_setjmp",
+            "owner_symbol": {
+              "binding": 1,
+              "index": 64,
+              "kind": 2,
+              "section": 1,
+              "size": 4,
+              "value": 2,
+              "visibility": 0
+            },
+            "source_sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e",
+            "symbol": {
+              "binding": 2,
+              "index": 69,
+              "kind": 2,
+              "section": 1,
+              "size": 4,
+              "value": 2,
+              "visibility": 0
+            },
+            "unit": "setjmp"
+          }
+        },
+        "synthetic_equal": 18,
+        "synthetic_rejected": [
+          "cycle",
+          "intervening",
+          "redefine-body"
+        ]
+      },
+      "x86_64-sysv": {
+        "assembler_sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+        "sources": {
+          "__GI___sigsetjmp": {
+            "controls": {
+              "different_elf": {
+                "comparison": "31adbaad86ee0b7cb8fd4381480cddfe63a2a887d6f5e6a2525e0c30f698a133",
+                "missing": "9b39baed5072aadb61840269fae206fdec9c00d5892ae540c541084b53306df8",
+                "nonzero": "71a99ec19c311e252f295c83e0df325ddc09fccdc74b273d24567b56ee84303d",
+                "swapped_binding": "9747042061f3592b423c6f57b2cc8c7d0ae88ea9730de1d9aa9ae23017b65ffd",
+                "undefined": "af1677f6c5fda8440bf4eaa3cdbea0f65f40192b561fc9f232a5a14894a6cfcd"
+              },
+              "rejected": [
+                "cycle"
+              ]
+            },
+            "original_sha256": "aca74b78f30029ae14b18ecb9cae82f3cf5d3b2dc69a596f3df2af806f8a1c6a",
+            "owner": "__sigsetjmp",
+            "owner_symbol": {
+              "binding": 1,
+              "index": 7,
+              "kind": 2,
+              "section": 1,
+              "size": 114,
+              "value": 0,
+              "visibility": 0
+            },
+            "source_sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab",
+            "symbol": {
+              "binding": 1,
+              "index": 9,
+              "kind": 2,
+              "section": 1,
+              "size": 114,
+              "value": 0,
+              "visibility": 0
+            },
+            "unit": "setjmp"
+          },
+          "__GI__setjmp": {
+            "controls": {
+              "different_elf": {
+                "comparison": "9d1702eb36eb49d651c75eda2fc14af75321c316c0e95bfd33802a656ae16865",
+                "missing": "cada33d2f51b6cf5b1e8ba202b534eae503e6301be7121f7ee29439ca822c87d",
+                "nonzero": "9ef5f4209caa41d77e6bf3f71969cde62a07836cfe6880280296d29bd164af71",
+                "swapped_binding": "a6598a5aa4f17390376f632cd6d8bddcb6dfad456f036cc0f05c763a1aba4b8e",
+                "undefined": "015b3f868ffc6e8a6f5eaf93c77068223b6189d6c414eda0c614590a39f2cfec"
+              },
+              "rejected": [
+                "cycle"
+              ]
+            },
+            "original_sha256": "feffb3899c2ed40994365f4fa648a3ffaf1e866e6c1be8266134fad3d22c8854",
+            "owner": "_setjmp",
+            "owner_symbol": {
+              "binding": 1,
+              "index": 7,
+              "kind": 2,
+              "section": 1,
+              "size": 11,
+              "value": 0,
+              "visibility": 0
+            },
+            "source_sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848",
+            "symbol": {
+              "binding": 1,
+              "index": 9,
+              "kind": 2,
+              "section": 1,
+              "size": 11,
+              "value": 0,
+              "visibility": 0
+            },
+            "unit": "bsd-_setjmp"
+          }
+        },
+        "synthetic_equal": 17,
+        "synthetic_rejected": [
+          "cycle",
+          "intervening",
+          "redefine-body"
+        ]
+      }
+    },
+    "limits": "An alias to an undefined target need not produce a defined alias symbol. Original STT_FUNC type and size can be inherited from the target even when no .type and .size appear on the alias. The actual ELF and provider obligations must be checked independently.",
+    "original_report_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "schema": "ostadix.gnu-assembly-symbol-assignment-review/v1",
+    "scope": "GNU assembler and original ELF comparison. No runtime execution, source readmission, provider resolution or ISA qualification.",
+    "synthetic": "Compare A = B, .set A,B and .set A, B+0 with initial, forward, weak and undefined bindings, alias chains, relocation use, opcode and register spellings, COMDAT and absolute targets. Cycles, reassignment across a relocation, and redefinition of a label failed with all three spellings.",
+    "totals": {
+      "altered_objects": 25,
+      "cycle_rejections": 5,
+      "original_comparisons": 25,
+      "original_sites": 5,
+      "synthetic_matching": 53,
+      "synthetic_shared_rejection": 9
+    },
+    "unchanged": "Five sites in four original glibc files. Compare complete original object bytes to .set A,B, .set A, B+0, A = B, A=B and A tab = tab B. Each action retained its own preprocessed text and assembler flags apart from the assignment spelling and private object output."
+  },
+  "independent_review_profile": "The independent CFI reader leaves the x86 thread pointer undeclared, which adds three diagnostics to setjmp and three to __longjmp on both runs. It compared 114 to 66 problems before adding aliases. With the thread pointer declared, the full compiler went from 108 to 59 including the RV64GC alias."
+}

@@ -1950,3 +1950,22 @@ fn rv_ordered_branch_edges_survive_configured_unit_construction_and_selection() 
         assert!(fixture(&[source, "addi a0,a0,1", ".L33:", "ret"]).construct().is_err(), "{source}");
     }
 }
+
+#[test]
+fn configured_cfi_offsets_keep_byte_units_and_new_state_rules_stay_blocked() {
+    let f = fixture(&[".cfi_offset s0,-2*4", ".cfi_register ra,s1", ".cfi_same_value s0", "ret"]);
+    let target = Target::Riscv64UnknownNone;
+    let mut profile = f.syntax.profile;
+    profile.cfi = CfiPolicy::Required;
+    let floor = asm::inventory::select_identity_mapped_source(
+        &f.raw, &f.raw, 0, &f.syntax.source, &profile, target,
+    ).unwrap();
+    let parsed = floor.read(target).unwrap();
+    assert!(parsed.syntax_supported, "{:?}", parsed.problems);
+    let saved = cfi(&parsed.records[4]).unwrap().unwrap();
+    assert_eq!(saved.source_item, parsed.records[4].required.id);
+    assert_eq!(saved.directive, MachineDirective::CfiSaved { register: rv(8), offset: -8 });
+    for row in &parsed.records[5..7] {
+        assert!(cfi(row).unwrap_err().contains("unimplemented exact stateful representation"));
+    }
+}

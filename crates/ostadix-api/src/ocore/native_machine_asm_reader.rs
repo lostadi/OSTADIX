@@ -337,6 +337,11 @@ pub enum Cfi {
         offset: i64,
         relative: bool,
     },
+    Register {
+        register: RegisterView,
+        saved_in: RegisterView,
+    },
+    SameValue(RegisterView),
     Restore(RegisterView),
     AdjustCfaOffset(i64),
     RememberState,
@@ -1761,7 +1766,24 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
         _ => None,
     }
 }
+// GNU symbol = symbol is the .set alias spelling used by glibc on RV64.
+// Preserve case and exclude ==, the location counter, expressions and
+// relocation modifiers. The normal alias graph checks still apply.
+fn bare_alias(text: &str) -> Option<(&str, &str)> {
+    fn identifier(s: &str) -> bool {
+        matches!(s.as_bytes().first(), Some(b'a'..=b'z' | b'A'..=b'Z' | b'_'))
+            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }
+    let (left, right) = text.split_once('=')?;
+    let left = left.trim_end_matches([' ', '\t']);
+    let right = right.trim_start_matches([' ', '\t']);
+    (identifier(left) && identifier(right) && left != right).then_some((left, right))
+}
+
 pub(super) fn kind(text: &str) -> SyntaxKind {
+    if bare_alias(text).is_some() {
+        return SyntaxKind::Symbol;
+    }
     if text.ends_with(':') {
         return SyntaxKind::Label;
     }
@@ -1898,6 +1920,15 @@ fn section_name(s: &str) -> Result<String, String> {
 }
 fn cfi_register(s: &str, a: Architecture) -> Result<RegisterView, String> {
     if let Some(r) = register(s, a) {
+        // GNU CFI names follow the assembler's DWARF register mapping.
+        // Subregisters like %esp have no x86-64 mapping. RISC-V CFI
+        // register names are case-sensitive, including ABI aliases.
+        if a == Architecture::X86_64 && r.bits < 64 {
+            return Err("unsupported x86-64 DWARF subregister".into());
+        }
+        if a == Architecture::Rv64 && s.bytes().any(|b| b.is_ascii_uppercase()) {
+            return Err("expected a lowercase RISC-V DWARF register".into());
+        }
         return Ok(r);
     }
     let n = unsigned(s)?;
@@ -1975,6 +2006,31 @@ fn cfi_register(s: &str, a: Architecture) -> Result<RegisterView, String> {
     };
     Ok(r)
 }
+/// GNU .cfi_offset takes a byte displacement from the CFA. Retain the
+/// displacement in bytes, checking that the selected target's DWARF data
+/// alignment factor can represent it. A .cfi_rel_offset instead needs the
+/// active CFA rule before its effective displacement is known.
+fn cfi_saved_offset(s: &str, a: Architecture) -> Result<i64, String> {
+    let offset = if s.contains('*') || s.contains("<<") {
+        // Only a leading sign and one checked scale are supported. No
+        // relocation, arithmetic chain or signed right operand is folded.
+        let magnitude = scaled_literal(s.strip_prefix(['+', '-']).unwrap_or(s))?;
+        let value = if s.starts_with('-') { -magnitude } else { magnitude };
+        i64::try_from(value).map_err(|_| "scaled CFI offset exceeds signed 64 bits")?
+    } else {
+        signed(s)?
+    };
+    let factor = match a {
+        Architecture::X86_64 | Architecture::Aarch64 => -8,
+        Architecture::Rv64 => -4,
+        _ => return Err("unsupported architecture".into()),
+    };
+    if offset % factor != 0 {
+        return Err("CFI offset is not a multiple of the DWARF data alignment factor".into());
+    }
+    Ok(offset)
+}
+
 fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> {
     let p = split_operands(args)?;
     let exact = |n: usize| {
@@ -2016,9 +2072,24 @@ fn directive(m: &str, args: &str, a: Architecture) -> Result<Directive, String> 
             exact(2)?;
             Some(Cfi::Offset {
                 register: cfi_register(p[0], a)?,
-                offset: signed(p[1])?,
+                offset: if m == ".cfi_offset" {
+                    cfi_saved_offset(p[1], a)?
+                } else {
+                    signed(p[1])?
+                },
                 relative: m == ".cfi_rel_offset",
             })
+        }
+        ".cfi_register" => {
+            exact(2)?;
+            Some(Cfi::Register {
+                register: cfi_register(p[0], a)?,
+                saved_in: cfi_register(p[1], a)?,
+            })
+        }
+        ".cfi_same_value" => {
+            exact(1)?;
+            Some(Cfi::SameValue(cfi_register(p[0], a)?))
         }
         ".cfi_restore" => {
             exact(1)?;
@@ -2252,6 +2323,18 @@ pub(super) fn matches_x86_instruction(text: &str, expected: &Syntax) -> bool {
 }
 
 fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemKind, String)> {
+    if k == SyntaxKind::Symbol {
+        if let Some((name, target)) = bare_alias(text) {
+            return Ok(Syntax::Directive(Directive::Assignment {
+                name: name.into(),
+                value: Expression {
+                    first: ExprAtom::Symbol(target.into()),
+                    rest: vec![],
+                },
+                equ: false,
+            }));
+        }
+    }
     if k == SyntaxKind::Label {
         let s = text.strip_suffix(':').unwrap().trim();
         let label = if s.bytes().all(|b| b.is_ascii_digit()) {

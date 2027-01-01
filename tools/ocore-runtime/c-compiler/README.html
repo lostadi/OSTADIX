@@ -601,6 +601,13 @@ integer literals. It removes 96 operand problems and four alignment problems,
 leaving 108. GNU assembly of the independently computed decimal values
 reproduced every original object byte. The RV64GC <code>__longjmp</code> file has no
 syntax problems in this run. Its machine body still needs verification.</p>
+<p>The <a href="../validation/glibc-jump-cfi-20270101.json">unwind and alias check</a>
+recognizes 48 more call frame directives and one GNU symbol assignment.
+It leaves 59 syntax problems across the nine files. Both RV64GC files
+now parse. A parsed register rule records where a value was saved.
+It does not implement unwinding. Machine-unit construction still refuses
+stateful rules it cannot verify. Restoring a saved stack, return address
+and continuation requires its own supported path.</p>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

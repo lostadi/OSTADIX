@@ -756,6 +756,82 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
 }
 
     #[test]
+    fn cfi_register_rules_preserve_dwarf_direction_and_named_views() {
+        use Architecture::{Aarch64, Rv64, X86_64};
+        use PhysicalRegister::*;
+        for (arch, line, rule) in [
+            (X86_64, ".cfi_register %rsp, %r8", Cfi::Register {
+                register: view(X86Gpr { name: super::X86Gpr::Rsp }, 64),
+                saved_in: view(X86Gpr { name: super::X86Gpr::R8 }, 64),
+            }),
+            (X86_64, ".cfi_register 16, 1", Cfi::Register {
+                register: view(X86Pc, 64),
+                saved_in: view(X86Gpr { name: super::X86Gpr::Rdx }, 64),
+            }),
+            (Aarch64, ".cfi_same_value x30", Cfi::SameValue(view(Aarch64Gpr { index: 30 }, 64))),
+            (Aarch64, ".cfi_same_value d8", Cfi::SameValue(view(Aarch64Vector { index: 8 }, 64))),
+            (Aarch64, ".cfi_same_value 72", Cfi::SameValue(view(Aarch64Vector { index: 8 }, 128))),
+            (Rv64, ".cfi_register ra, s1", Cfi::Register {
+                register: view(RiscvGpr { index: 1 }, 64),
+                saved_in: view(RiscvGpr { index: 9 }, 64),
+            }),
+            (Rv64, ".cfi_same_value 40", Cfi::SameValue(view(RiscvFpr { index: 8 }, 64))),
+        ] {
+            let parsed = read(line, arch, &[(line, SyntaxKind::Cfi)]);
+            assert!(parsed.syntax_supported, "{line} {:?}", parsed.problems);
+            assert_eq!(parsed.records[0].syntax, Syntax::Directive(Directive::Cfi(rule)), "{line}");
+            assert!(!parsed.instruction_semantics_lifted && !parsed.machine_body_admitted);
+        }
+    }
+
+    #[test]
+    fn cfi_saved_offsets_are_byte_displacements() {
+        use Architecture::{Aarch64, Rv64, X86_64};
+        for (arch, reg, operand, bytes) in [
+            (X86_64, "%rbx", "0*8", 0), (X86_64, "%r15", "5*8", 40),
+            (X86_64, "%r12", "-2*8", -16), (Aarch64, "x21", "2<<3", 16),
+            (Aarch64, "d15", "21<<3", 168), (Aarch64, "x19", "-2<<3", -16),
+            (Rv64, "s1", "1<<2", 4), (Rv64, "ra", "-4", -4),
+            (Rv64, "fs0", "010*0x8", 64), (Rv64, "fs1", "0b1 << 3", 8),
+        ] {
+            let line = format!(".cfi_offset {reg}, {operand}");
+            let parsed = read(&line, arch, &[(&line, SyntaxKind::Cfi)]);
+            assert!(parsed.syntax_supported, "{line} {:?}", parsed.problems);
+            assert_eq!(parsed.records[0].syntax, Syntax::Directive(Directive::Cfi(Cfi::Offset {
+                register: register(reg, arch).unwrap(),
+                offset: bytes,
+                relative: false,
+            })));
+        }
+    }
+
+    #[test]
+    fn cfi_invalid_registers_and_nonrepresentable_rules_stay_visible() {
+        use Architecture::{Aarch64, Rv64, X86_64};
+        for (arch, line) in [
+            (X86_64, ".cfi_register %esp, %r8"), (X86_64, ".cfi_same_value %ah"),
+            (X86_64, ".cfi_register %r8"), (X86_64, ".cfi_register %r8, %r9, %rdx"),
+            (X86_64, ".cfi_register 16, %r15d"), (X86_64, ".cfi_same_value 33"),
+            (X86_64, ".cfi_offset %rbp, 4"), (Aarch64, ".cfi_same_value x31"),
+            (Aarch64, ".cfi_same_value d08"), (Aarch64, ".cfi_same_value x19, x20"),
+            (Aarch64, ".cfi_rel_offset 46, 16"), (Aarch64, ".cfi_offset d9, -4"),
+            (Aarch64, ".cfi_offset x7, 1<<2"), (Rv64, ".cfi_same_value A0"),
+            (Rv64, ".cfi_register ra, X1"), (Rv64, ".cfi_register s1, 64"),
+            (Rv64, ".cfi_offset ra, -1*2"), (Rv64, ".cfi_offset ra, 08*8"),
+            (Rv64, ".cfi_offset ra, label*8"), (Rv64, ".cfi_offset ra, (1<<3)+8"),
+            (Rv64, ".cfi_offset ra, 1<<64"), (Rv64, ".cfi_offset ra, 8*-2"),
+            (Rv64, ".cfi_offset ra, -2<<63"), (Rv64, ".cfi_offset ra, 1*8*4"),
+        ] {
+            let parsed = read(line, arch, &[(line, SyntaxKind::Cfi)]);
+            assert!(!parsed.syntax_supported, "{line}");
+            assert_eq!(parsed.records.len(), 1);
+            assert_eq!(parsed.records[0].syntax, Syntax::Unsupported);
+            assert_eq!(parsed.problems[0].record, 0);
+            assert_eq!(parsed.problems[0].kind, ProblemKind::UnsupportedDirective);
+        }
+    }
+
+    #[test]
     fn configured_constant_offsets_keep_gnu_base_and_additive_terms() {
         use super::super::native_machine_lift::integer_expression;
         for (arch, source, expected) in [
@@ -839,5 +915,32 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
             (Architecture::Rv64, "2*8(a0)(a1)"),
         ] {
             assert!(operand(source, arch).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn gnu_bare_symbol_alias_keeps_original_span_and_set_semantics() {
+        for arch in [Architecture::Rv64, Architecture::Aarch64, Architecture::X86_64] {
+            for (alias, target) in [("__GI__setjmp", "_setjmp"), ("MOV", "_Entry3")] {
+                let directive = format!(".set {alias},{target}");
+                let expected = parse(&directive, SyntaxKind::Symbol, arch).unwrap();
+                for separator in ["=", " = ", "\t=\t"] {
+                    let line = format!("{alias}{separator}{target}");
+                    let actual = read(&line, arch, &[(&line, SyntaxKind::Symbol)]);
+                    assert!(actual.syntax_supported, "{:?}", actual.problems);
+                    assert_eq!(actual.records[0].syntax, expected);
+                    assert_eq!(actual.records[0].required.span.end, line.len() as u64);
+                    assert!(!actual.instruction_semantics_lifted && !actual.machine_body_admitted);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn gnu_bare_alias_never_drops_an_expression_or_location_counter() {
+        for line in ["a == b", "a=b=c", "a=a", "1=b", "a=2", "a=", "=b", ".=b", "a=.",
+                     "a=.Llocal", "a=b@plt", "a=b+4", "a=1f", "a=$b", "a=b c", "a=\nb"] {
+            assert!(bare_alias(line).is_none(), "{line}");
+            assert!(parse(line, kind(line), Architecture::Rv64).is_err(), "{line}");
         }
     }

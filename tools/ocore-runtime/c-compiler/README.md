@@ -740,6 +740,14 @@ leaving 108. GNU assembly of the independently computed decimal values
 reproduced every original object byte. The RV64GC `__longjmp` file has no
 syntax problems in this run. Its machine body still needs verification.
 
+The [unwind and alias check](../validation/glibc-jump-cfi-20270101.json)
+recognizes 48 more call frame directives and one GNU symbol assignment.
+It leaves 59 syntax problems across the nine files. Both RV64GC files
+now parse. A parsed register rule records where a value was saved.
+It does not implement unwinding. Machine-unit construction still refuses
+stateful rules it cannot verify. Restoring a saved stack, return address
+and continuation requires its own supported path.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with
