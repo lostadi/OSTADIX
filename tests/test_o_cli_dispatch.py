@@ -91,6 +91,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("lua-frames", "--require-buffer-layout"),
             ("glibc-jumps", "--cross-archives"),
             ("glibc-jump-trace", "--jumps"),
+            ("glibc-sighold", "--host-archives"),
+            ("glibc-sighold-trace", "--sighold"),
             ("musl-process", "--previous-ocorec"),
             ("cxa-providers", "--readmission"),
         ]:

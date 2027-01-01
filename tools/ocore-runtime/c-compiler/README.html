@@ -1018,6 +1018,34 @@ rejected by each verifier. Both IR and object completion still require
 verified guard and failure providers. The
 <a href="../validation/stack-guard-inventory-20261231.json">Lua and chibicc inventory</a>
 tracks the separate whole-source checks.</p>
+<h3>Trace glibc sighold on three Linux targets</h3>
+<p>Start on x86-64 Linux with the glibc provider, SDKs and source packages
+from the cross-cleanup build above. Capture uses bubblewrap, Make and GNU
+readelf. Tracing also needs both linkers and QEMU user mode for AArch64
+and RV64GC. Use a fresh directory for each output.</p>
+<pre><code class="language-sh">o glibc-sighold --provider &quot;$RUN/atexit-coherent/provider.json&quot; \
+  --tools &quot;$TOOLS&quot; --host-archives &quot;$HOST_PACKAGE_DIR&quot; \
+  --cross-archives &quot;$CROSS_PACKAGE_DIR&quot; --output &quot;$RUN/hold&quot;
+</code></pre>
+<p>The <a href="../validation/glibc-sighold-capture-20261231.json">source check</a>
+runs the original GCC actions and a separate Clang and O-core build of
+<code>signal/sighold.c</code>. Exit 1 means the build is blocked. Inspect the new
+<code>hold/sighold.json</code>. Continue only if <code>failures</code> is empty and all three
+lanes report <code>STACK_GUARD_BLOCKED</code> with a <code>VERIFIED_EMITTED_DIAGNOSTIC</code>
+object. A lane marked <code>IMPORT_BLOCKED</code> lacks that object. Exit 2 reports
+an output, build or evidence error. Keep the capture directory intact.</p>
+<pre><code class="language-sh">o glibc-sighold-trace --sighold &quot;$RUN/hold/sighold.json&quot; \
+  --tools &quot;$TOOLS&quot; --output &quot;$RUN/hold-traces&quot;
+</code></pre>
+<p>For MCP, replace the initial <code>o</code> in either command with
+<code>ostadix-mcp-client --background --cli</code>. Keep the job ID and wait for
+the capture to finish before tracing. Use <code>o guide compiler</code> or
+<code>o_guide</code> with topic <code>compiler</code> for the paired calls.</p>
+<p>Read <code>hold-traces/traces.json</code> for the <a href="../validation/glibc-sighold-traces-20261231.json">comparison</a>
+of GCC, Clang and O-core objects. The children use synthetic guards and
+inert signal helpers. These checks cover the call sequence, the signal
+set, return values and guard failure paths. They leave real signal
+delivery and complete Linux provider support open.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests

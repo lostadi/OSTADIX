@@ -75,6 +75,8 @@ static COMMANDS: &[Capability] = &[
     script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-sighold", "compiler", "Capture original glibc sighold.c and inspect Linux stack guard requirements on x86-64, AArch64 and RV64GC. This diagnostic leaves provider resolution open.", "tools/ocore-runtime/c-compiler/probe_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-sighold-trace", "compiler", "Compare glibc sighold stack guard behavior from a trusted sighold.json on native x86-64 Linux and QEMU user mode on AArch64 and RV64GC. Uses controlled test providers.", "tools/ocore-runtime/c-compiler/check_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -415,6 +417,18 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-trace --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-trace","args":["--help"]}},
             "effect":"shows native x86-64 and QEMU user requirements without building or running images"
+        }),
+        json!({
+            "id":"glibc-sighold", "summary":"Inspect prerequisites for a glibc sighold stack guard source check on three Linux targets.",
+            "guide_topic":"compiler", "human":"o glibc-sighold --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-sighold","args":["--help"]}},
+            "effect":"shows the required archives and provider evidence without starting any builds"
+        }),
+        json!({
+            "id":"glibc-sighold-trace", "summary":"Inspect requirements for a glibc sighold stack guard trace with controlled providers.",
+            "guide_topic":"compiler", "human":"o glibc-sighold-trace --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-sighold-trace","args":["--help"]}},
+            "effect":"shows trace prerequisites without linking or executing test images"
         }),
         json!({
             "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
@@ -794,6 +808,17 @@ Before tracing, inspect CROSS_SIX/jumps.json. Require no failures, selected_unit
   o_cli {"command":"glibc-jump-trace","args":["--with-cross-cleanup","--jumps","CROSS_SIX/jumps.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
 Check the trace job exit code and NEW_DIR/traces.json. The test uses inert callbacks on native x86-64 and QEMU user mode for AArch64 and RV64GC. A match leaves dynamic target and provider closure open.
 
+Check the glibc sighold stack guard
+  o glibc-sighold --help
+  o glibc-sighold-trace --help
+  o glibc-sighold --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output HOLD
+  o_cli {"command":"glibc-sighold","args":["--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","HOLD"],"background":true}
+Keep the job ID and inspect HOLD/sighold.json. The source check exits 1 with BLOCKED while guard and failure providers remain open. Continue only with no failures, selected_units_readmitted=false and STACK_GUARD_BLOCKED on all three targets. IMPORT_BLOCKED lacks the diagnostic object required for the trace.
+  o glibc-sighold-trace --sighold HOLD/sighold.json --tools tools.json --output NEW_DIR
+  ostadix-mcp-client --background --cli glibc-sighold-trace --sighold HOLD/sighold.json --tools tools.json --output NEW_DIR
+  o_cli {"command":"glibc-sighold-trace","args":["--sighold","HOLD/sighold.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
+Check the job exit code and NEW_DIR/traces.json. A match covers controlled calls and guard decisions. Signal handling, live threads and real provider behavior remain open.
+
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
   o_cli {"command":"musl-process","args":["--help"]}
@@ -1143,6 +1168,34 @@ mod tests {
             guide.contains(r#""args":["--with-cross-errno","--jumps","CROSS_BUILD/jumps.json""#)
         );
         assert!(guide.contains("MATCHED covers calls into inert providers"));
+    }
+
+    #[test]
+    fn sighold_discovery_pairs_help_and_background_examples() {
+        let found = catalog(Path::new("."), Some("glibc sighold"));
+        let guide = guide("compiler").unwrap();
+        for command in ["glibc-sighold", "glibc-sighold-trace"] {
+            for kind in ["commands", "recipes"] {
+                let entry = found[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == command)
+                    .unwrap();
+                assert_eq!(entry["guide_topic"], "compiler");
+                if kind == "recipes" {
+                    assert_eq!(entry["human"], format!("o {command} --help"));
+                    assert_eq!(
+                        entry["mcp"]["arguments"],
+                        json!({"command":command,"args":["--help"]})
+                    );
+                }
+            }
+            assert!(guide.contains(&format!("o {command} --help")));
+            assert!(guide.contains(&format!(r#""command":"{command}","args":["#)));
+        }
+        assert!(guide.contains("STACK_GUARD_BLOCKED"));
+        assert!(guide.contains("IMPORT_BLOCKED"));
     }
 
     #[test]

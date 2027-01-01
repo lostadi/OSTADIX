@@ -1274,6 +1274,43 @@ verified guard and failure providers. The
 [Lua and chibicc inventory](../validation/stack-guard-inventory-20261231.json)
 tracks the separate whole-source checks.
 
+### Trace glibc sighold on three Linux targets
+
+Start on x86-64 Linux with the glibc provider, SDKs and source packages
+from the cross-cleanup build above. Capture uses bubblewrap, Make and GNU
+readelf. Tracing also needs both linkers and QEMU user mode for AArch64
+and RV64GC. Use a fresh directory for each output.
+
+```sh
+o glibc-sighold --provider "$RUN/atexit-coherent/provider.json" \
+  --tools "$TOOLS" --host-archives "$HOST_PACKAGE_DIR" \
+  --cross-archives "$CROSS_PACKAGE_DIR" --output "$RUN/hold"
+```
+
+The [source check](../validation/glibc-sighold-capture-20261231.json)
+runs the original GCC actions and a separate Clang and O-core build of
+`signal/sighold.c`. Exit 1 means the build is blocked. Inspect the new
+`hold/sighold.json`. Continue only if `failures` is empty and all three
+lanes report `STACK_GUARD_BLOCKED` with a `VERIFIED_EMITTED_DIAGNOSTIC`
+object. A lane marked `IMPORT_BLOCKED` lacks that object. Exit 2 reports
+an output, build or evidence error. Keep the capture directory intact.
+
+```sh
+o glibc-sighold-trace --sighold "$RUN/hold/sighold.json" \
+  --tools "$TOOLS" --output "$RUN/hold-traces"
+```
+
+For MCP, replace the initial `o` in either command with
+`ostadix-mcp-client --background --cli`. Keep the job ID and wait for
+the capture to finish before tracing. Use `o guide compiler` or
+`o_guide` with topic `compiler` for the paired calls.
+
+Read `hold-traces/traces.json` for the [comparison](../validation/glibc-sighold-traces-20261231.json)
+of GCC, Clang and O-core objects. The children use synthetic guards and
+inert signal helpers. These checks cover the call sequence, the signal
+set, return values and guard failure paths. They leave real signal
+delivery and complete Linux provider support open.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

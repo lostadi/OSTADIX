@@ -526,7 +526,7 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
             bail!("usage: o help {command}")
         }
         "runtime-check" | "runtime-report" | "cpython-token" | "cxa-providers" | "glibc-jumps"
-        | "glibc-jump-trace" | "lua-frames" | "musl-process" => {
+        | "glibc-jump-trace" | "glibc-sighold" | "glibc-sighold-trace" | "lua-frames" | "musl-process" => {
             run_catalog_command(command, tail)
         }
         "tags" => {

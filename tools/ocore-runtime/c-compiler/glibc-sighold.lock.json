@@ -1,0 +1,38 @@
+{
+  "schema": "ostadix.glibc-sighold-actions/v1",
+  "targets": {
+    "x86_64-sysv": {
+      "gcc": {
+        "source": "signal/sighold.c",
+        "action_sha256": "6af0b46ba411727b45c20ae3d452b26d1ac4c49e2e8b1c167d4013fbb6d86580",
+        "content_sha256": "0600db1f1666943a7605572fe54d01243f2addc06deaf729c7964dd394610763"
+      },
+      "llvm_sha256": "c74c2e9587bbf40eafb02d119b8efab8b123062c82a8a9ca2e95f68b8251ffa5",
+      "headers_sha256": "3c597092fe5b4c034ad577f1414f7201b7090b810fc14b542d316cc70a389c13",
+      "gcc_object_sha256": "8558b7489b6c6da9decdc7a8f5b071c8d48fe1882c5b74f977655d854dd4a046",
+      "clang_object_sha256": "698434c447a6e228b2230e36d9d62d3166489f506e369467f8a92dc8e24a1bc2"
+    },
+    "aarch64-aapcs64": {
+      "gcc": {
+        "source": "signal/sighold.c",
+        "action_sha256": "d795cb9808d94392406cef497d80c59b3f9b5ea68f7b976879724fd78afa2bff",
+        "content_sha256": "2c244b61690f77e464de76d5e1d51e50b8ca94941f337cfbd855f1daec037258"
+      },
+      "llvm_sha256": "15c861095ba562191b4bb59e0304b62e7407e5c72377832a4592c6c22404ca64",
+      "headers_sha256": "52419127112c60b56bd17438b5ef0d89e1f3238c0d9aac8ce9f794cc0ae6981c",
+      "gcc_object_sha256": "0ce38cd95396637c43f795c221a53365278a6dfb32117da03b10954a1557cdb0",
+      "clang_object_sha256": "b8634e2b37df23da1abb60ca90de91bfce36b24b53bbce6e8e8cbe300c662c85"
+    },
+    "riscv64-lp64d": {
+      "gcc": {
+        "source": "signal/sighold.c",
+        "action_sha256": "32fda32eedc1e76128ce1676e07277b4d055d6f15c6b735233a14daf90ccd929",
+        "content_sha256": "cbbd701b95fba1f991d75116df021c13d79f6d9a027433e610ede38b41705191"
+      },
+      "llvm_sha256": "66b74c3d92a891d27d7eccecf88ed693f4a2591cf5a26953647d93e5606e16aa",
+      "headers_sha256": "5782ab0bc6989eb22779230ff7cd652c7d8745dd8e24714536f9c5f60d0c56f9",
+      "gcc_object_sha256": "6ee920495fb328d771031a70c146282ff426a0c7ea700ccb24fc1e6e25cc6adf",
+      "clang_object_sha256": "7a59ae18a8150582c84df69835a5ae4240c6a6e4d1e10b042aec78957952390c"
+    }
+  }
+}

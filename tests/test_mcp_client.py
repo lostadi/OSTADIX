@@ -324,6 +324,8 @@ class PersistentBridgeTests(unittest.TestCase):
             ("third directory", "olangc", []),
             ("lua frame help", "lua-frames", ["--help"]),
             ("jump trace", "glibc-jump-trace", ["--help"]),
+            ("signal source", "glibc-sighold", ["--help"]),
+            ("signal trace", "glibc-sighold-trace", ["--help"]),
             ("native flags", "o", ["--guide", "start", "--find", "runtime report"]),
         ]:
             origin = self.root / folder
@@ -345,6 +347,9 @@ class PersistentBridgeTests(unittest.TestCase):
         calls = [
             (["--background", "--cli", "lua-frames", "a Lua run", "--output", "new λ"], "o_cli",
              dict(command="lua-frames", args=["a Lua run", "--output", "new λ"], cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-sighold-trace", "--sighold", "saved path/sighold.json", *trace[2:]], "o_cli",
+             dict(command="glibc-sighold-trace", args=["--sighold", "saved path/sighold.json", *trace[2:]],
+                  cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", *trace], "o_cli",
              dict(command="glibc-jump-trace", args=trace, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", "--with-errno", *trace], "o_cli",

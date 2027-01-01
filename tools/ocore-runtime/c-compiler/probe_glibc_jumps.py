@@ -86,10 +86,11 @@ def copy_package(package, original, destination):
     return files
 
 
-def gcc_unit(roots, mirror, name, argv):
+def gcc_unit(roots, mirror, name, argv, *, folder=None):
     """Pin the ordered GCC action, including generated header bytes."""
     source, build, sdk, sysroot = roots
-    target = build / inventory.folder(name) / (name + ".os")
+    folder = folder or inventory.folder(name)
+    target = build / folder / (name + ".os")
     obj = mirror / target.relative_to(build)
     dep = obj.with_suffix(".os.dt")
     fields = p.glibc.dependencies(target, checked(pin(dep)).read_text())
@@ -98,7 +99,7 @@ def gcc_unit(roots, mirror, name, argv):
             "wrong shared object configuration")
     physical, logical = [], []
     for item in fields[1:]:
-        path = Path(os.path.abspath(source / inventory.folder(name) / item))
+        path = Path(os.path.abspath(source / folder / item))
         dep_path = mirror / path.relative_to(build) if path.is_relative_to(build) else path
         info = pin(dep_path)
         real = Path(info["path"])
@@ -333,7 +334,7 @@ def compile_command(directory, args):
     return [sys.executable, "-IB", "-c", launch, *args]
 
 
-def compiler_command(directory, spec, config, original):
+def compiler_command(directory, spec, config, original, *, static_tls=False):
     tools = config["tools"]
     file = directory / "recipe.json"
     options = [option for option in spec["frontend_tools"] if option.startswith("--native-runtime-")]
@@ -342,7 +343,7 @@ def compiler_command(directory, spec, config, original):
     args = [checked(tools["olangc"]), file, "--native-runtime", "--native-runtime-source", directory / "packages"]
     for option in options:
         args.extend((option, checked(tools[spec["frontend_tools"][option]])))
-    if SIGNAL in inventory.actions(original):
+    if static_tls or SIGNAL in inventory.actions(original):
         args.extend(("--tls-profile", TLS))
     lib = tools["llvm_library"]
     args.extend(("--llvm-library", checked(lib), "--llvm-sha256", lib["sha256"], "--native-runtime-jobs", "1",
@@ -1066,11 +1067,15 @@ def callback_failure(arch):
 
 
 def check_cleanup_diagnostic(row, record, interface, *, arch="x86_64"):
+    check_diagnostic(row, record, interface, callback_failure(arch))
+
+
+def check_diagnostic(row, record, interface, failure):
     """Require three bound verification receipts and exact object reproduction."""
     held = record["readmission"]
     expect(held, claimed_module=record["claimed_module"], complete_olangc_artifact=False,
            original_inputs=[record["consumed_llvm"]], status="GREEN")
-    expect(row, failure=callback_failure(arch), required_platform_interfaces=interface,
+    expect(row, failure=failure, required_platform_interfaces=interface,
            platform_resource_closure_complete=False, verification_receipt=record["verification"]["path"],
            verification_sha256=record["verification"]["sha256"])
     expect(row["source_action_contract"], consumed_llvm=record["consumed_llvm"],
@@ -1082,7 +1087,7 @@ def check_cleanup_diagnostic(row, record, interface, *, arch="x86_64"):
     require(checked(record["object"]).read_bytes() == checked(held["fresh_owned_diagnostic_object"]).read_bytes()
             and checked(record["claimed_module"]).read_bytes() == checked(held["module"]).read_bytes()
             and checked(record["original_llvm"]).read_bytes() == checked(record["consumed_llvm"]).read_bytes(),
-            "changed original cleanup input, verified module or emitted bytes")
+            "changed original input, verified module or emitted bytes")
     for receipt, module in ((record["verification"], record["claimed_module"]),
                             (held["claimed_verification"], record["claimed_module"]),
                             (held["verification"], held["module"])):
