@@ -280,6 +280,11 @@ fn check_configured_artifact_siblings(
     let sources: BTreeMap<_, _> = rows.iter().copied().collect();
     for (path, module, expected) in [
         (
+            "native_machine_x86_moves.rs",
+            "x86_moves",
+            include_str!("../ocore/native_machine_x86_moves.rs"),
+        ),
+        (
             "native_machine_asm_reader_inventory.rs",
             "inventory",
             include_str!("../ocore/native_machine_asm_reader_inventory.rs"),
@@ -316,6 +321,11 @@ fn check_configured_artifact_siblings(
         }
     }
     for (owner, declaration, child) in [
+        (
+            "native_machine_asm_unit.rs",
+            "#[path = \"native_machine_x86_moves.rs\"]\nmod x86_moves;",
+            "native_machine_x86_moves.rs",
+        ),
         (
             "native_machine_asm_reader.rs",
             "pub mod inventory {\n    include!(\"native_machine_asm_reader_inventory.rs\");\n}",
@@ -359,6 +369,12 @@ fn removing_each_configured_artifact_sibling_reaches_its_missing_path() {
         Ok(())
     );
     for (path, module, owner, declaration) in [
+        (
+            "native_machine_x86_moves.rs",
+            "x86_moves",
+            "native_machine_asm_unit.rs",
+            "#[path = \"native_machine_x86_moves.rs\"]\nmod x86_moves;",
+        ),
         (
             "native_machine_asm_reader_inventory.rs",
             "inventory",

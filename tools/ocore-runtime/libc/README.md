@@ -171,6 +171,43 @@ passed retention. Each [separate replay](reimport/README.md#check-original-assem
 recreated the twelve missing preprocessing stages. The original stages
 remain unavailable. Assembly import and whole-runtime acceptance remain open.
 
+## Check the original x86-64 memcpy assembly
+
+The whole-unit reader can replay the alignment loop, the split `rep`
+and `movsq` records, and the final byte loop from musl's `memcpy.s`.
+It keeps the hidden global `__memcpy_fwd` at the same entry as `memcpy`.
+Both `dec` forms preserve carry. The 32-bit write clears the high half of
+the counter. Three string moves remain unresolved. Each needs a clear
+direction flag on entry, ordered memory access, fault delivery and restart.
+The native planner still refuses this body.
+
+Use the fresh x86-64 capture above and a pinned event from that run.
+Select the one event for this object and check its digest against the
+one you recorded when collecting the capture. The Rust test also checks
+the original source and object against fixed hashes. It requires Cargo
+and the repository's Rust toolchain. The separate native check needs
+64-bit x86 Linux, Bash, GNU coreutils and Clang and LLD 22.1.6 on `PATH`.
+
+```bash
+export OCORE_MUSL_MEMCPY_SOURCE="$MUSL_SOURCE/src/string/x86_64/memcpy.s"
+export OCORE_MUSL_MEMCPY_OBJECT="$RUN/x86_64/build/obj/src/string/x86_64/memcpy.lo"
+export OCORE_MUSL_MEMCPY_EVENT="$RUN/x86_64/capture/events/${EVENT_ID:?}.json"
+export OCORE_MUSL_MEMCPY_EVENT_SHA256="${EVENT_SHA256:?}"
+cargo test --locked -p ostadix-api --lib string_moves:: -- --include-ignored --nocapture
+bash tools/ocore-runtime/libc/check_memcpy_reference.sh
+```
+
+The [recorded run](../validation/musl-x86-memcpy-20270101.json) checks
+29 source records, 24 selected body items, six blocks and two symbols.
+The test model compares 2,600 copies, including forward copies with
+overlapping regions. The native reference runs only the original musl
+object on disjoint buffers. It checks both entry points, 136 lengths
+from 0 through 4,096 bytes and all 256 pairs of offsets from 16 through
+31. Exit 0 covers 69,632 cases. Four injected errors change the return
+pointer, copied bytes, destination guard or source. Expect exits 11,
+12, 13 and 14 respectively. The model and native reference have separate
+workloads. Execution of a lowered implementation remains untested.
+
 ## Original i686 and ARMv7 diagnostics
 
 The additional 32-bit builds use Clang 22.1.6 directly on the same upstream

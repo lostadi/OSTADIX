@@ -356,6 +356,56 @@ impl<'a> BlockLifter<'a> {
         self.write_register(rcx, zero, WriteMode::WholeStorage)
     }
 
+    // REP owns the count read, MOVSQ the ordered accesses and final writes.
+    // This keeps both source spans without making either independently executable.
+    pub(super) fn read_repeat_count(&mut self) -> Result<(), LiftError> {
+        self.read_register(RegisterView {
+            register: PhysicalRegister::X86Gpr { name: X86Gpr::Rcx }, low_bit: 0, bits: 64,
+        }).map(|_| ())
+    }
+
+    pub(super) fn move_string(&mut self, repeat: Option<SourceItemId>) -> Result<(), LiftError> {
+        let gpr = |name| RegisterView {
+            register: PhysicalRegister::X86Gpr { name }, low_bit: 0, bits: 64,
+        };
+        let (si, di, cx) = (gpr(X86Gpr::Rsi), gpr(X86Gpr::Rdi), gpr(X86Gpr::Rcx));
+        let count = if let Some(prefix) = repeat {
+            let Some(MachineInstruction {
+                source_item, operation: MachineOperation::ReadRegister { view },
+                result: Some(value), state_out, ..
+            }) = self.instructions.last() else {
+                return Err(self.fail("MOVSQ lacks its REP count read"));
+            };
+            if *source_item != prefix || *view != cx || *state_out != self.state || value.bits != 64 {
+                return Err(self.fail("REP count source differs from adjacent MOVSQ"));
+            }
+            Some((prefix, *value))
+        } else { None };
+        let source = self.read_register(si)?;
+        let destination = self.read_register(di)?;
+        let distance = if let Some((prefix, count)) = count {
+            self.emit(MachineOperation::X86RepeatMoveQword {
+                prefix, count: count.id, source: source.id, destination: destination.id,
+            }, None)?;
+            let bytes = self.constant(64, 8)?;
+            self.binary(BinaryKind::WrappingMul, count, bytes)?
+        } else {
+            // MOVSB: only successful load and store advance the pointers.
+            let byte = self.load(source, 8, 1)?;
+            self.store(destination, byte, 1)?;
+            self.constant(64, 1)?
+        };
+        for (register, before) in [(si, source), (di, destination)] {
+            let after = self.binary(BinaryKind::WrappingAdd, before, distance)?;
+            self.write_register(register, after, WriteMode::WholeStorage)?;
+        }
+        if repeat.is_some() {
+            let zero = self.constant(64, 0)?;
+            self.write_register(cx, zero, WriteMode::WholeStorage)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn x86_divide(
         &mut self, signed: bool, high: Scalar, low: Scalar, divisor: Scalar,
     ) -> Result<Scalar, LiftError> {

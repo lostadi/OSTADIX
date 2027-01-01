@@ -628,6 +628,7 @@ pub fn plan_leaf(
             && report.unresolved_external_symbols == 0
             && report.unresolved_x86_divide_faults.is_empty()
             && report.unresolved_x86_repeat_stores.is_empty()
+            && report.unresolved_x86_string_moves.is_empty()
             && report.checked_initializers == 0
             && report.checked_relocations == 0,
         "unresolved leaf operation or reference"

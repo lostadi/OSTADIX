@@ -574,6 +574,21 @@ pub struct X86RepeatSite {
     pub setup: X86RepeatSetup,
 }
 
+/// The original instruction still needs a DF-clear entry and a provider
+/// for ordered memory access, fault delivery and restart. The split prefix
+/// has its own source record and is the restart address of REP MOVSQ.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct X86StringMoveSite {
+    pub body: BodyId,
+    pub record: SourceItemId,
+    pub span: SourceSpan,
+    pub prefix: Option<SourceItemId>,
+    pub prefix_span: Option<SourceSpan>,
+    pub element_bytes: u8,
+    pub requires_df_clear: bool,
+    pub requires_memory_and_fault_delivery: bool,
+}
+
 /// The source establishes the order of these effects. The entry buffer,
 /// restored stack, dynamic target, CIE, faults and execution remain unverified.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -803,6 +818,8 @@ pub struct UnitReport {
     pub unresolved_rv64_transfers: Vec<Rv64TransferSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unresolved_rv64_continuations: Vec<Rv64Continuation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_x86_string_moves: Vec<X86StringMoveSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unresolved_x86_repeat_stores: Vec<X86RepeatSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1612,8 +1629,8 @@ pub fn verify_unit(
             "AArch64 GNU transfer unit requires reconstructed save or restore bodies")?;
         require((unit.format == GNU_TRANSFER_UNIT) == (b.contract.format == RV64_TRANSFER_FORMAT),
             "GNU transfer unit requires reconstructed V11 bodies")?;
-        // Only the source replay below may check V6 through V13, never the standalone verifier.
-        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT | AARCH64_TRANSFER_FORMAT | AARCH64_RESTORE_FORMAT) {
+        // Only the source replay below may check V6 through V14, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | STRING_MOVE_FORMAT | RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT | AARCH64_TRANSFER_FORMAT | AARCH64_RESTORE_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1649,7 +1666,7 @@ pub fn verify_unit(
         d.external_obligations == floor.required.external_obligations,
         "required unresolved dependency membership differs",
     )?;
-    let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_reconstructed_source(
+    let reconstructed = super::native_machine_asm_unit::verify_reconstructed_source(
         unit, &floor, configured_assembly, target,
     ).map_err(UnitError)?;
     let mut unresolved_rv64_continuations = Vec::new();
@@ -1774,7 +1791,8 @@ pub fn verify_unit(
         unresolved_rv64_continuations,
         unresolved_x86_repeat_stores,
         unresolved_x86_divide_faults,
-        unresolved_x86_rip_references,
+        unresolved_x86_rip_references: reconstructed.rip,
+        unresolved_x86_string_moves: reconstructed.moves,
         format: if unit.format == AARCH64_TRANSFER_UNIT {
             "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v3"
         } else if unit.format == GNU_TRANSFER_UNIT {

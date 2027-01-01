@@ -58,6 +58,31 @@ fn lift(
             {
                 return Err(b.fail("conditional move differs from selected instruction"));
             }
+            use X86Opcode::{MoveStringByte, MoveStringQword, RepeatPrefix};
+            if matches!(operation, MoveStringByte | RepeatPrefix | MoveStringQword)
+                || matches!(text, "movsb" | "rep" | "movsq") {
+                if !whole || !asm::matches_x86_instruction(text, &record.syntax) {
+                    return Err(b.fail("string move requires exact reconstructed syntax"));
+                }
+                match operation {
+                    MoveStringByte => b.move_string(None)?,
+                    RepeatPrefix => b.read_repeat_count()?,
+                    MoveStringQword => {
+                        let prev = index.checked_sub(1).and_then(|i| parsed.records.get(i))
+                            .ok_or_else(|| b.fail("missing REP before MOVSQ"))?;
+                        if !matches!(prev.syntax, Syntax::Instruction {
+                            opcode: Opcode::X86 { operation: RepeatPrefix, .. }, ..
+                        }) { return Err(b.fail("missing REP before MOVSQ")); }
+                        b.move_string(Some(prev.required.id))?;
+                    }
+                    _ => return Err(b.fail("string move differs from source")),
+                }
+                return Ok(LiftFlow::Continue);
+            }
+            if (operation == X86Opcode::Decrement || spelling.starts_with("dec"))
+                && !asm::matches_x86_instruction(text, &record.syntax) {
+                return Err(b.fail("DEC differs from selected instruction"));
+            }
             if operation == X86Opcode::RepeatStoreByte || spelling == "rep" {
                 if !whole || !asm::matches_x86_instruction(text, &record.syntax) {
                     return Err(b.fail("REP STOSB requires exact reconstructed DF-clear frame syntax"));

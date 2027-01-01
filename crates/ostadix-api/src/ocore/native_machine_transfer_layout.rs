@@ -111,7 +111,7 @@ impl Layout {
                 Aarch64WriteStack { .. } | Aarch64Nop | Aarch64GotPage { .. } | Aarch64GotOffset { .. } =>
                     bail!("AArch64 transfer needs a source-reconstructed unit"),
                 X86RipAddress { .. } => bail!("symbolic address outside register transfer profile"),
-                X86RepeatStoreByte { .. } => bail!("unsupported restartable store in nonlocal transfer"),
+                X86RepeatMoveQword { .. } | X86RepeatStoreByte { .. } => bail!("unsupported restartable store in nonlocal transfer"),
                 X86Divide { .. } => bail!("unsupported divide fault in nonlocal transfer"),
                 AdjustStack { .. } | RestoreX86Frame { .. } | RestoreRv64Stack { .. } => bail!("unsupported stack effect in nonlocal transfer"),
                 Constant { little_endian } if little_endian.len() == 8 => {

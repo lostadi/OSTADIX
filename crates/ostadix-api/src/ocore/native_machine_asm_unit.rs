@@ -2451,6 +2451,8 @@ fn build_body(
     if !issues.is_empty() {
         return Err(issues);
     }
+    let string_moves = plans.iter().flat_map(|plan| &plan.instructions)
+        .any(|&index| string_move(&parsed.records[index].syntax));
     let framed = blocks.iter().flat_map(|b| &b.instructions)
         .any(|i| matches!(i.operation, MachineOperation::RestoreX86Frame { .. }));
     let divides = blocks.iter().flat_map(|b| &b.instructions)
@@ -2519,7 +2521,9 @@ fn build_body(
         }
     }
     let contract = MachineBodyContract {
-        format: if resume_a64 {
+        format: if string_moves {
+            STRING_MOVE_FORMAT
+        } else if resume_a64 {
             AARCH64_RESTORE_FORMAT
         } else if pending_a64 {
             AARCH64_TRANSFER_FORMAT
@@ -2597,7 +2601,29 @@ fn mentions_x86_opcode(text: &str, matches: impl Fn(&str) -> bool) -> bool {
     false
 }
 
-/// Recheck the complete V6 through V13 lift, even for deserialized MachineUnit inputs.
+#[derive(Default)]
+pub(super) struct ReconstructedSource {
+    pub rip: Vec<unit::X86RipReference>,
+    pub moves: Vec<unit::X86StringMoveSite>,
+}
+
+fn string_move(syntax: &asm::Syntax) -> bool {
+    matches!(syntax, asm::Syntax::Instruction {
+        opcode: asm::Opcode::X86 {
+            operation: asm::X86Opcode::MoveStringByte | asm::X86Opcode::MoveStringQword, ..
+        }, ..
+    })
+}
+
+fn mentions_string_move(text: &str) -> bool {
+    mentions_x86_opcode(text, |m| matches!(m, "movsb" | "movsq" | "movs" | "movsw" | "movsl"))
+        && !asm::extending_move_alias(text)
+}
+
+#[path = "native_machine_x86_moves.rs"]
+mod x86_moves;
+
+/// Recheck the complete V6 through V14 lift, even for deserialized MachineUnit inputs.
 /// The consumed unit floor supplies every selector, including nonmonotonic
 /// record IDs. No successful instruction or body chooses its own membership.
 pub(super) fn verify_reconstructed_source(
@@ -2605,8 +2631,9 @@ pub(super) fn verify_reconstructed_source(
     floor: &unit::SelectedUnitInventory,
     configured: &[u8],
     target: Target,
-) -> Check<Vec<unit::X86RipReference>> {
-    let replay = candidate.bodies.iter().any(|body| matches!(
+) -> Check<ReconstructedSource> {
+    let string_control = candidate.bodies.iter().any(|b| b.contract.format == STRING_MOVE_FORMAT);
+    let replay = string_control || candidate.bodies.iter().any(|body| matches!(
         body.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT
     ));
     let restore = candidate.bodies.iter().any(|body| body.contract.format == RV64_RESTORE_FORMAT);
@@ -2619,8 +2646,9 @@ pub(super) fn verify_reconstructed_source(
         || (!has_rip(configured)
             && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rbp"))
             && !configured.windows(3).any(|w| w.eq_ignore_ascii_case(b"div"))
+            && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"movs"))
             && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"stos")))) {
-        return Ok(Vec::new());
+        return Ok(ReconstructedSource::default());
     }
     // A forged downgrade cannot hide a selected reference or frame restore
     // by substituting a constant or balanced stack adjustment.
@@ -2641,30 +2669,36 @@ pub(super) fn verify_reconstructed_source(
             && statements.len() == floor.required.records.len(),
             "RV64 stack loads require reconstructed GNU ELF continuation bodies")?;
     } else if rv64 && !replay {
-        return Ok(Vec::new());
+        return Ok(ReconstructedSource::default());
     }
     let mut rip = false;
     let mut frame = false;
     let mut divide = false;
     let mut repeat = false;
+    let mut moves = false;
     for (_, text) in &statements {
         if !rv64 && !a64 && asm::kind(text) == asm::SyntaxKind::Instruction {
             rip |= has_rip(text.as_bytes());
             frame |= frame_restore(text);
             divide |= mentions_x86_divide(text);
+            moves |= mentions_string_move(text);
             repeat |= mentions_x86_opcode(text, |m| matches!(m,
                 "stos" | "stosb" | "stosw" | "stosl" | "stosq"));
         }
     }
+    require(moves == string_control, "string transfers require a reconstructed V14 body")?;
     if !transfer && !restore && !replay && !rip && !frame && !divide && !repeat {
-        return Ok(Vec::new());
+        return Ok(ReconstructedSource::default());
     }
     require(
         restore || transfer || (floor.profile.architecture == Architecture::X86_64
-            && (candidate.format == unit::UNIT_FORMAT_V2
-                || (!rip && candidate.format == unit::UNIT_FORMAT))
+            && (if string_control {
+                !rip && !frame && !divide && !repeat && candidate.format == unit::GNU_ELF_UNIT_FORMAT
+            } else {
+                candidate.format == unit::UNIT_FORMAT_V2 || (!rip && candidate.format == unit::UNIT_FORMAT)
+            })
             && statements.len() == floor.required.records.len()),
-        "x86 RIP references require complete V2 configured records; frames require V1 or V2",
+        "x86 RIP requires complete V2 records, frames require V1 or V2, string moves require GNU ELF text",
     )?;
     let arch = if a64 { "AArch64" } else if rv64 { "RV64" } else { "x86" };
     let mut records = Vec::with_capacity(statements.len());
@@ -2775,14 +2809,19 @@ pub(super) fn verify_reconstructed_source(
         }
     }
 
+    if string_control {
+        require(references.is_empty() && addresses.is_empty(), "unsupported string move reference")?;
+        let moves = x86_moves::check(&parsed, floor)?;
+        return Ok(ReconstructedSource { rip: Vec::new(), moves });
+    }
     if transfer {
         require(addresses.is_empty(), "GNU transfer cannot use x86 addresses")?;
-        return Ok(Vec::new());
+        return Ok(ReconstructedSource::default());
     }
     if restore {
         require(references.is_empty() && addresses.is_empty(),
             "RV64 restoration cannot carry unresolved x86 addresses")?;
-        return Ok(Vec::new());
+        return Ok(ReconstructedSource::default());
     }
 
     let symbols: BTreeMap<_, _> = floor.required.symbols.iter().map(|s| (s.id, s)).collect();
@@ -2847,7 +2886,7 @@ pub(super) fn verify_reconstructed_source(
                 FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT)),
         "missing or extra x86 RIP, frame, divide or repeat site",
     )?;
-    Ok(rows)
+    Ok(ReconstructedSource { rip: rows, moves: Vec::new() })
 }
 
 /// All successful construction is relative to independently selected floors.

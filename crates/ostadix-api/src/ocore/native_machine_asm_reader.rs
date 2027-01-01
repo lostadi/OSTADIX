@@ -208,6 +208,10 @@ pub enum X86Opcode {
     /// CDQ/CLTD or CQO/CQTO: sign-extend the low accumulator into EDX/RDX.
     SignExtendAccumulator,
     RepeatStoreByte,
+    MoveStringByte,
+    RepeatPrefix,
+    MoveStringQword,
+    Decrement,
     Divide { signed: bool },
     Add,
     AddWithCarry,
@@ -1798,6 +1802,7 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
                 "adc" => (X86Opcode::AddWithCarry, 2, 2),
                 "sub" => (X86Opcode::Subtract, 2, 2),
                 "neg" => (X86Opcode::Negate, 1, 1),
+                "dec" => (X86Opcode::Decrement, 1, 1),
                 "xor" => (X86Opcode::Xor, 2, 2),
                 "and" => (X86Opcode::And, 2, 2),
                 "or" => (X86Opcode::Or, 2, 2),
@@ -2680,6 +2685,13 @@ pub(super) fn matches_aarch64_instruction(text: &str, expected: &Syntax) -> bool
             .is_ok_and(|actual| &actual == expected)
 }
 
+// MOVSB/W/L are also GNU sign-extension aliases with two explicit
+// operands. Only a decoded extending move can use the legacy route.
+pub(super) fn extending_move_alias(text: &str) -> bool {
+    matches!(parse(text, SyntaxKind::Instruction, Architecture::X86_64),
+        Ok(Syntax::Instruction { opcode: Opcode::X86 { operation: X86Opcode::MoveExtend { .. }, .. }, .. }))
+}
+
 pub(super) fn matches_x86_instruction(text: &str, expected: &Syntax) -> bool {
     // This direct parser bypasses statement scanning. Keep the same
     // single-line ASCII token separators on rechecked instructions.
@@ -2762,6 +2774,19 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
         return aarch64_sme_word(args).map_err(|e| (ProblemKind::UnsupportedInstruction, e));
     }
     if a == Architecture::X86_64 {
+        // Zero-operand MOVSB and the two-operand MOVSX alias are distinct.
+        // A split prefix and opcode keep their original individual spans.
+        if args.is_empty() {
+            let string = match m {
+                "movsb" => Some((X86Opcode::MoveStringByte, Some(8))),
+                "rep" => Some((X86Opcode::RepeatPrefix, None)),
+                "movsq" => Some((X86Opcode::MoveStringQword, Some(64))),
+                _ => None,
+            };
+            if let Some((operation, width)) = string {
+                return Ok(Syntax::Instruction { opcode: Opcode::X86 { operation, width }, operands: vec![] });
+            }
+        }
         if m == "rep" && args == "stosb" {
             return Ok(Syntax::Instruction {
                 opcode: Opcode::X86 { operation: X86Opcode::RepeatStoreByte, width: Some(8) },
@@ -3021,6 +3046,24 @@ pub fn read_configured_assembly(
     let mut required_syntax_features = BTreeSet::new();
     for (i, r) in records.iter().enumerate() {
         if let Syntax::Instruction { opcode, operands } = &r.syntax {
+            if let Opcode::X86 { operation, .. } = opcode {
+                use X86Opcode::{MoveStringQword, RepeatPrefix};
+                let pair = match operation {
+                    RepeatPrefix => Some((records.get(i + 1), MoveStringQword)),
+                    MoveStringQword => Some((i.checked_sub(1).and_then(|j| records.get(j)), RepeatPrefix)),
+                    _ => None,
+                };
+                if let Some((adjacent, expected)) = pair {
+                    if !matches!(adjacent.map(|r| &r.syntax),
+                        Some(Syntax::Instruction { opcode: Opcode::X86 {operation, ..}, .. }) if *operation == expected)
+                    {
+                        problems.push(Problem {
+                            record: i, kind: ProblemKind::UnsupportedInstruction,
+                            reason: "expected adjacent REP and MOVSQ records".into(),
+                        });
+                    }
+                }
+            }
             let mut detected = BTreeSet::new();
             if matches!(opcode, Opcode::Aarch64(Aarch64Opcode::Sme(_))) {
                 detected.insert(StateFeature::ScalableMatrixZa);

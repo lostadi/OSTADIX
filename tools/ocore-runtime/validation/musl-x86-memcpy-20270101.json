@@ -1,0 +1,213 @@
+{
+  "schema": "ocore-musl-x86-memcpy-check-v1",
+  "upstream": {
+    "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+    "file": "src/string/x86_64/memcpy.s",
+    "event_sha256": "c0af1eecb13819512d8b7afb468a81b77e8515338779fbfcc03c69f65b05466f",
+    "argv_sha256": "db476f2c0e16bf770b0ad288e63b798dc8042c31cce75026340f4b270df2e906",
+    "argv_encoding": "UTF-8 compact JSON array",
+    "target": "--target=x86_64-unknown-linux-musl"
+  },
+  "diagnostic": {
+    "report": {
+      "unresolved_x86_string_moves": [
+        {
+          "body": 0,
+          "record": 12,
+          "span": {
+            "start": 161,
+            "end": 166
+          },
+          "prefix": null,
+          "prefix_span": null,
+          "element_bytes": 1,
+          "requires_df_clear": true,
+          "requires_memory_and_fault_delivery": true
+        },
+        {
+          "body": 0,
+          "record": 20,
+          "span": {
+            "start": 235,
+            "end": 240
+          },
+          "prefix": 19,
+          "prefix_span": {
+            "start": 230,
+            "end": 233
+          },
+          "element_bytes": 8,
+          "requires_df_clear": true,
+          "requires_memory_and_fault_delivery": true
+        },
+        {
+          "body": 0,
+          "record": 24,
+          "span": {
+            "start": 264,
+            "end": 269
+          },
+          "prefix": null,
+          "prefix_span": null,
+          "element_bytes": 1,
+          "requires_df_clear": true,
+          "requires_memory_and_fault_delivery": true
+        }
+      ],
+      "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-text-v1",
+      "target": "x86_64",
+      "checked_records": 29,
+      "checked_symbols": 2,
+      "checked_initializers": 0,
+      "checked_relocations": 0,
+      "checked_bodies": 1,
+      "unresolved_external_symbols": 0,
+      "unresolved_layout_sections": 1,
+      "structural_coverage_relative_to_selected_inventory": true,
+      "source_custody_verified": false,
+      "inventory_authority_verified": false,
+      "original_unit_completeness_verified": false,
+      "instruction_semantics_verified": false,
+      "directive_semantics_verified": false,
+      "target_relocation_realization_verified": false,
+      "native_realization_verified": false,
+      "provider_qualified": false,
+      "artifact_qualified": false,
+      "runtime_qualified": false,
+      "isa_equivalence_qualified": false,
+      "ordinary_native_admission": false
+    },
+    "inputs": {
+      "configured": {
+        "bytes": 295,
+        "sha256": "790bdd75f7736c83ed7a21f8813b20454ead1ccfc49e806a88692d2a471024eb"
+      },
+      "syntax_floor": {
+        "bytes": 4183,
+        "sha256": "fd82aec517b66e63aede6ab2e893b401978c570a9536ff2e22fc1f2f60061fd2"
+      },
+      "selected_syntax_floor": {
+        "bytes": 4183,
+        "sha256": "fd82aec517b66e63aede6ab2e893b401978c570a9536ff2e22fc1f2f60061fd2"
+      },
+      "unit_floor": {
+        "bytes": 6540,
+        "sha256": "c736815ea783700cae347126afbd0deff3094fa167ff70b94580e0bccc52d9cb"
+      },
+      "selected_unit_floor": {
+        "bytes": 6540,
+        "sha256": "c736815ea783700cae347126afbd0deff3094fa167ff70b94580e0bccc52d9cb"
+      },
+      "body_floors": [
+        [
+          0,
+          {
+            "bytes": 5672,
+            "sha256": "c6a3aa1a186457dd4290f91a041d88f4604d57263faa3647feaca9aeabe84d37"
+          }
+        ]
+      ]
+    },
+    "object": {
+      "bytes": 576,
+      "sha256": "4524681fac9d6f73046ee991b0cb39e5d1384c2302ce97ebd61a39164df33a22"
+    },
+    "body": {
+      "bytes": 66236,
+      "sha256": "5bf28f5a1831e84bb7a52e464ba7089ba22d1792b6a618c0a8516edd918e36c2"
+    },
+    "modeled_cases": 2600,
+    "native_execution": false
+  },
+  "checks": {
+    "rust": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "machine": {
+      "passed": 418,
+      "ignored": 8
+    },
+    "string_moves_with_upstream": {
+      "passed": 7,
+      "ignored": 0
+    },
+    "native_root_registry": {
+      "passed": 12,
+      "ignored": 0
+    },
+    "overlap": "Model cases only. Includes copies with a lower destination than source."
+  },
+  "upstream_reference": {
+    "host": "x86_64",
+    "system": "Linux",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "environment": "native Linux user process, x86-64 SysV ABI, static ELF, no external libc",
+    "tools": {
+      "clang": {
+        "version": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+        "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+      },
+      "ld.lld": {
+        "version": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+      }
+    },
+    "script": "tools/ocore-runtime/libc/check_memcpy_reference.sh",
+    "script_sha256": "6f71c2eaaeb3898136beeb936e026fe8f1b6c20694ce22c848d0c8aafa10930d",
+    "sha256": {
+      "memcpy_entry.s": "9e6855ae739c48dca901220fe790171a7b2af9876ad3a48fdb7eb01b5a7eb0d5",
+      "memcpy_probe.c": "e6d92139e87c1abfa63c82185f7655c2cc2c77dc8b5e224c239e8a41c1bd75ed",
+      "entry.o": "39f4898f880354a0984b0979fb8368cf2cd677358bce04b27bee266808fc3593",
+      "probe0.o": "40d2b356e72eaa03a3d314b48ff2df8af07c6c347d2f7344c440050e5cee6a40",
+      "probe1.o": "4cfa098aa7545c4d464728ec0fd059256528a7bc3cccf8073f89be04288ceeff",
+      "probe2.o": "c72ffa39a5e9666c7d6db5788c2dee4ea03a716394dc44f698b408bc9cb9c3d8",
+      "probe3.o": "fb02939403173d7e80fe21a116f50f54500b4b1449ef9b1cf7ea59187796f3d8",
+      "probe4.o": "c1f389bd90a4ca6cf0c55fc617bee592db5d38477acfe408f2bbb7b327907e18",
+      "test0": "a446d6f5a938877d94f128fed4fafead4b589f87dfce6ec08665b09f09b6f2f6",
+      "test1": "3fc89d9d1d5f7203ee639bc1a689dafc7b00219700d929d043f9b1d96e499592",
+      "test2": "56c78c4850441d4dba8d742f3cd0ed6bdf8d41bcc8740225a09fee99d421b324",
+      "test3": "f7a9c411f304cb66a30cabcf62c5d1b619db7abaf46a84c63549644468f6a126",
+      "test4": "3e78603f51a75f5882d7ab38724b807628e0cd502a95fad43e537fa3afbe9fb3"
+    },
+    "object": {
+      "bytes": 576,
+      "sha256": "4524681fac9d6f73046ee991b0cb39e5d1384c2302ce97ebd61a39164df33a22"
+    },
+    "entries": [
+      "memcpy",
+      "__memcpy_fwd"
+    ],
+    "disjoint": true,
+    "source_and_destination_offsets": [
+      16,
+      31
+    ],
+    "lengths_0_through": 128,
+    "additional_lengths": [
+      255,
+      256,
+      257,
+      1023,
+      1024,
+      4095,
+      4096
+    ],
+    "cases": 69632,
+    "exit_status_by_injection": [
+      "BAD=0 exit=0",
+      "BAD=1 exit=11",
+      "BAD=2 exit=12",
+      "BAD=3 exit=13",
+      "BAD=4 exit=14"
+    ],
+    "wrong_object_rejected_before_link": true
+  },
+  "review": [
+    "The initial change omitted a generated runtime source. The source list and omission controls now cover the new module.",
+    "A relative TMPDIR initially left temporary probe products behind. The runner now resolves the working directory before changing directories. A second run reproduced all 13 hashes and left an empty temporary directory."
+  ],
+  "remaining": [
+    "DF-clear entry contract, ordered memory access, fault delivery and restart at all three sites",
+    "Native lowering, link, execution and comparison against the upstream object",
+    "Assembly unit import, complete provider and runtime acceptance, and cross-ISA comparison"
+  ]
+}

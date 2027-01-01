@@ -41,6 +41,9 @@ pub const AARCH64_RESTORE_FORMAT: &str = "ocore-machine-body-contract-v13";
 /// V10 structural coverage requires a source-reconstructed RV64 context
 /// restore. Native continuation and provider admission remain separate.
 pub const RV64_RESTORE_FORMAT: &str = "ocore-machine-body-contract-v10";
+/// V14 covers source-reconstructed frameless x86-64 string transfers only.
+/// DF-clear entry, fault delivery and the memory bindings remain obligations.
+pub const STRING_MOVE_FORMAT: &str = "ocore-machine-body-contract-v14";
 pub const SOURCE_FORMAT: &str = "ocore-machine-original-source-claim-v1";
 pub const INVENTORY_FORMAT: &str = "ocore-selected-machine-inventory-contract-v1";
 pub type StateId = usize;
@@ -162,6 +165,9 @@ pub enum EntryPolicy {
     /// context, stack spills and remaining destination bytes stay intact.
     /// Reconstructed V9 frames only.
     SysvDfClearPrivateFrame,
+    /// Frameless SysV AMD64 entry with DF=0. No stack-private or
+    /// disjoint-memory assumption. V14 whole-unit reconstruction only.
+    SysvDfClearStringMoves,
     OrdinaryCompilerPrologue,
     UnverifiedEntrySnapshot,
 }
@@ -276,7 +282,7 @@ pub enum MachineOperation {
     Aarch64WriteStack { value: ValueId, kind: Aarch64StackWrite },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
-    /// V5 through V9 only. Add a signed byte delta to the architectural stack pointer
+    /// V5 through V9 and V14. Add a signed byte delta to the architectural stack pointer
     /// modulo 2^64. Memory accesses, flags and the branch are separate effects.
     AdjustStack { bytes: i64 },
     /// V7 through V9 only. Set RSP from the checked full-width RBP read, with no
@@ -300,6 +306,14 @@ pub enum MachineOperation {
     /// 64 bits. RAX and flags are unchanged. Only successful completion
     /// reaches the explicit final RDI and RCX writes. No atomicity assumed.
     X86RepeatStoreByte { count: ValueId, address: ValueId, byte: ValueId },
+    /// V14. One split REP MOVSQ instruction, starting at prefix. In order,
+    /// load a little-endian qword from RSI+8*i then store it to RDI+8*i,
+    /// i in 0..RCX. No alignment, atomicity or non-overlap assumption.
+    /// Zero count makes no accesses. At a restart boundary after k words,
+    /// RIP identifies the prefix, RSI and RDI advance by 8*k modulo 2^64
+    /// and RCX falls by k. Flags are unchanged. Only full success reaches
+    /// the explicit final register writes. Fault delivery remains unresolved.
+    X86RepeatMoveQword { prefix: SourceItemId, count: ValueId, source: ValueId, destination: ValueId },
     /// Arithmetic flag views only; privileged/control/reserved flags excluded.
     ReadFlags { view: RegisterView },
     WriteFlags { view: RegisterView, value: ValueId },

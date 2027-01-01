@@ -196,6 +196,10 @@ fn arithmetic_flags(lhs: Scalar, rhs: Scalar, result: Scalar, subtract: bool, ca
         let extra = b.binary(BinaryKind::And, input, equal)?;
         b.binary(BinaryKind::Or, carry, extra)?
     } else { carry };
+    arithmetic_status(lhs, rhs, result, subtract, Some(carry), b)
+}
+// DEC shares SUB's AF/OF/SF/ZF/PF while preserving even undefined CF.
+fn arithmetic_status(lhs: Scalar, rhs: Scalar, result: Scalar, subtract: bool, carry: Option<Scalar>, b: &mut BlockLifter) -> Result<(), LiftError> {
     let lr = b.binary(BinaryKind::Xor, lhs, rhs)?;
     let lo = b.binary(BinaryKind::Xor, lhs, result)?;
     let af_raw = b.binary(BinaryKind::Xor, lr, result)?;
@@ -203,7 +207,8 @@ fn arithmetic_flags(lhs: Scalar, rhs: Scalar, result: Scalar, subtract: bool, ca
     let signs = if subtract { lr } else { invert(lr, b)? };
     let overflow_raw = b.binary(BinaryKind::And, signs, lo)?;
     let overflow = bit(overflow_raw, lhs.bits - 1, b)?;
-    set_flag(CF, carry, b)?; set_flag(AF, auxiliary, b)?; set_flag(OF, overflow, b)?;
+    if let Some(carry) = carry { set_flag(CF, carry, b)?; }
+    set_flag(AF, auxiliary, b)?; set_flag(OF, overflow, b)?;
     szp(result, b)
 }
 fn logical_flags(result: Scalar, b: &mut BlockLifter) -> Result<(), LiftError> {
@@ -481,12 +486,12 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
         return reject(b, "missing mnemonic or unsupported lock/repetition semantics");
     }
     if matches!(operation, X86Opcode::ShiftLeft | X86Opcode::ShiftRight |
-        X86Opcode::ShiftArithmeticRight | X86Opcode::Negate)
-        || ["shl", "sal", "shr", "sar", "neg"].iter().any(|stem| mnemonic.starts_with(stem))
+        X86Opcode::ShiftArithmeticRight | X86Opcode::Negate | X86Opcode::Decrement)
+        || ["shl", "sal", "shr", "sar", "neg", "dec"].iter().any(|stem| mnemonic.starts_with(stem))
     {
         let expected = syntax::Opcode::X86 { operation, width: selected_width };
         if !matches!(syntax::opcode(mnemonic, Architecture::X86_64), Some((op, _, _)) if op == expected) {
-            return reject(b, "shift or NEG differs from selected opcode or width");
+            return reject(b, "shift, NEG or DEC differs from selected opcode or width");
         }
     }
     if syntax::x86_cet(mnemonic).is_some() {
@@ -643,6 +648,22 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             let dst = place(&operands[1], n, b)?;
             write_place(dst, value, b)?;
         }
+        Decrement => {
+            let [Operand::Register(dst)] = operands else {
+                return reject(b, "DEC requires one register destination");
+            };
+            let n = width(selected_width, operands, b)?;
+            if dst.register == rsp().register || !matches!(n, 32 | 64) {
+                return reject(b, "DEC requires a non-stack 32- or 64-bit GPR");
+            }
+            let value = b.read_register(*dst)?;
+            let one = b.constant(n, 1)?;
+            let result = b.binary(BinaryKind::WrappingSub, value, one)?;
+            write_place(Place::Register(*dst), result, b)?;
+            arithmetic_status(value, one, result, true, None, b)?;
+        }
+        MoveStringByte | RepeatPrefix | MoveStringQword =>
+            return reject(b, "string moves require reconstructed DF-clear entry"),
         Negate => {
             let [Operand::Register(dst)] = operands else {
                 return reject(b, "NEG requires one register destination");

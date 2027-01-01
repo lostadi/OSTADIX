@@ -144,6 +144,30 @@ impl Model {
                     }
                     Some(address.into())
                 }
+                MachineOperation::X86RepeatMoveQword { count, source, destination, .. } => {
+                    let (64, n) = self.value(*count)? else { return Err("bad count".into()) };
+                    let (64, src) = self.value(*source)? else { return Err("bad source".into()) };
+                    let (64, dst) = self.value(*destination)? else { return Err("bad destination".into()) };
+                    for k in 0..n as u64 {
+                        let delta = k.wrapping_mul(8);
+                        let read = (src as u64).wrapping_add(delta);
+                        let write = (dst as u64).wrapping_add(delta);
+                        let mut word = [0; 8];
+                        if self.repeat_stop == Some(write) || self.repeat_stop == Some(read) {
+                            self.gpr(X86Gpr::Rcx, n - u128::from(k));
+                            self.gpr(X86Gpr::Rdi, write.into());
+                            self.gpr(X86Gpr::Rsi, read.into());
+                            return Err("restart".into());
+                        }
+                        for (i, byte) in word.iter_mut().enumerate() {
+                            *byte = *self.memory.get(&read.wrapping_add(i as u64)).ok_or("unmapped")?;
+                        }
+                        for (i, byte) in word.into_iter().enumerate() {
+                            self.memory.insert(write.wrapping_add(i as u64), byte);
+                        }
+                    }
+                    None
+                }
                 MachineOperation::X86RepeatStoreByte { count, address, byte } => {
                     let (64,n) = self.value(*count)? else { return Err("bad count".into()) };
                     let (64,d) = self.value(*address)? else { return Err("bad address".into()) };
@@ -2650,3 +2674,6 @@ fn native_cmovb_after_unsigned_compare_matches_lifted_value_and_flags() {
         }
     }
 }
+
+#[path = "native_machine_x86_moves_tests.rs"]
+mod string_moves;
