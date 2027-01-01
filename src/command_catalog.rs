@@ -102,6 +102,9 @@ static COMMANDS: &[Capability] = &[
     script!("musl-abi", "compiler", "Inventory musl LLVM function ABI sites, including byval and sret, from a trusted static capture. Writes reports without running target code.", "tools/ocore-runtime/libc/check_function_abi.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-cookie", "compiler", "Build and run the musl fopencookie callback comparison on native x86-64 Linux with ocorec and the original archive. Writes results for this byval unit only.", "tools/ocore-runtime/libc/compare_cookie.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-errno", "compiler", "Build and run a two-thread comparison of the original musl errno accessor and its O-core object on native x86-64 Linux and QEMU user AArch64 and RV64GC. Writes a report and test programs.", "tools/ocore-runtime/libc/compare_errno.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
+    script!("musl-fnmatch", "compiler", "Build and run a two-locale comparison of the original musl fnmatch and its O-core object on native x86-64 Linux and QEMU user AArch64 and RV64GC. Writes test programs, traces and a report.", "tools/ocore-runtime/libc/compare_fnmatch.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
+    script!("musl-reimport", "compiler", "Replay trusted musl ABI ledgers with ocorec from the checkout. Writes a default, static TLS (linux-elf-static-nonpreemptive-v1) or raw syscall (linux-user-raw-v1) inventory without running targets.", "tools/ocore-runtime/libc/reimport/reimport.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
+    script!("musl-reimport-check", "compiler", "Audit a musl replay against trusted inputs and write a new report. Compare a full static TLS or raw syscall run with the matching default.", "tools/ocore-runtime/libc/reimport/check.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -250,7 +253,10 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
             let executable = path_executable(interpreter)
                 .ok_or_else(|| format!("{interpreter} is required to launch {}", command.id))?;
             let mut prefix = vec![script.to_string_lossy().into_owned()];
-            if matches!(command.id, "musl-abi" | "musl-cookie" | "musl-errno") {
+            if matches!(
+                command.id,
+                "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-reimport" | "musl-reimport-check"
+            ) {
                 // Match the documented isolated Python invocation, even for help.
                 prefix.insert(0, "-IB".into());
             }
@@ -305,6 +311,13 @@ fn help_recipe(verb: &str) -> Value {
 /// Offer only a fixed help example, never arguments from a rejected request.
 pub fn start_command_help(name: &str) -> Option<Value> {
     start_command(name).map(help_recipe)
+}
+
+/// The replay scripts load checkout modules before parsing arguments. Only
+/// standalone help can use the resolved root in place of the caller's cwd.
+pub fn help_in_checkout<T: AsRef<std::ffi::OsStr>>(name: &str, args: &[T]) -> bool {
+    matches!(name, "musl-reimport" | "musl-reimport-check")
+        && matches!(args, [flag] if flag.as_ref() == "--help" || flag.as_ref() == "-h")
 }
 
 /// Resolve an exact catalog identifier. Arguments are added by the process
@@ -643,6 +656,24 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"musl", "human":"o musl-errno --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-errno","args":["--help"]}},
             "effect":"shows prerequisites without writing reports or executing target code"
+        }),
+        json!({
+            "id":"musl-fnmatch", "summary":"Show the pinned inputs to compare musl fnmatch under two thread locales on three Linux targets.",
+            "guide_topic":"musl", "human":"o musl-fnmatch --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-fnmatch","args":["--help"]}},
+            "effect":"shows prerequisites without writing reports or executing target code"
+        }),
+        json!({
+            "id":"musl-reimport", "summary":"Show trusted inputs for a default, TLS or raw syscall replay of the musl ABI ledgers.",
+            "guide_topic":"musl", "human":"o musl-reimport --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-reimport","args":["--help"]}},
+            "effect":"lists replay options without writing artifacts or executing target code"
+        }),
+        json!({
+            "id":"musl-reimport-check", "summary":"Show how to audit a musl replay and compare a TLS or raw syscall run with the default.",
+            "guide_topic":"musl", "human":"o musl-reimport-check --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-reimport-check","args":["--help"]}},
+            "effect":"lists audit options without reading a run or writing a report"
         }),
         json!({
             "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
@@ -1001,7 +1032,7 @@ Read selection.diagnostics.groups for the first recorded issue per occurrence. A
 Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
 For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
 
-const MUSL_GUIDE: &str = r#"Inspect musl function ABIs or compare fopencookie and errno
+const MUSL_GUIDE: &str = r#"Inspect musl ABIs, replay imports or compare fopencookie, errno and fnmatch
 Start with help. These calls create no reports and run no target code.
   o musl-abi --help
   o_cli {"command":"musl-abi","args":["--help"]}
@@ -1009,6 +1040,12 @@ Start with help. These calls create no reports and run no target code.
   o_cli {"command":"musl-cookie","args":["--help"]}
   o musl-errno --help
   o_cli {"command":"musl-errno","args":["--help"]}
+  o musl-fnmatch --help
+  o_cli {"command":"musl-fnmatch","args":["--help"]}
+  o musl-reimport --help
+  o_cli {"command":"musl-reimport","args":["--help"]}
+  o musl-reimport-check --help
+  o_cli {"command":"musl-reimport-check","args":["--help"]}
 
 Use trusted inputs from tools/ocore-runtime/libc/README.md. Replace MUSL with the pinned musl 1.2.5 source tree, RUN with one static recipe run and LIBLLVM with the pinned Rust 1.97.1 LLVM 22.1.6 shared library. Use Python 3.10+ and a fresh output directory outside the inputs for each invocation.
 
@@ -1017,6 +1054,21 @@ Keep the clean Git checkout, build and capture at their original paths. Choose t
   o musl-abi --isa x86_64 --source MUSL --build RUN/build --capture RUN/capture --llvm-library LIBLLVM --output ABI
   o_cli {"command":"musl-abi","args":["--isa","x86_64","--source","MUSL","--build","RUN/build","--capture","RUN/capture","--llvm-library","LIBLLVM","--output","ABI"],"background":true}
 Check ABI/report.json for ABI_RECORDED and original failures. Read ABI/sites.jsonl for byval and sret details. To detect changes, repeat with --compare ABI and a different --output. This inventory leaves assembly and ABI qualification open.
+
+Replay original imports and audit the results without running target code
+Follow tools/ocore-runtime/libc/reimport/README.md#fresh-capture-and-replay on x86-64 Linux to prepare all five ABI ledgers and the trusted partition record from trust.py. Use the matching ocorec and a reviewed SHA-256 for LIBLLVM. Keep the original input paths. Run from the trusted compiler checkout (cd CHECKOUT) or set MCP cwd to it. Replace path placeholders with absolute paths. Each replay writes a new directory. Each audit writes a new JSON file.
+
+Start with a pilot by adding --probe to both calls below and using fresh paths. Expect PROBE and exit 0. For the full default inventory use the commands as shown.
+  o musl-reimport --source MUSL --abi-dir LEDGERS --ocorec BIN/ocorec --llvm-library LIBLLVM --llvm-sha256 DIGEST --trust TRUST --output DEFAULT
+  o_cli {"command":"musl-reimport","args":["--source","MUSL","--abi-dir","LEDGERS","--ocorec","BIN/ocorec","--llvm-library","LIBLLVM","--llvm-sha256","DIGEST","--trust","TRUST","--output","DEFAULT"],"cwd":"CHECKOUT","background":true}
+  o musl-reimport-check DEFAULT AUDIT.json --trust TRUST
+  o_cli {"command":"musl-reimport-check","args":["DEFAULT","AUDIT.json","--trust","TRUST"],"cwd":"CHECKOUT","background":true}
+A complete inventory with unresolved requirements reports RED in DEFAULT/report.json and exits 1. Audit it even after that exit. DIAGNOSTIC_ERRORS (exit 2), a missing report or a failed audit mean the inventory failed. Keep the reports, artifacts, logs and exit codes.
+
+To compare a profile, repeat the full replay with --output PROFILE and exactly one extra option. Use --tls-profile linux-elf-static-nonpreemptive-v1 for static TLS or --linux-syscall-profile linux-user-raw-v1 for raw syscalls. Keep the same compiler, checkout, trust file, source paths and any historical --reference. Use a separate run and audit for each profile.
+  o musl-reimport-check PROFILE CHANGES.json --trust TRUST --compare-default DEFAULT
+  o_cli {"command":"musl-reimport-check","args":["PROFILE","CHANGES.json","--trust","TRUST","--compare-default","DEFAULT"],"cwd":"CHECKOUT","background":true}
+Inspect compared_with_default.status_changes per ISA for gains and losses. Never combine passing subsets. Only x86-64, AArch64 and RV64 C inputs use these profiles. Assembly, i686 and ARMv7 remain unsupported. Provider obligations and runtime qualification stay open even when an object verifies.
 
 Build and execute static programs on native x86-64 Linux
 Keep the x86_64 build's installed headers, startup objects and libc.a. Supply the LLVM 22.1.6 Linux X64 SDK bin directory and a matching ocorec. GCC and GNU ld.bfd must be on PATH.
@@ -1029,6 +1081,12 @@ Use x86-64 Linux, the pinned LLVM 22.1.6 SDK and QEMU user 10.2.1. BUILDS contai
   o musl-errno --source MUSL --build-root BUILDS --samples SAMPLES --llvm-bin LLVM_BIN --qemu-bin QEMU_BIN --llvm-library LIBLLVM --ocorec BIN/ocorec --ocorec-sha256 DIGEST --output ERRNO
   o_cli {"command":"musl-errno","args":["--source","MUSL","--build-root","BUILDS","--samples","SAMPLES","--llvm-bin","LLVM_BIN","--qemu-bin","QEMU_BIN","--llvm-library","LIBLLVM","--ocorec","BIN/ocorec","--ocorec-sha256","DIGEST","--output","ERRNO"],"background":true}
 This writes and runs static programs on native x86-64 and under QEMU user on AArch64 and RV64GC. ERRNO/report.json records MODULE_MATCH only after all 24 runs agree with the expected values and offsets, including a changed value and two invalid thread pointer controls. For the 12 reference runs alone, use --reference-only with the .ll files and omit --ocorec, --ocorec-sha256 and --llvm-library. Expect REFERENCE_ONLY. The harness supplies thread state and links original musl assembly for setup and clone. The comparison covers only the accessor.
+
+Compare fnmatch in C and C.UTF-8 thread locales
+Use the same trusted x86-64 Linux tools, compiler digest and three static builds as for errno. Use the matching source_inventory.py from the checkout. This test builds and runs both versions on native x86-64 and under QEMU user on AArch64 and RV64GC.
+  o musl-fnmatch --source MUSL --build-root BUILDS --llvm-bin LLVM_BIN --llvm-library LIBLLVM --qemu-bin QEMU_BIN --ocorec BIN/ocorec --ocorec-sha256 DIGEST --output FNMATCH
+  o_cli {"command":"musl-fnmatch","args":["--source","MUSL","--build-root","BUILDS","--llvm-bin","LLVM_BIN","--llvm-library","LIBLLVM","--qemu-bin","QEMU_BIN","--ocorec","BIN/ocorec","--ocorec-sha256","DIGEST","--output","FNMATCH"],"background":true}
+Check FNMATCH/report.json for MODULE_MATCH. It covers 26,686 cases per locale, version and ISA, including errno comparisons and controls with the wrong locale and truncated input. Only fnmatch.c is translated. Original musl supplies startup, locale and thread support.
 
 For each background job keep its job_id, use o_job_status and o_job_read, and check the exit code. These checks leave complete runtime qualification open."#;
 
@@ -1380,7 +1438,7 @@ Use only trusted inputs. Inspect both help pages first. Build the two kernels fr
   o_cli {"command":"glibc-sigmask-guests","args":["--linux-archive","LINUX.tar.gz","--kernels","KERNELS/kernels.json","--traces","TRACE/traces.json","--opensbi","fw_dynamic.bin","--qemu-aarch64","QEMU_ARM","--qemu-riscv64","QEMU_RISCV","--output","GUESTS"],"background":true}
 Wait for the kernel job to succeed before starting the guest job. Read GUESTS/system.json and retain TRACE/traces.json. A guest match covers those images and inputs only. Preserve any QEMU user-mode conflict.
 
-For a musl function ABI inventory, the native fopencookie callback comparison or the two-thread errno comparison, use o guide musl or o_guide with {"topic":"musl"}.
+For musl ABI inventories, replay profiles (default, TLS or raw syscalls) and comparisons of fopencookie, errno or fnmatch, use o guide musl or o_guide with {"topic":"musl"}.
 
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
@@ -2499,6 +2557,12 @@ mod tests {
                 "compare_errno.py",
                 "--ocorec-sha256",
             ),
+            (
+                "musl-fnmatch",
+                "musl fnmatch",
+                "compare_fnmatch.py",
+                "--ocorec-sha256",
+            ),
         ] {
             let found = catalog(Path::new("."), Some(query));
             let entry = |key: &str| {
@@ -2550,11 +2614,87 @@ mod tests {
             "fresh output directory",
             "job_id",
             "ERRNO/report.json",
+            "FNMATCH/report.json",
+            "C.UTF-8",
+            "wrong locale and truncated input",
             "MODULE_MATCH",
             "REFERENCE_ONLY",
             "--reference-only",
             "QEMU user",
             "complete runtime qualification open",
+        ] {
+            assert!(text.contains(detail), "missing {detail}");
+        }
+    }
+
+    #[test]
+    fn musl_replay_pairs_help_and_checkout_jobs() {
+        let text = guide("musl").unwrap();
+        for (name, script, expected) in [
+            ("musl-reimport", "reimport.py", 1),
+            ("musl-reimport-check", "check.py", 2),
+        ] {
+            for query in ["musl replay", "musl TLS", "musl syscall"] {
+                let found = catalog(Path::new("."), Some(query));
+                let entry = |key: &str| {
+                    found[key]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|row| row["id"] == name)
+                        .unwrap()
+                };
+                assert_eq!(entry("commands")["guide_topic"], "musl");
+                assert_eq!(
+                    entry("commands")["program"],
+                    format!("tools/ocore-runtime/libc/reimport/{script}")
+                );
+                assert_eq!(entry("commands")["help_args"], json!(["--help"]));
+                assert_eq!(entry("recipes")["human"], format!("o {name} --help"));
+                assert_eq!(
+                    entry("recipes")["mcp"],
+                    json!({"tool":"o_cli","arguments":{"command":name,"args":["--help"]}})
+                );
+            }
+            let prefix = format!("o {name} ");
+            let human: Vec<_> = text
+                .lines()
+                .filter_map(|s| s.trim().strip_prefix(&prefix))
+                .map(|s| s.split_whitespace().collect::<Vec<_>>())
+                .collect();
+            let paired: Vec<Value> = text
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("o_cli "))
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .filter(|call| call["command"] == name)
+                .collect();
+            assert_eq!(human.len(), expected + 1);
+            assert_eq!(paired.len(), human.len());
+            assert_eq!(human[0], ["--help"]);
+            assert_eq!(paired[0], json!({"command":name,"args":["--help"]}));
+            for (args, call) in human[1..].iter().zip(&paired[1..]) {
+                assert!(args.contains(&"--trust"));
+                assert_eq!(
+                    *call,
+                    json!({"command":name,"args":args,"cwd":"CHECKOUT","background":true})
+                );
+            }
+            assert!(help_in_checkout(name, &["--help"]));
+            assert!(help_in_checkout(name, &["-h"]));
+            assert!(!help_in_checkout(name, &["--probe"]));
+            assert!(!help_in_checkout(name, &["--help", "--probe"]));
+        }
+        assert!(!help_in_checkout("musl-abi", &["--help"]));
+        for detail in [
+            "--tls-profile linux-elf-static-nonpreemptive-v1",
+            "--linux-syscall-profile linux-user-raw-v1",
+            "--compare-default DEFAULT",
+            "compared_with_default.status_changes",
+            "PROBE",
+            "RED",
+            "DIAGNOSTIC_ERRORS",
+            "Never combine passing subsets",
+            "i686 and ARMv7 remain unsupported",
         ] {
             assert!(text.contains(detail), "missing {detail}");
         }

@@ -367,6 +367,9 @@ class PersistentBridgeTests(unittest.TestCase):
             ("musl ABI help", "musl-abi", ["--help"]),
             ("musl callback help", "musl-cookie", ["--help"]),
             ("musl errno help", "musl-errno", ["--help"]),
+            ("musl fnmatch help", "musl-fnmatch", ["--help"]),
+            ("musl reimport help", "musl-reimport", ["--help"]),
+            ("musl replay audit help", "musl-reimport-check", ["--help"]),
             ("lua frame help", "lua-frames", ["--help"]),
             ("lua provider help", "lua-provider-stage", ["--help"]),
             ("jump assembly help", "glibc-jump-asm", ["--help"]),
@@ -436,7 +439,20 @@ class PersistentBridgeTests(unittest.TestCase):
         errno = ["--source", "musl source", "--build-root", "builds", "--samples", "samples λ",
                  "--llvm-bin", "LLVM bin", "--qemu-bin", "QEMU bin", "--llvm-library", "Rust/libLLVM.so",
                  "--ocorec", "bin/ocorec", "--ocorec-sha256", "34" * 32, "--output", "new errno"]
+        fnmatch = ["--source", "musl source", "--build-root", "three builds", "--llvm-bin", "LLVM bin",
+                   "--qemu-bin", "QEMU bin", "--llvm-library", "Rust/libLLVM.so",
+                   "--ocorec", "bin/ocorec", "--ocorec-sha256", "34" * 32, "--output", "new fnmatch"]
+        replay = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--ocorec", "bin/ocorec",
+                  "--llvm-library", "Rust/libLLVM.so", "--llvm-sha256", "56" * 32, "--trust", "trusted λ.json",
+                  "--tls-profile", "linux-elf-static-nonpreemptive-v1", "--output", "new TLS"]
+        audit = ["new TLS", "changes.json", "--trust", "trusted λ.json", "--compare-default", "first run"]
         calls = [
+            (["--background", "--cli", "musl-fnmatch", *fnmatch], "o_cli",
+             dict(command="musl-fnmatch", args=fnmatch, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-reimport", *replay], "o_cli",
+             dict(command="musl-reimport", args=replay, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-reimport-check", *audit], "o_cli",
+             dict(command="musl-reimport-check", args=audit, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-abi", *abi], "o_cli",
              dict(command="musl-abi", args=abi, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-cookie", *cookie], "o_cli",

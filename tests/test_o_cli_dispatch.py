@@ -106,6 +106,9 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("musl-abi", "--llvm-sha256"),
             ("musl-cookie", "--llvm-ir-sha256"),
             ("musl-errno", "--reference-only"),
+            ("musl-fnmatch", "--reader-root"),
+            ("musl-reimport", "--tls-profile"),
+            ("musl-reimport-check", "--compare-default"),
             ("musl-process", "--previous-ocorec"),
             ("cxa-providers", "--readmission"),
         ]:
@@ -149,7 +152,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             "O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli")
         )
         output = Path(self.temporary.name) / "new output"
-        for command in ("musl-abi", "musl-cookie", "musl-errno"):
+        for command in ("musl-abi", "musl-cookie", "musl-errno", "musl-fnmatch",
+                        "musl-reimport", "musl-reimport-check"):
             with self.subTest(command=command):
                 help_text = self.run_cli("help", command, environment=environment)
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
@@ -159,6 +163,24 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                     self.assertNotEqual(response.returncode, 0)
                     self.assertIn("usage", response.stderr.lower())
                     self.assertFalse(output.exists())
+
+    def test_musl_replay_help_outside_the_checkout(self) -> None:
+        cli = os.environ.get("O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli"))
+        environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT), O_LANG_OCLI_BIN=cli)
+        caller = Path(self.temporary.name) / "outside checkout"
+        caller.mkdir()
+        for command in ("musl-reimport", "musl-reimport-check"):
+            expected = self.run_cli(command, "--help", environment=environment)
+            self.assertEqual(expected.returncode, 0, expected.stderr)
+            for args in ([command, "--help"], ["tool", command, "-h"], ["help", command]):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [cli, *args], cwd=caller, env=environment, timeout=20,
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, expected.stdout)
+        self.assertEqual(list(caller.iterdir()), [])
 
     def test_lua_frames_accepts_a_run_or_report_and_never_reuses_output(self) -> None:
         self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
@@ -446,7 +468,9 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment = self.environment.copy()
         environment["O_LANG_LINK_BIN"] = str(self.fake)
         for name, topic in (("o-link", "projects"), ("ocorec", "core"), ("musl-abi", "musl"),
-                            ("musl-errno", "musl"), ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):
+                            ("musl-errno", "musl"), ("musl-fnmatch", "musl"),
+                            ("musl-reimport", "musl"), ("musl-reimport-check", "musl"),
+                            ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):
             with self.subTest(command=name):
                 result = self.run_cli("guide", name, "--json", environment=environment)
                 self.assertEqual(result.returncode, 0, result.stderr)

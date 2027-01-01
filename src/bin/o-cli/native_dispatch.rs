@@ -178,7 +178,14 @@ fn tool(name: &str, override_name: &str) -> Result<PathBuf> {
 }
 
 fn run(path: PathBuf, args: &[OsString]) -> Result<()> {
+    run_in(path, args, None)
+}
+
+fn run_in(path: PathBuf, args: &[OsString], cwd: Option<&Path>) -> Result<()> {
     let mut command = Command::new(&path);
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
     command.args(args);
     if env::var_os("O_BACKENDS_DIR").is_none() {
         if let Some(root) = repository_root() {
@@ -220,7 +227,8 @@ pub(super) fn run_catalog_command(id: &str, args: &[OsString]) -> Result<()> {
         .map(OsString::from)
         .chain(args.iter().cloned())
         .collect::<Vec<_>>();
-    run(program, &argv)
+    let cwd = super::command_catalog::help_in_checkout(id, args).then_some(root.as_path());
+    run_in(program, &argv, cwd)
 }
 
 fn delegate(name: &str, override_name: &str, args: &[OsString]) -> Result<()> {
@@ -597,7 +605,7 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
         | "glibc-jump-asm" | "glibc-jump-syntax" | "glibc-jump-csel" | "glibc-jump-rv64"
         | "glibc-jump-trace" | "glibc-sighold" | "glibc-sighold-trace" | "glibc-pthread-sigmask"
         | "glibc-pthread-sigmask-trace" | "glibc-sigmask-kernels" | "glibc-sigmask-guests" | "lua-frames" | "lua-provider-stage"
-        | "musl-abi" | "musl-cookie" | "musl-errno" | "musl-process" => {
+        | "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-reimport" | "musl-reimport-check" | "musl-process" => {
             run_catalog_command(command, tail)
         }
         "tags" => {

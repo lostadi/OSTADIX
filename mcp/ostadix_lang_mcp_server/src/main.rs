@@ -2200,6 +2200,11 @@ impl OstadixMcp {
                 return structured_failure(error);
             }
         };
+        let cwd = if capabilities::help_in_checkout(&args.command, &args.args) {
+            root.clone()
+        } else {
+            cwd
+        };
         argv.extend(args.args);
         let mut env = BTreeMap::from([
             ("O_LANG_ROOT".into(), root.display().to_string()),

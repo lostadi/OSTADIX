@@ -3,8 +3,8 @@
 mod shared;
 
 pub(crate) use shared::{
-    binary_path, catalog, guide_response, resolve_command, start_command_help, GUIDE_TOPICS,
-    START_SOURCE,
+    binary_path, catalog, guide_response, help_in_checkout, resolve_command, start_command_help,
+    GUIDE_TOPICS, START_SOURCE,
 };
 
 #[cfg(test)]

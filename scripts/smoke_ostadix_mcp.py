@@ -408,7 +408,8 @@ def _run_agent_surface_smoke(
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
-    for topic in ("compiler", "musl", "ocorec", "ostadix-lsp"):
+    for topic in ("compiler", "musl", "musl-fnmatch", "musl-reimport", "musl-reimport-check",
+                  "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
         if json.loads(read_all(human_guide_job["job_id"], "stdout")) != guides[topic]:
@@ -446,7 +447,14 @@ def _run_agent_surface_smoke(
         "dependency_closure_complete": False, "runtime_complete": False,
         "native_execution_qualified": False, "error": "missing frontend",
     }), encoding="utf-8")
+    replay_help = {
+        "musl-reimport": ("--source", "--abi-dir", "--ocorec", "--llvm-library", "--llvm-sha256",
+                          "--output", "--reference", "--tls-profile", "--linux-syscall-profile"),
+        "musl-reimport-check": ("run out", "--compare-default"),
+    }
     catalog_help = {
+        "musl-fnmatch": ("fnmatch", "locales", "--build-root", "--llvm-bin", "--qemu-bin",
+                         "--llvm-library", "--ocorec-sha256", "--reader-root"),
         "musl-abi": ("--isa", "--source", "--build", "--capture", "--llvm-library", "--compare", "offline measurement"),
         "musl-cookie": ("x86-64 Linux", "--llvm-bin", "--ocorec", "--llvm-ir-sha256", "ld.bfd", "original object"),
         "musl-errno": ("__errno_location", "--build-root", "--samples", "--llvm-bin", "--qemu-bin",
@@ -475,6 +483,7 @@ def _run_agent_surface_smoke(
         ("glibc-jump-asm", "glibc-jump-asm", ["--help"]),
         ("glibc-jump-syntax", "glibc-jump-syntax", ["--help"]),
         *((name, name, ["--help"]) for name in catalog_help),
+        *((name, name, ["--help"]) for name in replay_help),
         ("glibc-jump-csel", "glibc-jump-csel", ["--help"]),
         ("glibc-jump-rv64", "glibc-jump-rv64", ["--help"]),
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
@@ -520,6 +529,11 @@ def _run_agent_surface_smoke(
             usage = " ".join(results[0].split())
             if not all(word in usage for word in (*required, "jump-asm.json", "--output", "BLOCKED", "Exit 2")):
                 raise SmokeError(f"missing {key} prerequisites or diagnostic limits")
+            continue
+        if key in replay_help:
+            usage = " ".join(results[0].split())
+            if not all(word in usage for word in (*replay_help[key], "--trust", "--probe")):
+                raise SmokeError(f"missing {key} replay options")
             continue
         if key in catalog_help:
             usage = " ".join(results[0].split())
