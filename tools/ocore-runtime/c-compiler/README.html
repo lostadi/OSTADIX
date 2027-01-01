@@ -688,6 +688,35 @@ integer argument.</p>
 covers 63 inputs per image, 378 matching observations and 1,008 detected
 differences. No thread cleanup, signal operation or nonlocal transfer runs.
 This test leaves provider closure and cross-target execution open.</p>
+<h3>Check the x86-64 rotate used by thread cleanup</h3>
+<p>The original glibc cleanup routine rotates a saved 64-bit word right by
+17 before combining it with a thread value. The LLVM importer recognizes
+the exact register instruction and its constraints. It freezes the input
+once, shifts that same word right by 17 and left by 47, then combines the
+two results with a bitwise OR. The separate pointer operation rotates left.
+The source inventory and native verifier check the operand types, shift
+counts, direction and data flow.</p>
+<p>To reproduce the compiler test on x86-64 Linux, build <code>ocorec</code> and use
+Clang and LLD 22.1.6. Set <code>OCORE_TEST_LLVM_LIBRARY</code> to the LLVM parser
+library, <code>OCORE_TEST_LLVM_SHA256</code> to its trusted digest and
+<code>OCORE_TEST_LLVM22_BIN</code> to the directory containing <code>clang</code> and <code>ld.lld</code>.
+Run from the repository root.</p>
+<pre><code class="language-sh">cargo build --locked --bin ocorec
+OCOREC=&quot;$PWD/target/debug/ocorec&quot; OCORE_TEST_REQUIRE_ALL_ISAS=1 \
+  OCORE_TEST_CLANG22=&quot;$OCORE_TEST_LLVM22_BIN/clang&quot; \
+  python3 -B -m unittest -v tests.test_ocore_llvm_pointer_rotate
+</code></pre>
+<p>The <a href="../validation/scalar-rotate-20261231.json">native comparison</a>
+matched Clang on 1,159 words for each rotation. It checked the output,
+the direction flag, MXCSR and x87 state. Changing the rotate count to 18
+produced the expected different trace.</p>
+<p>A separate six-file diagnostic added glibc 2.43
+<code>nptl/pthread_cleanup_upto.c</code> to the five original x86-64 sources above.
+Five units lowered. The cleanup unit passed the rotate check, then its
+indirect call stopped import under <code>sspstrong</code>. The diagnostic produced
+no cleanup object. The five-action command remains unchanged. Thread
+storage, callback handling and complete nonlocal transfers still need
+verification. The native comparison covers only x86-64.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests

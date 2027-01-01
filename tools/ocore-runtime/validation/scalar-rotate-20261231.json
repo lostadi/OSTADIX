@@ -1,0 +1,981 @@
+{
+  "schema": "ostadix.x86-64-scalar-rotate/v1",
+  "scope": "A native Linux compiler fixture checks the exact register rotations. A separate, exploratory glibc source build still fails on the cleanup callback.",
+  "compiler_build_tree": "b09f823bbe21e33bea50f42fbeef7ecf983a4b65",
+  "tested_tree": "ac0e270faaa87dfc784bff47b8acc0c87f6f518a",
+  "changes_after_build": [
+    "tests/test_ocore_llvm_pointer_rotate.py",
+    "tests/test_ocore_llvm_x86_fs.py"
+  ],
+  "change_notes": "The formal-order controls now assert the earlier diagnostic. Changing both the parameter and signature types still exercises the original address-space rejection.",
+  "source_files": {
+    "crates/ostadix-api/src/ocore/native_ir.rs": {
+      "sha256": "df9d5a044353493d1d70898fa96ec1e4e5f1750115ac86189aee221701c76b62",
+      "bytes": 58877
+    },
+    "crates/ostadix-api/src/ocore/native_verify.rs": {
+      "sha256": "3e089cff42ffd30fc670f051a79be413fe63715a1b0e7e5bd071ef539eb0f34e",
+      "bytes": 616107
+    },
+    "scripts/ocore_llvm_import.py": {
+      "sha256": "7a234124349f2f79966ce0401a07aac80e3604a2dffc8c25055c173f4fb47734",
+      "bytes": 351137
+    },
+    "src/bin/olangc/native_runtime/source_inventory.py": {
+      "sha256": "575b6c6478776f99f197cf8e25cec36a36e8011d24958f399a95da14ff2740ad",
+      "bytes": 217162
+    },
+    "tests/ocore_llvm_source_inventory.py": {
+      "sha256": "575b6c6478776f99f197cf8e25cec36a36e8011d24958f399a95da14ff2740ad",
+      "bytes": 217162
+    },
+    "tests/test_ocore_llvm_pointer_rotate.py": {
+      "sha256": "9b542e38996af57dc7490c3e7344dd771b5dc0c78dc0dba2f93eb83c648c6865",
+      "bytes": 19542
+    },
+    "tests/test_ocore_llvm_x86_fs.py": {
+      "sha256": "5d82f5f9bfd29e5c59fef43b39c77c36c5f85a9f74764311f112a8c88ca4e838",
+      "bytes": 14311
+    },
+    "tests/test_ocore_provider_group_source_closure.py": {
+      "sha256": "eec3051e2a74be19da4eb94343095d4412ef41beb27466bae529c2ca8dd88f4f",
+      "bytes": 4325
+    }
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "environment": {
+    "compiler": "Cargo debug, Rust 1.97.1, locked offline build",
+    "native": "Linux user space, LP64 x86-64, direct static ELF execution",
+    "python": "3.14.4",
+    "frontend": "Clang and LLVM 22.1.6",
+    "linker": "LLD 22.1.6"
+  },
+  "fixture_tools": {
+    "ocorec": {
+      "sha256": "ca850b93137caa5b5c693bf67eddb9364b010792ead9317c0b5bac9eb4d519de",
+      "bytes": 43003240
+    },
+    "clang": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "LLVM": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "LLD": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    }
+  },
+  "checks": {
+    "test_modules": [
+      "tests.test_ocore_llvm_pointer_rotate",
+      "tests.test_ocore_provider_group_source_closure",
+      "tests.test_ocore_llvm_x86_fs"
+    ],
+    "passed": 22,
+    "skipped": 0,
+    "log": {
+      "sha256": "d302a2f42d7d4d2a76719822053629ed14c44e0f432608a0fa13bd36a1c13511",
+      "bytes": 4018
+    },
+    "controls": [
+      "Changed direction, width, count, constraints, metadata, source attributes or stack storage",
+      "Crossed typed SSA operands, same-typed formal order, intermediate results and witnesses",
+      "Non-x86 targets and an altered ELF machine field",
+      "Native Clang controls with shift count 18 for both rotations"
+    ]
+  },
+  "fixture": {
+    "profile": "x86_64-unknown-linux-gnu",
+    "execution": "Clang reference, verified O-core object and changed Clang control linked separately with the same freestanding entry.",
+    "inputs": "Seven fixed words, every one-hot word and its complement, then 1,024 deterministic 64-bit draws from Python Random(0xA11CE17).",
+    "oracle": "Each little-endian 48-byte row contains input and rotated output, then before and after MXCSR, x87 control, x87 status and direction flag values. Checked exact bytes against shifts and masks and independently decoded all rows with rotations of a 64-character bit string.",
+    "state": {
+      "mxcsr": "0x3fa1",
+      "x87_control": "0x077f",
+      "x87_status": 0,
+      "direction_flag": 0
+    },
+    "output": "All 1,159 rows for each operation matched the unchanged reference and the specified state. The changed control matched the 18-bit rotation and differed from the 17-bit trace.",
+    "identity_note": "Paths in debug records make some object and image hashes specific to the retained build. The raw trace comparison uses all bytes.",
+    "x86_64_linux_rol17_ptr_v1": {
+      "cases": 1159,
+      "observed": {
+        "reference": {
+          "trace": {
+            "sha256": "405d723db6fc514b0c5079227bd5f2eb68ffe0b8b06d70152f15bf948e7b611c",
+            "bytes": 55632
+          },
+          "object": {
+            "sha256": "8bd298f0e391398b8330105d56783022f2d84572cb484849a009efbeca836dc0",
+            "bytes": 3344
+          },
+          "elf": {
+            "sha256": "4c6a7a8fe1e1c90975cf2d0f7f892c7e04612a12c790e63feba3b4039dcb6d39",
+            "bytes": 12608
+          }
+        },
+        "owned": {
+          "trace": {
+            "sha256": "405d723db6fc514b0c5079227bd5f2eb68ffe0b8b06d70152f15bf948e7b611c",
+            "bytes": 55632
+          },
+          "object": {
+            "sha256": "28532a350713c4e4a097e6f91437686426dd9d3c5eaeb0e577ce78ba07cb5117",
+            "bytes": 1016
+          },
+          "elf": {
+            "sha256": "672a0aaea12585e0b9cf736f54a204b828e64a414a03fd727cc8211ede85d923",
+            "bytes": 11352
+          }
+        },
+        "changed": {
+          "trace": {
+            "sha256": "53fd33ed2e7718748a0bc8d4c5aea654db1447c5547cea031067ae9d04137a24",
+            "bytes": 55632
+          },
+          "object": {
+            "sha256": "89b54e1ef6a06677f02a61b83a85de8e5b34805c8a17435ae813e50d672aed54",
+            "bytes": 3144
+          },
+          "elf": {
+            "sha256": "1fd7bc04a943d455de1a120605397676365e904c011d1c55b6a82e821f5a58c8",
+            "bytes": 12424
+          }
+        }
+      },
+      "fixture": {
+        "mix.c": {
+          "sha256": "d17016c30ef79b38d5e92f1d3a80e39b7881dd9318b16b26b73bd0c68a28b95b",
+          "bytes": 70
+        },
+        "entry.c": {
+          "sha256": "a5e096a33c56edbb082005dbdac3945efac9eec98c76208b80f7e99903b82b20",
+          "bytes": 1393
+        },
+        "entry.o": {
+          "sha256": "86d7342fc14a8a3a0bf0885641fcc7117da879c71dcea454b41c412cbf2ff770",
+          "bytes": 10824
+        },
+        "cases.h": {
+          "sha256": "5acc5a058ff796c529899fa325769714f36cc5c2951cd4e958cad33f0855e8ce",
+          "bytes": 25498
+        },
+        "changed.c": {
+          "sha256": "c365c6f3ad610ef7e7b4430498682d4134ff726508b586eda3a2e68d927a9392",
+          "bytes": 70
+        },
+        "input.ll": {
+          "sha256": "ea65c94cff7804dbef9be76710d6d0523bed38c192acfaf161c438315b789ecf",
+          "bytes": 3286
+        },
+        "mix.json": {
+          "sha256": "8d6abffb0b6eba4b5cab5c03aa3e5ac43d6027b2b0460b18842f9015f67bd273",
+          "bytes": 13151
+        },
+        "verification.json": {
+          "sha256": "77d478657312c6d284bb7a36060642e1de8901503eedf8a49add93b921af38a0",
+          "bytes": 710
+        }
+      }
+    },
+    "x86_64_linux_ror17_i64_v1": {
+      "cases": 1159,
+      "observed": {
+        "reference": {
+          "trace": {
+            "sha256": "c9d17aadf43a2ade038f26f90ff5c84bcb3dda99e3f6e485f36e32d4dcc91ba0",
+            "bytes": 55632
+          },
+          "object": {
+            "sha256": "5c3ab6d0b55d268aad1be10ef518dc3e88d2a849cbe84d1b7d9813b5f9e036ef",
+            "bytes": 3384
+          },
+          "elf": {
+            "sha256": "33578953575602f9bd8a00ed87a5f7ab67040fc6ad32114e6a7b0bddaef60645",
+            "bytes": 12632
+          }
+        },
+        "owned": {
+          "trace": {
+            "sha256": "c9d17aadf43a2ade038f26f90ff5c84bcb3dda99e3f6e485f36e32d4dcc91ba0",
+            "bytes": 55632
+          },
+          "object": {
+            "sha256": "5ade43cb2f97df4770eabfe1626101b0649444555c50d3f86478508f975db1e7",
+            "bytes": 1000
+          },
+          "elf": {
+            "sha256": "ca77af67227b6b590341c9e2c6e4c161c8d1aea54f0390c157152e30a08d0f0c",
+            "bytes": 11336
+          }
+        },
+        "changed": {
+          "trace": {
+            "sha256": "4aedb5206641a33b257815172d32d1edcc483a6258b84e9e7772e6d001321b8e",
+            "bytes": 55632
+          },
+          "object": {
+            "sha256": "596321458afedb0f6ff61892c180f38285eb8e0e80682b856a977642874ee71d",
+            "bytes": 3200
+          },
+          "elf": {
+            "sha256": "ffbeba7974290b9ebaf3372a5ea94ab77aa3ac336b4b020505a5d05c507785d1",
+            "bytes": 12448
+          }
+        }
+      },
+      "fixture": {
+        "mix.c": {
+          "sha256": "d155c77e878a2e9f81af65ba90098e2133d692ebab8483df33f79d6a8e119edf",
+          "bytes": 86
+        },
+        "entry.c": {
+          "sha256": "c917f011c3fe7251eb66d803f11cc2822b48e7dcd314fdb25858000c94e18f74",
+          "bytes": 1373
+        },
+        "entry.o": {
+          "sha256": "86d7342fc14a8a3a0bf0885641fcc7117da879c71dcea454b41c412cbf2ff770",
+          "bytes": 10824
+        },
+        "cases.h": {
+          "sha256": "5acc5a058ff796c529899fa325769714f36cc5c2951cd4e958cad33f0855e8ce",
+          "bytes": 25498
+        },
+        "changed.c": {
+          "sha256": "df1a08306a79b10efac1416bbdc4c18dedd89b175a124b40ec6b7270f328f94f",
+          "bytes": 86
+        },
+        "input.ll": {
+          "sha256": "37c1b004adb9a38537c5c0e4b8ecaefbc0603cca8dc397fdf1521caa7f50f3ec",
+          "bytes": 3273
+        },
+        "mix.json": {
+          "sha256": "0da2f5fc91e82d213b8f4b72d097539e6ebd0936de4f8ac9fc8b38e90b941e2b",
+          "bytes": 12161
+        },
+        "verification.json": {
+          "sha256": "50b383a80a4d639890d600260f0667ac4c12ae1feaacd6b30965d46b7eaca85c",
+          "bytes": 710
+        }
+      }
+    }
+  },
+  "original_glibc": {
+    "scope": "Exploratory six-action diagnostic on x86-64 only. The portable --with-unwind recipe retains its five-action scope.",
+    "method": "Ran the glibc 2.43 Make rules in a private copy of the configured shared build. Added nptl/pthread_cleanup_upto.os to the five selected jump actions. The olangc source driver replayed all six with Clang and the static Linux TLS profile.",
+    "dependencies": "The combined cleanup build reads the generated tcb-offsets.h in place of the source fallback seen when the action ran in isolation. All 330 dependencies were pinned against the combined build.",
+    "status": "BLOCKED",
+    "gcc_make_statuses": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "driver_status": 1,
+    "requested_target": "x86_64-unknown-none",
+    "frontend_target": "x86_64-unknown-linux-gnu",
+    "tls_profile": "linux-elf-static-nonpreemptive-v1",
+    "captured_units": 6,
+    "required_units": 6,
+    "independently_reproduced_objects": 5,
+    "comparison": "Matched units by source name. All six GCC action and input-content hashes, all six original LLVM byte streams and all five emitted object byte streams matched across the two compiler runs.",
+    "diagnostic": "Both compilers reported the same sspstrong diagnostic. A separate Python call profiler recorded the rejecting instruction in the original importer and in the updated importer. The latter accepted the exact rotate contract in the protection precheck before rejecting the indirect cleanup call. No cleanup MIR or object was produced.",
+    "importer_observations": {
+      "unit": "a244db9207ddc976f6327e65d8450a2b83a16393f2dd778e9a5036d3d3f316a9",
+      "baseline": {
+        "sha": "a91bc3691ab28dd1ad1f1107e142e390a5a2256d4325101112aa8c27d1ff741d",
+        "rotations_accepted": [],
+        "rejected_instruction": "%21 = tail call i64 asm \"ror $$2*8+1, $0\", \"=r,0,~{dirflag},~{fpsr},~{flags}\"(i64 %20) #1, !dbg !456, !srcloc !458",
+        "error": "sspstrong requires ordinary fixed direct calls",
+        "exception": "sspstrong requires ordinary fixed direct calls"
+      },
+      "candidate": {
+        "sha": "7a234124349f2f79966ce0401a07aac80e3604a2dffc8c25055c173f4fb47734",
+        "rotations_accepted": [
+          "%21 = tail call i64 asm \"ror $$2*8+1, $0\", \"=r,0,~{dirflag},~{fpsr},~{flags}\"(i64 %20) #1, !dbg !456, !srcloc !458"
+        ],
+        "rejected_instruction": "tail call void %29(ptr noundef %31) #2, !dbg !470",
+        "error": "sspstrong requires ordinary fixed direct calls",
+        "exception": "sspstrong requires ordinary fixed direct calls"
+      },
+      "outcome": "The instrumented LLVM importer accepted the exact x86-64 i64 rotate contract in the unchanged glibc cleanup source. The next indirect call in this source remains unsupported."
+    },
+    "baseline_build_tree": "cdd17399c994952bfe76b3753b2bb3caee9a6a22",
+    "baseline": {
+      "recipe": {
+        "sha256": "cc7ec519b7ce67227642ba94d7dabf136b2db8ef0c89c30a94ac1663536f408c",
+        "bytes": 25169
+      },
+      "tools_manifest": {
+        "sha256": "5a02af03ca43710ba44325845f216ece589426ab4f36721e3b0dda86c0faa68d",
+        "bytes": 5024
+      },
+      "driver": {
+        "sha256": "eb25e1eb37e4b12505cb202e7ed4fb8abddcd291102b83c80bf2dd29cc193f66",
+        "bytes": 18037356
+      },
+      "coverage": {
+        "sha256": "fd4f1244dfd07999c82ea64760de467a3b80c3bf74aa42bcc128496ee66da1c8",
+        "bytes": 149802128
+      },
+      "capture": {
+        "sha256": "48e960c45ac6409c8b2443e9916d3b128c60984b090696841afee1d33db26073",
+        "bytes": 19494375
+      },
+      "commands": [
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "4dfa2bf7ea1827c4a7ee32925c318a62a03bb180fb065a550e6d1e2bb6885066",
+            "bytes": 43396
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "e9ff4f8ebdf3ab0b7727fcf3a59c9710f23c2e1c092a269f1802612c4a389297",
+            "bytes": 17865
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "bd19a3f34ec2c44498d4f4993469e00bf61ce73cd630f54eca0f9ae4777b29c1",
+            "bytes": 3414
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "aa1368416bc3f7205773e3f49fc4068cd39372968e3a7351ea2b38931874bb06",
+            "bytes": 14806
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 1,
+          "stdout": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "stderr": {
+            "sha256": "3cdb4e450cfcbc9b6ae62092f18f4782fe4cc02b335a4b90d97b3e27da9e902e",
+            "bytes": 591
+          }
+        }
+      ],
+      "compiler": {
+        "olangc": {
+          "sha256": "89527314ee54f02f7972b115ca8b2e624b90ffeaf262bc1f356e394c99268bbf",
+          "bytes": 85205984
+        },
+        "ocorec": {
+          "sha256": "abed2245024ebdfe908f5cbcbfe87ab19efd757f530947664276bc19cab6b6cf",
+          "bytes": 42987496
+        },
+        "llvm_library": {
+          "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+          "bytes": 199494192
+        },
+        "inventory_helper": {
+          "sha256": "3ee1020b28a09b5f352806b8c2a52f958a0ae22c24f1c2f23a6427c2abb0370f",
+          "bytes": 215171
+        },
+        "cc_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        }
+      },
+      "gcc_tools": {
+        "producer": {
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+          "bytes": 1305304
+        },
+        "frontend": {
+          "sha256": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+          "bytes": 37475472
+        },
+        "assembler": {
+          "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+          "bytes": 826608
+        }
+      },
+      "source": {
+        "kind": "debian-source-v1",
+        "package": "glibc",
+        "version": "2.43-2ubuntu2.9",
+        "dsc": {
+          "file": "glibc_2.43-2ubuntu2.9.dsc",
+          "bytes": 9078,
+          "sha256": "8aba6e16af8ccfdf52bbbbe6304f1a31020e9d3587933a4935ffe88c884723f5"
+        },
+        "archives": [
+          {
+            "file": "glibc_2.43.orig.tar.xz",
+            "bytes": 20297012,
+            "sha256": "d9c86c6b5dbddb43a3e08270c5844fc5177d19442cf5b8df4be7c07cd5fa3831"
+          },
+          {
+            "file": "glibc_2.43.orig.tar.xz.asc",
+            "bytes": 1018,
+            "sha256": "0a725eb20ceb526abf52d3129f03e0399afa0d97ffa1dd779bed42958ab23326"
+          },
+          {
+            "file": "glibc_2.43-2ubuntu2.9.debian.tar.xz",
+            "bytes": 561288,
+            "sha256": "527606cbb3554357616563798dd2c5ee90c63a88c443b2a8e159bd88befe0963"
+          }
+        ],
+        "expected_tree_sha256": "e5b3ad5fb8ff932cd106bd949c38690d672cee7a0f5170086aba7cad9f77722a"
+      },
+      "actions": {
+        "sigjmp": {
+          "source": "setjmp/sigjmp.c",
+          "source_pin": {
+            "sha256": "507a4bfc625c860b40e5e1c77c1d17b13585b9a555b7e25250e2c6325a8f048a",
+            "bytes": 1195
+          },
+          "gcc_action_sha256": "eaa051455160d5d13306ee64fa59cfc69c78e8cfdd2f36c7b8f7f6fdcf52922f",
+          "gcc_dependency_count": 98,
+          "gcc_content_sha256": "4e65e40d13dc57cc60a62082c530bc671e2252029503d04aac528283b326424b",
+          "gcc_object": {
+            "sha256": "4d7a3d0e5e206da2a721e9ab4f0c3515f03c71d7a12f99d81c48b52c401e60a2",
+            "bytes": 6688
+          },
+          "llvm": {
+            "sha256": "44297118bfe3f139765ec05cb9d0a38df4606e638cd16daeb88d1a3f0db04cbb",
+            "bytes": 9295
+          },
+          "import_log": {
+            "sha256": "0a7d9a05d289608bbe8b703414bf2394fa5eb2cef3875f0873043b941e40ce03",
+            "bytes": 155
+          },
+          "owned_object": {
+            "sha256": "cf1a0fc0a64dd66a0a390052c14b2de9b21b9a6063fb6cde01b8556397a2aa28",
+            "bytes": 1992
+          },
+          "imported_module": {
+            "sha256": "4f1c8df3c83504be13e3bf8dae5010b741842c087570ae3ce05586a928fdf728",
+            "bytes": 24132
+          },
+          "reproduction_matched": true
+        },
+        "longjmp": {
+          "source": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "source_pin": {
+            "sha256": "4195f52bb87441fe095d596f7b958f86859b907458212588161476d6bfd2cbf5",
+            "bytes": 1579
+          },
+          "gcc_action_sha256": "6240b5d3b76f402fe3855814bf1c3fb31385c83627bb09dda79736d171e4898f",
+          "gcc_dependency_count": 318,
+          "gcc_content_sha256": "08a0e17c109722a8b06871452192bdff243eaaf98304b915dd98f29f1d9523bd",
+          "gcc_object": {
+            "sha256": "f5c8505bb5409ef57c5f7ec6c71b3ab04486c58d6d3916ae1d45d5eb929ef401",
+            "bytes": 8968
+          },
+          "llvm": {
+            "sha256": "90df47a7dcf13c5dbe46c1fdc7f8f2dc60e4cabb08029065eee88a1995a35b69",
+            "bytes": 13221
+          },
+          "import_log": {
+            "sha256": "4bd5a09ec5f591c96cb9d8612c7eb816073d5521406bc53b5e96d64c88a9610d",
+            "bytes": 155
+          },
+          "owned_object": {
+            "sha256": "850240a699ff6b0afcbad05e1562e584cf84a5f165e1405a57996c629750f430",
+            "bytes": 2656
+          },
+          "imported_module": {
+            "sha256": "3a3a70e343780a4e9189089435b78cc6df89e701095142440cc9973efc3c3a45",
+            "bytes": 47496
+          },
+          "reproduction_matched": true
+        },
+        "jmp-unwind": {
+          "source": "sysdeps/nptl/jmp-unwind.c",
+          "source_pin": {
+            "sha256": "ebaf83053382a5993970a9666810ad575489ca9b1bc5220ec129d91baad21b11",
+            "bytes": 1048
+          },
+          "gcc_action_sha256": "fd082e7801dd5fd9b3d9a97cf80e513f1f854e40d7f99d57b78480ed2d73dc28",
+          "gcc_dependency_count": 326,
+          "gcc_content_sha256": "f8fe0437c8d745a56d64c59ee59852c4c59d17441e228e020f6fb09723f98a2a",
+          "gcc_object": {
+            "sha256": "4b963368577b6321bfd68f12d84981c09b6505834fef6eace79ad0e4ddbd796b",
+            "bytes": 7072
+          },
+          "llvm": {
+            "sha256": "e99c659db468a834714a4d3a1f64e4c056ad0b97c37c64fdb45801bec8b604c3",
+            "bytes": 6980
+          },
+          "import_log": {
+            "sha256": "3203d699c5d01bcb2ab43b734881cfcacfeaacdc3b81c6b928b80b6c1c5f6c98",
+            "bytes": 155
+          },
+          "owned_object": {
+            "sha256": "650123f7241d44e519ce4ac28e7ccd83237b7a5540cc7dbf46e7970ff869a916",
+            "bytes": 1752
+          },
+          "imported_module": {
+            "sha256": "f9e6c955da5e67736a6501e032afdbb064144641812c980bed01ec801843e440",
+            "bytes": 18461
+          },
+          "reproduction_matched": true
+        },
+        "errno": {
+          "source": "csu/errno.c",
+          "source_pin": {
+            "sha256": "6271a29d90b88999c63519f83a95fa99cdc73baa6b0eb7509c02b9236631d2d1",
+            "bytes": 1154
+          },
+          "gcc_action_sha256": "2290f9a9a3fbf496bfba955f29482c35be65c4042f561e76ba21f3a4f808b123",
+          "gcc_dependency_count": 271,
+          "gcc_content_sha256": "1731e5aa6998a25895df97d448790296a85b55c0b6bc96544ce8a0ae1074c671",
+          "gcc_object": {
+            "sha256": "919995bb8bb0eeae6a74d2da20a843fdff01c27cd681498966d6c01db84def24",
+            "bytes": 4288
+          },
+          "llvm": {
+            "sha256": "a153f9ed7c2f128d9b3aaa7a618dd1bf0d5c7508c45ad419d3c055f608e2aec2",
+            "bytes": 2481
+          },
+          "import_log": {
+            "sha256": "5ab200c539088ce2d7bb2193eef9df8deb2f707ac9b969362889aff084044373",
+            "bytes": 155
+          },
+          "owned_object": {
+            "sha256": "411d9c5123c5d952604d608758770bcac7afb2c8c6b23974df1ef56c42892c58",
+            "bytes": 1384
+          },
+          "imported_module": {
+            "sha256": "d6f7ff8bf754a42b87da80d410ca425136d6a28fe5e593a1196d8d5e1b81d149",
+            "bytes": 10995
+          },
+          "reproduction_matched": true
+        },
+        "sigprocmask": {
+          "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "source_pin": {
+            "sha256": "a0215914d7ef65cf68dec9062e4abc3367208fa4b5e0a40321e730497f815a53",
+            "bytes": 1188
+          },
+          "gcc_action_sha256": "fc30ba85ca8fbf0b30a480baa1fe25aaa2c568707acf99bf631d9b51d8cccd1c",
+          "gcc_dependency_count": 326,
+          "gcc_content_sha256": "66e2dad612c1e60d14eeec1868b1b0e7586223e91c33a1428b606d83f659c655",
+          "gcc_object": {
+            "sha256": "a490b1e23df165c92ecf0e77875c5bfd921ce3e0b87178be16b51c9b14f7fbc1",
+            "bytes": 7080
+          },
+          "llvm": {
+            "sha256": "09500154caa5aa9479311295b164a4919ba5dd373e6e07b2198fef3672fcaf13",
+            "bytes": 7216
+          },
+          "import_log": {
+            "sha256": "54b4216de35e938e82d773aea85cdb7107c8507a835253cf375538333742bb0a",
+            "bytes": 155
+          },
+          "owned_object": {
+            "sha256": "3656cc99e20d01cd7b411b5abd58330d62a0076631c8e82412b8644853f855bb",
+            "bytes": 2104
+          },
+          "imported_module": {
+            "sha256": "c6df3d9a13caeaabb058bc136661dfb9ed6d0af1c4c0e53c9d8d4cbeb916ee0e",
+            "bytes": 28308
+          },
+          "reproduction_matched": true
+        },
+        "pthread_cleanup_upto": {
+          "source": "nptl/pthread_cleanup_upto.c",
+          "source_pin": {
+            "sha256": "01f04dbf9d57476819d40fff722a122f0dd46866bfaa5a588aa63bb42c48b792",
+            "bytes": 2005
+          },
+          "gcc_action_sha256": "d418102d1fee9ee16245bb2bc64a3be1e30d3eb4aa8bb8115cf42d61e7c83ff9",
+          "gcc_dependency_count": 330,
+          "gcc_content_sha256": "df67dbe4843568e039291168c1d0f37dc86126e27659b13627b03540fb83b441",
+          "gcc_object": {
+            "sha256": "70e4f1f5f23dcb20126d007b1995ab6e6e863e26e145cc384214be2db6067a44",
+            "bytes": 19904
+          },
+          "llvm": {
+            "sha256": "a244db9207ddc976f6327e65d8450a2b83a16393f2dd778e9a5036d3d3f316a9",
+            "bytes": 50078
+          },
+          "import_log": {
+            "sha256": "481c70a409e9cc0ed887636a2f7ce6375a4bc6aa4a3d6a622fd8f86ca27ff566",
+            "bytes": 318
+          },
+          "owned_object": null,
+          "imported_module": null,
+          "failure": "sspstrong requires ordinary fixed direct calls"
+        }
+      }
+    },
+    "current": {
+      "recipe": {
+        "sha256": "f1f8e91529efe1cf866cc0af0155aa53a8defb968c2fb4b9ea2e0df300414c71",
+        "bytes": 25281
+      },
+      "tools_manifest": {
+        "sha256": "38b71f39b9b251f460c794f96a2fbfb4e94d1ded8529f463790ccf041890dca1",
+        "bytes": 5039
+      },
+      "driver": {
+        "sha256": "92140f0b8f61fba5e3ccf7367b0431ab7c3697ce35b7b90b9b075d93a4aa18de",
+        "bytes": 18129272
+      },
+      "coverage": {
+        "sha256": "91cea11b1d7b20a7ebb886c9f12676b3550b7eefe3901855acae22665c42d5ef",
+        "bytes": 150459344
+      },
+      "capture": {
+        "sha256": "d0d92d90ab09ad19ce6a2f81289084501957575f0ca258b94a24b346a36146d7",
+        "bytes": 19601299
+      },
+      "commands": [
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "4dfa2bf7ea1827c4a7ee32925c318a62a03bb180fb065a550e6d1e2bb6885066",
+            "bytes": 43396
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "e9ff4f8ebdf3ab0b7727fcf3a59c9710f23c2e1c092a269f1802612c4a389297",
+            "bytes": 17865
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "bd19a3f34ec2c44498d4f4993469e00bf61ce73cd630f54eca0f9ae4777b29c1",
+            "bytes": 3414
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 0,
+          "stdout": {
+            "sha256": "aa1368416bc3f7205773e3f49fc4068cd39372968e3a7351ea2b38931874bb06",
+            "bytes": 14806
+          },
+          "stderr": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          }
+        },
+        {
+          "status": 1,
+          "stdout": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "stderr": {
+            "sha256": "e03fd8227b61863e37268ee28dfb5b4dea203bb87a28ef1b89e8f74efcbc1a8c",
+            "bytes": 599
+          }
+        }
+      ],
+      "compiler": {
+        "olangc": {
+          "sha256": "ceaaadfac2b4a8756d6aeaf1144fde45b1af2d4cf1d1db7bf4ccfb9e919e0dc0",
+          "bytes": 85295400
+        },
+        "ocorec": {
+          "sha256": "ca850b93137caa5b5c693bf67eddb9364b010792ead9317c0b5bac9eb4d519de",
+          "bytes": 43003240
+        },
+        "llvm_library": {
+          "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+          "bytes": 199494192
+        },
+        "inventory_helper": {
+          "sha256": "575b6c6478776f99f197cf8e25cec36a36e8011d24958f399a95da14ff2740ad",
+          "bytes": 217162
+        },
+        "cc_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        }
+      },
+      "gcc_tools": {
+        "producer": {
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+          "bytes": 1305304
+        },
+        "frontend": {
+          "sha256": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+          "bytes": 37475472
+        },
+        "assembler": {
+          "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+          "bytes": 826608
+        }
+      },
+      "source": {
+        "kind": "debian-source-v1",
+        "package": "glibc",
+        "version": "2.43-2ubuntu2.9",
+        "dsc": {
+          "file": "glibc_2.43-2ubuntu2.9.dsc",
+          "bytes": 9078,
+          "sha256": "8aba6e16af8ccfdf52bbbbe6304f1a31020e9d3587933a4935ffe88c884723f5"
+        },
+        "archives": [
+          {
+            "file": "glibc_2.43.orig.tar.xz",
+            "bytes": 20297012,
+            "sha256": "d9c86c6b5dbddb43a3e08270c5844fc5177d19442cf5b8df4be7c07cd5fa3831"
+          },
+          {
+            "file": "glibc_2.43.orig.tar.xz.asc",
+            "bytes": 1018,
+            "sha256": "0a725eb20ceb526abf52d3129f03e0399afa0d97ffa1dd779bed42958ab23326"
+          },
+          {
+            "file": "glibc_2.43-2ubuntu2.9.debian.tar.xz",
+            "bytes": 561288,
+            "sha256": "527606cbb3554357616563798dd2c5ee90c63a88c443b2a8e159bd88befe0963"
+          }
+        ],
+        "expected_tree_sha256": "e5b3ad5fb8ff932cd106bd949c38690d672cee7a0f5170086aba7cad9f77722a"
+      },
+      "actions": {
+        "sigjmp": {
+          "source": "setjmp/sigjmp.c",
+          "source_pin": {
+            "sha256": "507a4bfc625c860b40e5e1c77c1d17b13585b9a555b7e25250e2c6325a8f048a",
+            "bytes": 1195
+          },
+          "gcc_action_sha256": "eaa051455160d5d13306ee64fa59cfc69c78e8cfdd2f36c7b8f7f6fdcf52922f",
+          "gcc_dependency_count": 98,
+          "gcc_content_sha256": "4e65e40d13dc57cc60a62082c530bc671e2252029503d04aac528283b326424b",
+          "gcc_object": {
+            "sha256": "4d7a3d0e5e206da2a721e9ab4f0c3515f03c71d7a12f99d81c48b52c401e60a2",
+            "bytes": 6688
+          },
+          "llvm": {
+            "sha256": "44297118bfe3f139765ec05cb9d0a38df4606e638cd16daeb88d1a3f0db04cbb",
+            "bytes": 9295
+          },
+          "import_log": {
+            "sha256": "38c828bd8280f4bde8735b5319a380d11064a123f43bb9a808bb767cf9e0369b",
+            "bytes": 159
+          },
+          "owned_object": {
+            "sha256": "cf1a0fc0a64dd66a0a390052c14b2de9b21b9a6063fb6cde01b8556397a2aa28",
+            "bytes": 1992
+          },
+          "imported_module": {
+            "sha256": "a8a3cef2fdfac35d7b4c070b2defc3004d2c8df718e75202e409fa15a7ee5c35",
+            "bytes": 24136
+          },
+          "reproduction_matched": true
+        },
+        "longjmp": {
+          "source": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "source_pin": {
+            "sha256": "4195f52bb87441fe095d596f7b958f86859b907458212588161476d6bfd2cbf5",
+            "bytes": 1579
+          },
+          "gcc_action_sha256": "6240b5d3b76f402fe3855814bf1c3fb31385c83627bb09dda79736d171e4898f",
+          "gcc_dependency_count": 318,
+          "gcc_content_sha256": "08a0e17c109722a8b06871452192bdff243eaaf98304b915dd98f29f1d9523bd",
+          "gcc_object": {
+            "sha256": "f5c8505bb5409ef57c5f7ec6c71b3ab04486c58d6d3916ae1d45d5eb929ef401",
+            "bytes": 8968
+          },
+          "llvm": {
+            "sha256": "90df47a7dcf13c5dbe46c1fdc7f8f2dc60e4cabb08029065eee88a1995a35b69",
+            "bytes": 13221
+          },
+          "import_log": {
+            "sha256": "488fe13a255db06f3b1a9ae29eedf5ea8f32bb140ef995ea7c55ea362afd0429",
+            "bytes": 159
+          },
+          "owned_object": {
+            "sha256": "850240a699ff6b0afcbad05e1562e584cf84a5f165e1405a57996c629750f430",
+            "bytes": 2656
+          },
+          "imported_module": {
+            "sha256": "9cba4a79b599e63c189d673ecb5f34b3105f890fd7457dfeb424f4feb37ca299",
+            "bytes": 47500
+          },
+          "reproduction_matched": true
+        },
+        "jmp-unwind": {
+          "source": "sysdeps/nptl/jmp-unwind.c",
+          "source_pin": {
+            "sha256": "ebaf83053382a5993970a9666810ad575489ca9b1bc5220ec129d91baad21b11",
+            "bytes": 1048
+          },
+          "gcc_action_sha256": "fd082e7801dd5fd9b3d9a97cf80e513f1f854e40d7f99d57b78480ed2d73dc28",
+          "gcc_dependency_count": 326,
+          "gcc_content_sha256": "f8fe0437c8d745a56d64c59ee59852c4c59d17441e228e020f6fb09723f98a2a",
+          "gcc_object": {
+            "sha256": "4b963368577b6321bfd68f12d84981c09b6505834fef6eace79ad0e4ddbd796b",
+            "bytes": 7072
+          },
+          "llvm": {
+            "sha256": "e99c659db468a834714a4d3a1f64e4c056ad0b97c37c64fdb45801bec8b604c3",
+            "bytes": 6980
+          },
+          "import_log": {
+            "sha256": "711c989957fbf91f08370464107c1d8082b8e38b362664f320237aa76d169c52",
+            "bytes": 159
+          },
+          "owned_object": {
+            "sha256": "650123f7241d44e519ce4ac28e7ccd83237b7a5540cc7dbf46e7970ff869a916",
+            "bytes": 1752
+          },
+          "imported_module": {
+            "sha256": "76ef5118aaee99577a986a98df2728c0b13737ebdc870be89e6a1d80f21c0e0a",
+            "bytes": 18465
+          },
+          "reproduction_matched": true
+        },
+        "errno": {
+          "source": "csu/errno.c",
+          "source_pin": {
+            "sha256": "6271a29d90b88999c63519f83a95fa99cdc73baa6b0eb7509c02b9236631d2d1",
+            "bytes": 1154
+          },
+          "gcc_action_sha256": "2290f9a9a3fbf496bfba955f29482c35be65c4042f561e76ba21f3a4f808b123",
+          "gcc_dependency_count": 271,
+          "gcc_content_sha256": "1731e5aa6998a25895df97d448790296a85b55c0b6bc96544ce8a0ae1074c671",
+          "gcc_object": {
+            "sha256": "919995bb8bb0eeae6a74d2da20a843fdff01c27cd681498966d6c01db84def24",
+            "bytes": 4288
+          },
+          "llvm": {
+            "sha256": "a153f9ed7c2f128d9b3aaa7a618dd1bf0d5c7508c45ad419d3c055f608e2aec2",
+            "bytes": 2481
+          },
+          "import_log": {
+            "sha256": "d0450d063c705a8ed29aa7f1b75383659d9c17752527f4d2e8399d68c65a32bf",
+            "bytes": 159
+          },
+          "owned_object": {
+            "sha256": "411d9c5123c5d952604d608758770bcac7afb2c8c6b23974df1ef56c42892c58",
+            "bytes": 1384
+          },
+          "imported_module": {
+            "sha256": "5daacdb0fe535c8c6c914ed5f3269dc77239a92c0ec87b6c823c9d090e876894",
+            "bytes": 10999
+          },
+          "reproduction_matched": true
+        },
+        "sigprocmask": {
+          "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "source_pin": {
+            "sha256": "a0215914d7ef65cf68dec9062e4abc3367208fa4b5e0a40321e730497f815a53",
+            "bytes": 1188
+          },
+          "gcc_action_sha256": "fc30ba85ca8fbf0b30a480baa1fe25aaa2c568707acf99bf631d9b51d8cccd1c",
+          "gcc_dependency_count": 326,
+          "gcc_content_sha256": "66e2dad612c1e60d14eeec1868b1b0e7586223e91c33a1428b606d83f659c655",
+          "gcc_object": {
+            "sha256": "a490b1e23df165c92ecf0e77875c5bfd921ce3e0b87178be16b51c9b14f7fbc1",
+            "bytes": 7080
+          },
+          "llvm": {
+            "sha256": "09500154caa5aa9479311295b164a4919ba5dd373e6e07b2198fef3672fcaf13",
+            "bytes": 7216
+          },
+          "import_log": {
+            "sha256": "b2960aace6925e8c7d61282482b4485285c5cf9d37925f4b72389f4c1078ae71",
+            "bytes": 159
+          },
+          "owned_object": {
+            "sha256": "3656cc99e20d01cd7b411b5abd58330d62a0076631c8e82412b8644853f855bb",
+            "bytes": 2104
+          },
+          "imported_module": {
+            "sha256": "85d61ec71227bda1b4bdf16ae4afa52de894598615c08ebd3caced03109bcc75",
+            "bytes": 28312
+          },
+          "reproduction_matched": true
+        },
+        "pthread_cleanup_upto": {
+          "source": "nptl/pthread_cleanup_upto.c",
+          "source_pin": {
+            "sha256": "01f04dbf9d57476819d40fff722a122f0dd46866bfaa5a588aa63bb42c48b792",
+            "bytes": 2005
+          },
+          "gcc_action_sha256": "d418102d1fee9ee16245bb2bc64a3be1e30d3eb4aa8bb8115cf42d61e7c83ff9",
+          "gcc_dependency_count": 330,
+          "gcc_content_sha256": "df67dbe4843568e039291168c1d0f37dc86126e27659b13627b03540fb83b441",
+          "gcc_object": {
+            "sha256": "70e4f1f5f23dcb20126d007b1995ab6e6e863e26e145cc384214be2db6067a44",
+            "bytes": 19904
+          },
+          "llvm": {
+            "sha256": "a244db9207ddc976f6327e65d8450a2b83a16393f2dd778e9a5036d3d3f316a9",
+            "bytes": 50078
+          },
+          "import_log": {
+            "sha256": "481c70a409e9cc0ed887636a2f7ce6375a4bc6aa4a3d6a622fd8f86ca27ff566",
+            "bytes": 318
+          },
+          "owned_object": null,
+          "imported_module": null,
+          "failure": "sspstrong requires ordinary fixed direct calls"
+        }
+      }
+    },
+    "glibc_cleanup_executed": false,
+    "complete_unit_lowering": false,
+    "provider_resolution_complete": false,
+    "artifact_complete": false,
+    "runtime_complete": false,
+    "native_execution_qualified": false
+  },
+  "independent_reviews": [
+    "Independent source-reader and Rust graph review found a same-width parameter substitution. The reader now checks the ordered formal IDs and signature types. The reviewer reran three altered inputs and all were rejected. Earlier loads and later users still require full re-import and validation.",
+    "A second reviewer checked both graphs, their CET and stack-protection constraints, all 34 fixture and execution pins and both compiler identities. The reader and native verifier each accepted the two unmodified modules and rejected 18 altered graphs or witnesses. The reviewer independently reconstructed six 55,632-byte traces. Changing the count to 18 altered 1,157 of 1,159 rows for each operation."
+  ],
+  "guarded_execution": {
+    "native_fixture_targets": [
+      "x86_64"
+    ],
+    "emulated_targets": [],
+    "hardware_cet_qualified": false,
+    "all_isa_identity_qualified": false,
+    "remaining": "The cleanup source still needs indirect-call verification, FS pointer loads and storage, and provider closure. The x86-specific fixture gives no AArch64, RV64GC, i686 or ARMv7 execution evidence."
+  }
+}

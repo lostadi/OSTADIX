@@ -849,6 +849,42 @@ covers 63 inputs per image, 378 matching observations and 1,008 detected
 differences. No thread cleanup, signal operation or nonlocal transfer runs.
 This test leaves provider closure and cross-target execution open.
 
+### Check the x86-64 rotate used by thread cleanup
+
+The original glibc cleanup routine rotates a saved 64-bit word right by
+17 before combining it with a thread value. The LLVM importer recognizes
+the exact register instruction and its constraints. It freezes the input
+once, shifts that same word right by 17 and left by 47, then combines the
+two results with a bitwise OR. The separate pointer operation rotates left.
+The source inventory and native verifier check the operand types, shift
+counts, direction and data flow.
+
+To reproduce the compiler test on x86-64 Linux, build `ocorec` and use
+Clang and LLD 22.1.6. Set `OCORE_TEST_LLVM_LIBRARY` to the LLVM parser
+library, `OCORE_TEST_LLVM_SHA256` to its trusted digest and
+`OCORE_TEST_LLVM22_BIN` to the directory containing `clang` and `ld.lld`.
+Run from the repository root.
+
+```sh
+cargo build --locked --bin ocorec
+OCOREC="$PWD/target/debug/ocorec" OCORE_TEST_REQUIRE_ALL_ISAS=1 \
+  OCORE_TEST_CLANG22="$OCORE_TEST_LLVM22_BIN/clang" \
+  python3 -B -m unittest -v tests.test_ocore_llvm_pointer_rotate
+```
+
+The [native comparison](../validation/scalar-rotate-20261231.json)
+matched Clang on 1,159 words for each rotation. It checked the output,
+the direction flag, MXCSR and x87 state. Changing the rotate count to 18
+produced the expected different trace.
+
+A separate six-file diagnostic added glibc 2.43
+`nptl/pthread_cleanup_upto.c` to the five original x86-64 sources above.
+Five units lowered. The cleanup unit passed the rotate check, then its
+indirect call stopped import under `sspstrong`. The diagnostic produced
+no cleanup object. The five-action command remains unchanged. Thread
+storage, callback handling and complete nonlocal transfers still need
+verification. The native comparison covers only x86-64.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

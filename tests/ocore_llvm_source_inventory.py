@@ -1189,7 +1189,9 @@ class Reader:
 
     def rotate_source(self, function, inst, position, values):
         callee = self.GetCalledValue(inst)
-        pointer = {"kind":"pointer", "address_space":0}
+        integer = self.GetTypeKind(self.TypeOf(inst)) == 8
+        arg = {"kind":"int", "bits":64} if integer else {"kind":"pointer", "address_space":0}
+        profile = "x86_64_linux_ror17_i64_v1" if integer else "x86_64_linux_rol17_ptr_v1"
         if (self.source_target != "x86_64-unknown-linux-gnu" or self.PointerSize(self.layout) != 8
                 or self.ByteOrder(self.layout) != 1 or self.GetNumOperandBundles(inst)
                 or not self.strict_fp(function) or self.GetNumArgOperands(inst) != 1
@@ -1206,17 +1208,17 @@ class Reader:
         site = self.inline_site(inst, callee, self.name(function), position["block"],
                                 position["source_instruction"], values, strict_register=True)
         location = site["srcloc"]
-        if (bytes(site["assembly"]) != b"rol $$2*8+1, $0"
+        if (bytes(site["assembly"]) != (b"ror $$2*8+1, $0" if integer else b"rol $$2*8+1, $0")
                 or bytes(site["constraints"]) != b"=r,0,~{dirflag},~{fpsr},~{flags}"
                 or any(site[key] for key in ("side_effects", "align_stack", "dialect", "can_unwind", "calling_convention"))
                 or site["tail_kind"] != 1 or site.get("constant_ranges")
                 or site["attributes"] != [dict(index=0xffffffff, name=k, value=0) for k in ("memory","nounwind","strictfp")]
-                or site["signature"] != dict(kind="function", params=[pointer], result=pointer, variadic=False)
-                or site["result_type"] != pointer or self.GetOperand(inst, 0) not in values
+                or site["signature"] != dict(kind="function", params=[arg], result=arg, variadic=False)
+                or site["result_type"] != arg or self.GetOperand(inst, 0) not in values
                 or not location or location["storage"] != "uniqued" or len(location["operands"]) != 1
                 or location["operands"][0]["width"] != 64):
             raise InventoryMismatch("unsupported x86 rotate contract")
-        return dict(profile="x86_64_linux_rol17_ptr_v1", site=site["site"], input=values[self.GetOperand(inst, 0)],
+        return dict(profile=profile, site=site["site"], input=values[self.GetOperand(inst, 0)],
                     result=site["result_id"], srcloc=int(location["operands"][0]["bits"]))
 
     def fs_rotate_inputs(self, positions, rotates, params, values):
@@ -1366,8 +1368,16 @@ class Reader:
                             values[instruction] = len(values)
                 rotates, frames = {}, {}
                 for inst, position in positions.items():
-                    if (self.GetInstructionOpcode(inst) != 45 or not self.IsAInlineAsm(self.GetCalledValue(inst))
-                            or self.GetTypeKind(self.TypeOf(inst)) != 12):
+                    if self.GetInstructionOpcode(inst) != 45 or not self.IsAInlineAsm(self.GetCalledValue(inst)):
+                        continue
+                    kind = self.GetTypeKind(self.TypeOf(inst))
+                    if kind == 8:
+                        size = c.c_size_t()
+                        asm = self.GetInlineAsmAsmString(self.GetCalledValue(inst), c.byref(size))
+                        if c.string_at(asm, size.value) == b"ror $$2*8+1, $0":
+                            rotates[inst] = self.rotate_source(function, inst, position, values)
+                        continue
+                    if kind != 12:
                         continue
                     if self.GetNumArgOperands(inst):
                         rotates[inst] = self.rotate_source(function, inst, position, values)
@@ -2623,7 +2633,7 @@ def check_frame_stack_pointers(source, module):
 
 
 def check_rotate_graphs(source, module):
-    """Require each source result at the end of its exact typed six-node expansion."""
+    """Require each source result at the end of its exact typed register expansion."""
     witnesses = module["provenance"].get("x86_pointer_rotates", [])
     sites = source.get("x86_pointer_rotates", [])
     if not isinstance(witnesses, list) or len(witnesses) != len(sites):
@@ -2665,6 +2675,10 @@ def check_rotate_graphs(source, module):
             inputs[key] = types[value["ty"]]
         for param in function["params"]:
             record(param)
+        # The independent source inventory assigns formal IDs in LLVM order.
+        # Equal-width operands still designate distinct argument slots.
+        if function["params"] != [dict(id=i, ty=ty) for i, ty in enumerate(signature["params"])]:
+            raise InventoryMismatch("x86 rotate parameter assignment changed")
         parameters[name] = [param["id"] for param in function["params"]]
         for block in function["blocks"]:
             if not index(block["id"]):
@@ -2678,30 +2692,45 @@ def check_rotate_graphs(source, module):
     for site, witness in zip(sites, witnesses):
         name = site["site"]["function"]
         value = inputs.get((name, site["input"]))
-        if not default_pointer(value):
+        integer_input = site["profile"] == "x86_64_linux_ror17_i64_v1"
+        if integer_input:
+            if value != {"kind":"int", "bits":64} or type(value["bits"]) is not int:
+                raise InventoryMismatch("x86 scalar rotate input must be i64")
+        elif site["profile"] != "x86_64_linux_rol17_ptr_v1" or not default_pointer(value):
             raise InventoryMismatch("x86 pointer rotate input must be a default-space SSA pointer")
+        count = 4 if integer_input else 6
         block, end = positions.get((name, site["site"]["block"], site["result"]), (None, -1))
-        if end < 5:
+        start = end + 1 - count
+        if start < 0:
             raise InventoryMismatch("missing x86 pointer rotate result")
-        start = end - 5
         if json.dumps(witness, sort_keys=True) != json.dumps(dict(site, instruction=start), sort_keys=True):
             raise InventoryMismatch("x86 pointer rotate source identity changed")
-        graph = block["instructions"][start:start+6]
+        graph = block["instructions"][start:end+1]
         results = [row.get("result") for row in graph]
-        if not all(results) or len({r["id"] for r in results}) != 6:
+        if not all(results) or len({r["id"] for r in results}) != count:
             raise InventoryMismatch("invalid x86 pointer rotate definitions")
         ids = [dict(kind="value", id=r["id"]) for r in results]
         integer = results[0]["ty"]
-        if (any(r["ty"] != integer for r in results[:5]) or types[integer] != {"kind":"int", "bits":64}
-                or type(types[integer]["bits"]) is not int or not default_pointer(types[results[5]["ty"]])):
+        numbers = results if integer_input else results[:5]
+        if (any(r["ty"] != integer for r in numbers) or types[integer] != {"kind":"int", "bits":64}
+                or type(types[integer]["bits"]) is not int
+                or (not integer_input and not default_pointer(types[results[5]["ty"]]))):
             raise InventoryMismatch("x86 pointer rotate type changed")
-        expected = [
-            dict(op="cast", kind="ptr_to_int", value=dict(kind="value", id=site["input"])),
-            dict(op="freeze", value=ids[0]),
-            dict(op="binary", kind="shl", lhs=ids[1], rhs=dict(kind="int", ty=integer, bits="17"), flags=[]),
-            dict(op="binary", kind="l_shr", lhs=ids[1], rhs=dict(kind="int", ty=integer, bits="47"), flags=[]),
-            dict(op="binary", kind="or", lhs=ids[2], rhs=ids[3], flags=[]),
-            dict(op="cast", kind="int_to_ptr", value=ids[4])]
+        original = dict(kind="value", id=site["input"])
+        if integer_input:
+            expected = [
+                dict(op="freeze", value=original),
+                dict(op="binary", kind="l_shr", lhs=ids[0], rhs=dict(kind="int", ty=integer, bits="17"), flags=[]),
+                dict(op="binary", kind="shl", lhs=ids[0], rhs=dict(kind="int", ty=integer, bits="47"), flags=[]),
+                dict(op="binary", kind="or", lhs=ids[1], rhs=ids[2], flags=[])]
+        else:
+            expected = [
+                dict(op="cast", kind="ptr_to_int", value=original),
+                dict(op="freeze", value=ids[0]),
+                dict(op="binary", kind="shl", lhs=ids[1], rhs=dict(kind="int", ty=integer, bits="17"), flags=[]),
+                dict(op="binary", kind="l_shr", lhs=ids[1], rhs=dict(kind="int", ty=integer, bits="47"), flags=[]),
+                dict(op="binary", kind="or", lhs=ids[2], rhs=ids[3], flags=[]),
+                dict(op="cast", kind="int_to_ptr", value=ids[4])]
         if json.dumps([row["operation"] for row in graph], sort_keys=True) != json.dumps(expected, sort_keys=True):
             raise InventoryMismatch("x86 pointer rotate graph changed")
         link = links.get((name, site["result"]))
@@ -2988,8 +3017,9 @@ def check_inventory(source, module):
                     expected_counts = Counter(original["primitive_graph_counts"])
                     for rotate in source.get("x86_pointer_rotates", []):
                         if rotate["site"]["function"] == name:
-                            expected_counts.update({"cast:ptr_to_int":1, "freeze":1, "binary:shl":1,
-                                                    "binary:l_shr":1, "binary:or":1, "cast:int_to_ptr":1})
+                            expected_counts.update({"freeze":1, "binary:shl":1, "binary:l_shr":1, "binary:or":1})
+                            if rotate["profile"] == "x86_64_linux_rol17_ptr_v1":
+                                expected_counts.update({"cast:ptr_to_int":1, "cast:int_to_ptr":1})
                     expected_counts.update(original["gep_offset_graph_counts"])
                     definitions = {i["result"]["id"]: i for b in translated["blocks"]
                                    for i in b["instructions"] if i.get("result")}

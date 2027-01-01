@@ -753,14 +753,17 @@ pub struct X86FsRead {
     pub alignment: u32,
 }
 
-/// AT&T rol $$2*8+1, $0 with =r,0,~{dirflag},~{fpsr},~{flags} only.
-/// Tail C ptr(ptr), nounwind strictfp memory(none), no side effects, stack
+/// AT&T rol or ror $$2*8+1, $0 with =r,0,~{dirflag},~{fpsr},~{flags} only.
+/// Tail C ptr(ptr) for rol and i64(i64) for ror. Both require
+/// nounwind strictfp memory(none), no side effects, stack
 /// alignment, unwind, bundles or other attributes. The single i64 srcloc
 /// uses a uniqued MDTuple. No assembly is forwarded to an assembler.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum X86PointerRotateProfile {
     #[serde(rename = "x86_64_linux_rol17_ptr_v1")]
     Rol17,
+    #[serde(rename = "x86_64_linux_ror17_i64_v1")]
+    Ror17I64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

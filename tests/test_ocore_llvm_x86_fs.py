@@ -78,8 +78,11 @@ class X86FsTests(unittest.TestCase):
                         rows[2]["result"]["id"] = 77
                     else:
                         xor["lhs"]["id"] = float(xor["lhs"]["id"])
+                    # The general rotate inventory now checks formal order before the FS edge.
+                    expected = ("x86 rotate parameter assignment changed" if change == "formal-order"
+                                else "x86 FS rotate")
                     with self.subTest(path=path.suffix, change=change), self.assertRaisesRegex(
-                            InventoryMismatch, "x86 FS rotate"):
+                            InventoryMismatch, expected):
                         check_inventory(original, bad)
 
         # Both sites are valid independently when the rotate takes a different input.

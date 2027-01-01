@@ -1,4 +1,4 @@
-"""Exact register-only x86 pointer rotation, including protected functions."""
+"""Exact register-only x86 pointer and integer rotation, including protected functions."""
 import copy
 import hashlib
 import json
@@ -17,6 +17,8 @@ from tests.ocore_llvm_source_inventory import Reader, check_inventory, Inventory
 
 
 REGISTER_C = 'void *mix(void *p) { __asm__("rol $2*8+1, %0" : "+r"(p)); return p; }\n'
+
+INTEGER_C = 'unsigned long mix(unsigned long x) { __asm__("ror $2*8+1, %0" : "+r"(x)); return x; }\n'
 
 # Uniform LP64 trace rows include MXCSR, x87 control/status and the direction
 # flag before and after each call. Pointer bits are never dereferenced.
@@ -68,6 +70,9 @@ define ptr @mix(ptr %input) sspstrong strictfp "stack-protector-buffer-size"="8"
 """
 
 
+INTEGER_BODY = BODY.replace("ptr", "i64").replace("rol ", "ror ")
+
+
 class PointerRotateTests(unittest.TestCase):
     setUp = baseline.LlvmImportTests.setUp
     write = baseline.LlvmImportTests.write
@@ -108,7 +113,81 @@ class PointerRotateTests(unittest.TestCase):
                        check=True, timeout=30)
         self.check_paths()
 
+    def test_integer_rotate_text_and_bitcode(self):
+        self.write(INTEGER_BODY)
+        for path in (self.source, self.bitcode(self.source)):
+            result = baseline.importer.import_module(
+                path, library_path=self.library, expected_sha256=self.library_sha256)
+            original = self.reader.read(path)
+            check_inventory(original, result)
+            witness, = result["provenance"]["x86_pointer_rotates"]
+            self.assertEqual(witness["profile"], "x86_64_linux_ror17_i64_v1")
+            graph = result["functions"][0]["blocks"][0]["instructions"]
+            self.assertEqual([i["operation"].get("kind", i["operation"]["op"]) for i in graph],
+                             ["freeze", "l_shr", "shl", "or"])
+            self.assertEqual([graph[i]["operation"]["rhs"]["bits"] for i in (1, 2)], ["17", "47"])
+
+    def test_scalar_rotation_rejects_wrong_width_direction_and_source(self):
+        for old, new in (("ror ", "rol "), ("2*8+1", "2*8+2"), ("=r,0", "=r,r"),
+                         ("i64 ", "i32 "), ("(i64 %input) nounwind", "(i64 17) nounwind"),
+                         ('asm "', 'asm sideeffect "'), ('asm "', 'asm inteldialect "'),
+                         ("tail call", "call"), ("memory(none)", "memory(read)"),
+                         ("nounwind ", ""), (", !srcloc !0", ""), ("!0 = !", "!0 = distinct !"),
+                         ("  %rot =", "  %slot = alloca i64\n  %rot =")):
+            with self.subTest(old=old, new=new):
+                body = INTEGER_BODY.replace(old, new)
+                if new == "i32 ":
+                    body = body.replace("!{i32 ", "!{i64 ")
+                with self.assertRaises(baseline.importer.ImportFailure):
+                    self.import_ir(body)
+                with self.assertRaises(InventoryMismatch):
+                    self.reader.read(self.source)
+        for target in (*baseline.TRIPLES[1:], "x86_64-unknown-none"):
+            with self.subTest(target=target), self.assertRaises(baseline.importer.ImportFailure):
+                self.import_ir(INTEGER_BODY, triple=target)
+            with self.assertRaises(InventoryMismatch):
+                self.reader.read(self.source)
+
+    def test_scalar_rotation_binds_original_input_and_intermediates(self):
+        source = INTEGER_BODY.replace("@mix(i64 %input)", "@mix(i64 %input, i64 %spare)")
+        module = self.import_ir(source)
+        original = self.reader.read(self.source)
+        check_inventory(original, module)
+        for mutation in ("profile", "source", "operator", "right", "left", "freeze", "join", "id", "width", "args"):
+            changed = copy.deepcopy(module)
+            witness, = changed["provenance"]["x86_pointer_rotates"]
+            fn, = changed["functions"]
+            graph = fn["blocks"][0]["instructions"]
+            if mutation == "profile":
+                witness["profile"] = "x86_64_linux_rol17_ptr_v1"
+            elif mutation == "source":
+                witness["srcloc"] += 1
+            elif mutation == "operator":
+                graph[1]["operation"]["kind"] = "a_shr"
+            elif mutation in ("right", "left"):
+                graph[1 if mutation == "right" else 2]["operation"]["rhs"]["bits"] = "16"
+            elif mutation == "freeze":
+                graph[0]["operation"]["value"]["id"] = 1
+                witness["input"] = 1
+            elif mutation == "join":
+                graph[3]["operation"]["lhs"] = graph[3]["operation"]["rhs"]
+            elif mutation == "id":
+                graph[1]["result"]["id"] = True
+            elif mutation == "width":
+                changed["types"][fn["params"][0]["ty"]]["bits"] = 64.0
+            else:
+                fn["params"].reverse()
+            with self.subTest(mutation=mutation), self.assertRaises(InventoryMismatch):
+                check_inventory(original, changed)
+
     def test_native_protected_register_results_and_environment(self):
+        self.compare_native(REGISTER_C, ENTRY_C, right=False)
+
+    def test_native_protected_scalar_results_and_environment(self):
+        entry = ENTRY_C.replace("extern void *mix(void *);", "extern U mix(U);")
+        self.compare_native(INTEGER_C, entry.replace("(U)mix((void *)row->x)", "mix(row->x)"), right=True)
+
+    def compare_native(self, code, entry, *, right):
         """Compare a compiler fixture on its matching Linux host, without a runtime."""
         required = os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS") == "1"
         def prerequisite(condition, message):
@@ -135,12 +214,12 @@ class PointerRotateTests(unittest.TestCase):
             return result
 
         source = self.directory / "mix.c"
-        source.write_text(REGISTER_C)
+        source.write_text(code)
         triple = "--target=x86_64-unknown-linux-gnu"
         flags = [clang, triple, "-O3", "-g", "-frounding-math", "-fstack-protector-strong", "-fcf-protection"]
         run([*flags, "-S", "-emit-llvm", source, "-o", self.source])
         run([*flags, "-c", source, "-o", "reference.o"])
-        (self.directory / "changed.c").write_text(REGISTER_C.replace("2*8+1", "2*8+2"))
+        (self.directory / "changed.c").write_text(code.replace("2*8+1", "2*8+2"))
         run([*flags, "-c", "changed.c", "-o", "changed.o"])
 
         target = "x86_64-unknown-none"
@@ -161,11 +240,13 @@ class PointerRotateTests(unittest.TestCase):
         rng = random.Random(0xA11CE17)
         cases += [rng.getrandbits(64) for _ in range(1024)]
         (self.directory / "cases.h").write_text("".join(f"0x{x:016x}UL,\n" for x in cases))
-        (self.directory / "entry.c").write_text(ENTRY_C)
+        (self.directory / "entry.c").write_text(entry)
         run([clang, triple, "-O2", "-fno-stack-protector", "-fcf-protection", "-fno-builtin", "-mno-red-zone",
              "-ffreestanding", "-nostdinc", "-c", "entry.c", "-o", "entry.o"])
 
         def oracle(bits):
+            if right:
+                bits = 64 - bits
             return b"".join(struct.pack("<QQIIHHHHQQ", x, ((x << bits) & mask) | (x >> (64 - bits)),
                                         0x3fa1, 0x3fa1, 0x077f, 0x077f, 0, 0, 0, 0) for x in cases)
 
@@ -259,6 +340,9 @@ class PointerRotateTests(unittest.TestCase):
         forged = copy.deepcopy(result)
         forged["types"].append({"kind":"pointer", "address_space":1})
         forged["functions"][0]["params"][0]["ty"] = len(forged["types"]) - 1
+        with self.assertRaisesRegex(InventoryMismatch, "x86 rotate parameter assignment changed"):
+            check_inventory(source, forged)
+        forged["functions"][0]["signature"]["params"][0] = len(forged["types"]) - 1
         with self.assertRaisesRegex(InventoryMismatch, "default-space SSA pointer"):
             check_inventory(source, forged)
         for field, bad in (

@@ -2117,9 +2117,15 @@ class Importer:
         # A candidate has no authority to bypass the complete contract below.
         size = S()
         data = self.a.GetInlineAsmAsmString(callee, C.byref(size))
-        pattern = b"rol $$2*8+1, $0"
-        return (self.a.GetTypeKind(self.a.TypeOf(value)) == 12 and size.value == len(pattern)
-                and C.string_at(data, size.value) == pattern)
+        ty = self.a.TypeOf(value)
+        kind = self.a.GetTypeKind(ty)
+        if kind == 12:
+            pattern = b"rol $$2*8+1, $0"
+        elif kind == 8 and self.a.GetIntTypeWidth(ty) == 64:
+            pattern = b"ror $$2*8+1, $0"
+        else:
+            return False
+        return size.value == len(pattern) and C.string_at(data, size.value) == pattern
 
     def pointer_rotate_contract(self, value, callee):
         """Recognize one parsed x86-64 instruction, never assemble source text."""
@@ -2137,7 +2143,8 @@ class Importer:
                 or a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu" or not layout.startswith("e-")
                 or self.linux_syscall_profile is not None or not self.has_strict_fp(function)
                 or abi not in (None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})
-                or a.ABISizeOfType(self.layout, ty) != 8 or a.GetPointerAddressSpace(ty)
+                or a.ABISizeOfType(self.layout, ty) != 8
+                or (a.GetTypeKind(ty) == 12 and a.GetPointerAddressSpace(ty))
                 or C.string_at(raw, n.value) != b"=r,0,~{dirflag},~{fpsr},~{flags}"
                 or a.GetInlineAsmDialect(callee) or a.GetInlineAsmNeedsAlignedStack(callee)
                 or a.GetInlineAsmHasSideEffects(callee) or a.GetInlineAsmCanUnwind(callee)
@@ -2153,7 +2160,7 @@ class Importer:
                 self.reject("x86 pointer rotate requires an integral 64-bit AS0 pointer and index")
         arg = a.GetOperand(value, 0)
         if (a.TypeOf(arg) != ty or not (a.IsAArgument(arg) or a.IsAInstruction(arg))):
-            self.reject("x86 pointer rotate requires one AS0 SSA pointer")
+            self.reject("x86 pointer rotate requires a matching SSA operand")
         attrs = []
         for slot in (0, 1, 0xffffffff):
             for attr in self.attribute_records(value, slot, True):
@@ -2182,14 +2189,20 @@ class Importer:
         self.pointer_rotate_contract(value, callee)
         if len(args) != 1 or args[0]["kind"] != "value":
             self.reject("x86 pointer rotate requires an SSA value")
+        integer_input = self.a.GetTypeKind(self.a.TypeOf(value)) == 8
         self.x86_rotates.append({
-            "profile": "x86_64_linux_rol17_ptr_v1",
+            "profile": "x86_64_linux_ror17_i64_v1" if integer_input else "x86_64_linux_rol17_ptr_v1",
             "site": {k: self.source_sites[value][k] for k in ("function", "block", "source_instruction")},
             "instruction": len(instructions), "input": args[0]["id"], "result": self.values[value],
             "srcloc": self.rotate_locations[value]})
         ty = self.integer_type(64)
         def binary(kind, lhs, rhs):
             return self.synthetic({"op":"binary", "kind":kind, "lhs":lhs, "rhs":rhs, "flags":[]}, ty, instructions)
+        if integer_input:
+            stable = self.synthetic({"op":"freeze", "value":args[0]}, ty, instructions)
+            right = binary("l_shr", stable, self.literal(17))
+            left = binary("shl", stable, self.literal(47))
+            return {"op":"binary", "kind":"or", "lhs":right, "rhs":left, "flags":[]}
         integer = self.synthetic({"op":"cast", "kind":"ptr_to_int", "value":args[0]}, ty, instructions)
         stable = self.synthetic({"op":"freeze", "value":integer}, ty, instructions)
         left = binary("shl", stable, self.literal(17))
