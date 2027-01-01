@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check original Lua ldo.c jump call sites on every recorded Linux target.
 
-Requires a trusted local Lua report. This checks the caller's code generation.
+Use the same checkout that created the trusted Lua report. This checks the caller's code generation.
 No jump provider, live frame lifetime, unwind or cross-module transfer is admitted.
 """
 import argparse
@@ -936,8 +936,10 @@ def run_lane(result, out, report, config, target):
 
 def compare(result, out):
     report = read_json(result["report"])
-    require(report["tools_stable"] is True and report["isa_inputs_stable"] is True and report["finished_epoch"]
-            and report["profile"] == pin(lua.PROFILE), "requires a finalized Lua report")
+    require(report["tools_stable"] is True and report["isa_inputs_stable"] is True and report["finished_epoch"],
+            "requires a finalized Lua report")
+    require(report["profile"] == pin(lua.PROFILE),
+            "Lua profile or path differs. Run this command in the original checkout with its pinned profile.")
     targets = linux.check_catalog(report, read_json(report["profile"]))
     require(sorted(r["id"] for r in report["targets"]) == sorted(targets), "unexpected target inventory")
     config = read_json(report["toolchain"])
@@ -966,9 +968,12 @@ def compare(result, out):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("run", metavar="RUN", type=Path, nargs="?",
+                        help="trusted Lua runtime-check directory or report.json, requires typed buffer layouts")
+    inputs.add_argument("--report", type=Path, help="report.json for explicit evidence selection or historical replay")
+    parser.add_argument("--output", type=Path, required=True, help="new directory for frames.json and reproduced objects")
     parser.add_argument("--require-frame-receipt", action="store_true",
                         help="require verified olangc object and frame evidence on every target, refusing legacy runs")
     parser.add_argument("--require-frame-origins", action="store_true",
@@ -978,15 +983,27 @@ def main():
     parser.add_argument("--require-buffer-layout", action="store_true",
                         help="require the matching LLVM and MIR nested buffer layout on every target")
     args = parser.parse_args()
+    if args.run is not None:
+        args.report = args.run / "report.json" if args.run.is_dir() else args.run
+        args.require_buffer_layout = True
+    if not args.report.is_file():
+        parser.error(f"expected a trusted Lua runtime-check report at {str(args.report)!r}")
+    try:
+        report = pin(args.report)
+    except OSError as exc:
+        parser.error(f"cannot read report at {str(args.report)!r}: {exc.strerror}")
     candidates_required = args.require_buffer_candidates or args.require_buffer_layout
     origins_required = args.require_frame_origins or candidates_required
-    out = args.output.resolve()
-    out.mkdir(parents=True)
+    try:
+        args.output.mkdir(parents=True)
+        out = args.output.resolve(strict=True)
+    except OSError as exc:
+        parser.error(f"cannot create a new output directory at {str(args.output)!r}: {exc.strerror}")
     result = dict(require_frame_receipt=args.require_frame_receipt or origins_required,
                   require_frame_origins=origins_required, require_buffer_candidates=candidates_required,
                   require_buffer_layout=args.require_buffer_layout,
                   schema=SCHEMA, status="FAILED",
-                  report=pin(args.report), commands=[], lanes={}, failures=[],
+                  report=report, commands=[], lanes={}, failures=[],
                   runtime_accepted=False, native_execution_qualified=False, all_isa_identity_qualified=False,
                   provider_closure=False, unwind_qualified=False, cross_module_control_admitted=False,
                   rust_ovalue_boundary_qualified=False, unmet=UNMET, **GATES)
@@ -1006,8 +1023,14 @@ def main():
     except Exception as error:
         result["failures"].append(f"{type(error).__name__}: {error}")
     (out / "frames.json").write_text(json.dumps(result, indent=2) + "\n")
-    print(json.dumps({"status": result["status"], "failures": result["failures"],
-                      "frame_evidence_status": result.get("frame_evidence_status")}))
+    summary = dict(status=result["status"], failures=result["failures"],
+                   frame_evidence_status=result.get("frame_evidence_status"))
+    if args.run is not None:
+        summary.update(frames=str(out / "frames.json"), runtime_accepted=False, provider_closure=False)
+        if result["status"] == "FRAMES_MATCH":
+            summary["buffer_layouts"] = {k: lane["frame_evidence"]["buffer_layout"]
+                                         for k, lane in result["lanes"].items()}
+    print(json.dumps(summary))
     return int(result["status"] != "FRAMES_MATCH")
 
 

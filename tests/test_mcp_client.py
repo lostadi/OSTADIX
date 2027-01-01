@@ -322,6 +322,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("report directory", "runtime-report", ["saved copy", "--trace", "λ", "--json"]),
             ("second directory", "o", ["--check", "--timeout", "0", "", "$x", "a | b", "--", "--stop"]),
             ("third directory", "olangc", []),
+            ("lua frame help", "lua-frames", ["--help"]),
             ("jump trace", "glibc-jump-trace", ["--help"]),
             ("native flags", "o", ["--guide", "start", "--find", "runtime report"]),
         ]:
@@ -342,6 +343,8 @@ class PersistentBridgeTests(unittest.TestCase):
         native = ["guide", "compiler", "--background", "--stream", "stderr"]
         trace = ["--jumps", "retained run/jumps.json", "--tools", "tools.json", "--output", "trace dir"]
         calls = [
+            (["--background", "--cli", "lua-frames", "a Lua run", "--output", "new λ"], "o_cli",
+             dict(command="lua-frames", args=["a Lua run", "--output", "new λ"], cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", *trace], "o_cli",
              dict(command="glibc-jump-trace", args=trace, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", "--with-errno", *trace], "o_cli",

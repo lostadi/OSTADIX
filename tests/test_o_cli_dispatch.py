@@ -88,6 +88,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("runtime-check", "--source-checkout"),
             ("runtime-report", "--details"),
             ("cpython-token", "--llvm-sha256"),
+            ("lua-frames", "--require-buffer-layout"),
             ("glibc-jumps", "--cross-archives"),
             ("glibc-jump-trace", "--jumps"),
             ("musl-process", "--previous-ocorec"),
@@ -110,6 +111,66 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assertEqual(summary["reported_status"], "RED")
         self.assertTrue(summary["inspection_only"])
         self.assertEqual([item.name for item in run.iterdir()], ["report.json"])
+
+    def test_lua_frames_accepts_a_run_or_report_and_never_reuses_output(self) -> None:
+        self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
+        run = Path(self.temporary.name) / "an interrupted Lua run"
+        run.mkdir()
+        report, output = run / "report.json", run / "expected"
+        missing = self.run_cli("lua-frames", str(run), "--output", str(output))
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn(str(report), missing.stderr)
+        self.assertFalse(output.exists())
+        report.write_text("{}")
+        for number, args in enumerate(([str(run)], [str(report)], ["--report", str(report)])):
+            out = run / f"frame checks {number}"
+            response = self.run_cli("lua-frames", *args, "--output", str(out))
+            self.assertEqual(response.returncode, 1, response.stderr)
+            saved = out / "frames.json"
+            raw = saved.read_bytes()
+            record = json.loads(raw)
+            self.assertEqual(record["status"], "FAILED")
+            self.assertIs(record["runtime_accepted"], False)
+            self.assertEqual(record["report"]["path"], str(report.resolve()))
+            self.assertIs(record["require_buffer_layout"], number < 2)
+            self.assertIs(record["require_buffer_candidates"], number < 2)
+            self.assertIs(record["require_frame_origins"], number < 2)
+            self.assertIs(record["require_frame_receipt"], number < 2)
+            if number < 2:
+                summary = json.loads(response.stdout)
+                self.assertIs(summary["runtime_accepted"], False)
+                self.assertEqual(summary["frames"], str(saved.resolve()))
+                self.assertNotIn("buffer_layouts", summary)
+            repeat = self.run_cli("lua-frames", *args, "--output", str(out))
+            self.assertEqual(repeat.returncode, 2)
+            self.assertNotIn("Traceback", repeat.stderr)
+            self.assertEqual(raw, saved.read_bytes())
+        for fields in ([str(run), "--report", str(report)], ["--rep", str(report)]):
+            crossed = self.run_cli("lua-frames", *fields, "--output", str(output))
+            self.assertEqual(crossed.returncode, 2)
+            self.assertFalse(output.exists())
+        if os.name == "posix":
+            if os.geteuid() != 0:
+                report.chmod(0)
+                try:
+                    denied = self.run_cli("lua-frames", str(run), "--output", str(output))
+                    self.assertEqual(denied.returncode, 2)
+                    self.assertIn("cannot read report", denied.stderr)
+                    self.assertNotIn("Traceback", denied.stderr)
+                    self.assertFalse(output.exists())
+                finally:
+                    report.chmod(0o600)
+            alias = run / "existing link"
+            alias.symlink_to(output, target_is_directory=True)
+            refused = self.run_cli("lua-frames", str(run), "--output", str(alias))
+            self.assertEqual(refused.returncode, 2)
+            self.assertFalse(output.exists())
+            self.assertTrue(alias.is_symlink())
+        report.write_text(json.dumps({"tools_stable": True, "isa_inputs_stable": True,
+                                      "finished_epoch": 1, "profile": {"path": "other checkout"}}))
+        mismatch = self.run_cli("lua-frames", str(run), "--output", str(output))
+        self.assertEqual(mismatch.returncode, 1, mismatch.stderr)
+        self.assertIn("original checkout", json.loads(mismatch.stdout)["failures"][0])
 
     def test_jump_trace_rejects_signal_profile_before_building(self) -> None:
         self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)

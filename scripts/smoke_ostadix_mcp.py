@@ -413,6 +413,7 @@ def _run_agent_surface_smoke(
     }), encoding="utf-8")
     for key, command, args in (
         ("runtime-profiles", "runtime-check", ["--list-profiles", "--json"]),
+        ("lua-frames", "lua-frames", ["--help"]),
         ("glibc-jumps", "glibc-jumps", ["--help"]),
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
         ("musl-process", "musl-process", ["--help"]),
@@ -429,6 +430,10 @@ def _run_agent_surface_smoke(
             results.append(read_all(job["job_id"], "stdout", limit=8192))
         if results[0] != results[1]:
             raise SmokeError(f"native and MCP {key} output differs")
+        if key == "lua-frames":
+            if not all(word in results[0] for word in ("--require-buffer-layout", "--report", "RUN", "frames.json")):
+                raise SmokeError("missing Lua frame replay requirements")
+            continue
         if key == "glibc-jumps":
             if not all(flag in results[0] for flag in ("--host-archives", "--cross-archives", "--with-cleanup", "--with-cross-errno", "--with-cross-unwind")):
                 raise SmokeError("missing glibc source archive prerequisites")

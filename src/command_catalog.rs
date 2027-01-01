@@ -72,6 +72,7 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. Use --with-cross-errno for four files or --with-cross-unwind for five with early declarations on AArch64 and RV64GC.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. Use --with-cross-errno for errno or --with-cross-unwind for the frame handoff on all three targets.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
@@ -398,6 +399,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows the inputs and how to prepare a pinned unit comparison without running it"
         }),
         json!({
+            "id":"lua-frames", "summary":"Inspect prerequisites to replay Lua ldo.c jump frames and check the typed setjmp buffer layout from a trusted runtime-check report.",
+            "guide_topic":"compiler", "human":"o lua-frames --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"lua-frames","args":["--help"]}},
+            "effect":"shows the required local files without running the compiler"
+        }),
+        json!({
             "id":"glibc-jumps", "summary":"Inspect prerequisites for the glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets, including --with-cleanup, --with-cross-errno and --with-cross-unwind on AArch64 and RV64GC.",
             "guide_topic":"compiler", "human":"o glibc-jumps --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jumps","args":["--help"]}},
@@ -711,6 +718,11 @@ Read o guide reports or o_guide(topic="reports") to choose between acceptance, a
 Use o runtime-report RUN to inspect a runtime-check output directory or report.json. With MCP use o_cli with {"command":"runtime-report","args":["RUN","--json"]}. Replace RUN with the actual path. This reads the saved checkpoint, including incomplete runs. Reading a report successfully does not qualify the runtime. Use --details for stage diagnostics.
 For inventory_generated.py output, use o runtime-report INVENTORY --assembly or o_cli with {"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}. Add --source parse.c to inspect a single original input. These probes cover individual instructions. The original comparison status covers every input.
 For a saved Lua inventory, try o runtime-report RUN --trace lua_pcallk or o_cli with {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}. Replace the function name to inspect another caller. These candidate paths describe static calls. Missing paths leave indirect calls and external providers open.
+To reproduce the Lua jump frames from a trusted local runtime-check directory or report.json, use the same checkout, tools and files as the original run. Use a fresh output directory. This runs the compiler and requires typed buffer layouts on every recorded target.
+  o lua-frames RUN --output NEW_DIR
+  ostadix-mcp-client --background --cli lua-frames RUN --output NEW_DIR
+  o_cli {"command":"lua-frames","args":["RUN","--output","NEW_DIR"],"background":true}
+Keep the job ID. Check the exit code and NEW_DIR/frames.json. FRAMES_MATCH covers object bytes, stack locations and buffer layouts. Live handler lifetime and provider closure remain open. For historical evidence selection, read o lua-frames --help.
 To find the source profiles in this checkout, run
   o runtime-check --list-profiles
   o_cli {"command":"runtime-check","args":["--list-profiles","--json"]}
@@ -995,6 +1007,39 @@ mod tests {
         let guide = guide("compiler").unwrap();
         assert!(guide.contains("o cxa-providers --readmission"));
         assert!(guide.contains("INVENTORIED leaves the providers unresolved"));
+    }
+
+    #[test]
+    fn lua_frames_discovery_keeps_help_separate_from_the_compiler_job() {
+        for query in [
+            "lua-frames",
+            "Lua jump frames",
+            "ldo.c",
+            "setjmp buffer layout",
+        ] {
+            let found = catalog(Path::new("."), Some(query));
+            for kind in ["commands", "recipes"] {
+                let row = found[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == "lua-frames")
+                    .unwrap();
+                assert_eq!(row["guide_topic"], "compiler");
+                if kind == "recipes" {
+                    assert_eq!(row["human"], "o lua-frames --help");
+                    assert_eq!(
+                        row["mcp"],
+                        json!({"tool":"o_cli","arguments":{"command":"lua-frames","args":["--help"]}})
+                    );
+                }
+            }
+        }
+        let guide = guide("compiler").unwrap();
+        assert!(guide.contains("o lua-frames RUN --output NEW_DIR"));
+        assert!(guide.contains(
+            r#""command":"lua-frames","args":["RUN","--output","NEW_DIR"],"background":true"#
+        ));
     }
 
     #[test]

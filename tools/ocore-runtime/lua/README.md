@@ -263,11 +263,29 @@ Use `o runtime-report "$RUN/acceptance"` for a quick summary or add
 `{"command":"runtime-report","args":["RUN/acceptance","--json"]}`,
 replacing `RUN` with the actual output directory. This reads saved data.
 
+Run `o lua-frames` from the same checkout that produced a trusted Lua
+inventory. Give it the acceptance directory or its `report.json`. The
+command invokes the original tools to reproduce the objects and requires
+typed buffer layouts on every target. Use a fresh output directory.
+
+```sh
+o lua-frames "$RUN/acceptance" --output "$RUN/frames"
+ostadix-mcp-client --background --cli lua-frames "$REPORT" --output "$RUN/agent-frames"
+```
+
+With MCP, use `o_cli` with
+`{"command":"lua-frames","args":["RUN","--output","NEW_DIR"],"background":true}`.
+Keep the job ID, check the exit code and inspect `frames.json`. On success
+the summary reports each target's buffer layout. Provider and runtime
+acceptance remain open. To select a historical evidence level, use
+`o lua-frames --help`.
+
 For a trusted run from the commands above, keep the same tools, sources,
 host libraries, sysroot and output directories available. The following
 diagnostics launch the host tools and target programs. They require GNU
 readelf, the matching glibc development headers and QEMU user mode for the
-two cross targets. Use new output directories for each attempt.
+two cross targets. The first command below is the equivalent direct
+invocation. Use new output directories for each attempt.
 
 ```sh
 python3 -IB "$D/lua/jump_frames.py" --require-buffer-layout \

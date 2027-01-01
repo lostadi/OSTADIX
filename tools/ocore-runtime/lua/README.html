@@ -217,11 +217,25 @@ artifact and cross-ISA qualification open.</p>
 <code>--details</code> for individual stage failures. With MCP, call <code>o_cli</code> with
 <code>{&quot;command&quot;:&quot;runtime-report&quot;,&quot;args&quot;:[&quot;RUN/acceptance&quot;,&quot;--json&quot;]}</code>,
 replacing <code>RUN</code> with the actual output directory. This reads saved data.</p>
+<p>Run <code>o lua-frames</code> from the same checkout that produced a trusted Lua
+inventory. Give it the acceptance directory or its <code>report.json</code>. The
+command invokes the original tools to reproduce the objects and requires
+typed buffer layouts on every target. Use a fresh output directory.</p>
+<pre><code class="language-sh">o lua-frames &quot;$RUN/acceptance&quot; --output &quot;$RUN/frames&quot;
+ostadix-mcp-client --background --cli lua-frames &quot;$REPORT&quot; --output &quot;$RUN/agent-frames&quot;
+</code></pre>
+<p>With MCP, use <code>o_cli</code> with
+<code>{&quot;command&quot;:&quot;lua-frames&quot;,&quot;args&quot;:[&quot;RUN&quot;,&quot;--output&quot;,&quot;NEW_DIR&quot;],&quot;background&quot;:true}</code>.
+Keep the job ID, check the exit code and inspect <code>frames.json</code>. On success
+the summary reports each target&#39;s buffer layout. Provider and runtime
+acceptance remain open. To select a historical evidence level, use
+<code>o lua-frames --help</code>.</p>
 <p>For a trusted run from the commands above, keep the same tools, sources,
 host libraries, sysroot and output directories available. The following
 diagnostics launch the host tools and target programs. They require GNU
 readelf, the matching glibc development headers and QEMU user mode for the
-two cross targets. Use new output directories for each attempt.</p>
+two cross targets. The first command below is the equivalent direct
+invocation. Use new output directories for each attempt.</p>
 <pre><code class="language-sh">python3 -IB &quot;$D/lua/jump_frames.py&quot; --require-buffer-layout \
   --report &quot;$REPORT&quot; --output &quot;$RUN/frames&quot;
 python3 -IB &quot;$D/lua/test_jump_frames.py&quot; --frames &quot;$RUN/frames/frames.json&quot;
