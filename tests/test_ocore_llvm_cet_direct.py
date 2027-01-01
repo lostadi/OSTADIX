@@ -126,6 +126,96 @@ class CetDirectTests(unittest.TestCase):
     def setUpClass(cls):
         baseline.LlvmImportTests.setUpClass.__func__(cls)
 
+    def test_stack_pointer_sibling_transfer_has_no_spills_or_second_return_address(self):
+        compiler = Path(os.environ.get("OCOREC", baseline.ROOT / "target/debug/ocorec")).resolve()
+        if not compiler.is_file():
+            if os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS") == "1":
+                self.fail("set OCOREC to the matching compiler")
+            self.skipTest("requires ocorec")
+        clang, _ = self.clang22_frontend()
+        source = self.directory / "frame.c"
+        source.write_text("""
+__attribute__((visibility("hidden"))) extern void notify(void *, void *);
+void forward(void *p, int value) {
+    register void *saved __asm__("rsp");
+    __asm__ volatile("" : "=r"(saved));
+    notify(p, saved);
+}
+""")
+        options = [clang, "--target=x86_64-unknown-linux-gnu", "-O2", "-fPIC", "-ffp-model=strict",
+                   "-fcf-protection=full", "-fstack-protector-strong", "-fno-omit-frame-pointer"]
+        module = self.directory / "frame.json"
+        reference, owned = (self.directory / name for name in ("ref.o", "owned.o"))
+        subprocess.run([*options, "-S", "-emit-llvm", source, "-o", self.source], check=True, timeout=30)
+        subprocess.run([*options, "-c", source, "-o", reference], check=True, timeout=30)
+        target = "x86_64-unknown-none"
+        subprocess.run([compiler, self.source, "--input-kind", "llvm-ir", "--target", target, "--emit", "mir",
+                        "--llvm-library", self.library, "--llvm-sha256", self.library_sha256,
+                        "-o", module], check=True, timeout=45)
+        ir = json.loads(module.read_bytes())
+        inventory = Reader(self.library, self.library_sha256).read(self.source)
+        check_inventory(inventory, ir)
+        inst = ir["functions"][0]["blocks"][0]["instructions"][0]
+        self.assertEqual(inst["operation"]["op"], "x86_frame_stack_pointer")
+        subprocess.run([compiler, module, "--input-kind", "native-ir", "--target", target,
+                        "--emit", "obj", "-o", owned], check=True, timeout=45)
+        for path in (reference, owned):
+            elf = Elf(path.read_bytes())
+            entry = elf.named["forward"]
+            begin, section = entry["value"], entry["section"]
+            self.assertEqual(entry["size"], 17)
+            # endbr64, save rbp, establish the frame, read rsp, pop rbp, tail jmp.
+            self.assertEqual(elf.section_data(section)[begin:begin + 17],
+                             bytes.fromhex("f30f1efa 55 4889e5 4889e6 5d e900000000"))
+            rel = elf.relocations[section][begin + 13]
+            self.assertEqual((rel["kind"], rel["addend"], elf.symbols[rel["symbol"]]["name"]),
+                             (4, -4, "notify"))
+        original = self.source.read_text()
+        for before, after in [('={rsp}', '={rbp}'), ('asm sideeffect', 'asm'),
+                              ('tail call void', 'call void'), ('declare hidden', 'declare'),
+                              ('"frame-pointer"="all"', '"frame-pointer"="none"'),
+                              ('nounwind strictfp }', 'nounwind }')]:
+            with self.subTest(before=before):
+                self.assertIn(before, original)
+                self.source.write_text(original.replace(before, after))
+                with self.assertRaises(baseline.importer.ImportFailure) as raised:
+                    baseline.importer.import_module(self.source, library_path=self.library,
+                                                    expected_sha256=self.library_sha256)
+                self.assertEqual(raised.exception.stage, "import")
+        for field in ("layout", "abi", "owner", "cet", "policy", "argument", "position", "location"):
+            with self.subTest(field=field):
+                bad = copy.deepcopy(ir)
+                body = bad["functions"][0]
+                steps = body["blocks"][0]["instructions"]
+                if field == "layout":
+                    bad["target"]["data_layout"] = bad["target"]["data_layout"].removesuffix("-S128")
+                elif field == "abi":
+                    del body["source_abi"]
+                elif field == "owner":
+                    bad["functions"][1]["visibility"] = "default"
+                elif field == "cet":
+                    del bad["x86_branch_protection"]
+                elif field == "policy":
+                    bad["stack_protection"].clear()
+                elif field == "argument":
+                    steps[1]["operation"]["args"].reverse()
+                elif field == "position":
+                    steps.reverse()
+                else:
+                    steps[0]["operation"]["srcloc"] += 1
+                with self.assertRaises(AssertionError):
+                    check_inventory(inventory, bad)
+                if field == "location":
+                    continue  # Only the source reader knows the original location.
+                invalid = self.directory / (field + ".json")
+                invalid.write_text(json.dumps(bad))
+                receipt = invalid.with_suffix(".receipt")
+                result = subprocess.run([compiler, invalid, "--input-kind", "native-ir", "--verify-native",
+                                         "--receipt", receipt], capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertFalse(receipt.exists())
+
+
     def check_entry(self, raw, weak=False):
         elf = Elf(raw)
         self.assertEqual(elf.machine, 62)

@@ -353,6 +353,22 @@ The three entry names share a single body. Each alias keeps its own
 visibility and binding. A recording provider supplied the return codes
 in this test. Actual signal delivery and the full libc link remain open.
 
+Reading the stack pointer makes the frame layout observable. In the
+[sibling transfer check](../validation/stack-forward-20261231.json),
+the original glibc `_longjmp_unwind` passes its first pointer and the
+current stack pointer to `__GI___pthread_cleanup_upto`. On x86-64 the
+saved pointer is eight bytes below the entry stack pointer. The direct
+jump restores the caller's frame first, so the cleanup routine sees the
+original return address. An ordinary call changes that address and fails
+the comparison even when both arguments are correct.
+
+O-core supports this operation only for the verified two-argument
+forwarder with a fixed frame, paired CET flags and a hidden destination.
+The compiler checks the parsed assembly, its location and the exact
+operands. It emits the fixed instruction sequence without assembling
+user-supplied text. The comparison used a recording cleanup function.
+Actual cleanup and transfer to a saved continuation remain unverified.
+
 `SELECTED_UNITS_VERIFIED` covers this source on the three Linux targets.
 The [retained results](../validation/protected-atexit-20261231.json)
 separate compiler inputs, GCC member comparisons and O-core objects.

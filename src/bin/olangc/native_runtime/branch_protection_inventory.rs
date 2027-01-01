@@ -194,7 +194,11 @@ pub(super) fn x86_entries(
             || required
                 .insert(
                     alias.name.as_str(),
-                    (owner.name.as_str(), binding, visibility_bits(alias.visibility)),
+                    (
+                        owner.name.as_str(),
+                        binding,
+                        visibility_bits(alias.visibility),
+                    ),
                 )
                 .is_some()
         {

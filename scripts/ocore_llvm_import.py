@@ -604,7 +604,7 @@ class Importer:
         "atomic_load", "atomic_store", "atomic_fence", "atomic_compare_exchange", "atomic_rmw",
         "landing_pad", "eh_type_id", "invoke", "resume", "return", "jump", "branch",
         "switch", "unreachable", "integer_count_leading_zeros", "integer_abs",
-        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64",
+        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_frame_stack_pointer",
     }
     WIDE_VOLATILE_PROFILE = "ordinary-ram-split-v1"
     ATOMIC_ORDERINGS = {1: "unordered", 2: "monotonic", 4: "acquire", 5: "release",
@@ -691,6 +691,7 @@ class Importer:
         self.atomic_sync_scope_ids = set()
         self.stack_protection = []
         self.x86_module_protection = {}
+        self.frame_reads = {}
         self.aarch64_module_protection = {}
         self.aarch64_function_protection = []
         self.aarch64_call_protection = []
@@ -1021,6 +1022,8 @@ class Importer:
                     self.reject("unsupported sspstrong indirect or exceptional transfer")
                 if opcode == 45:
                     callee = a.GetCalledValue(inst)
+                    if a.IsAInlineAsm(callee) and self.frame_stack_read(value, inst, callee, attributes):
+                        continue
                     if a.IsAInlineAsm(callee) and self.pointer_rotate_candidate(inst, callee):
                         # This one exact register operation introduces neither
                         # a call boundary nor addressable stack storage.
@@ -2041,6 +2044,75 @@ class Importer:
             self.fp_locations[metadata] = len(self.fp_locations)
         return {"node": self.fp_locations[metadata], "storage": storage, "operands": integers}
 
+    def frame_stack_read(self, function, inst, callee, attributes):
+        """A fixed frame is observable through RSP. Only a spill-free tail forwarder qualifies."""
+        a = self.a
+        size = S()
+        constraints = a.GetInlineAsmConstraintString(callee, C.byref(size))
+        if C.string_at(constraints, size.value) != b"={rsp},~{dirflag},~{fpsr},~{flags}":
+            return False
+        a.GetInlineAsmAsmString(callee, C.byref(size))
+        sig = a.GetInlineAsmFunctionType(callee)
+        frame = [a.string(a.GetStringAttributeValue, attr, U) for attr in attributes
+                 if a.IsStringAttribute(attr) and a.string(a.GetStringAttributeKind, attr, U) == "frame-pointer"]
+        if (size.value or not a.GetInlineAsmHasSideEffects(callee) or a.GetInlineAsmNeedsAlignedStack(callee)
+                or a.GetInlineAsmDialect(callee) or a.GetInlineAsmCanUnwind(callee)
+                or a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu"
+                or a.GetDataLayoutStr(self.module) != b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                or frame != ["all"] or not self.has_strict_fp(function)
+                or self.source_abi_witness(function) != {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}
+                or a.GetInstructionCallConv(inst) or a.GetNumOperandBundles(inst) or a.GetTailCallKind(inst) != 1
+                or a.GetCalledFunctionType(inst) != sig or a.IsFunctionVarArg(sig) or a.CountParamTypes(sig)
+                or a.GetNumArgOperands(inst) or a.GetPointerAddressSpace(a.TypeOf(callee))
+                or a.GetTypeKind(a.TypeOf(inst)) != 12 or a.GetPointerAddressSpace(a.TypeOf(inst))):
+            self.reject("unsupported x86 stack pointer read")
+        first = a.GetFirstBasicBlock(function)
+        block = list(a.sequence(a.GetFirstInstruction, a.GetNextInstruction, first))
+        if (a.GetNextBasicBlock(first) or len(block) != 3 or block[0] != inst or a.GetInstructionOpcode(block[1]) != 45
+                or a.GetInstructionOpcode(block[2]) != 1 or a.GetNumOperands(block[2]) or a.CountParams(function) != 2):
+            self.reject("x86 stack pointer read requires one direct tail transfer")
+        params = (P * 2)()
+        a.GetParams(function, params)
+        call = block[1]
+        target = a.GetCalledValue(call)
+        if (a.GetTypeKind(a.TypeOf(params[0])) != 12 or a.GetPointerAddressSpace(a.TypeOf(params[0]))
+                or a.GetTypeKind(a.TypeOf(params[1])) != 8 or a.GetIntTypeWidth(a.TypeOf(params[1])) != 32
+                or not a.IsAFunction(target) or a.GetFirstBasicBlock(target) or a.GetLinkage(target)
+                or a.GetVisibility(target) != 1 or a.GetInstructionCallConv(call) or a.GetNumOperandBundles(call)
+                or a.GetTailCallKind(call) != 1 or a.GetNumArgOperands(call) != 2
+                or a.GetOperand(call, 0) != params[0] or a.GetOperand(call, 1) != inst
+                or a.GetTypeKind(a.TypeOf(call)) != 0 or a.GetCalledFunctionType(call) != a.GlobalGetValueType(target)):
+            self.reject("x86 stack pointer must reach the hidden tail declaration as argument two")
+        if (a.IsFunctionVarArg(a.GlobalGetValueType(target)) or a.GetFunctionCallConv(target)
+                or a.GetPointerAddressSpace(a.TypeOf(target)) or self.control_effects(target)
+                or self.control_effects(function) or a.GetGC(function)):
+            self.reject("invalid x86 stack pointer caller or declaration")
+        allowed = {"frame-pointer", "target-cpu", "target-features", "stack-protector-buffer-size",
+                   "tune-cpu", "min-legal-vector-width"}
+        for attr in attributes:
+            if a.IsStringAttribute(attr):
+                if a.string(a.GetStringAttributeKind, attr, U) in allowed:
+                    continue
+            elif a.IsEnumAttribute(attr):
+                if self.attribute_names.get(a.GetEnumAttributeKind(attr)) in {"sspstrong", "strictfp", "nounwind", "uwtable"}:
+                    continue
+            self.reject("unsupported x86 stack pointer caller attributes")
+        for site in (inst, call):
+            attrs = list(self.attribute_records(site, 0xffffffff, True))
+            if (len(attrs) != 2 or any(not a.IsEnumAttribute(x) or a.GetEnumAttributeValue(x) for x in attrs)
+                    or {self.attribute_names.get(a.GetEnumAttributeKind(x)) for x in attrs} != {"nounwind", "strictfp"}):
+                self.reject("x86 stack pointer forwarding requires nounwind strictfp")
+        for site, is_call, count in ((function, False, 2), (target, False, 2), (inst, True, 0), (call, True, 2)):
+            if list(self.attribute_records(site, 0, is_call)):
+                self.reject("unsupported x86 stack pointer result attributes")
+            for slot in range(1, count + 1):
+                for attr in self.attribute_records(site, slot, is_call):
+                    if (not a.IsEnumAttribute(attr) or a.GetEnumAttributeValue(attr)
+                            or self.attribute_names.get(a.GetEnumAttributeKind(attr)) != "noundef"):
+                        self.reject("unsupported x86 stack pointer parameter attributes")
+        self.frame_reads[inst] = None
+        return True
+
     def pointer_rotate_candidate(self, value, callee):
         # A candidate has no authority to bypass the complete contract below.
         size = S()
@@ -2392,6 +2464,13 @@ class Importer:
                 kind = a.ValueMetadataEntriesGetKind(entries, i)
                 if kind == self.diassign_metadata_kind:
                     self.debug_assignment_attachment(value, a.ValueMetadataEntriesGetMetadata(entries, i), global_value)
+                    continue
+                if kind == self.srcloc_metadata_kind and value in self.frame_reads:
+                    location = self.register_source_location(a.ValueMetadataEntriesGetMetadata(entries, i), "x86 stack pointer")
+                    fields = location["operands"]
+                    if location["storage"] != "uniqued" or len(fields) != 1 or fields[0]["width"] != 64:
+                        self.reject("x86 stack pointer requires one uniqued i64 srcloc")
+                    self.frame_reads[value] = int(fields[0]["bits"])
                     continue
                 if kind == self.srcloc_metadata_kind and value in self.rotate_locations:
                     continue
@@ -3641,7 +3720,11 @@ class Importer:
                     [self.operand(a.GetOperand(value, i)) for i in range(2 if intrinsic in self.CONSTRAINED_MUL_INTRINSICS else a.GetNumArgOperands(value))])
             if intrinsic:
                 self.intrinsic_signature(intrinsic, signature)
-            if value in self.rotate_locations:
+            if value in self.frame_reads:
+                if self.frame_reads[value] is None:
+                    self.reject("x86 stack pointer requires srcloc")
+                operation = {"op": "x86_frame_stack_pointer", "srcloc": self.frame_reads[value]}
+            elif value in self.rotate_locations:
                 operation = self.pointer_rotate(value, callee, args, instructions)
             elif a.IsAInlineAsm(callee) and self.linux_syscall_profile is not None:
                 operation = self.linux_syscall(value, callee, signature, args)
@@ -4383,6 +4466,8 @@ class Importer:
                     "Exact parser-returned module assembly retained as a complete typed undefined-symbol program; source bytes are never forwarded to an assembler. Assignment-only RHS obligations do not invent function signatures, storage or cross-unit alias exports. Effective hidden visibility is derived separately from original declaration visibility. Owned lowering and object admission must reject generated LHS redirection and operational use of untyped RHS symbols; executable assembly, IFUNC resolvers and unsupported symbol programs remain unqualified.")
             if self.stack_protection:
                 result["stack_protection"] = self.stack_protection
+            if self.frame_reads and (len(self.x86_module_protection) != 2 or target.get("strict_fp_profile") != "integer_only_v1"):
+                self.reject("x86 stack pointer forwarding requires CET and integer-only strict FP")
             if self.x86_module_protection:
                 result["x86_branch_protection"] = self.x86_module_protection
             if (self.aarch64_module_protection

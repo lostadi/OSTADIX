@@ -1243,6 +1243,7 @@ fn function_uses(
                     operand(on_false);
                 }
                 Operation::Trap {}
+                | Operation::X86FrameStackPointer { .. }
                 | Operation::X86FsLoad64 { .. }
                 | Operation::Alloca { .. }
                 | Operation::AtomicFence { .. }

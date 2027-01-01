@@ -3243,6 +3243,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::ExtractValue { .. }
                     | Operation::InsertValue { .. }
                     | Operation::Alloca { .. }
+                    | Operation::X86FrameStackPointer { .. }
                     | Operation::X86FsLoad64 { .. }
                     | Operation::ThreadLocalAddress { .. }
                     | Operation::Gep { .. }
@@ -4465,6 +4466,14 @@ impl<'a> Verifier<'a> {
                 .ok_or_else(|| fail(context, "instruction requires an SSA result"))
         };
         match &instruction.operation {
+            Operation::X86FrameStackPointer { .. } => {
+                if !matches!(
+                    self.ty(result()?, context)?,
+                    Type::Pointer { address_space: 0 }
+                ) {
+                    return Err(fail(context, "frame pointer read requires an AS0 pointer"));
+                }
+            }
             Operation::X86FsLoad64 { .. } => {
                 if !matches!(self.ty(result()?, context)?, Type::Int { bits: 64 }) {
                     return Err(fail(context, "x86 FS read requires an i64 result"));
@@ -5651,6 +5660,7 @@ pub(crate) fn instruction_operands(operation: &Operation) -> Vec<&Operand> {
         | Operation::NoAliasScopeDecl { .. }
         | Operation::AtomicFence { .. }
         | Operation::Alloca { .. }
+        | Operation::X86FrameStackPointer { .. }
         | Operation::X86FsLoad64 { .. }
         | Operation::ThreadLocalAddress { .. } => {
             vec![]

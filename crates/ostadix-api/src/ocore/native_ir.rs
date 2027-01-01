@@ -1160,6 +1160,11 @@ pub enum Operand {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
+    /// Read RSP after the fixed frame-pointer push and before any spills.
+    /// Only valid as the second argument of a verified sibling transfer.
+    X86FrameStackPointer {
+        srcloc: u64,
+    },
     /// Ordered read of eight little-endian bytes in the external thread context.
     /// May fault. Do not hoist, merge, speculate, or replace with an AS0 load.
     X86FsLoad64 {

@@ -116,8 +116,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
             "expected paired IBT and SHSTK on x86-64 Linux GNU LP64",
         ));
     }
-    // Cross-function transfers must still use direct CALL and ordinary
-    // hardware RET. Internal branch destinations never escape as values.
+    // Ordinary transfers use direct CALL and hardware RET. The fixed
+    // frame forwarder restores the caller's frame before a direct JMP.
+    // Internal branch destinations never escape as values.
     // Aggregate storage is distinct from the fixed scalar call boundary.
     let scalar_type = |ty: TypeId| {
         matches!(
@@ -302,6 +303,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     | Operation::ICmp { .. }
                     | Operation::IntegerMinMax { .. }
                     | Operation::ExtractValue { .. }
+                    | Operation::X86FrameStackPointer { .. }
                     | Operation::X86FsLoad64 { .. }
                     | Operation::AtomicLoad {
                         volatile: false, ..
@@ -361,7 +363,106 @@ pub fn emit_property(module: &NativeModule, out: &mut String) {
     }
 }
 
+/// An RSP observation exposes frame layout. Only the exact two-argument
+/// forwarding form below can use the fixed, spill-free sibling call sequence.
+pub(super) fn frame_tail_target<'a>(
+    module: &NativeModule,
+    function: &'a Function,
+) -> Result<Option<&'a str>, Diagnostic> {
+    if !function
+        .blocks
+        .iter()
+        .flat_map(|b| &b.instructions)
+        .any(|i| matches!(i.operation, Operation::X86FrameStackPointer { .. }))
+    {
+        return Ok(None);
+    }
+    let invalid = || {
+        error_diagnostic("x86 stack pointer requires one fixed frame and hidden sibling transfer")
+    };
+    let [block] = function.blocks.as_slice() else {
+        return Err(invalid());
+    };
+    let [read, transfer] = block.instructions.as_slice() else {
+        return Err(invalid());
+    };
+    let Some(stack) = read.result else {
+        return Err(invalid());
+    };
+    let Operation::Call {
+        callee: Operand::Symbol { name, .. },
+        signature,
+        args,
+        control_effects,
+    } = &transfer.operation
+    else {
+        return Err(invalid());
+    };
+    let [Operand::Value { id: incoming }, Operand::Value { id: forwarded }] = args.as_slice()
+    else {
+        return Err(invalid());
+    };
+    let [first, second] = function.params.as_slice() else {
+        return Err(invalid());
+    };
+    let decl = module
+        .functions
+        .iter()
+        .find(|f| f.name == *name)
+        .ok_or_else(invalid)?;
+    let ordinary = |sig: &Signature| {
+        sig.abi == "c"
+            && !sig.variadic
+            && matches!(module.types.get(sig.result), Some(Type::Void))
+            && sig.return_storage.is_none()
+            && sig.result_attributes.is_empty()
+            && sig.param_attributes.iter().all(Vec::is_empty)
+    };
+    let Some(abi) = &function.source_abi else {
+        return Err(invalid());
+    };
+    if module.x86_branch_protection.is_none()
+        || module.target.data_layout
+            != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+        || abi.target_cpu.as_deref() != Some("x86-64")
+        || abi.target_features.as_deref() != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+        || module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
+        || !module
+            .stack_protection
+            .iter()
+            .any(|p| p.function == function.name)
+        || !ordinary(&function.signature)
+        || !ordinary(signature)
+        || !matches!(
+            module.types.get(first.ty),
+            Some(Type::Pointer { address_space: 0 })
+        )
+        || !matches!(module.types.get(second.ty), Some(Type::Int { bits: 32 }))
+        || signature.params != [first.ty, stack.ty]
+        || !matches!(read.operation, Operation::X86FrameStackPointer { .. })
+        || first.id != *incoming
+        || stack.id != *forwarded
+        || transfer.result.is_some()
+        || !matches!(block.terminator, Terminator::Return { value: None })
+        || !function.control_effects.is_empty()
+        || !decl.control_effects.is_empty()
+        || !control_effects.is_empty()
+        || decl.entry.is_some()
+        || decl.visibility != Visibility::Hidden
+        || decl.linkage != "external"
+        || function.exception_handling.is_some()
+        || function.managed_method.is_some()
+        || !function.call_target_constraints.is_empty()
+    {
+        return Err(invalid());
+    }
+    Ok(Some(name))
+}
+
 pub fn verify(module: &NativeModule) -> Result<(), Diagnostic> {
+    for function in &module.functions {
+        frame_tail_target(module, function)?;
+    }
     if module.x86_branch_protection.is_some() {
         return verify_x86(module);
     }

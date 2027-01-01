@@ -2123,6 +2123,20 @@ impl<'a> Emitter<'a> {
                 writeln!(out, "  .cfi_def_cfa sp, 0\n  .cfi_same_value s0\n  .cfi_same_value ra\n  addi sp, sp, -{header}\n  .cfi_def_cfa_offset {header}\n  sd ra, 8(sp)\n  .cfi_offset ra, {}\n  sd s0, 0(sp)\n  .cfi_offset s0, -{header}\n  mv s0, sp\n  .cfi_def_cfa_register s0", 8-header).unwrap();
             }
         }
+        if let Some(target) =
+            super::native_branch_protection::frame_tail_target(self.module, self.function)?
+        {
+            // No spills or ordinary call here. RDI is still the incoming argument.
+            // At entry S, the captured pointer must be S-8. The sibling sees S
+            // with the original return address and caller's frame pointer.
+            if self.target != Target::X86_64UnknownNone || frame_proof.is_some() {
+                return Err(error_diagnostic(
+                    "unexpected fixed frame target or nonlocal proof",
+                ));
+            }
+            self.emit_frame_tail(out, &mut sites, prologue_start, target);
+            return Ok(None);
+        }
         self.adjust_stack(out, self.frame, true);
         self.save_variadic_registers(out);
         if let Some(pointer) = self.return_pointer {
@@ -2532,6 +2546,66 @@ impl<'a> Emitter<'a> {
         Ok(frame_proof)
     }
 
+    fn emit_frame_tail(
+        &self,
+        out: &mut String,
+        sites: &mut Option<&mut Vec<NativeAssemblySite>>,
+        prologue: usize,
+        target: &str,
+    ) {
+        use NativeAssemblySiteKind as Site;
+        let block = self.function.blocks[0].id;
+        self.map_site(
+            sites,
+            Site::FunctionPrologue,
+            None,
+            None,
+            prologue,
+            out.len(),
+        );
+        let start = out.len();
+        writeln!(out, "{}:", self.block_label(block)).unwrap();
+        self.map_site(sites, Site::BlockLabel, Some(block), None, start, out.len());
+        let start = out.len();
+        out.push_str("  mov rsi, rsp\n");
+        self.map_site(
+            sites,
+            Site::Instruction,
+            Some(block),
+            Some(0),
+            start,
+            out.len(),
+        );
+        let start = out.len();
+        out.push_str("  pop rbp\n  .cfi_def_cfa rsp, 8\n  .cfi_same_value rbp\n");
+        writeln!(out, "  jmp {target}").unwrap();
+        self.map_site(
+            sites,
+            Site::Instruction,
+            Some(block),
+            Some(1),
+            start,
+            out.len(),
+        );
+        // The return is folded into the sibling jump.
+        self.map_site(
+            sites,
+            Site::Terminator,
+            Some(block),
+            None,
+            out.len(),
+            out.len(),
+        );
+        let start = out.len();
+        writeln!(
+            out,
+            "  .cfi_endproc\n.size {}, .-{}",
+            self.function.name, self.function.name
+        )
+        .unwrap();
+        self.map_site(sites, Site::FunctionEpilogue, None, None, start, out.len());
+    }
+
     fn map_site(
         &self,
         sites: &mut Option<&mut Vec<NativeAssemblySite>>,
@@ -2845,6 +2919,11 @@ impl<'a> Emitter<'a> {
                         Target::Riscv64UnknownNone => "ra",
                     },
                 );
+            }
+            Operation::X86FrameStackPointer { .. } => {
+                return Err(error_diagnostic(
+                    "stack pointer read escaped fixed frame emission",
+                ));
             }
             Operation::X86FsLoad64 { offset, .. } => {
                 if self.target != Target::X86_64UnknownNone {

@@ -24,8 +24,8 @@ def artifact(path):
 
 
 FUTEX_CONSTRAINTS = b"={ax},0,{rdi},{rsi},{rdx},{r10},~{memory},~{cc},~{r11},~{cx},~{dirflag},~{fpsr},~{flags}"
-FUTEX_DATA_LAYOUT = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-FUTEX_SOURCE_ABI = {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}
+X86_LINUX_DATA_LAYOUT = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+X86_BASELINE_ABI = {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}
 
 
 class Reader:
@@ -103,6 +103,9 @@ class Reader:
             "IsTypeAttribute": (c.c_int, [P]),
             "GetStringAttributeKind": (P, [P, c.POINTER(U)]),
             "GetStringAttributeValue": (P, [P, c.POINTER(U)]),
+            "GetGC": (c.c_char_p, [P]), "HasPrefixData": (c.c_int, [P]), "HasPrologueData": (c.c_int, [P]),
+            "GetModuleInlineAsm": (P, [P, c.POINTER(Z)]),
+            "GlobalCopyAllMetadata": (P, [P, c.POINTER(Z)]),
             "HasPersonalityFn": (c.c_int, [P]), "GetPersonalityFn": (P, [P]),
             "CountParams": (U, [P]), "GetParams": (None, [P, c.POINTER(P)]),
             "GetNumArgOperands": (U, [P]), "GetNumOperandBundles": (U, [P]), "GetFastMathFlags": (U, [P]),
@@ -292,7 +295,7 @@ class Reader:
     def futex_inputs(self, function, call, positions, params, values):
         """Bind direct address and mode producers where present. Other SSA
         inputs retain their ordinary identity without a producer claim."""
-        if (self.source_data_layout != FUTEX_DATA_LAYOUT or self.source_abi_witness(function) not in (None, FUTEX_SOURCE_ABI)
+        if (self.source_data_layout != X86_LINUX_DATA_LAYOUT or self.source_abi_witness(function) not in (None, X86_BASELINE_ABI)
                 or not self.protected_futex(call, self.GetCalledValue(call))):
             raise InventoryMismatch("unsupported source x86 futex ABI")
         rows = []
@@ -320,7 +323,7 @@ class Reader:
                 record(inst, op)
         return sorted(rows, key=lambda row: (row["block"], row["source_instruction"]))
 
-    def stack_policy(self, function, instructions, call=False, *, rotates=()):
+    def stack_policy(self, function, instructions, call=False, *, registers=()):
         requirements, sizes = [], []
         for attr in self.slot_attributes(function, 0xffffffff, call):
             if self.IsEnumAttribute(attr):
@@ -353,7 +356,7 @@ class Reader:
             if self.IsAAllocaInst(inst) or opcode in (4, 5, 67):
                 raise InventoryMismatch("unsupported sspstrong storage or transfer")
             if opcode == 45:
-                if inst in rotates:  # Exact register contract already checked.
+                if inst in registers:  # Exact register contract already checked.
                     continue
                 callee = self.GetCalledValue(inst)
                 if self.IsAInlineAsm(callee) and self.protected_futex(inst, callee):
@@ -976,7 +979,7 @@ class Reader:
     def linux_syscall_site(self, instruction, callee, function, block, ordinal, values):
         return self.inline_site(instruction, callee, function, block, ordinal, values)
 
-    def inline_site(self, instruction, callee, function, block, ordinal, values, *, rotate=False):
+    def inline_site(self, instruction, callee, function, block, ordinal, values, *, strict_register=False):
         # Independent CAPI inventory. No production recognizer, operation schema
         # classifier, source extractor or code generator is imported here.
         def bytes_(getter):
@@ -986,7 +989,7 @@ class Reader:
         attributes, constant_ranges = [], []
         names = {self.GetEnumAttributeKindForName(name.encode(), len(name)): name
                  for name in ("nounwind", "strictfp", "noundef")}
-        if rotate:
+        if strict_register:
             names[self.GetEnumAttributeKindForName(b"memory", 6)] = "memory"
         count = self.GetNumArgOperands(instruction)
         for slot in [0, *range(1, count+1), 0xffffffff]:
@@ -1012,16 +1015,16 @@ class Reader:
         try:
             for index in range(attachment_count.value):
                 key = self.ValueMetadataEntriesGetKind(attachments,index)
-                if rotate and key not in {kind, self.GetMDKindIDInContext(self.context, b"dbg", 3)}:
-                    raise InventoryMismatch("unexpected x86 rotate attachment")
+                if strict_register and key not in {kind, self.GetMDKindIDInContext(self.context, b"dbg", 3)}:
+                    raise InventoryMismatch("unexpected x86 register attachment")
                 if key == kind:
                     if metadata is not None:
                         raise InventoryMismatch("duplicate contextual srcloc attachment")
                     metadata = self.ValueMetadataEntriesGetMetadata(attachments,index)
         finally:
             if attachments: self.DisposeValueMetadataEntries(attachments)
-        if rotate and (not metadata or self.GetMetadataKind(metadata) != 4):
-            raise InventoryMismatch("x86 rotate requires srcloc MDTuple")
+        if strict_register and (not metadata or self.GetMetadataKind(metadata) != 4):
+            raise InventoryMismatch("x86 register requires srcloc MDTuple")
         if metadata and self.GetMetadataKind(metadata) != 4:
             raise InventoryMismatch("inline asm srcloc requires an MDTuple")
         node = self.MetadataAsValue(self.context,metadata) if metadata else None
@@ -1089,6 +1092,101 @@ class Reader:
                 "site": {"function": self.name(function), **position},
                 "instruction": position["source_instruction"], "offset": offset, "alignment": alignment}
 
+    def frame_stack_source(self, function, inst, positions, params, values, cet):
+        """Independently recover the single RSP observation and its only consumer."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported source x86 frame stack pointer transfer")
+
+        pointer, void = dict(kind="pointer", address_space=0), dict(kind="void")
+        def signature(result, *args):
+            return dict(kind="function", params=list(args), result=result, variadic=False)
+
+        def enum(name):
+            return self.GetEnumAttributeKindForName(name, len(name))
+
+        def argument_slots(value, call=False):
+            require(not self.slot_attributes(value, 0, call))
+            for slot in (1, 2):
+                for attr in self.slot_attributes(value, slot, call):
+                    require(self.IsEnumAttribute(attr) and self.GetEnumAttributeKind(attr) == enum(b"noundef")
+                            and not self.GetEnumAttributeValue(attr))
+
+        def ordinary(fn):
+            require(not self.GetPointerAddressSpace(self.TypeOf(fn)) and not self.GetComdat(fn)
+                    and not self.GetDLLStorageClass(fn) and not self.GetGC(fn) and not self.HasPersonalityFn(fn)
+                    and not self.HasPrefixData(fn) and not self.HasPrologueData(fn)
+                    and not self.control_effects(fn).get("noreturn"))
+            argument_slots(fn)
+
+        def debug_only(row, getter):
+            count = c.c_size_t()
+            entries = getter(row, c.byref(count))
+            try:
+                dbg = self.GetMDKindIDInContext(self.context, b"dbg", 3)
+                require(all(self.ValueMetadataEntriesGetKind(entries, i) == dbg for i in range(count.value)))
+            finally:
+                if entries:
+                    self.DisposeValueMetadataEntries(entries)
+
+        ordinary(function)
+        debug_only(function, self.GlobalCopyAllMetadata)
+        require(cet and self.source_target == "x86_64-unknown-linux-gnu"
+                and self.source_data_layout == X86_LINUX_DATA_LAYOUT and self.source_abi_witness(function) == X86_BASELINE_ABI
+                and self.GetLinkage(function) in (0, 8, 9)
+                and self.shape(self.protected_signature(function)) == signature(void, pointer, dict(kind="int", bits=32))
+                and self.strict_fp(function))
+        frame = []
+        allowed = {enum(k) for k in (b"sspstrong", b"strictfp", b"nounwind", b"uwtable")}
+        for attr in self.slot_attributes(function, 0xffffffff, False):
+            if self.IsEnumAttribute(attr):
+                require(self.GetEnumAttributeKind(attr) in allowed)
+                continue
+            require(self.IsStringAttribute(attr))
+            n = c.c_uint()
+            data = self.GetStringAttributeKind(attr, c.byref(n))
+            key = c.string_at(data, n.value)
+            data = self.GetStringAttributeValue(attr, c.byref(n))
+            value = c.string_at(data, n.value)
+            if key == b"frame-pointer":
+                frame.append(value)
+            else:
+                require(key in (b"target-cpu", b"target-features", b"stack-protector-buffer-size", b"tune-cpu")
+                        or (key, value) == (b"min-legal-vector-width", b"0"))
+        require(frame == [b"all"] and len(positions) == 3 and next(iter(positions)) == inst
+                and all(pos["block"] == 0 for pos in positions.values())
+                and [self.GetInstructionOpcode(row) for row in positions] == [45, 45, 1])
+        _, call, ret = positions
+        asm, target = self.GetCalledValue(inst), self.GetCalledValue(call)
+        require(not self.GetNumOperands(ret) and self.IsAFunction(target) and not self.GetIntrinsicID(target)
+                and not self.GetFirstBasicBlock(target) and not self.GetLinkage(target) and self.GetVisibility(target) == 1
+                and self.protected_signature(call, call=True) == self.protected_signature(target)
+                and self.shape(self.GetCalledFunctionType(call)) == signature(void, pointer, pointer)
+                and self.GetNumArgOperands(call) == 2 and not self.GetNumOperandBundles(call)
+                and self.GetTailCallKind(call) == 1 and self.GetOperand(call, 0) == params[0]
+                and self.GetOperand(call, 1) == inst and not self.GetNumArgOperands(inst)
+                and not self.GetNumOperandBundles(inst) and not self.GetPointerAddressSpace(self.TypeOf(asm))
+                and self.GetCalledFunctionType(inst) == self.GetInlineAsmFunctionType(asm))
+        ordinary(target)
+        debug_only(target, self.GlobalCopyAllMetadata)
+        argument_slots(call, True)
+        attrs = self.slot_attributes(call, 0xffffffff, True)
+        require(len(attrs) == 2 and all(self.IsEnumAttribute(a) and not self.GetEnumAttributeValue(a) for a in attrs)
+                and {self.GetEnumAttributeKind(a) for a in attrs} == {enum(b"nounwind"), enum(b"strictfp")})
+        for row in (call, ret):
+            debug_only(row, self.InstructionGetAllMetadataOtherThanDebugLoc)
+        site = self.inline_site(inst, asm, self.name(function), 0, 0, values, strict_register=True)
+        location = site["srcloc"]
+        require(not site["assembly"] and bytes(site["constraints"]) == b"={rsp},~{dirflag},~{fpsr},~{flags}"
+                and site["side_effects"] and site["tail_kind"] == 1 and not site.get("constant_ranges")
+                and not any(site[k] for k in ("align_stack", "dialect", "can_unwind", "calling_convention"))
+                and site["attributes"] == [dict(index=0xffffffff, name=k, value=0) for k in ("nounwind","strictfp")]
+                and site["signature"] == signature(pointer) and site["result_type"] == pointer
+                and location and location["storage"] == "uniqued" and len(location["operands"]) == 1
+                and location["operands"][0]["width"] == 64)
+        return dict(site=site["site"], result=site["result_id"], srcloc=int(location["operands"][0]["bits"]),
+                    callee=self.name(target))
+
     def rotate_source(self, function, inst, position, values):
         callee = self.GetCalledValue(inst)
         pointer = {"kind":"pointer", "address_space":0}
@@ -1106,7 +1204,7 @@ class Reader:
                     or fields[0] == "ni" or token[:1] in "AGP" and token[1:] != "0"):
                 raise InventoryMismatch("unsupported x86 rotate pointer layout")
         site = self.inline_site(inst, callee, self.name(function), position["block"],
-                                position["source_instruction"], values, rotate=True)
+                                position["source_instruction"], values, strict_register=True)
         location = site["srcloc"]
         if (bytes(site["assembly"]) != b"rol $$2*8+1, $0"
                 or bytes(site["constraints"]) != b"=r,0,~{dirflag},~{fpsr},~{flags}"
@@ -1266,14 +1364,25 @@ class Reader:
                         positions[instruction] = {"block": block_id, "source_instruction": ordinal}
                         if self.GetTypeKind(self.TypeOf(instruction)) != 0:
                             values[instruction] = len(values)
-                rotates = {inst:self.rotate_source(function, inst, position, values)
-                           for inst, position in positions.items() if self.GetInstructionOpcode(inst) == 45
-                           and self.IsAInlineAsm(self.GetCalledValue(inst)) and self.GetTypeKind(self.TypeOf(inst)) == 12}
+                rotates, frames = {}, {}
+                for inst, position in positions.items():
+                    if (self.GetInstructionOpcode(inst) != 45 or not self.IsAInlineAsm(self.GetCalledValue(inst))
+                            or self.GetTypeKind(self.TypeOf(inst)) != 12):
+                        continue
+                    if self.GetNumArgOperands(inst):
+                        rotates[inst] = self.rotate_source(function, inst, position, values)
+                    else:
+                        frames[inst] = self.frame_stack_source(function, inst, positions, params, values, cet)
                 if rotates:
                     output.setdefault("x86_pointer_rotates", []).extend(rotates.values())
                     for link in self.fs_rotate_inputs(positions, rotates, params, values):
                         output.setdefault("x86_fs_rotate_inputs", []).append(link)
-                policy = self.stack_policy(function, positions, rotates=rotates)
+                registers = rotates.keys() | frames.keys()
+                policy = self.stack_policy(function, positions, registers=registers)
+                if frames:
+                    if not policy:
+                        raise InventoryMismatch("original x86 stack pointer read requires sspstrong")
+                    output.setdefault("x86_frame_stack_pointers", []).extend(frames.values())
                 if policy:
                     output.setdefault("stack_protection", []).append(policy)
                 sites, direct_calls, references, indirect, phis, code_sites, control_calls = [], [], set(), [], [], [], []
@@ -1374,7 +1483,7 @@ class Reader:
                             self.stack_policy(instruction, (), call=True)
                             output["strict_fp_required"] |= self.strict_fp(instruction, call=True)
                             callee = self.GetCalledValue(instruction)
-                            if self.IsAInlineAsm(callee) and instruction not in rotates:
+                            if self.IsAInlineAsm(callee) and instruction not in registers:
                                 shape = self.shape(self.TypeOf(instruction))
                                 if shape.get("kind") == "float":
                                     fp_register_barriers.append(self.fp_register_barrier_site(instruction, callee, name, block_id, ordinal, values))
@@ -1537,6 +1646,16 @@ class Reader:
                             or storage["tls_model"] != "initial_exec"):
                         raise InventoryMismatch("expected hidden initial-exec TLS alias")
                     output.setdefault("initial_exec_tls_aliases", []).append(self.name(alias))
+            if output.get("x86_frame_stack_pointers"):
+                size = c.c_size_t()
+                raw = self.GetModuleInlineAsm(module, c.byref(size))
+                if size.value:
+                    asm = c.string_at(raw, size.value)
+                    for line in asm.splitlines():
+                        lhs, equal, _ = line.partition(b"=")
+                        if equal and lhs.strip().decode("ascii") in output["functions"]:
+                            raise InventoryMismatch("module assembly rebinds a function")
+                    output["x86_frame_module_asm_sha256"] = hashlib.sha256(asm).hexdigest()
             if artifact(path) != source:
                 raise InventoryMismatch("source changed during independent inventory")
             return output
@@ -2297,7 +2416,7 @@ def check_futex_inputs(original, translated, types, sites):
         require(key not in defined)
         defined[key] = (shape(value["ty"]), position, op)
 
-    require(original["source_abi"] in (None, FUTEX_SOURCE_ABI))
+    require(original["source_abi"] in (None, X86_BASELINE_ABI))
     params = translated["params"]
     signature = translated["signature"]
     require(len(params) == len(signature["params"]) == len(original["type"]["params"]))
@@ -2441,6 +2560,68 @@ def check_fs_reads(source, module):
             raise InventoryMismatch("changed x86 FS read instruction")
 
 
+def check_frame_stack_pointers(source, module):
+    """Conserve exactly one typed frame read and the same tail forwarding shape."""
+    op = "x86_frame_stack_pointer"
+    sites = source.get("x86_frame_stack_pointers", [])
+    actual = Counter(f["name"] for f in module["functions"] for block in f["blocks"]
+                     for row in block["instructions"] if row["operation"]["op"] == op)
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed x86 frame stack pointer inventory or transfer")
+
+    def same(a, b):
+        return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+    require(actual == Counter(s["site"]["function"] for s in sites))
+    if not sites:
+        return
+    target, types = module["target"], module["types"]
+    require(target["triple"] == "x86_64-unknown-linux-gnu" and target["data_layout"] == X86_LINUX_DATA_LAYOUT
+            and same(target["pointer_bits"], 64) and target["little_endian"] is True and target.get("abi") is None
+            and target.get("strict_fp_profile") == "integer_only_v1" and source.get("x86_branch_protection"))
+    functions = {f["name"]: f for f in module["functions"]}
+    # Retain the raw module assembly identity across the transfer. The full
+    # statement parser and disjoint namespace policy remain in the verifier.
+    symbols = module.get("elf_module_symbols")
+    digest = source.get("x86_frame_module_asm_sha256")
+    if digest is None:
+        require(symbols is None)
+    else:
+        require(symbols and symbols["profile"] == "undefined_symbols_v1" and symbols["raw_sha256"] == digest
+                and hashlib.sha256(symbols["raw_assembly"].encode()).hexdigest() == digest
+                and all(statement["operation"].get("alias") not in functions for statement in symbols["statements"]))
+    for site in sites:
+        wrapper = functions[site["site"]["function"]]
+        declared = functions.get(site["callee"])
+        require(declared and declared["blocks"] == [] and declared["entry"] is None
+                and declared["linkage"] == "external" and declared["visibility"] == "hidden"
+                and same(wrapper["entry"], 0) and len(wrapper["blocks"]) == 1
+                and any(item["function"] == wrapper["name"] for item in source.get("stack_protection", [])))
+        require(len(wrapper["signature"]["params"]) == 2)
+        ptr, integer = wrapper["signature"]["params"]
+        void = wrapper["signature"]["result"]
+        require(all(type(idx) is int and 0 <= idx < len(types) for idx in (ptr, integer, void))
+                and same(types[ptr], dict(kind="pointer", address_space=0))
+                and same(types[integer], dict(kind="int", bits=32))
+                and same(types[void], dict(kind="void")))
+        for f, other in ((wrapper, integer), (declared, ptr)):
+            sig = dict(params=[ptr, other], result=void, abi="c", variadic=False,
+                       param_attributes=[[], []], result_attributes=[])
+            require(all(f.get(k) is None for k in ("exception_handling", "managed_method", "comdat"))
+                    and f.get("call_target_constraints", []) == []
+                    and same(f["params"], [dict(id=0, ty=ptr), dict(id=1, ty=other)])
+                    and same({"return_storage": None, **f["signature"]}, dict(sig, return_storage=None)))
+        block = wrapper["blocks"][0]
+        require(same(block["id"], 0) and len(block["instructions"]) == 2
+                and same(block["terminator"], dict(op="return", value=None)))
+        read, call = block["instructions"]
+        require(same(read, dict(result=dict(id=site["result"], ty=ptr), operation=dict(op=op, srcloc=site["srcloc"])))
+                and same(call, dict(result=None, operation=dict(op="call",
+                    callee=dict(kind="symbol", ty=ptr, name=site["callee"]), signature=declared["signature"],
+                    args=[dict(kind="value", id=0), dict(kind="value", id=site["result"])]))))
+
+
 def check_rotate_graphs(source, module):
     """Require each source result at the end of its exact typed six-node expansion."""
     witnesses = module["provenance"].get("x86_pointer_rotates", [])
@@ -2558,6 +2739,10 @@ def check_inventory(source, module):
             raise InventoryMismatch(message)
     check_fs_reads(source, module)
     check_rotate_graphs(source, module)
+    try:
+        check_frame_stack_pointers(source, module)
+    except (KeyError, TypeError, IndexError, ValueError) as exc:
+        raise InventoryMismatch('malformed x86 frame stack pointer transfer') from exc
     for key in ("x86_branch_protection", "stack_protection"):
         require((key in source) == (key in module)
                 and json.dumps(source.get(key), sort_keys=True) == json.dumps(module.get(key), sort_keys=True),
@@ -2651,7 +2836,7 @@ def check_inventory(source, module):
                 mappings["declaration_extension_vectors"].append({"function": name, "extensions": original["extension_attributes"]})
                 if any(site["constraints"] == list(FUTEX_CONSTRAINTS) for site in original.get("linux_syscalls", [])):
                     require(source["target_triple"] == "x86_64-unknown-linux-gnu"
-                            and source["data_layout"] == FUTEX_DATA_LAYOUT
+                            and source["data_layout"] == X86_LINUX_DATA_LAYOUT
                             and module["target"].get("abi") is None
                             and module["target"].get("linux_syscall_profile") == "linux_user_raw_v1",
                             "changed x86 futex profile or source data layout")
