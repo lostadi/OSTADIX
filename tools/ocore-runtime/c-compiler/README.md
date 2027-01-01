@@ -885,6 +885,32 @@ no cleanup object. The five-action command remains unchanged. Thread
 storage, callback handling and complete nonlocal transfers still need
 verification. The native comparison covers only x86-64.
 
+### Check pointer loads and stores through x86-64 FS
+
+The cleanup routine reads and updates a pointer in the thread's record.
+With `--tls-profile linux-elf-static-nonpreemptive-v1`, O-core accepts
+ordinary pointers as data at fixed, aligned LLVM address space 257
+locations on x86-64 Linux. The verifier checks each read and write
+against the ordered instructions. The object records its unresolved
+thread context in `ocore.x86-fs-thread-context/v2`. This path excludes
+TLS globals and the Linux syscall profile. The existing integer-only
+reads still use v1 without the TLS profile.
+
+Use the LLVM setup above on native x86-64 Linux with `arch_prctl` available.
+
+```bash
+OCOREC="$PWD/target/debug/ocorec" OCORE_TEST_REQUIRE_ALL_ISAS=1 \
+  OCORE_TEST_CLANG22="$OCORE_TEST_LLVM22_BIN/clang" \
+  python3 -B -m unittest -v tests.test_ocore_llvm_fs_access_execution
+```
+
+Each freestanding child checks that FS starts empty and sets it to a
+private array. The [recorded comparison](../validation/x86-fs-pointer-20261231.json)
+covers six inputs per image. Clang and O-core agree both at the original
+write offset of 760 and when the write moves to 752. The change alters
+the observed bytes as expected. Live thread state, glibc cleanup and
+cross-ISA behavior remain unverified by this test.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

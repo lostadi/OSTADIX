@@ -762,7 +762,10 @@ fn audit_operation(
             "x86-frame-stack-pointer",
             "requires a fixed x86 frame and sibling transfer",
         ),
-        Operation::X86FsLoad64 { .. } => {
+        Operation::X86FsStorePtr { .. } => {
+            out.at(place, "x86-fs-store", "external Linux thread context write")
+        }
+        Operation::X86FsLoadPtr { .. } | Operation::X86FsLoad64 { .. } => {
             out.at(place, "x86-fs-load", "external Linux thread context read")
         }
         Operation::LinuxSyscall {

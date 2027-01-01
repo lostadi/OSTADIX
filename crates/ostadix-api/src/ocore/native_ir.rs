@@ -731,15 +731,36 @@ pub struct Provenance {
     /// Independently replayed source sites, including cold and unused reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub x86_fs_reads: Vec<X86FsRead>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub x86_fs_stores: Vec<X86FsStore>,
     pub refinements: Vec<String>,
 }
 
-/// Plain LLVM i64 load from an AS257 inttoptr(i64 constant). The address
+/// Plain LLVM i64 or AS0 pointer load from an AS257 inttoptr(i64 constant). The address
 /// is a byte displacement from the current thread's FS base, never an AS0 pointer.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum X86FsProfile {
     #[serde(rename = "x86_64_linux_fs_load64_v1")]
     LinuxFsLoad64V1,
+    #[serde(rename = "x86_64_linux_fs_load_ptr_v1")]
+    LinuxFsLoadPtrV1,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum X86FsStoreProfile {
+    #[serde(rename = "x86_64_linux_fs_store_ptr_v1")]
+    LinuxFsStorePtrV1,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct X86FsStore {
+    pub profile: X86FsStoreProfile,
+    pub site: LlvmMetadataSourceSite,
+    pub instruction: usize,
+    pub value: ValueId,
+    pub offset: u32,
+    pub alignment: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1173,6 +1194,16 @@ pub enum Operation {
     X86FsLoad64 {
         offset: u32,
         alignment: u32,
+    },
+    /// Ordered eight-byte AS0 pointer access through an AS257 displacement.
+    X86FsLoadPtr {
+        offset: u32,
+        alignment: u32,
+    },
+    X86FsStorePtr {
+        offset: u32,
+        alignment: u32,
+        value: Operand,
     },
     /// Ordered opaque Linux provider effect, with raw signed-error return bits.
     /// May block, signal, create tasks or never return; never pure/speculatable.
@@ -1667,8 +1698,15 @@ impl NativeModule {
         !self.provenance.x86_fs_reads.is_empty()
             || self.functions.iter().flat_map(|f| &f.blocks).any(|block| {
                 block.instructions.iter().any(|item| {
-                    matches!(item.operation, Operation::X86FsLoad64 { .. })
+                    matches!(item.operation, Operation::X86FsLoad64 { .. } | Operation::X86FsLoadPtr { .. })
                 })
+            })
+    }
+
+    pub fn has_x86_fs_access(&self) -> bool {
+        self.has_x86_fs_reads() || !self.provenance.x86_fs_stores.is_empty()
+            || self.functions.iter().flat_map(|f| &f.blocks).any(|block| {
+                block.instructions.iter().any(|item| matches!(item.operation, Operation::X86FsStorePtr { .. }))
             })
     }
 

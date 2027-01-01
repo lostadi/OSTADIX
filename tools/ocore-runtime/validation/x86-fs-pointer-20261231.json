@@ -1,0 +1,111 @@
+{
+  "schema": "ostadix.x86-64-fs-pointer-fixture/v1",
+  "date": "2026-12-31",
+  "scope": "Synthetic x86-64 Linux AS257 fixture. Each static freestanding child installed a private, inert FS arena after requiring an initially empty FS base. Those four static images contain no libc or dynamic loader.",
+  "status": "MATCHED",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "command": "python3 -BO -m unittest -v tests.test_ocore_llvm_fs_access_execution",
+  "prerequisites": "Native x86-64 Linux LP64, arch_prctl, OCOREC, OCORE_TEST_LLVM_LIBRARY, OCORE_TEST_LLVM_SHA256, OCORE_TEST_CLANG22, OCORE_TEST_LLVM22_BIN with ld.lld. Set OCORE_TEST_REQUIRE_ALL_ISAS=1 to require this test.",
+  "compiler_tree": "7f0e39c76b81d422617f93045d1738ab42caef7a",
+  "tools_sha256": {
+    "ocorec": "91d5e350c6bff8f157c47eb7308854d443c4e53082391065ee96a51ec47855c9",
+    "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "inventory_helper": "c8dad9d7621db46f6593ca5b79f4969843d4dc6ab6ac63b4e04e7657acd06004"
+  },
+  "test_sha256": "5bccad3e1b22129525e561d84d5a8d3b54f34293ec50b496126645341c1c59dd",
+  "fixture_sha256": {
+    "body.c": "324604984e33098732059efc75059b3585e65ee1d227bbb254644a72d37dbb6b",
+    "entry.s": "9ad8be485c3bf0420d99ce976761cba527881ba314a2ef90343d4fbfba14b3aa",
+    "grid.bin": "b74a612307da1d3afdbf82671fb59a48d2d83281260a69c00b42eed81cbe43f2",
+    "entry.o": "565760485851cca4c394af28a1b0087fbfaef18a7439ac8c0708a20d9f356fca"
+  },
+  "common_frontend_args": [
+    "--target=x86_64-unknown-linux-gnu",
+    "-O2",
+    "-fcf-protection=full",
+    "-fPIC",
+    "-fstack-protector-strong"
+  ],
+  "linker_args": [
+    "--image-base=0x120000000000",
+    "-Tdata=0x120000500000",
+    "-static",
+    "--no-undefined",
+    "--no-relax",
+    "-z",
+    "noexecstack",
+    "-z",
+    "cet-report=error",
+    "-e",
+    "_start"
+  ],
+  "tls_profile": "linux-elf-static-nonpreemptive-v1",
+  "no_profile_refusals": 2,
+  "earlier_compiler": {
+    "tree": "ac0e270faaa87dfc784bff47b8acc0c87f6f518a",
+    "ocorec_sha256": "ca850b93137caa5b5c693bf67eddb9364b010792ead9317c0b5bac9eb4d519de",
+    "refusals": 2,
+    "exit_code": 1,
+    "diagnostic": {
+      "stage": "import",
+      "symbol": "thread_self",
+      "message": "unsupported pointer address space 257 for this x86 FS read profile"
+    }
+  },
+  "cases_per_image": 6,
+  "bytes_per_trace": 8256,
+  "observations": "Each Clang and O-core trace independently matched all 12 little-endian words and the final 1280-byte arena per case. A direct observer read the published pointer and replaced it during the call. The source control wrote the adjacent slot, producing a distinct predicted trace in each case.",
+  "source_offsets": {
+    "pointer_loads": [
+      16,
+      760,
+      760,
+      760,
+      760,
+      16
+    ],
+    "i64_loads": [
+      48
+    ],
+    "pointer_store_sites_per_module": 4
+  },
+  "images": {
+    "760": {
+      "store_displacement": 760,
+      "sha256": {
+        "case-760.ll": "78f5234cdb8c6c1a023f41ec29a0cfdae9f64d385a153f379dd023dcba1cc4d2",
+        "case-760.json": "3a750d62da47669f14afc39420ccbf3ebf2b4c881fbb3104ecb08c5bfa9d3a77",
+        "case-760.proof": "78f71a0178062cfcbd8865bca370cab2c84e6fa100a71bc00815c7b87a3e7a91",
+        "case-760.o": "4844d79397981b184e88410b3c14715256bf2a807ea927397f51da03454d20b0",
+        "clang-760.o": "9bb164c4b27de58e1583cd61bdcc0e614da80f49e996d4b364ab7f1ead6c56ae",
+        "clang-760": "77136810ee3f289afb7fb5f0b5a52b585e85b675e1ade4d6a970755b3ff9f7f8",
+        "owned-760": "2c458761d54a656b4f0c46fb2ff558da5265a2fb82ce6458c3260860cede6262"
+      },
+      "matching_trace_sha256": "1313aa43add7a677f29008c05bc71c7fafe6df74115bc8f7cb833fec2e0be38e"
+    },
+    "752": {
+      "store_displacement": 752,
+      "sha256": {
+        "case-752.ll": "1968ac393ab73fab32d4ca44763de5526535a51d811517ec1c3ac13ea9501c26",
+        "case-752.json": "9f81fa0821e4e397d38009f8e12c529ca26cac96088e76b4bd6bfb3b9ff08b57",
+        "case-752.proof": "f4d5d35fc450585c83bb4a53f10f7473938f75d227a8eb9f56af57b6b890baf5",
+        "case-752.o": "b51c02fd8eb70d0391746990ca32d98c8ef2694b6c844183b67640477d5e6329",
+        "clang-752.o": "aee61a6e232160835010396dc66f46ea1afb648a4c3ad0651d3146d64ad7bc10",
+        "clang-752": "46fd2abcb94de4c229756396f305968267d918053f37338c1dd92264e2147abe",
+        "owned-752": "565767bc23728e484c8b6895e606e703e61ae064c834269c12df86204048f5a9"
+      },
+      "matching_trace_sha256": "350ac101996c8360c97098fbda0b04330b391f419e7257cc8be039ad64cd400c"
+    }
+  },
+  "platform_resource_closure_complete": false,
+  "provider_qualified": false,
+  "glibc_execution_tested": false,
+  "all_isa_identity_qualified": false,
+  "runtime_accepted": false
+}

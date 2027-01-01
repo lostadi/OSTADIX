@@ -452,6 +452,8 @@ impl<'a> Prepared<'a> {
                         }
                         Operation::X86FrameStackPointer { .. }
                         | Operation::LinuxSyscall { .. }
+                        | Operation::X86FsLoadPtr { .. }
+                        | Operation::X86FsStorePtr { .. }
                         | Operation::X86FsLoad64 { .. } => {
                             return Err(fail("Linux platform effects cannot execute in the scalar reference interpreter"));
                         }
@@ -894,6 +896,7 @@ mod tests {
                 debug_metadata_source: None,
                 x86_pointer_rotates: vec![],
                 x86_fs_reads: vec![],
+                x86_fs_stores: vec![],
                 refinements: vec![],
             },
         }

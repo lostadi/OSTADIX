@@ -89,6 +89,19 @@ pub struct LinuxProviderSite {
 #[serde(untagged)]
 pub enum PlatformRequirement<'a> {
     Syscall(LinuxProviderRequirement),
+    X86FsPointers {
+        schema: &'static str,
+        architecture: &'static str,
+        execution_environment: LinuxProviderExecution,
+        privilege: LinuxProviderPrivilege,
+        address_space: u32,
+        fs_base_alignment: u32,
+        bytes_per_access: u32,
+        tls_profile: TlsProfile,
+        reads: &'a [X86FsRead],
+        stores: &'a [X86FsStore],
+        provider_qualified: bool,
+    },
     X86Fs {
         schema: &'static str,
         architecture: &'static str,
@@ -103,10 +116,25 @@ pub enum PlatformRequirement<'a> {
 }
 
 pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
-    if !module.has_x86_fs_reads() {
+    if !module.has_x86_fs_access() {
         return Ok(syscall_requirement(module)?.map(PlatformRequirement::Syscall));
     }
-    verify_fs_reads(module)?;
+    verify_fs_access(module)?;
+    if let Some(tls_profile) = module.target.tls_profile {
+        return Ok(Some(PlatformRequirement::X86FsPointers {
+            schema: "ocore.x86-fs-thread-context/v2",
+            architecture: "x86_64",
+            execution_environment: LinuxProviderExecution::LinuxCompatibleUserProcessV1,
+            privilege: LinuxProviderPrivilege::UserModeOnly,
+            address_space: 257,
+            fs_base_alignment: 16,
+            bytes_per_access: 8,
+            tls_profile,
+            reads: &module.provenance.x86_fs_reads,
+            stores: &module.provenance.x86_fs_stores,
+            provider_qualified: false,
+        }));
+    }
     Ok(Some(PlatformRequirement::X86Fs {
         schema: "ocore.x86-fs-thread-context/v1",
         architecture: "x86_64",
@@ -120,19 +148,50 @@ pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequ
     }))
 }
 
-fn verify_fs_reads(module: &NativeModule) -> Result<()> {
+// Source ordinals are independent of synthesized shifts. A segmented access
+// may move only by the exact length of preceding verified rotate expansions.
+fn fs_ordinal(module: &NativeModule, site: &LlvmMetadataSourceSite) -> Option<usize> {
+    let mut extra = 0usize;
+    for rotate in &module.provenance.x86_pointer_rotates {
+        let origin = &rotate.site;
+        if origin.function != site.function
+            || origin.block != site.block
+            || origin.source_instruction >= site.source_instruction
+        {
+            continue;
+        }
+        if origin.source_instruction.checked_add(extra)? != rotate.instruction {
+            return None;
+        }
+        extra = extra.checked_add(match rotate.profile {
+            X86PointerRotateProfile::Rol17 => 5,
+            X86PointerRotateProfile::Ror17I64 => 3,
+        })?;
+    }
+    site.source_instruction.checked_add(extra)
+}
+
+fn verify_fs_access(module: &NativeModule) -> Result<()> {
     let target = &module.target;
+    let pointers = !module.provenance.x86_fs_stores.is_empty()
+        || module
+            .provenance
+            .x86_fs_reads
+            .iter()
+            .any(|r| r.profile == X86FsProfile::LinuxFsLoadPtrV1);
     if target.triple != "x86_64-unknown-linux-gnu"
         || target.data_layout
             != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
         || target.pointer_bits != 64
         || !target.little_endian
         || target.abi.is_some()
-        || module.types.iter().any(|ty| {
-            matches!(ty, Type::Pointer { address_space } if *address_space != 0)
-        })
+        || module
+            .types
+            .iter()
+            .any(|ty| matches!(ty, Type::Pointer { address_space } if *address_space != 0))
         || target.linux_syscall_profile.is_some()
-        || target.tls_profile.is_some()
+        || target.tls_profile != pointers.then_some(TlsProfile::LinuxElfStaticNonpreemptiveV1)
+        || module.globals.iter().any(|g| g.tls_model.is_some())
         || !matches!(
             target.strict_fp_profile,
             None | Some(StrictFpProfile::IntegerOnlyV1)
@@ -143,20 +202,59 @@ fn verify_fs_reads(module: &NativeModule) -> Result<()> {
         ));
     }
     let mut reads = module.provenance.x86_fs_reads.iter();
+    let mut stores = module.provenance.x86_fs_stores.iter();
     for (f, function) in module.functions.iter().enumerate() {
         for (b, block) in function.blocks.iter().enumerate() {
             for (index, item) in block.instructions.iter().enumerate() {
-                let (offset, alignment) = match item.operation {
-                    Operation::X86FsLoad64 { offset, alignment } => (offset, alignment),
+                let (site, ordinal, offset, alignment, opcode) = match &item.operation {
+                    Operation::X86FsLoad64 { offset, alignment }
+                    | Operation::X86FsLoadPtr { offset, alignment } => {
+                        let read = reads
+                            .next()
+                            .ok_or_else(|| error_diagnostic("missing x86 FS source site"))?;
+                        let pointer = matches!(item.operation, Operation::X86FsLoadPtr { .. });
+                        let valid_type = |ty| {
+                            matches!(
+                                (pointer, module.types.get(ty)),
+                                (true, Some(Type::Pointer { address_space: 0 }))
+                                    | (false, Some(Type::Int { bits: 64 }))
+                            )
+                        };
+                        if pointer != (read.profile == X86FsProfile::LinuxFsLoadPtrV1)
+                            || !matches!(item.result, Some(value) if value.id == read.result && valid_type(value.ty))
+                            || read.offset != *offset
+                            || read.alignment != *alignment
+                        {
+                            return Err(error_diagnostic(
+                                "invalid x86 FS access or source site",
+                            ));
+                        }
+                        (&read.site, read.instruction, *offset, *alignment, 27)
+                    }
+                    Operation::X86FsStorePtr {
+                        offset,
+                        alignment,
+                        value,
+                    } => {
+                        let store = stores
+                            .next()
+                            .ok_or_else(|| error_diagnostic("missing x86 FS store source site"))?;
+                        if item.result.is_some()
+                            || store.offset != *offset
+                            || store.alignment != *alignment
+                            || !matches!(value, Operand::Value { id } if *id == store.value)
+                        {
+                            return Err(error_diagnostic(
+                                "invalid x86 FS pointer store or source site",
+                            ));
+                        }
+                        (&store.site, store.instruction, *offset, *alignment, 28)
+                    }
                     Operation::LinuxSyscall { .. } => {
                         return Err(error_diagnostic("mixed x86 FS and syscall requirements"))
                     }
                     _ => continue,
                 };
-                let read = reads
-                    .next()
-                    .ok_or_else(|| error_diagnostic("missing x86 FS source site"))?;
-                let X86FsProfile::LinuxFsLoad64V1 = read.profile;
                 if function.source_abi.as_ref().is_some_and(|abi| {
                     abi.target_cpu.as_deref() != Some("x86-64")
                         || abi.target_features.as_deref()
@@ -164,30 +262,26 @@ fn verify_fs_reads(module: &NativeModule) -> Result<()> {
                 }) {
                     return Err(error_diagnostic("unsupported x86 FS source ABI"));
                 }
-                if read.site.function != function.name
-                    || read.site.block != block.id
-                    || read.site.source_instruction != index
-                    || read.instruction != index
-                    || !matches!(item.result, Some(value) if value.id == read.result
-                        && matches!(module.types.get(value.ty), Some(Type::Int { bits: 64 })))
-                    || read.offset != offset
-                    || read.alignment != alignment
+                if site.function != function.name
+                    || site.block != block.id
+                    || fs_ordinal(module, site) != Some(index)
+                    || ordinal != index
                     || offset == 0
                     || offset > i32::MAX as u32
                     || offset % 8 != 0
                     || !matches!(alignment, 1 | 2 | 4 | 8 | 16)
                     || offset % alignment != 0
                 {
-                    return Err(error_diagnostic("invalid x86 FS fixed read or source site"));
+                    return Err(error_diagnostic("invalid x86 FS access or source site"));
                 }
                 if let Some(debug) = &module.provenance.debug_metadata_source {
                     let location = debug
                         .functions
                         .get(f)
                         .and_then(|function| function.blocks.get(b))
-                        .and_then(|block| block.instructions.get(index));
+                        .and_then(|block| block.instructions.get(site.source_instruction));
                     if !matches!(location, Some(row) if row.instruction == index && row.instruction_count == 1
-                        && row.opcode == 27 && row.intrinsic.is_none())
+                        && row.opcode == opcode && row.intrinsic.is_none())
                     {
                         return Err(error_diagnostic("x86 FS source instruction span changed"));
                     }
@@ -195,7 +289,7 @@ fn verify_fs_reads(module: &NativeModule) -> Result<()> {
             }
         }
     }
-    if reads.next().is_some() {
+    if reads.next().is_some() || stores.next().is_some() {
         return Err(error_diagnostic("unused x86 FS source site"));
     }
     Ok(())
@@ -203,8 +297,8 @@ fn verify_fs_reads(module: &NativeModule) -> Result<()> {
 
 /// Legacy syscall-only query. An FS dependency must never look like no provider.
 pub fn requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirement>> {
-    if module.has_x86_fs_reads() {
-        return Err(error_diagnostic("x86 FS reads require the full platform requirement query"));
+    if module.has_x86_fs_access() {
+        return Err(error_diagnostic("x86 FS accesses require the full platform requirement query"));
     }
     syscall_requirement(module)
 }
@@ -252,8 +346,8 @@ pub(super) fn x86_futex(module: &NativeModule, op: &Operation) -> bool {
 }
 
 pub fn verify(module: &NativeModule) -> Result<()> {
-    if module.has_x86_fs_reads() {
-        verify_fs_reads(module)?;
+    if module.has_x86_fs_access() {
+        verify_fs_access(module)?;
     }
     let profile = module.target.linux_syscall_profile;
     let arch = if profile.is_some() { Some(architecture(module)?) } else { None };
@@ -434,6 +528,113 @@ mod tests {
             alignment: 16,
         });
         m
+    }
+
+    #[test]
+    fn fs_pointers_bind_the_store_and_require_a_thread_provider() {
+        use crate::ocore::{native_codegen, native_interpret, native_verify, Target};
+        let mut m = fs_module();
+        m.target.tls_profile = Some(TlsProfile::LinuxElfStaticNonpreemptiveV1);
+        m.types.push(Type::Pointer { address_space: 0 });
+        let site = |source_instruction| LlvmMetadataSourceSite {
+            function: "raw0".into(),
+            block: 0,
+            source_instruction,
+        };
+        let rows = &mut m.functions[0].blocks[0].instructions;
+        rows.push(Instruction {
+            result: Some(Value { id: 1, ty: 1 }),
+            operation: Operation::X86FsLoadPtr {
+                offset: 16,
+                alignment: 16,
+            },
+        });
+        rows.push(Instruction {
+            result: None,
+            operation: Operation::X86FsStorePtr {
+                offset: 760,
+                alignment: 8,
+                value: Operand::Value { id: 1 },
+            },
+        });
+        m.provenance.x86_fs_reads.push(X86FsRead {
+            profile: X86FsProfile::LinuxFsLoadPtrV1,
+            site: site(1),
+            instruction: 1,
+            result: 1,
+            offset: 16,
+            alignment: 16,
+        });
+        m.provenance.x86_fs_stores.push(X86FsStore {
+            profile: X86FsStoreProfile::LinuxFsStorePtrV1,
+            site: site(2),
+            instruction: 2,
+            value: 1,
+            offset: 760,
+            alignment: 8,
+        });
+        native_verify::verify(&m).unwrap();
+        assert!(requirement(&m).is_err());
+        let note = serde_json::to_value(platform_requirement(&m).unwrap()).unwrap();
+        assert_eq!(note["schema"], "ocore.x86-fs-thread-context/v2");
+        assert_eq!(note["provider_qualified"], false);
+        assert_eq!(note["reads"], json!(m.provenance.x86_fs_reads));
+        assert_eq!(note["stores"], json!(m.provenance.x86_fs_stores));
+        assert_eq!(note["tls_profile"], "linux_elf_static_nonpreemptive_v1");
+        for &target in Target::ALL {
+            let code = native_codegen::emit(&m, target);
+            if target == Target::X86_64UnknownNone {
+                let asm = code.unwrap();
+                assert_eq!(asm.matches("mov rax, qword ptr fs:[16]").count(), 1);
+                assert_eq!(asm.matches("mov qword ptr fs:[760], rax").count(), 1);
+                assert!(asm.find("fs:[16]").unwrap() < asm.find("fs:[760]").unwrap());
+            } else {
+                assert!(code.is_err());
+            }
+        }
+        assert!(native_interpret::evaluate(&m, "raw0", &[]).is_err());
+        for case in 0..14 {
+            let mut bad = m.clone();
+            let ops = &mut bad.functions[0].blocks[0].instructions;
+            let store = &mut bad.provenance.x86_fs_stores[0];
+            match case {
+                0 => bad.target.tls_profile = None,
+                1 => bad.provenance.x86_fs_stores.clear(),
+                2 => bad
+                    .provenance
+                    .x86_fs_stores
+                    .push(m.provenance.x86_fs_stores[0].clone()),
+                3 => store.site.source_instruction = usize::MAX,
+                4 => store.instruction = 1,
+                5 => store.value = 0,
+                6 => store.offset = 16,
+                7 => store.alignment = 16,
+                8 => ops[2].result = Some(Value { id: 2, ty: 1 }),
+                9 => bad.provenance.x86_fs_reads[1].profile = X86FsProfile::LinuxFsLoad64V1,
+                10 => ops[1].result.as_mut().unwrap().ty = 0,
+                11 => {
+                    ops.pop();
+                }
+                12 => {
+                    // Even a consistent source witness cannot turn an i64 into a pointer.
+                    store.value = 0;
+                    ops[2].operation = Operation::X86FsStorePtr {
+                        offset: 760,
+                        alignment: 8,
+                        value: Operand::Value { id: 0 },
+                    };
+                }
+                _ => {
+                    store.offset = 0;
+                    ops[2].operation = Operation::X86FsStorePtr {
+                        offset: 0,
+                        alignment: 8,
+                        value: Operand::Value { id: 1 },
+                    };
+                }
+            }
+            assert!(native_verify::verify(&bad).is_err(), "case {case}");
+        }
     }
 
     #[test]

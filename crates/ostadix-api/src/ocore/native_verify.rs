@@ -3262,6 +3262,8 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::Alloca { .. }
                     | Operation::X86FrameStackPointer { .. }
                     | Operation::X86FsLoad64 { .. }
+                    | Operation::X86FsLoadPtr { .. }
+                    | Operation::X86FsStorePtr { .. }
                     | Operation::ThreadLocalAddress { .. }
                     | Operation::Gep { .. }
                     | Operation::PtrMask { .. }
@@ -4491,6 +4493,17 @@ impl<'a> Verifier<'a> {
                     return Err(fail(context, "frame pointer read requires an AS0 pointer"));
                 }
             }
+            Operation::X86FsLoadPtr { .. } => {
+                if !matches!(self.ty(result()?, context)?, Type::Pointer { address_space: 0 }) {
+                    return Err(fail(context, "x86 FS pointer read requires an AS0 pointer result"));
+                }
+            }
+            Operation::X86FsStorePtr { value, .. } => {
+                if instruction.result.is_some() || !matches!(value, Operand::Value { .. })
+                    || !matches!(self.ty(operand(value)?, context)?,Type::Pointer { address_space: 0 }) {
+                    return Err(fail(context, "x86 FS pointer store requires an AS0 SSA pointer and no result"));
+                }
+            }
             Operation::X86FsLoad64 { .. } => {
                 if !matches!(self.ty(result()?, context)?, Type::Int { bits: 64 }) {
                     return Err(fail(context, "x86 FS read requires an i64 result"));
@@ -5679,9 +5692,11 @@ pub(crate) fn instruction_operands(operation: &Operation) -> Vec<&Operand> {
         | Operation::Alloca { .. }
         | Operation::X86FrameStackPointer { .. }
         | Operation::X86FsLoad64 { .. }
+        | Operation::X86FsLoadPtr { .. }
         | Operation::ThreadLocalAddress { .. } => {
             vec![]
         }
+        Operation::X86FsStorePtr { value, .. } => vec![value],
         Operation::Gep { base, offset, .. } => vec![base, offset],
         Operation::PtrMask { pointer, mask, .. } => vec![pointer, mask],
         Operation::Load { pointer, .. } | Operation::AtomicLoad { pointer, .. } => vec![pointer],

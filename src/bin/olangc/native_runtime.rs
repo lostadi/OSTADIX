@@ -940,7 +940,7 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
 fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     o_lang::ocore::native_verify::verify(module)
         .context("symbol contracts require a verified owned NativeModule")?;
-    if module.has_x86_fs_reads() {
+    if module.has_x86_fs_access() {
         bail!("symbol closure requires a verified Linux FS thread context provider");
     }
     if module.has_declaration_sections() {
@@ -1245,6 +1245,7 @@ fn function_uses(
                 Operation::Trap {}
                 | Operation::X86FrameStackPointer { .. }
                 | Operation::X86FsLoad64 { .. }
+                | Operation::X86FsLoadPtr { .. }
                 | Operation::Alloca { .. }
                 | Operation::AtomicFence { .. }
                 | Operation::NoAliasScopeDecl { .. } => {}
@@ -1259,6 +1260,7 @@ fn function_uses(
                     operand(base);
                     operand(offset);
                 }
+                Operation::X86FsStorePtr { value, .. } => operand(value),
                 Operation::Store { pointer, value, .. }
                 | Operation::AtomicStore { pointer, value, .. }
                 | Operation::AtomicRmw { pointer, value, .. } => {
@@ -2081,7 +2083,7 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 fn needs_object_reproduction(module: &NativeModule) -> bool {
     module.has_nonlocal_control_effects()
         || !module.initial_exec_tls_aliases.is_empty()
-        || module.has_x86_fs_reads()
+        || module.has_x86_fs_access()
         || module.has_declaration_sections()
         || module.elf_module_symbols.is_some()
         || module.aarch64_branch_protection.is_some()

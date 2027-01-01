@@ -53,7 +53,7 @@ impl EmbeddedModule {
                 error.message
             )
         })?;
-        if module.has_x86_fs_reads() {
+        if module.has_x86_fs_access() {
             bail!("complete artifact requires a verified Linux FS thread context provider");
         }
         if module.has_declaration_sections() {

@@ -2925,7 +2925,15 @@ impl<'a> Emitter<'a> {
                     "stack pointer read escaped fixed frame emission",
                 ));
             }
-            Operation::X86FsLoad64 { offset, .. } => {
+            Operation::X86FsStorePtr { offset, value, .. } => {
+                if self.target != Target::X86_64UnknownNone {
+                    return Err(error_diagnostic("x86 FS store requires x86-64"));
+                }
+                self.operand(out, 0, value);
+                writeln!(out, "  mov qword ptr fs:[{offset}], rax").unwrap();
+                return Ok(());
+            }
+            Operation::X86FsLoadPtr { offset, .. } | Operation::X86FsLoad64 { offset, .. } => {
                 if self.target != Target::X86_64UnknownNone {
                     return Err(error_diagnostic("x86 FS read requires x86-64"));
                 }

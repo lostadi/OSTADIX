@@ -1803,6 +1803,7 @@ jobs:
                                  OCORE_TEST_NATIVE_TLS_EXECUTION_OUTPUT_DIR="target/ocore-native-tls-execution",
                                  OCORE_TEST_NATIVE_NOALIAS_OUTPUT_DIR="target/ocore-native-noalias",
                                  OCORE_TEST_NATIVE_ATOMICS_OUTPUT_DIR="target/ocore-native-atomics",
+                                 OCORE_TEST_FS_EXECUTION_OUTPUT_DIR="target/ocore-fs-execution",
                                  OCORE_TEST_NATIVE_MINMAX_OUTPUT_DIR="target/ocore-native-minmax",
                                  OCORE_TEST_CLANG22=str(sdk/"clang"),
                                  OCORE_TEST_MINMAX_OUTPUT_DIR="target/ocore-minmax-source",
@@ -1843,6 +1844,7 @@ jobs:
               suites = [("integer-minmax-source-and-original-frontends", ["tests.test_ocore_llvm_integer_minmax"]),
                         ("x86-64-protected-pointer-rotate", ["tests.test_ocore_llvm_pointer_rotate"]),
                         ("x86-64-fs-load", ["tests.test_ocore_llvm_x86_fs", "tests.test_ocore_linux_platform_custody"]),
+                        ("x86-64-fs-pointer-execution", ["tests.test_ocore_llvm_fs_access_execution"]),
                         ("x86-64-cet-direct", ["tests.test_ocore_llvm_cet_direct", "tests.test_ocore_llvm_futex", "tests.test_ocore_llvm_futex_inventory"]),
                         ("rust-cgu-native-byte-capture", ["tests.test_ocore_runtime_capture_rust_cgu"]),
                         ("rust-native-payload-inventory", ["tools/ocore-runtime/rust/test_payload_inventory.py"]),
@@ -1883,7 +1885,7 @@ jobs:
                       # Record the selected carrier linker before adding the
                       # SDK assembler to PATH; host linker selection is explicit.
                       suite_environment["LD_LLD"] = environment.get("LD_LLD") or shutil.which("ld.lld") or "ld.lld"
-                  if name == "compiler-only-noalias-scopes-freestanding-linux-execution":
+                  if name in {"compiler-only-noalias-scopes-freestanding-linux-execution", "x86-64-fs-pointer-execution"}:
                       suite_environment["LD_LLD"] = str(sdk/"ld.lld")
                       compatibility = sdk.resolve().parents[2]/"compat/root/usr/lib/x86_64-linux-gnu"
                       if compatibility.is_dir():
@@ -2042,6 +2044,7 @@ jobs:
             target/ocore-noalias-source/
             target/ocore-atomics-source/
             target/ocore-native-atomics/
+            target/ocore-fs-execution/
             target/ocore-uwtable-declarations-source/
           if-no-files-found: warn
           retention-days: 14

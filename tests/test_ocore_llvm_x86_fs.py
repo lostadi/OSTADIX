@@ -9,6 +9,17 @@ from tests.ocore_llvm_source_inventory import InventoryMismatch, Reader, check_i
 LAYOUT = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 POINTER = "ptr addrspace(257) inttoptr (i64 48 to ptr addrspace(257))"
 LOAD = "load i64, " + POINTER + ", align 16"
+TLS = "linux-elf-static-nonpreemptive-v1"
+SLOT = "ptr addrspace(257) inttoptr (i64 760 to ptr addrspace(257))"
+STORE = "store ptr %arg, " + SLOT + ", align 8"
+EXCHANGE = f"""define ptr @exchange(ptr %arg, ptr %other) {{
+  %old = load ptr, {SLOT}, align 8
+  {STORE}
+  %new = load ptr, {SLOT}, align 8
+  store ptr %old, {SLOT}, align 8
+  ret ptr %new
+}}
+"""
 BODY = f"""define i64 @two() {{
   %a = {LOAD}
   %b = {LOAD.replace("48", "56").replace("16", "8")}
@@ -198,6 +209,138 @@ class X86FsTests(unittest.TestCase):
         for option in ({"tls_profile":"linux-elf-static-nonpreemptive-v1"}, {"linux_syscall_profile":"linux-user-raw-v1"}):
             with self.subTest(option=option), self.assertRaises(baseline.importer.ImportFailure):
                 self.candidate(self.write(BODY, layout=LAYOUT), **option)
+
+    def test_pointer_access_preserves_ssa_and_order_in_text_and_bitcode(self):
+        source = self.write(EXCHANGE, layout=LAYOUT)
+        for path in (source, self.bitcode(source)):
+            with self.subTest(format=path.suffix):
+                original = self.reader.read(path)
+                module = self.candidate(path, tls_profile=TLS)
+                report = check_inventory(original, module)
+                self.assertFalse(report["provider_resolution_complete"])
+                self.assertFalse(report["executable_semantics_qualified"])
+                rows = module["functions"][0]["blocks"][0]["instructions"]
+                for name, op, ids in (("x86_fs_reads", "load_ptr", (2, 3)),
+                                      ("x86_fs_stores", "store_ptr", (0, 2))):
+                    sites = original[name]
+                    self.assertEqual(module["provenance"][name], sites)
+                    self.assertEqual(len(sites), 2)
+                    for i, (site, value) in enumerate(zip(sites, ids)):
+                        store = op == "store_ptr"
+                        pos = 2 * i + int(store)
+                        self.assertEqual(site, {
+                            "site": {"function":"exchange", "block":0, "source_instruction":pos},
+                            "instruction":pos, "profile":f"x86_64_linux_fs_{op}_v1",
+                            "offset":760, "alignment":8, ("value" if store else "result"):value})
+                        operation = dict(op=f"x86_fs_{op}", offset=760, alignment=8)
+                        result = rows[pos]["result"]
+                        if store:
+                            operation["value"] = dict(kind="value", id=value)
+                            self.assertIsNone(result)
+                        else:
+                            self.assertEqual(result["id"], value)
+                            self.assertEqual(module["types"][result["ty"]], dict(kind="pointer", address_space=0))
+                        self.assertEqual(rows[pos]["operation"], operation)
+
+    def test_pointer_access_requires_a_fixed_segmented_address_and_ssa_value(self):
+        for body in (EXCHANGE, f"define ptr @get() {{\n  %p = load ptr, {SLOT}, align 8\n  ret ptr %p\n}}\n",
+                     f"define void @set(ptr %arg) {{\n  {STORE}\n  ret void\n}}\n"):
+            path = self.write(body, layout=LAYOUT)
+            with self.subTest(body=body):
+                with self.assertRaises(baseline.importer.ImportFailure):
+                    self.candidate(path)
+                check_inventory(self.reader.read(path), self.candidate(path, tls_profile=TLS))
+        global_tls = "@slot = hidden thread_local(initialexec) global i32 0, align 4\n"
+        with self.assertRaises(baseline.importer.ImportFailure):
+            self.candidate(self.write(global_tls + EXCHANGE, layout=LAYOUT), tls_profile=TLS)
+        for replacement in (STORE.replace("%arg", "null"), STORE.replace("%arg", "undef"),
+                            STORE.replace("%arg", "inttoptr (i64 8 to ptr)"),
+                            STORE.replace("ptr %arg", "i64 0"), STORE.replace("store", "store volatile"),
+                            STORE.replace("store", "store atomic").replace(", align", " release, align"),
+                            STORE.replace("257", "258"), STORE.replace("i64 760", "i32 760"),
+                            STORE.replace("760", "0"), STORE.replace("760", "2147483648"),
+                            STORE.replace("align 8", "align 16")):
+            path = self.write(EXCHANGE.replace(STORE, replacement), layout=LAYOUT)
+            with self.subTest(store=replacement):
+                with self.assertRaises(baseline.importer.ImportFailure):
+                    self.candidate(path, tls_profile=TLS)
+                with self.assertRaises(InventoryMismatch):
+                    self.reader.read(path)
+
+    def test_independent_inventory_rejects_pointer_rebinding(self):
+        path = self.write(EXCHANGE, layout=LAYOUT)
+        original, module = self.reader.read(path), self.candidate(path, tls_profile=TLS)
+        for case in ("formal", "swapped", "load", "value", "constant", "result", "witness", "duplicate",
+                     "moved", "missing", "tls", "global", "type", "extras"):
+            bad = copy.deepcopy(module)
+            fn = bad["functions"][0]
+            rows = fn["blocks"][0]["instructions"]
+            store = rows[1]["operation"]
+            if case == "formal":
+                fn["params"].reverse()
+            elif case == "swapped":
+                store["value"]["id"] = 1
+            elif case == "load":
+                rows[3]["operation"]["value"]["id"] = 3
+            elif case == "value":
+                store["value"]["id"] = False
+            elif case == "constant":
+                store["value"] = dict(kind="null", ty=0)
+            elif case == "result":
+                rows[1]["result"] = dict(id=55, ty=0)
+            elif case == "witness":
+                bad["provenance"]["x86_fs_stores"][0]["value"] = store["value"]["id"] = 1
+            elif case == "duplicate":
+                rows[2]["result"]["id"] = 2
+            elif case == "moved":
+                rows[0], rows[1] = rows[1], rows[0]
+            elif case == "missing":
+                bad["provenance"].pop("x86_fs_stores")
+            elif case == "tls":
+                bad["target"].pop("tls_profile")
+            elif case == "global":
+                bad["globals"].append(dict(thread_local=True))
+            elif case == "type":
+                bad["types"].append([])
+            else:
+                rows[0]["result"]["extra"] = 1
+            with self.subTest(case=case), self.assertRaisesRegex(InventoryMismatch, "x86 FS"):
+                check_inventory(original, bad)
+        # A load needs a unique result even in a function with no FS store.
+        getter = f"define ptr @get(ptr %arg) {{\n  %p = load ptr, {SLOT}, align 8\n  ret ptr %p\n}}\n"
+        path = self.write(getter, layout=LAYOUT)
+        original, module = self.reader.read(path), self.candidate(path, tls_profile=TLS)
+        check_inventory(original, module)
+        module["functions"][0]["params"][0]["id"] = 1
+        with self.assertRaisesRegex(InventoryMismatch, "x86 FS"):
+            check_inventory(original, module)
+
+    def test_mixed_fs_ordinals_count_only_preceding_rotates_in_the_same_block(self):
+        body = f"""define ptr @both(ptr %arg, i64 %bits) strictfp {{
+  %a = tail call ptr asm "rol $$2*8+1, $0", "=r,0,~{{dirflag}},~{{fpsr}},~{{flags}}"(ptr %arg) nounwind strictfp memory(none), !srcloc !0
+  %b = tail call i64 asm "ror $$2*8+1, $0", "=r,0,~{{dirflag}},~{{fpsr}},~{{flags}}"(i64 %bits) nounwind strictfp memory(none), !srcloc !1
+  %c = {LOAD}
+  store ptr %a, {SLOT}, align 8
+  br label %done
+done:
+  %d = load ptr, {SLOT}, align 8
+  ret ptr %d
+}}
+!0 = !{{i64 2149275673}}
+!1 = !{{i64 2149275674}}
+"""
+        path = self.write(body, layout=LAYOUT)
+        original, module = self.reader.read(path), self.candidate(path, tls_profile=TLS)
+        check_inventory(original, module)
+        sites = original["x86_fs_reads"] + original["x86_fs_stores"]
+        self.assertEqual([(s["site"]["block"], s["site"]["source_instruction"], s["instruction"]) for s in sites],
+                         [(0, 2, 10), (1, 0, 0), (0, 3, 11)])
+        for name, pos, changed in (("x86_pointer_rotates", 1, 1), ("x86_fs_reads", 0, 2),
+                                   ("x86_fs_reads", 1, 8), ("x86_fs_stores", 0, 3)):
+            bad = copy.deepcopy(module)
+            bad["provenance"][name][pos]["instruction"] = changed
+            with self.subTest(name=name, pos=pos), self.assertRaisesRegex(InventoryMismatch, "x86 FS"):
+                check_inventory(original, bad)
 
     def test_relocatable_keeps_the_ordered_reads_and_external_context(self):
         """Inspect the x86-64 object without loading it into a process."""

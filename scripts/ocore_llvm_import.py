@@ -604,7 +604,7 @@ class Importer:
         "atomic_load", "atomic_store", "atomic_fence", "atomic_compare_exchange", "atomic_rmw",
         "landing_pad", "eh_type_id", "invoke", "resume", "return", "jump", "branch",
         "switch", "unreachable", "integer_count_leading_zeros", "integer_abs",
-        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_frame_stack_pointer",
+        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr", "x86_frame_stack_pointer",
     }
     WIDE_VOLATILE_PROFILE = "ordinary-ram-split-v1"
     ATOMIC_ORDERINGS = {1: "unordered", 2: "monotonic", 4: "acquire", 5: "release",
@@ -731,6 +731,7 @@ class Importer:
         self.fp_register_barrier_seen = False
         self.x86_rotates = []
         self.x86_fs_reads = []
+        self.x86_fs_stores = []
         self.rotate_locations = {}
         self.fp_locations, self.fp_srcloc = {}, {}
         self.attribute_names = {}
@@ -3500,21 +3501,25 @@ class Importer:
             mask.append(None if lane == poison else lane)
         return mask
 
-    def x86_fs_load64(self, value):
-        """One fixed AS257 read. Never convert a segmented pointer to an AS0 address."""
+    def x86_fs_access(self, value, store, memory_type):
+        """Keep the AS257 address separate from the AS0 pointer stored there."""
         a = self.a
-        ptr = a.GetOperand(value, 0)
+        ptr = a.GetOperand(value, int(store))
+        kind = a.GetTypeKind(memory_type)
+        pointer = kind == 12 and a.GetPointerAddressSpace(memory_type) == 0
+        integer = kind == 8 and a.GetIntTypeWidth(memory_type) == 64
         function = a.GetBasicBlockParent(a.GetInstructionParent(value))
         abi = self.source_abi_witness(function)
         layout = (a.GetDataLayoutStr(self.module) or b"").decode()
         if (a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu"
                 or layout != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-                or self.linux_syscall_profile is not None or self.tls_profile is not None
+                or self.linux_syscall_profile is not None
+                or not (pointer or (integer and not store))
+                or (pointer and self.tls_profile != self.TLS_PROFILE)
                 or abi not in (None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})
                 or a.GetVolatile(value) or a.GetOrdering(value)
-                or a.GetTypeKind(a.TypeOf(value)) != 8 or a.GetIntTypeWidth(a.TypeOf(value)) != 64
                 or not a.IsAConstantExpr(ptr) or a.GetConstOpcode(ptr) != 40 or a.GetNumOperands(ptr) != 1):
-            self.reject("unsupported pointer address space 257 for this x86 FS read profile")
+            self.reject("unsupported pointer address space 257 for this x86 FS access profile")
         allowed = {a.GetMDKindIDInContext(self.context, name, len(name)) for name in (b"dbg", b"tbaa")}
         count = S()
         entries = a.InstructionGetAllMetadataOtherThanDebugLoc(value, C.byref(count))
@@ -3532,17 +3537,43 @@ class Importer:
                 or alignment not in (1, 2, 4, 8, 16) or offset % alignment):
             self.reject("unsupported x86 FS displacement or alignment")
         site = self.source_sites[value]
-        if site["instruction"] != site["source_instruction"]:
-            self.reject("x86 FS read requires an unchanged source instruction ordinal")
-        self.x86_fs_reads.append({
-            "profile": "x86_64_linux_fs_load64_v1", "result": self.values[value],
-            "site": {key: site[key] for key in ("function", "block", "source_instruction")},
-            "instruction": site["instruction"], "offset": offset, "alignment": alignment})
-        self.refinements.add(
-            "x86_64_linux_fs_load64_v1: plain i64 AS257 constant displacement read from current FS base. "
-            "Requires an initialized 16-byte aligned thread context and readable storage at each source site. "
-            "Thread provider, fault behavior and execution remain unqualified.")
-        return {"op": "x86_fs_load64", "offset": offset, "alignment": alignment}
+        # A witnessed rotate may expand one source instruction into four or six.
+        # No other operation may shift a segmented access within its block.
+        extra = 0
+        for rotate in self.x86_rotates:
+            origin = rotate["site"]
+            if (origin["function"], origin["block"]) != (site["function"], site["block"]):
+                continue
+            if (origin["source_instruction"] >= site["source_instruction"]
+                    or rotate["instruction"] != origin["source_instruction"] + extra):
+                self.reject("unordered x86 FS rotate prefix")
+            extra += 3 if rotate["profile"] == "x86_64_linux_ror17_i64_v1" else 5
+        if site["instruction"] != site["source_instruction"] + extra:
+            self.reject("x86 FS access requires a witnessed source instruction ordinal")
+        access = "store_ptr" if store else "load_ptr" if pointer else "load64"
+        record = {"profile": f"x86_64_linux_fs_{access}_v1",
+                  "site": {key: site[key] for key in ("function", "block", "source_instruction")},
+                  "instruction": site["instruction"], "offset": offset, "alignment": alignment}
+        operation = {"op": f"x86_fs_{access}", "offset": offset, "alignment": alignment}
+        if store:
+            stored = a.GetOperand(value, 0)
+            if stored not in self.values:
+                self.reject("x86 FS pointer store requires an SSA pointer")
+            operation["value"] = self.operand(stored)
+            self.x86_fs_stores.append(dict(record, value=self.values[stored]))
+        else:
+            self.x86_fs_reads.append(dict(record, result=self.values[value]))
+        if pointer:
+            self.refinements.add(
+                "Plain AS0 pointer access at a fixed AS257 displacement. Requires a 16-byte aligned "
+                "Linux FS base and valid thread storage with the declared access permissions. "
+                "Thread initialization, memory provider and fault behavior remain unqualified.")
+        else:
+            self.refinements.add(
+                "x86_64_linux_fs_load64_v1: plain i64 AS257 constant displacement read from current FS base. "
+                "Requires an initialized 16-byte aligned thread context and readable storage at each source site. "
+                "Thread provider, fault behavior and execution remain unqualified.")
+        return operation
 
     def instruction(self, value, instructions):
         a, opcode = self.a, self.a.GetInstructionOpcode(value)
@@ -3674,8 +3705,8 @@ class Importer:
             memory_type = a.TypeOf(value) if opcode == 27 else a.TypeOf(a.GetOperand(value, 0))
             if a.GetTypeKind(memory_type) == 13 and (a.GetOrdering(value) or a.GetVolatile(value)):
                 self.reject("volatile/atomic vector memory requires an explicit supported effect realization")
-            if opcode == 27 and a.GetPointerAddressSpace(a.TypeOf(a.GetOperand(value, 0))) == 257:
-                operation = self.x86_fs_load64(value)
+            if a.GetPointerAddressSpace(a.TypeOf(a.GetOperand(value, int(opcode == 28)))) == 257:
+                operation = self.x86_fs_access(value, opcode == 28, memory_type)
             elif a.GetOrdering(value):
                 operation = self.atomic_operation(value, opcode)
             elif opcode == 27:
@@ -4460,10 +4491,17 @@ class Importer:
                                    "refinements": sorted(self.refinements)}}
             if tls_aliases:
                 result["initial_exec_tls_aliases"] = tls_aliases
-            if self.x86_fs_reads:
+            if self.x86_fs_reads or self.x86_fs_stores:
+                pointers = self.x86_fs_stores or any(r["profile"] == "x86_64_linux_fs_load_ptr_v1"
+                                                    for r in self.x86_fs_reads)
+                if bool(pointers) != (self.tls_profile is not None) or any("tls_model" in g for g in globals_):
+                    self.reject("x86 FS pointers require the static Linux TLS profile without TLS globals")
                 if target.get("strict_fp_profile") not in (None, "integer_only_v1"):
                     self.reject("unsupported x86 FS mixed FP profile")
-                result["provenance"]["x86_fs_reads"] = self.x86_fs_reads
+                if self.x86_fs_reads:
+                    result["provenance"]["x86_fs_reads"] = self.x86_fs_reads
+                if self.x86_fs_stores:
+                    result["provenance"]["x86_fs_stores"] = self.x86_fs_stores
             if self.x86_rotates:
                 if len(self.x86_rotates) != len(self.rotate_locations) or target.get("strict_fp_profile") != "integer_only_v1":
                     self.reject("incomplete x86 pointer rotate inventory or mixed profile")

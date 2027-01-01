@@ -290,7 +290,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     ));
                 }
                 let direct = match op {
-                    Operation::ThreadLocalAddress { .. } => static_tls,
+                    Operation::ThreadLocalAddress { .. } | Operation::X86FsLoadPtr { .. } | Operation::X86FsStorePtr { .. } => static_tls,
                     Operation::Phi { incoming } => incoming.iter().all(|edge| scalar(&edge.value)),
                     Operation::LinuxSyscall { .. } => super::native_platform::x86_futex(module, op),
                     Operation::Load {
