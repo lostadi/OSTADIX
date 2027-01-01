@@ -1340,6 +1340,10 @@ class RequestProgressTests(unittest.TestCase):
                         self.assertIsNone(error, "the progress context swallowed the request exception")
                     self.assertTrue(progress.stopped.is_set())
                     self.assertIsNotNone(progress.thread)
+                    # The client bounds its join to keep a slow stream from
+                    # delaying the request. Allow the signalled worker to be
+                    # scheduled before checking that it really shuts down.
+                    progress.thread.join(timeout=1)
                     self.assertFalse(progress.thread.is_alive())
                     stream.seek(0)
                     completed = stream.read()
