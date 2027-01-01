@@ -395,6 +395,110 @@ class AssemblyUnit(unittest.TestCase):
                 self.assertEqual(fall["destination"]["kind"], "candidate")
                 self.assertEqual(external["destination"]["kind"], "undefined")
 
+    def test_aarch64_guarded_restore_frame_and_continuation(self):
+        def reg(i):
+            return word("aarch64_gpr", index=i)
+
+        def guard(dst):
+            return ["adrp x2,:got:guard", "ldr x2,[x2,#:got_lo12:guard]",
+                    "ldr x3,[x2]", f"eor x{dst},x4,x3"]
+
+        slots = [(f"x{i}", 8 * (i - 19)) for i in range(19, 31)]
+        slots += [(f"d{i}", 112 + 8 * (i - 8)) for i in range(8, 16)]
+        lines = [".globl resume", ".type resume,%function", ".p2align 6",
+                 "resume:", ".cfi_startproc", "nop", ".cfi_def_cfa x0,0"]
+        lines.extend(f".cfi_offset {name},{offset}" for name, offset in slots)
+        lines += ["stp x29,x30,[sp,-16]!", ".cfi_adjust_cfa_offset 16", ".cfi_rel_offset x29,0",
+                  ".cfi_rel_offset x30,8", "mov x29,sp", "bl helper", "ldp x29,x30,[sp],16",
+                  ".cfi_adjust_cfa_offset -16", ".cfi_restore x29", ".cfi_restore x30"]
+        lines.extend(f"ldp x{i},x{i+1},[x0,#{8*(i-19)}]" for i in range(19, 29, 2))
+        lines += ["ldp x29,x4,[x0,#80]", *guard(30)]
+        lines.extend(f"ldp d{i},d{i+1},[x0,#{112+8*(i-8)}]" for i in range(8, 16, 2))
+        lines.extend(f".cfi_same_value {name}" for name, _ in slots)
+        lines += ["ldr x4,[x0,#104]", *guard(5), "mov sp,x5", "cmp x1,#0", "mov x0,#1",
+                  "csel x0,x1,x0,ne", "br x30", ".cfi_endproc", ".size resume,.-resume"]
+
+        def recipe(change=None, include_za=True, guard="guard"):
+            source = [line.replace(":guard", ":" + guard) for line in lines]
+            if change:
+                source[source.index(change[0])] = change[1]
+            raw = ("\n".join(source) + "\n").encode()
+            selected = syntax_selection(self.owner, "aarch64", "aapcs64", raw, "configured.s")
+            selected["profile"]["cfi"] = "required"
+            if include_za:
+                selected["profile"]["features"].append("scalable_matrix_za")
+            path = self.owner / "selection.json"
+            path.write_text(json.dumps(selected), encoding="utf-8")
+            syntax = self.replay(self.owner, "aarch64", "assembly-syntax")
+            abi = interface("aarch64")
+            abi["entry"]["initialized"].insert(2, reg(29))
+            abi["entry"]["memory"] = "ordered_process_data"
+            outputs = [reg(0), *map(reg, range(19, 31)), word("aarch64_sp"), word("aarch64_pc")]
+            outputs += [dict(word("aarch64_vector", index=i), bits=128) for i in range(8, 16)]
+            abi["exits"][0].update(kind="restored_continuation", outputs=outputs)
+            body = dict(id=0, symbol="resume", record_ids=list(range(3, len(source) - 1)), interface=abi)
+            return dict(schema="ocore-native-assembly-unit-recipe-v1",
+                        selection=dict(path=path.name, identity=file_identity(path)), configured="configured.s",
+                        syntax_inventory=syntax["selected_inventory"], sections="gnu-elf-transfers", bodies=[body])
+
+        out = self.lower(recipe(), "aarch64")
+        replay = self.replay(out, "aarch64")
+        ver = replay["verification"]
+        self.assertEqual(ver, read(out / "report.json")["verification"])
+        self.assertEqual(ver["unresolved_aarch64_features"], ["scalable_matrix_za"])
+        self.assertEqual([v["symbol"] for v in ver["unresolved_aarch64_got"]], ["guard"] * 4)
+        site, = ver["unresolved_aarch64_continuations"]
+        self.assertEqual((site["call"], site["name"], site["branch"]),
+                         (lines.index("bl helper"), "helper", lines.index("br x30")))
+        self.assertTrue(site["requires_return_with_x0_x1_sp_and_frame"])
+        contract = replay["unit"]["bodies"][0]["contract"]
+        self.assertEqual(contract["format"], "ocore-machine-body-contract-v13")
+        frame, transfer = contract["blocks"]
+        self.assertEqual(frame["terminator"]["control"]["control"], "aarch64_pending_call")
+        self.assertEqual(transfer["terminator"]["control"]["control"], "aarch64_resume")
+        self.assertEqual([op["kind"] for block in (frame, transfer) for ins in block["instructions"]
+                          if (op := ins["operation"])["op"] == "aarch64_write_stack"],
+                         ["pre_indexed", "post_indexed", "restore"])
+        for i, change in enumerate((
+            ("ldp x29,x30,[sp],16", "ldpsw x29,x30,[sp],16"),
+            ("ldp x29,x30,[sp],16", "ldp x29,x30,[sp],32"),
+            ("bl helper", "bl resume"),
+            ("ldp x29,x4,[x0,#80]", "ldp x29,x4,[x0,#72]"),
+            ("ldr x4,[x0,#104]", "ldr x4,[x0,#96]"),
+            ("ldp d8,d9,[x0,#112]", "ldp d9,d8,[x0,#112]"),
+            (".cfi_adjust_cfa_offset 16", ".cfi_adjust_cfa_offset 32"),
+            (".cfi_rel_offset x30,8", ".cfi_rel_offset x30,0"),
+            (".cfi_restore x29", ".cfi_restore x30"),
+            (".cfi_same_value d15", ".cfi_same_value d14"),
+            ("eor x30,x4,x3", "eor x30,x4,x2"),
+            ("mov sp,x5", "mov sp,x4"),
+            ("cmp x1,#0", "cmp w1,#0"),
+            ("mov x0,#1", "mov x0,#2"),
+            ("csel x0,x1,x0,ne", "csel x0,x1,x0,eq"),
+            ("br x30", "br x4"),
+            ("br x30", "ret"),
+        )):
+            with self.subTest(change=change):
+                self.lower(recipe(change), "aarch64", name=f"mutation{i}", status=1)
+        for guard in ("resume", "helper"):
+            with self.subTest(guard=guard):
+                self.lower(recipe(guard=guard), "aarch64", name="guard-" + guard, status=1)
+        self.lower(recipe(include_za=False), "aarch64", name="omitted-feature", status=1)
+        for name in ("entry", "output", "narrow", "ordinary"):
+            with self.subTest(interface=name):
+                data = recipe()
+                abi = data["bodies"][0]["interface"]
+                exit_ = abi["exits"][0]
+                if name == "entry":
+                    abi["entry"]["initialized"].pop(2)
+                elif name == "output":
+                    exit_["outputs"].pop()
+                elif name == "narrow":
+                    exit_["outputs"][-1]["bits"] = 64
+                else:
+                    exit_["kind"] = "ordinary_return"
+                self.lower(data, "aarch64", name="abi-" + name, status=1)
+
     def test_aarch64_secondary_entry_and_unresolved_got(self):
         def recipe(prefix="nop", branch="b 1f", low="guard", include_za=True):
             lines, bodies = [], []

@@ -848,6 +848,46 @@ covers 28 instructions and 136 reconstructed operations. The assembler&#39;s
 26 alignment NOPs are separate from the three explicit source NOPs.
 Symbol binding, GOT realization, initial unwind rules, ZA state and
 native execution remain open.</p>
+<h3>Reconstruct the configured AArch64 restore path</h3>
+<p>Use the same trusted <code>INSPECTION</code>, <code>REPORT_SHA256</code> and matched compilers
+as for the save entries. Choose a fresh output directory. This step
+checks the original <code>__longjmp.s</code> selection in the AAPCS64 profile.</p>
+<pre><code class="language-sh">mkdir -p &quot;$RUN&quot;
+o tool glibc-jump-aarch64-restore-recipe --syntax &quot;$INSPECTION/syntax.json&quot; \
+  --syntax-sha256 &quot;$REPORT_SHA256&quot; --output &quot;$RUN/arm-restore.json&quot;
+unit=&quot;$RUN/arm-resume&quot;
+o tool olangc &quot;$RUN/arm-restore.json&quot; --native-runtime \
+  --native-runtime-output machine-unit --native-isa aarch64 \
+  --native-runtime-source &quot;$INSPECTION/aarch64-aapcs64/__longjmp&quot; -o &quot;$unit&quot;
+</code></pre>
+<p>Look for <code>RECONSTRUCTED</code> in <code>$unit/report.json</code> before replaying the unit.
+Keep all source files and reports together.</p>
+<pre><code class="language-sh">digest=$(sha256sum &quot;$unit/selection.json&quot; | cut -d&#39; &#39; -f1)
+o tool ocorec &quot;$unit/configured.s&quot; --input-kind configured-assembly \
+  --assembly-selection &quot;$unit/selection.json&quot; --assembly-selection-sha256 &quot;$digest&quot; \
+  --target aarch64-unknown-none --emit machine-unit -o &quot;$RUN/arm-resume-replay.json&quot;
+</code></pre>
+<p>For MCP, use <code>o_guide</code> with topic <code>compiler</code> and follow the three
+<code>o_cli</code> calls under the AArch64 restore instructions. Wait for each job
+to exit successfully before starting the next. The
+<a href="../validation/aarch64-restore-interfaces-20270101.json">CLI and MCP results</a>
+include the verification and typed unit identities from both routes.</p>
+<p>Compare the two <code>verification</code> objects. In this capture, the V13 body
+covers 29 instructions and 49 unwind directives in a 215-record unit.
+The helper call at record 163 must return with x0, x1, SP and the saved
+frame intact. The final branch at 212 uses the restored SP and x30.
+Both appear in <code>unresolved_aarch64_continuations</code>. The two guard reads
+must refer to the same external data symbol, distinct from the helper.
+Inspect <code>unresolved_aarch64_got</code> and <code>unresolved_aarch64_features</code> too.</p>
+<p>The <a href="../validation/aarch64-restore-independent-review-20270101.json">independent review</a>
+checks the stack frame, register slots, full-width selection of the return
+value and the conditional behavior of the restored branch. The recorded
+CFA remains based on x0 while the temporary frame uses SP. Recording
+unwind directives does not establish a usable unwinder. The runtime must
+still supply the helper, guard and ZA behavior, a live destination and a
+valid buffer. The <a href="../validation/jump-restore-aarch64-inventory-20270101.json">source inventory</a>
+retains outstanding compiler and runtime failures. No target code runs
+during reconstruction.</p>
 <h3>Compare the AArch64 save helper under QEMU user</h3>
 <p>This experiment executes the original GNU assembly object linked with
 three builds of glibc&#39;s <code>sigjmp.c</code>. GCC and Clang supply the references.

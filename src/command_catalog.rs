@@ -80,6 +80,7 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-csel", "compiler", "Observe the AArch64 CSEL value selection in glibc __longjmp with QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux. No stack restoration or branch.", "tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-sme", "compiler", "Compare GNU AArch64 SME encodings and observe the glibc ZA helper under QEMU user. Requires a trusted jump-asm.json on x86-64 Linux. No O-core code runs.", "tools/ocore-runtime/c-compiler/aarch64_sme_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-aarch64-save-recipe", "compiler", "Select the configured glibc AArch64 setjmp save recipe from the trusted syntax.json. Preserve the interior label, guard GOT references and external branch for olangc.", "tools/ocore-runtime/c-compiler/aarch64_setjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/aarch64_setjmp_recipe.py"),
+    script!("glibc-jump-aarch64-restore-recipe", "compiler", "Select the configured glibc AArch64 __longjmp restore recipe from the trusted syntax.json. Retain the helper call, guard references and pending continuation for olangc.", "tools/ocore-runtime/c-compiler/aarch64_longjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/aarch64_longjmp_recipe.py"),
     script!("glibc-jump-aarch64-sigjmp", "compiler", "Compare the original glibc AArch64 setjmp.S and sigjmp.c with QEMU user, a synthetic pointer guard and an inert signal recorder. Requires GNU ld and LLD on x86-64 Linux.", "tools/ocore-runtime/c-compiler/aarch64_sigjmp_compare.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/aarch64_sigjmp_compare.py"),
     script!("glibc-jump-rv64-pair", "compiler", "Reconstruct and replay the glibc RV64 save and restore pair with olangc and ocorec using pinned syntax.json and jump-asm.json. Add --gnu-objects to compare both original objects. No target code runs.", "tools/ocore-runtime/c-compiler/rv64_jump_pair.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-rv64-save-recipe", "compiler", "Select the three configured glibc RV64 setjmp bodies for a gnu-elf-transfers machine-unit recipe. Requires trusted syntax.json and --syntax-sha256. To compare the GNU object, add --jump-asm jump-asm.json and --jump-asm-sha256. Transfers and providers stay unresolved.", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py"),
@@ -464,6 +465,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o tool glibc-jump-aarch64-save-recipe --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-aarch64-save-recipe","args":["--help"]}},
             "effect":"shows how to select all three configured functions from syntax.json"
+        }),
+        json!({
+            "id":"glibc-jump-aarch64-restore-recipe", "summary":"Inspect AArch64 __longjmp restore recipe inputs for the glibc configured assembly.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-aarch64-restore-recipe --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-aarch64-restore-recipe","args":["--help"]}},
+            "effect":"shows how to select one original restore body from syntax.json"
         }),
         json!({
             "id":"glibc-jump-aarch64-sigjmp", "summary":"Inspect AArch64 sigjmp.c comparison prerequisites for QEMU user and a synthetic pointer guard.",
@@ -961,6 +968,21 @@ Look for RECONSTRUCTED in ARM_UNIT/report.json. Set REPLAY_SHA256 to the SHA-256
   o tool ocorec ARM_UNIT/configured.s --input-kind configured-assembly --assembly-selection ARM_UNIT/selection.json --assembly-selection-sha256 REPLAY_SHA256 --target aarch64-unknown-none --emit machine-unit -o ARM_REPLAY.json
   o_cli {"command":"ocorec","args":["ARM_UNIT/configured.s","--input-kind","configured-assembly","--assembly-selection","ARM_UNIT/selection.json","--assembly-selection-sha256","REPLAY_SHA256","--target","aarch64-unknown-none","--emit","machine-unit","-o","ARM_REPLAY.json"],"background":true}
 Compare verification in ARM_REPLAY.json with ARM_UNIT/report.json. Inspect unresolved_aarch64_branches, unresolved_aarch64_got and unresolved_aarch64_features. Both short entries branch past the NOP at __sigsetjmp. The guard, external branch, platform state and native execution remain open.
+
+Reconstruct the AArch64 glibc __longjmp continuation
+Use the trusted glibc-jump-syntax report and the SHA-256 you retained with it. Keep its original files in place. Choose one interface for each step. For a background job wait for exit 0 before using its output.
+  o tool glibc-jump-aarch64-restore-recipe --help
+  o_cli {"command":"glibc-jump-aarch64-restore-recipe","args":["--help"]}
+  o tool glibc-jump-aarch64-restore-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output ARM_RESTORE.json
+  ostadix-mcp-client --background --cli glibc-jump-aarch64-restore-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output ARM_RESTORE.json
+  o_cli {"command":"glibc-jump-aarch64-restore-recipe","args":["--syntax","INSPECTION/syntax.json","--syntax-sha256","REPORT_SHA256","--output","ARM_RESTORE.json"],"background":true}
+Read the ocore-native-assembly-unit-recipe-v1 selection before lowering. Use matched olangc and ocorec builds with AArch64 V13 restore support. Use a new RESUME_UNIT directory.
+  o tool olangc ARM_RESTORE.json --native-runtime --native-runtime-output machine-unit --native-isa aarch64 --native-runtime-source INSPECTION/aarch64-aapcs64/__longjmp -o RESUME_UNIT
+  o_cli {"command":"olangc","args":["ARM_RESTORE.json","--native-runtime","--native-runtime-output","machine-unit","--native-isa","aarch64","--native-runtime-source","INSPECTION/aarch64-aapcs64/__longjmp","-o","RESUME_UNIT"],"background":true}
+Look for RECONSTRUCTED in RESUME_UNIT/report.json. Set REPLAY_SHA256 to the SHA-256 of RESUME_UNIT/selection.json. Keep this unit and its original inputs together. Replay it with the same target.
+  o tool ocorec RESUME_UNIT/configured.s --input-kind configured-assembly --assembly-selection RESUME_UNIT/selection.json --assembly-selection-sha256 REPLAY_SHA256 --target aarch64-unknown-none --emit machine-unit -o RESUME_REPLAY.json
+  o_cli {"command":"ocorec","args":["RESUME_UNIT/configured.s","--input-kind","configured-assembly","--assembly-selection","RESUME_UNIT/selection.json","--assembly-selection-sha256","REPLAY_SHA256","--target","aarch64-unknown-none","--emit","machine-unit","-o","RESUME_REPLAY.json"],"background":true}
+Compare verification in RESUME_REPLAY.json with RESUME_UNIT/report.json. Inspect unresolved_aarch64_continuations, unresolved_aarch64_got and unresolved_aarch64_features. The helper must return with x0, x1, SP and the saved frame intact. The external guard, ZA state, unwind behavior, live destination and native execution remain open.
 
 Compare the original AArch64 assembly and sigjmp.c under QEMU user
 Keep the trusted glibc-jump-asm and glibc-jumps --with-cross-unwind reports in place. This separate experiment requires an x86-64 Linux host, the original GNU cross SDK, LLVM tools, GNU ld, LLD and QEMU user.
@@ -1686,6 +1708,20 @@ mod tests {
                     "REPORT_SHA256",
                     "--output",
                     "ARM_SAVE.json",
+                ],
+                "ocore-native-assembly-unit-recipe-v1",
+            ),
+            (
+                "glibc-jump-aarch64-restore-recipe",
+                "AArch64 __longjmp restore recipe",
+                "aarch64_longjmp_recipe.py",
+                vec![
+                    "--syntax",
+                    "INSPECTION/syntax.json",
+                    "--syntax-sha256",
+                    "REPORT_SHA256",
+                    "--output",
+                    "ARM_RESTORE.json",
                 ],
                 "ocore-native-assembly-unit-recipe-v1",
             ),

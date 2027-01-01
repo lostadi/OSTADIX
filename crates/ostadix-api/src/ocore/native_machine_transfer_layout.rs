@@ -108,7 +108,7 @@ impl Layout {
                 }
             };
             let origin = match &inst.operation {
-                Aarch64Nop | Aarch64GotPage { .. } | Aarch64GotOffset { .. } =>
+                Aarch64WriteStack { .. } | Aarch64Nop | Aarch64GotPage { .. } | Aarch64GotOffset { .. } =>
                     bail!("AArch64 transfer needs a source-reconstructed unit"),
                 X86RipAddress { .. } => bail!("symbolic address outside register transfer profile"),
                 X86RepeatStoreByte { .. } => bail!("unsupported restartable store in nonlocal transfer"),

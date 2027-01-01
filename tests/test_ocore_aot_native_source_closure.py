@@ -257,7 +257,7 @@ class NativeAotSourceClosureTests(unittest.TestCase):
                     require_source_closure(missing)
 
     def test_stack_verifier_is_required_by_generated_machine_contract(self):
-        for name in ("native_machine_stack.rs", "native_machine_rv64_restore.rs"):
+        for name in ("native_machine_stack.rs", "native_machine_aarch64_restore.rs", "native_machine_rv64_restore.rs"):
             with self.subTest(name=name):
                 files = embedded_native_sources()
                 self.assertIn(("native_machine_verify.rs", "include", name), require_source_closure(files))

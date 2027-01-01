@@ -1,0 +1,251 @@
+{
+  "schema": "ostadix.aarch64-restore-review/v1",
+  "date": "2027-01-01",
+  "scope": "Independent source, ELF, CFI and conditional state checks for the configured AArch64 glibc __longjmp restore. No guest or target execution.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "target": "aarch64-unknown-none",
+  "abi": "AAPCS64",
+  "tools": {
+    "assembler": {
+      "bytes": 1054448,
+      "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+    },
+    "olangc": {
+      "bytes": 97468432,
+      "sha256": "0cb773621a5e64998d95d6a27ead34b93ba52f0752e980d1df46c42b49484bd7"
+    },
+    "isolated_rustc": "1.97.1"
+  },
+  "inputs": {
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    },
+    "configured": {
+      "bytes": 8193,
+      "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+    },
+    "source": {
+      "bytes": 4041,
+      "sha256": "94012aa6b4b5cb087ce11f55ee200676dab0bee2fcb148136c1fe9d3185b3ed6"
+    },
+    "gnu_object": {
+      "bytes": 3136,
+      "sha256": "1e2555fdd7e336ffd4f0c9ab08e341440a6d6d498025ecf232e9557aa177e24e"
+    },
+    "syntax": {
+      "bytes": 36415,
+      "sha256": "bb8e5ead618a566c7632e97d911d4aeec879fdc339b2ed418652c44e24f48e52"
+    },
+    "selector": {
+      "bytes": 3392,
+      "sha256": "1cf5051ce793dba5239cfec41c644e8d447fe69d30b36769ef280af9b9ed2477"
+    },
+    "recipe": {
+      "bytes": 7839,
+      "sha256": "43430a1402efd5d9782fd98d15808adb5f3b749496504f1244fd5090dac9ffa6"
+    }
+  },
+  "rust": {
+    "native_machine_aarch64_restore.rs": {
+      "bytes": 12165,
+      "sha256": "de90f6778dc169e603c228fd7233c522c0514f4ff46108a04aa9e5df9632c66f"
+    },
+    "native_machine_asm_unit.rs": {
+      "bytes": 145339,
+      "sha256": "b53123a6ade2e818022cc0e80aef9a571d9c288360f0078942f67057035e4209"
+    },
+    "native_machine_unit.rs": {
+      "bytes": 141702,
+      "sha256": "e65ae12a05ceaa8ade91e80986a696edd6fc23d8d55a85ec06ea71f60ce2ed98"
+    },
+    "native_machine_verify.rs": {
+      "bytes": 68016,
+      "sha256": "4311c17ce66b3a4aadaeef39cf4aa9ea63ead157f3ae5b75055c36f24424ad7e"
+    },
+    "native_machine_lift_aarch64.rs": {
+      "bytes": 35296,
+      "sha256": "2282920e61985b646f0610e8892b051a5d3a3df04a3d3db5cd631d8d8f105ef9"
+    }
+  },
+  "production": {
+    "status": "RECONSTRUCTED",
+    "report": {
+      "bytes": 3236,
+      "sha256": "51213f9576004ea8a7108d0b7be3549ec6e10506c6c68956695399e26e1717b7"
+    },
+    "artifact": {
+      "bytes": 884356,
+      "sha256": "95b57d89a399360871482295f97c057329ec6ef18ac18b421028907ef23c0bd0"
+    },
+    "typed_unit": {
+      "bytes": 155944,
+      "sha256": "c1718ca0d58c2f308b3c8e86c5dc2fa06a7176446740d2771c65d862c7e67492"
+    },
+    "source_records": 215,
+    "body_records": 79,
+    "instructions": 29,
+    "cfi_directives": 49,
+    "primitive_counts": [
+      13,
+      230
+    ],
+    "unresolved_call": {
+      "body": 0,
+      "call": 163,
+      "symbol": 1,
+      "name": "__libc_arm_za_disable",
+      "branch": 212,
+      "requires_return_with_x0_x1_sp_and_frame": true
+    },
+    "unresolved_got": [
+      {
+        "body": 0,
+        "record": 174,
+        "relocation": "R_AARCH64_ADR_GOT_PAGE",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 0,
+        "record": 175,
+        "relocation": "R_AARCH64_LD64_GOT_LO12_NC",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 0,
+        "record": 204,
+        "relocation": "R_AARCH64_ADR_GOT_PAGE",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 0,
+        "record": 205,
+        "relocation": "R_AARCH64_LD64_GOT_LO12_NC",
+        "symbol": "__pointer_chk_guard"
+      }
+    ],
+    "unresolved_features": [
+      "scalable_matrix_za"
+    ]
+  },
+  "gnu": {
+    "reassembled_identical": true,
+    "text": {
+      "bytes": 116,
+      "sha256": "2639a59b7eb1a56fa9cf7d07c6638c665fab989c2936556374c670cd58410627"
+    },
+    "alignment": 64,
+    "call26": 12,
+    "got_page_offsets": [
+      44,
+      80
+    ],
+    "got_load_offsets": [
+      48,
+      84
+    ],
+    "eh_frame": {
+      "bytes": 160,
+      "sha256": "73e001daacf4648b4bc568ed938d1d6d2ad97c4949191e10201de562e3185111"
+    },
+    "fde_pc_half_open": [
+      0,
+      116
+    ],
+    "cfa_rows": [
+      [
+        0,
+        "sp",
+        0
+      ],
+      [
+        4,
+        "x0",
+        0
+      ],
+      [
+        8,
+        "x0",
+        16
+      ],
+      [
+        20,
+        "x0",
+        0
+      ],
+      [
+        76,
+        "x0",
+        0
+      ]
+    ],
+    "notes": "At +8 x29 and x30 use offsets -16 and -8 from x0+16 despite actual SP-based stores. At +20 restore reverts to CIE rules. At +76 same_value names x19..x30 and v8..v15. No effective unwind rule or pointer demangling is inferred from CFI."
+  },
+  "evaluation": {
+    "cases": 54,
+    "x1_hex": [
+      "0x0",
+      "0x1",
+      "0x2",
+      "0xffffffff",
+      "0x80000000",
+      "0x100000000",
+      "0x8000000000000000",
+      "0xfffffffffffffffe",
+      "0xffffffffffffffff"
+    ],
+    "guard_hex": [
+      "0x0",
+      "0xffffffffffffffff",
+      "0x27486ac3690326e5"
+    ],
+    "got_address_hex": [
+      "0x912000",
+      "0x913ff8"
+    ],
+    "ordered_accesses_per_case": 29,
+    "outputs_per_case": 23,
+    "assumption": "The helper returns with x0, x1, SP, saved frame, buffer and guard intact. The supplied GOT layout resolves. All memory accesses succeed. Other register facts are dropped at the call.",
+    "checks": "Pre-indexed pair at SP-16, post-indexed pair and writeback, x19..x29 at 0..80, guarded LR at 88, unused 96, guarded SP at 104, d8..d15 at 112..168 with zero upper halves, NZCV, full x1 or 1 at x0, BR through restored x30."
+  },
+  "review": {
+    "isolated_pass": 394,
+    "isolated_ignored": 7,
+    "recipe_offline_pass": 6,
+    "recipe_rejected": 438,
+    "typed_symbol_controls": {
+      "explicit_consistent": 2,
+      "explicit_crossed_rejected": 2
+    },
+    "profile_and_interface_rejected": 6,
+    "source_mutations_rejected": 31,
+    "secondary_acceptances": [
+      "Distinct new BL name remained unresolved",
+      "Consistently renamed guard remained unresolved",
+      "CMP with XZR is equivalent for the tested flow"
+    ],
+    "resolutions": [
+      "GNU LDPSW encodes 68c27bfd instead of a8c17bfd at byte 16. The frame profile now rejects LDPSW even when spelled in uppercase.",
+      "The local body as its own guard and a single external acting as call and guard now fail. The original selector rejects the renamed and equivalent alternate sources."
+    ]
+  },
+  "gates": {
+    "original_source_authenticated": false,
+    "frontend_invoked": false,
+    "original_unit_completeness_qualified": false,
+    "selected_floor_authority_authenticated": false,
+    "ordinary_native_admission": false,
+    "runtime_qualified": false,
+    "provider_qualified": false,
+    "dependency_closure_complete": false,
+    "native_execution_qualified": false,
+    "isa_equivalence_qualified": false
+  },
+  "limits": "Structural source reconstruction only. Source .local on an undefined symbol is distinct from the GNU global undefined ELF result in an additional control. No general binding inferred. Outstanding ZA behavior and failure paths, live restored frame, pointer guard identity, physical relocation, unwind, admission, native execution and ISA equivalence remain open."
+}

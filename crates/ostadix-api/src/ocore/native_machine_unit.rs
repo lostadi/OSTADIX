@@ -779,7 +779,18 @@ pub struct Aarch64GotSite {
     pub symbol: String,
 }
 #[derive(Debug, Clone, Serialize)]
+pub struct Aarch64Continuation {
+    pub body: BodyId,
+    pub call: SourceItemId,
+    pub symbol: SymbolId,
+    pub name: String,
+    pub branch: SourceItemId,
+    pub requires_return_with_x0_x1_sp_and_frame: bool,
+}
+#[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_aarch64_continuations: Vec<Aarch64Continuation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unresolved_aarch64_branches: Vec<Aarch64BranchSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1597,12 +1608,12 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
-        require((unit.format == AARCH64_TRANSFER_UNIT) == (b.contract.format == AARCH64_TRANSFER_FORMAT),
-            "AArch64 GNU transfer unit requires reconstructed V12 bodies")?;
+        require((unit.format == AARCH64_TRANSFER_UNIT) == matches!(b.contract.format.as_str(), AARCH64_TRANSFER_FORMAT | AARCH64_RESTORE_FORMAT),
+            "AArch64 GNU transfer unit requires reconstructed save or restore bodies")?;
         require((unit.format == GNU_TRANSFER_UNIT) == (b.contract.format == RV64_TRANSFER_FORMAT),
             "GNU transfer unit requires reconstructed V11 bodies")?;
-        // Only the source replay below may check V6 through V12, never the standalone verifier.
-        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT | AARCH64_TRANSFER_FORMAT) {
+        // Only the source replay below may check V6 through V13, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT | AARCH64_TRANSFER_FORMAT | AARCH64_RESTORE_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1677,6 +1688,7 @@ pub fn verify_unit(
     }
     unresolved_x86_repeat_stores.sort_by_key(|site| site.span.start);
     unresolved_x86_divide_faults.sort_by_key(|site| site.span.start);
+    let mut unresolved_aarch64_continuations = Vec::new();
     let mut unresolved_aarch64_branches = Vec::new();
     let mut unresolved_aarch64_got = Vec::new();
     let mut unresolved_aarch64_features = Vec::new();
@@ -1684,6 +1696,26 @@ pub fn verify_unit(
         require(!unit.bodies.is_empty(), "empty AArch64 transfer selection")?;
         for body in &unit.bodies {
             for block in &body.contract.blocks {
+                if let MachineControl::Aarch64PendingCall {symbol, name, ..} = &block.terminator.control {
+                    // V13 checks both uses of the same guard. They must name
+                    // external data distinct from the pending call target.
+                    let resume = body.contract.blocks.get(1)
+                        .ok_or_else(|| UnitError("missing AArch64 continuation".into()))?;
+                    let guard = resume.instructions.iter().find_map(|i| match &i.operation {
+                        MachineOperation::Aarch64GotPage { symbol } => Some(symbol),
+                        _ => None,
+                    }).ok_or_else(|| UnitError("missing AArch64 continuation guard".into()))?;
+                    require(guard != name && d.symbols.iter().any(|s|
+                        s.definition == SymbolDefinition::Undefined
+                        && matches!(s.kind, SymbolKind::NoType | SymbolKind::Object)
+                        && matches!(&s.name, SymbolName::Named { value } if value == guard)),
+                        "AArch64 continuation requires a distinct external data guard")?;
+                    unresolved_aarch64_continuations.push(Aarch64Continuation {
+                        body:body.id, call:block.terminator.source_item, symbol:*symbol, name:name.clone(),
+                        branch:resume.terminator.source_item,
+                        requires_return_with_x0_x1_sp_and_frame:true,
+                    });
+                }
                 if let MachineControl::Aarch64PendingBranch { target } = &block.terminator.control {
                     check_aarch64_entry(body, target, &bodies)?;
                     unresolved_aarch64_branches.push(Aarch64BranchSite {
@@ -1702,7 +1734,8 @@ pub fn verify_unit(
                 }
             }
         }
-        require(unresolved_aarch64_branches.len() == unit.bodies.len(),
+        unresolved_aarch64_continuations.sort_by_key(|site| records[&site.call].span.start);
+        require(unresolved_aarch64_branches.len() + unresolved_aarch64_continuations.len() == unit.bodies.len(),
             "expected one terminal AArch64 branch per body")?;
         unresolved_aarch64_branches.sort_by_key(|site| records[&site.record].span.start);
         unresolved_aarch64_got.sort_by_key(|site| records[&site.record].span.start);
@@ -1732,6 +1765,7 @@ pub fn verify_unit(
         .map(|site| rv64_entry_check(site, &reassigned, &symbols, &bodies))
         .collect::<Result<Vec<_>>>()?;
     Ok(UnitReport {
+        unresolved_aarch64_continuations,
         unresolved_aarch64_branches,
         unresolved_aarch64_got,
         unresolved_aarch64_features,

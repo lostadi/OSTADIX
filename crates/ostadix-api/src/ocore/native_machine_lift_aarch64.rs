@@ -4,7 +4,7 @@
 //! is inferred. Authored source only, not original GNU/runtime qualification.
 use super::native_machine_asm_reader as syntax;
 use super::native_machine_ir::{
-    Architecture, BinaryKind, CompareKind, PhysicalRegister, RegisterView, ReturnMechanism, Scalar, WriteMode,
+    Aarch64StackWrite, Architecture, BinaryKind, CompareKind, PhysicalRegister, RegisterView, ReturnMechanism, Scalar, WriteMode,
 };
 use super::native_machine_lift::{
     integer_expression, BlockLifter, ExtensionKind, LiftError, LiftFlow,
@@ -375,6 +375,7 @@ fn memory(
     load: bool,
     pair: bool,
     m: &str,
+    stack_pair: bool,
 ) -> R<LiftFlow> {
     let count = if pair { 2 } else { 1 };
     if operands.len() != count + 1 && operands.len() != count + 2 {
@@ -525,10 +526,50 @@ fn memory(
         } else {
             address
         };
-        b.write_register(base, updated, WriteMode::WholeStorage)?;
+        if stack_pair {
+            let kind = if pre { Aarch64StackWrite::PreIndexed } else { Aarch64StackWrite::PostIndexed };
+            b.aarch64_write_stack(updated, kind)?;
+        } else {
+            b.write_register(base, updated, WriteMode::WholeStorage)?;
+        }
     }
     Ok(LiftFlow::Continue)
 }
+/// The normal memory lifter still rejects every write to SP. This
+/// dedicated path consumes a complete FP/LR frame pair with a 16-byte
+/// aligned pre-decrement or post-increment in a reconstructed continuation.
+pub(super) fn frame_pair(
+    b: &mut BlockLifter,
+    operands: &[syntax::Operand],
+    load: bool,
+    mnemonic: Option<&str>,
+) -> R<LiftFlow> {
+    // The reader groups LDPSW with LDP. Only the latter reloads both
+    // full-width words from the FP/LR frame.
+    let expected = if load { "ldp" } else { "stp" };
+    if !mnemonic.is_some_and(|m| m.eq_ignore_ascii_case(expected)) {
+        return Err(b.fail("FP/LR frame requires full-width STP and LDP"));
+    }
+    use syntax::{Address, Operand};
+    let [Operand::Register(fp), Operand::Register(lr),
+        Operand::Address(Address::Aarch64 { base, offset, writeback }), rest @ ..] = operands else {
+        return Err(b.fail("expected an AArch64 frame pair"));
+    };
+    let word = |register| RegisterView { register, low_bit: 0, bits: 64 };
+    let address_ok = match (load, offset, *writeback, rest) {
+        (true, None, false, [post]) => immediate_value(b, post)? == 16,
+        (false, Some(pre), true, []) => expression_integer(b, pre)? == -16,
+        _ => false,
+    };
+    if !address_ok || *base != word(PhysicalRegister::Aarch64Sp)
+        || *fp != word(PhysicalRegister::Aarch64Gpr { index: 29 })
+        || *lr != word(PhysicalRegister::Aarch64Gpr { index: 30 })
+    {
+        return Err(b.fail("unsupported AArch64 FP/LR frame address or registers"));
+    }
+    memory(b, operands, load, true, expected, true)
+}
+
 /// Only a complete, source-reconstructed unit can carry unresolved GOT
 /// references. The reader requires adjacent halves with the same X register
 /// and exact symbol. Keep the ADRP register write and the faulting LDR apart.
@@ -752,10 +793,10 @@ pub(super) fn lower_aarch64(
             }
             Ok(LiftFlow::Continue)
         }
-        Load => memory(b, operands, true, false, &m),
-        Store => memory(b, operands, false, false, &m),
-        LoadPair => memory(b, operands, true, true, &m),
-        StorePair => memory(b, operands, false, true, &m),
+        Load => memory(b, operands, true, false, &m, false),
+        Store => memory(b, operands, false, false, &m, false),
+        LoadPair => memory(b, operands, true, true, &m, false),
+        StorePair => memory(b, operands, false, true, &m, false),
         Branch if m == "b" && operands.len() == 1 => Ok(LiftFlow::Jump(target(b, &operands[0])?)),
         ConditionalBranch(c) if operands.len() == 1 => {
             if matches!(c, syntax::Condition::Parity | syntax::Condition::NoParity) {

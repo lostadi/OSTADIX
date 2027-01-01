@@ -236,6 +236,18 @@ impl<'a> BlockLifter<'a> {
         self.emit(MachineOperation::RestoreX86Frame { value: value.id }, None).map(|_| ())
     }
 
+    pub(super) fn aarch64_write_stack(
+        &mut self,
+        value: Scalar,
+        kind: Aarch64StackWrite,
+    ) -> Result<(), LiftError> {
+        self.known(value)?;
+        if value.bits != 64 || !self.profile.matches_layout(Architecture::Aarch64) {
+            return Err(self.fail("AArch64 continuation requires a full-width stack value"));
+        }
+        self.emit(MachineOperation::Aarch64WriteStack { value: value.id, kind }, None).map(|_| ())
+    }
+
     pub(super) fn restore_rv64_stack(&mut self, value: Scalar) -> Result<(), LiftError> {
         if value.bits != 64 || !self.profile.matches_layout(Architecture::Rv64) {
             return Err(self.fail("RV64 continuation requires a full-width stack value"));

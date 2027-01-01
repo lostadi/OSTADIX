@@ -40,20 +40,15 @@ def synthetic_digest():
     return recipe.identity(b"\n".join(text.encode() for kind, text in rows() if kind == "instruction"))["sha256"]
 
 
-class AArch64SaveTests(unittest.TestCase):
-    def setUp(self):
-        self.prepare(rows())
-        replacement = mock.patch.object(recipe, "INSTRUCTIONS", synthetic_digest())
-        self.addCleanup(replacement.stop)
-        self.production = recipe.INSTRUCTIONS
-        replacement.start()
+class RecipeInputs(unittest.TestCase):
+    unit_id = "setjmp"
 
     def prepare(self, records):
         tmp = tempfile.TemporaryDirectory(prefix="AArch64 sélection ")
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name).resolve()
         self.path = root / "syntax.json"
-        owner = self.owner = root / "aarch64-aapcs64/setjmp"
+        owner = self.owner = root / "aarch64-aapcs64" / self.unit_id
         (owner / "repeat").mkdir(parents=True)
         raw, tokens, coverage = bytearray(), [], []
         for index, (kind, text) in enumerate(records):
@@ -68,10 +63,10 @@ class AArch64SaveTests(unittest.TestCase):
         for key, content in (("preprocessed", raw), ("macros", b"test"), ("driver", b"event")):
             (root / key).write_bytes(content)
             original[key] = syntax.pin(root / key)
-        target, selected = syntax.selection(owner, "aarch64-aapcs64", "setjmp", original)
-        source = dict(format="ocore-machine-original-source-claim-v1", unit_id="setjmp",
+        target, selected = syntax.selection(owner, "aarch64-aapcs64", self.unit_id, original)
+        source = dict(format="ocore-machine-original-source-claim-v1", unit_id=self.unit_id,
                       input_form="configured_assembly_text", decoded_assembly=recipe.identity(raw),
-                      files=[dict(id=0, logical_path="setjmp.s", identity=recipe.identity(raw))],
+                      files=[dict(id=0, logical_path=self.unit_id + ".s", identity=recipe.identity(raw))],
                       build_configuration=selected["build_configuration"]["identity"],
                       frontend_event=selected["frontend_event"]["identity"])
         inventory = dict(format="ocore-selected-assembly-syntax-inventory-v1", source=source,
@@ -81,7 +76,7 @@ class AArch64SaveTests(unittest.TestCase):
                            origin="byte offsets within configured assembly only", syntax_supported=True,
                            coverage_relative_to_selected_inventory=True, required_syntax_features=[],
                            label_uses=[dict(record=i, number=1, direction="Forward", definition=159)
-                                       for i in (138, 148)], **syntax.GATES)
+                                       for i in (138, 148)] if self.unit_id == "setjmp" else [], **syntax.GATES)
 
     def publish(self):
         def write(name, value):
@@ -98,9 +93,18 @@ class AArch64SaveTests(unittest.TestCase):
                     report=write("syntax.json", self.report),
                     repeat=dict(report=write("repeat/syntax.json", self.report), exit_code=0))
         root = dict(schema="ostadix.glibc-jump-assembly-syntax/v1", status="BLOCKED", failures=[],
-                    lanes={"aarch64-aapcs64": {"setjmp": unit}}, **syntax.GATES)
+                    lanes={"aarch64-aapcs64": {self.unit_id: unit}}, **syntax.GATES)
         self.path.write_text(json.dumps(root), encoding="utf-8")
         return syntax.pin(self.path)["sha256"]
+
+
+class AArch64SaveTests(RecipeInputs):
+    def setUp(self):
+        self.prepare(rows())
+        replacement = mock.patch.object(recipe, "INSTRUCTIONS", synthetic_digest())
+        self.addCleanup(replacement.stop)
+        self.production = recipe.INSTRUCTIONS
+        replacement.start()
 
     def test_selects_three_pending_bodies_and_internal_label(self):
         result = recipe.select(self.path, self.publish())

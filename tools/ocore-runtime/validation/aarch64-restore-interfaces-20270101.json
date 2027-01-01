@@ -1,0 +1,170 @@
+{
+  "schema": "ostadix.aarch64-restore-interfaces/v1",
+  "scope": "Reconstruction and independent process replay through the CLI and MCP, using the same original configured AArch64 __longjmp selection. No target code runs.",
+  "date": "2027-01-01",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "compilers": {
+    "o-cli": {
+      "bytes": 79717952,
+      "sha256": "75831feb625e3933c5eab4dc1b731e7a25ea1552e22281cd0ad82a41f69a4994"
+    },
+    "ostadix-mcp": {
+      "bytes": 38585088,
+      "sha256": "bd5a41d072ebebb09e0a21dfef70639924bac426b3a302dfeb5c7f10fb6abd02"
+    },
+    "ocorec": {
+      "bytes": 45067448,
+      "sha256": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828"
+    },
+    "olangc": {
+      "bytes": 97468432,
+      "sha256": "0cb773621a5e64998d95d6a27ead34b93ba52f0752e980d1df46c42b49484bd7"
+    }
+  },
+  "scripts": {
+    "aarch64_longjmp_recipe.py": {
+      "bytes": 3392,
+      "sha256": "1cf5051ce793dba5239cfec41c644e8d447fe69d30b36769ef280af9b9ed2477"
+    },
+    "check_glibc_jump_syntax.py": {
+      "bytes": 15160,
+      "sha256": "783ba103604948321ee560802b674240f2e6c5a9aa39fc9d8c1b827a97e862f4"
+    }
+  },
+  "catalog": {
+    "bytes": 199407,
+    "sha256": "432d2a728257c3fd29914e1cab766796f911da200e20a5d0ddcb973d8d3f7b00"
+  },
+  "syntax": {
+    "bytes": 36263,
+    "sha256": "149f53f5211e752d7a3624beb976c681581b6a4b8e9f95b1a65285f1caccc255"
+  },
+  "selection": {
+    "bytes": 1014,
+    "sha256": "9eb174170dae5ebfe6e77ddc6b34d1996259c8d09116913d1694f3f4f7a15356"
+  },
+  "configured": {
+    "bytes": 8193,
+    "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+  },
+  "results": {
+    "cli": {
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "report": {
+        "bytes": 3236,
+        "sha256": "3620551e99eacaaf40e9d7ce981fc1fa11e02a178c43de607699bb9459c1d348"
+      },
+      "artifact": {
+        "bytes": 884356,
+        "sha256": "95b57d89a399360871482295f97c057329ec6ef18ac18b421028907ef23c0bd0"
+      },
+      "replay": {
+        "bytes": 1453660,
+        "sha256": "15709e09a9dc1e8e758575d6bbebf61adbcef1ac32f9765d9a176cdd634bb22e"
+      },
+      "matched": true
+    },
+    "mcp": {
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "report": {
+        "bytes": 3236,
+        "sha256": "a9f1694024fe94c495ac45c97f97cbc140daad4e941c58b1718dd7aa44c8c725"
+      },
+      "artifact": {
+        "bytes": 884356,
+        "sha256": "95b57d89a399360871482295f97c057329ec6ef18ac18b421028907ef23c0bd0"
+      },
+      "replay": {
+        "bytes": 1453660,
+        "sha256": "d1e78d3ea9c7d15f720a11901c53110f36a432a0f5a20f804877801bd19eac30"
+      },
+      "matched": true
+    }
+  },
+  "verification": {
+    "unresolved_aarch64_continuations": [
+      {
+        "body": 0,
+        "call": 163,
+        "symbol": 1,
+        "name": "__libc_arm_za_disable",
+        "branch": 212,
+        "requires_return_with_x0_x1_sp_and_frame": true
+      }
+    ],
+    "unresolved_aarch64_got": [
+      {
+        "body": 0,
+        "record": 174,
+        "relocation": "R_AARCH64_ADR_GOT_PAGE",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 0,
+        "record": 175,
+        "relocation": "R_AARCH64_LD64_GOT_LO12_NC",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 0,
+        "record": 204,
+        "relocation": "R_AARCH64_ADR_GOT_PAGE",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 0,
+        "record": 205,
+        "relocation": "R_AARCH64_LD64_GOT_LO12_NC",
+        "symbol": "__pointer_chk_guard"
+      }
+    ],
+    "unresolved_aarch64_features": [
+      "scalable_matrix_za"
+    ],
+    "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v3",
+    "target": "aarch64",
+    "checked_records": 215,
+    "checked_symbols": 3,
+    "checked_initializers": 0,
+    "checked_relocations": 0,
+    "checked_bodies": 1,
+    "unresolved_external_symbols": 2,
+    "unresolved_layout_sections": 1,
+    "structural_coverage_relative_to_selected_inventory": true,
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "typed_unit": {
+    "bytes": 155944,
+    "sha256": "c1718ca0d58c2f308b3c8e86c5dc2fa06a7176446740d2771c65d862c7e67492"
+  },
+  "recipe": {
+    "bytes": 7839,
+    "sha256": "6ce2bfe305a856d9330957417e9cc3e06d8cdff5fce61f1b61f639cac3e8fb25"
+  },
+  "help_sha256": "38df70616e17d0e34a88774d290dd965225f8b50a50625fc837fd7bc1879ab45"
+}

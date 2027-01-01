@@ -349,7 +349,7 @@ impl<'a> Graph<'a> {
             }
             let mut epoch = None;
             match &i.operation {
-                MachineOperation::Aarch64Nop | MachineOperation::Aarch64GotPage { .. }
+                MachineOperation::Aarch64WriteStack { .. } | MachineOperation::Aarch64Nop | MachineOperation::Aarch64GotPage { .. }
                 | MachineOperation::Aarch64GotOffset { .. } => return Err("AArch64 operation on RV64".into()),
                 MachineOperation::X86RipAddress { .. } => {
                     return Err("x86 symbolic address cannot be selected for RV64".into())
@@ -415,7 +415,8 @@ impl<'a> Graph<'a> {
                 stack_pointer,
                 program_counter,
             } => control.extend([*stack_pointer, *program_counter]),
-            MachineControl::Aarch64PendingBranch { .. } => return Err("AArch64 branch on RV64".into()),
+            MachineControl::Aarch64PendingBranch { .. } | MachineControl::Aarch64PendingCall { .. }
+            | MachineControl::Aarch64Resume { .. } => return Err("AArch64 branch on RV64".into()),
             MachineControl::Rv64PendingTransfer { .. } => return Err("unresolved RV64 transfer has no native realization".into()),
             MachineControl::Return { .. } | MachineControl::DirectTailTransfer { .. } => {}
         }
@@ -1209,7 +1210,8 @@ fn select_body_impl(
             MachineControl::Return { .. } => {
                 return Err("legacy return marker has no native target".into())
             }
-            MachineControl::Aarch64PendingBranch { .. } => return Err("AArch64 branch on RV64".into()),
+            MachineControl::Aarch64PendingBranch { .. } | MachineControl::Aarch64PendingCall { .. }
+            | MachineControl::Aarch64Resume { .. } => return Err("AArch64 branch on RV64".into()),
             MachineControl::Rv64PendingTransfer { .. } => return Err("unresolved RV64 transfer has no native realization".into()),
             MachineControl::RestoreContext { .. } => {
                 return Err("restored SP/PC protocol is not realized".into())

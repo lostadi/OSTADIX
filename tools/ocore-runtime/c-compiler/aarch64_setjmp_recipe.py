@@ -45,15 +45,18 @@ def interface(mask_input):
                                         outputs=[x(0), x(1)], preserved=preserved)])
 
 
-def selected_inputs(path, digest):
+def selected_inputs(path, digest, unit_id="setjmp"):
+    require(unit_id in ("setjmp", "__longjmp"), "unsupported AArch64 jump unit")
+    saving = unit_id == "setjmp"
     path = path.resolve(strict=True)
     raw = path.read_bytes()
     require(identity(raw)["sha256"] == digest, "aggregate syntax SHA-256 differs")
     root = json.loads(raw)
     expect(root, schema="ostadix.glibc-jump-assembly-syntax/v1", status="BLOCKED", failures=[], **syntax.GATES)
-    unit = root["lanes"][LANE]["setjmp"]
-    owner = path.parent / LANE / "setjmp"
-    expect(unit, cwd=str(owner), status="RECOGNIZED", exit_code=0, records=186, problems=0, syntax_supported=True)
+    unit = root["lanes"][LANE][unit_id]
+    owner = path.parent / LANE / unit_id
+    expect(unit, cwd=str(owner), status="RECOGNIZED", exit_code=0,
+           records=186 if saving else 215, problems=0, syntax_supported=True)
     descriptor = recipe.pinned(owner / "selection.json", unit["selection"])
     report = recipe.pinned(owner / "syntax.json", unit["report"])
     expect(unit["repeat"], exit_code=0)
@@ -64,9 +67,9 @@ def selected_inputs(path, digest):
                    entry_stack_alignment=16, entry_stack_remainder=0,
                    features=["user_register_bits", "scalable_matrix_za"], cfi="required")
     expect(selected, format="ocore-configured-assembly-syntax-selection-v1", owner=str(owner),
-           unit_id="setjmp", profile=profile)
+           unit_id=unit_id, profile=profile)
     files = {}
-    for role, name in (("configured", "setjmp.s"), ("build_configuration", "macros"), ("frontend_event", "pipeline")):
+    for role, name in (("configured", unit_id + ".s"), ("build_configuration", "macros"), ("frontend_event", "pipeline")):
         floor = selected[role]
         expect(floor, path=name)
         files[role] = recipe.pinned(owner / name, dict(floor["identity"], path=str(owner / name)))
@@ -74,7 +77,7 @@ def selected_inputs(path, digest):
     expect(unit, **syntax.inspect(observed, selected, identity(descriptor)["sha256"], "aarch64-unknown-none",
                                   files["configured"]))
     expect(observed, required_syntax_features=[],
-           label_uses=[dict(record=i, number=1, direction="Forward", definition=159) for i in (138, 148)])
+           label_uses=[dict(record=i, number=1, direction="Forward", definition=159) for i in (138, 148)] if saving else [])
     return descriptor, files["configured"], observed
 
 
@@ -126,8 +129,8 @@ def select(path, digest):
                 syntax_inventory=identity(observed["syntax_inventory_json"].encode("utf-8")))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+def run_cli(unit_id, select, description):
+    parser = argparse.ArgumentParser(description=description, allow_abbrev=False)
     parser.add_argument("--syntax", required=True, type=Path, help="trusted aggregate syntax.json")
     parser.add_argument("--syntax-sha256", required=True, help="independently retained SHA-256 of syntax.json")
     parser.add_argument("--output", required=True, type=Path, help="new recipe JSON file")
@@ -137,10 +140,14 @@ def main():
         raw = (json.dumps(result, indent=2, allow_nan=False) + "\n").encode()
         with args.output.open("xb") as out:
             out.write(raw)
-        owner = args.syntax.resolve().parent / LANE / "setjmp"
+        owner = args.syntax.resolve().parent / LANE / unit_id
         print(json.dumps(dict(recipe=identity(raw), owner=str(owner))))
     except (OSError, ValueError, TypeError, KeyError, IndexError, RuntimeError) as exc:
         parser.error(str(exc))
+
+
+def main():
+    run_cli("setjmp", select, __doc__)
 
 
 if __name__ == "__main__":

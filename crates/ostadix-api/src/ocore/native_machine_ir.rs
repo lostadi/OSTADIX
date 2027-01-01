@@ -36,6 +36,8 @@ pub const RV64_TRANSFER_FORMAT: &str = "ocore-machine-body-contract-v11";
 /// V12 is source-reconstructed only. GOT slots and cross-body B edges
 /// still require the linker, entry contracts and platform providers.
 pub const AARCH64_TRANSFER_FORMAT: &str = "ocore-machine-body-contract-v12";
+/// AArch64 continuation with a conditional post-call state. Source replay only.
+pub const AARCH64_RESTORE_FORMAT: &str = "ocore-machine-body-contract-v13";
 /// V10 structural coverage requires a source-reconstructed RV64 context
 /// restore. Native continuation and provider admission remain separate.
 pub const RV64_RESTORE_FORMAT: &str = "ocore-machine-body-contract-v10";
@@ -269,6 +271,9 @@ pub enum MachineOperation {
     /// byte offset on that page. Neither operation reads the slot.
     Aarch64GotPage { symbol: String },
     Aarch64GotOffset { symbol: String },
+    /// Successful completion of the two ordered pair accesses precedes
+    /// writeback. A nonlocal restore installs the saved address separately.
+    Aarch64WriteStack { value: ValueId, kind: Aarch64StackWrite },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
     /// V5 through V9 only. Add a signed byte delta to the architectural stack pointer
@@ -319,6 +324,9 @@ pub struct MachineInstruction {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Edge { pub target: BlockId, pub arguments: Vec<ValueId> }
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Aarch64StackWrite { PreIndexed, PostIndexed, Restore }
 /// Exact architectural return branch class, not a native realization or source proof.
 /// X86NearRet describes the plain, 64-bit non-CET protocol only.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -357,6 +365,13 @@ pub enum MachineControl {
     /// The linker, padding semantics and provider interface remain outstanding.
     Rv64PendingTransfer { target: Rv64Transfer },
     Aarch64PendingBranch { target: Aarch64Branch },
+    /// BL sets X30 to the continuation address. The successor is conditional
+    /// on a normal return there with X0, X1, SP and the saved frame intact.
+    /// Only the declared live-ins survive. The callee and ZA are unresolved.
+    Aarch64PendingCall { symbol: u64, name: String, resume: Edge },
+    /// A BR to the restored X30 with the already installed SP. No RET or
+    /// fallthrough, and no authentication, alignment or unwinding proof.
+    Aarch64Resume { stack_pointer: ValueId, program_counter: ValueId },
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -378,6 +393,9 @@ pub enum MachineDirective {
     CfiDefCfa { register: RegisterView, offset: i64 },
     CfiSaved { register: RegisterView, offset: i64 },
     CfiRestore { register: RegisterView },
+    CfiAdjustCfaOffset { delta: i64 },
+    CfiRelativeOffset { register: RegisterView, offset: i64 },
+    CfiSameValue { register: RegisterView },
     Alignment { bytes: u64 },
     Symbol { name: String },
     /// Additional zero-width label at the start of a reconstructed V7–V9

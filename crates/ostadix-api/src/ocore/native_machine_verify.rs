@@ -12,6 +12,10 @@ use super::common::{Diagnostic, Span, Target};
 use super::native_machine_ir::*;
 use super::native_machine_ir::X86Gpr as Gpr;
 
+mod aarch64_restore {
+    include!("native_machine_aarch64_restore.rs");
+}
+
 mod rv64_restore {
     include!("native_machine_rv64_restore.rs");
 }
@@ -156,7 +160,9 @@ fn symbol(value: &str) -> Result<()> { require(!value.is_empty() && value.bytes(
 fn span(value: SourceSpan, extent: u64) -> Result<()> { require(value.start < value.end && value.end <= extent, "source item span is empty/out of selected source extent") }
 fn directive_kind(d: &MachineDirective) -> SourceItemKind {
     match d {
-        MachineDirective::CfiStart | MachineDirective::CfiEnd | MachineDirective::CfiDefCfa {..} | MachineDirective::CfiSaved {..} | MachineDirective::CfiRestore {..} => SourceItemKind::CfiDirective,
+        MachineDirective::CfiStart | MachineDirective::CfiEnd | MachineDirective::CfiDefCfa {..} | MachineDirective::CfiSaved {..} | MachineDirective::CfiRestore {..}
+        | MachineDirective::CfiRelativeOffset {..} | MachineDirective::CfiSameValue {..}
+        | MachineDirective::CfiAdjustCfaOffset {..} => SourceItemKind::CfiDirective,
         MachineDirective::Alignment {..} => SourceItemKind::AlignmentDirective,
         MachineDirective::Symbol {..} => SourceItemKind::SymbolDirective,
         MachineDirective::X86LocalLabelAlias {..} => SourceItemKind::Label,
@@ -396,6 +402,28 @@ fn cfi(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, ini
                     require(active && register.bits == 64 && register.low_bit == 0 && matches!(l.role,Role::General|Role::Stack), "CFI CFA must use an active canonical address register")?;
                     cfa = CfiCfaRule::RegisterOffset {register:*register,offset:*offset};
                 }
+                MachineDirective::CfiAdjustCfaOffset {delta} => {
+                    require(active && body.format == AARCH64_RESTORE_FORMAT, "CFA adjustment needs a reconstructed AArch64 continuation")?;
+                    let CfiCfaRule::RegisterOffset {offset,..} = &mut cfa else {
+                        return Err(fail("cannot adjust an unresolved CFA"));
+                    };
+                    *offset = offset.checked_add(*delta).ok_or_else(||fail("CFA adjustment overflow"))?;
+                }
+                MachineDirective::CfiRelativeOffset {register,offset} => {
+                    view(&body.profile,*register)?;
+                    require(active && body.format == AARCH64_RESTORE_FORMAT, "relative offset needs a reconstructed AArch64 continuation")?;
+                    let CfiCfaRule::RegisterOffset {offset:base,..} = &cfa else {
+                        return Err(fail("relative save has no CFA base"));
+                    };
+                    let offset = offset.checked_sub(*base).ok_or_else(||fail("relative CFA offset overflow"))?;
+                    registers.insert(*register,CfiRegisterRule::CfaOffset {offset});
+                }
+                MachineDirective::CfiSameValue {register} => {
+                    view(&body.profile,*register)?;
+                    require(active && body.format == AARCH64_RESTORE_FORMAT && matches!(cfa,CfiCfaRule::RegisterOffset {..}),
+                        "same_value requires an active AArch64 CFA")?;
+                    registers.insert(*register,CfiRegisterRule::SameValue);
+                }
                 MachineDirective::CfiSaved {register,offset} => {
                     view(&body.profile,*register)?;
                     if initial_cie.is_some() { cfi_full_register(&body.profile,*register)?; }
@@ -481,6 +509,11 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
                 _=>{},
             }
         }
+        if matches!(block.terminator.control, MachineControl::Aarch64PendingCall { .. }) {
+            // This is a requirement on the normal return, not evidence
+            // that the unbound callee satisfies it. Drop all other facts.
+            facts.retain(|reg,_| matches!(reg, PhysicalRegister::Aarch64Sp | PhysicalRegister::Aarch64Gpr {index:0|1}));
+        }
         facts.retain(|_,mask|*mask!=0);Ok(facts)
     }
     let blocks:BTreeMap<_,_>=body.blocks.iter().map(|b|(b.id,b)).collect();
@@ -509,6 +542,8 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
     }
     for block in &body.blocks {
         let next=match &block.terminator.control {
+            MachineControl::Aarch64PendingCall { resume, .. } => vec![resume.target],
+            MachineControl::Aarch64Resume { .. } => vec![],
             MachineControl::Jump {edge} | MachineControl::X86IsolatedJump {edge,..}=>vec![edge.target],
             MachineControl::Branch {on_true,on_false,..}=>vec![on_true.target,on_false.target],
             MachineControl::Return {..}|MachineControl::ReturnTo {..}|MachineControl::RestoreContext {..}|MachineControl::Rv64PendingTransfer {..}|MachineControl::Aarch64PendingBranch {..}|MachineControl::DirectTailTransfer {..}=>vec![],
@@ -599,6 +634,17 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     let restoring = reconstructed && body.format == RV64_RESTORE_FORMAT;
     let transfer = reconstructed && body.format == RV64_TRANSFER_FORMAT;
     let pending_a64 = reconstructed && body.format == AARCH64_TRANSFER_FORMAT;
+    let resume_a64 = reconstructed && body.format == AARCH64_RESTORE_FORMAT;
+    let unit_a64 = pending_a64 || resume_a64;
+    if resume_a64 {
+        require(target == Target::Aarch64UnknownNone && body.profile.abi == MachineAbi::Aapcs64
+            && body.profile.cfi == CfiPolicy::Required
+            && body.interface.entry.memory == MemoryInterface::OrderedProcessData
+            && body.interface.exits.len() == 1 && body.blocks.len() == 2
+            && matches!(body.blocks[0].terminator.control, MachineControl::Aarch64PendingCall {..})
+            && matches!(body.blocks[1].terminator.control, MachineControl::Aarch64Resume {..}),
+            "AArch64 continuation needs a call and a restored branch")?;
+    }
     if pending_a64 {
         require(target == Target::Aarch64UnknownNone && body.profile.abi == MachineAbi::Aapcs64
             && body.profile.cfi == CfiPolicy::Required
@@ -627,10 +673,11 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     let unit_rip = frame_control || (reconstructed && body.format == RIP_CONTROL_FORMAT);
     let stack_control = body.format == STACK_CONTROL_FORMAT || unit_rip;
     let computed_control = body.format == COMPUTED_CONTROL_FORMAT || direct_tail_control || stack_control;
-    require((body.format == FORMAT || computed_control || restoring || transfer || pending_a64) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
-    identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target,pending_a64)?; symbol(&body.symbol)?;
+    require((body.format == FORMAT || computed_control || restoring || transfer || unit_a64) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
+    identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target,unit_a64)?; symbol(&body.symbol)?;
     require(body.selected_inventory == inventory.identity && body.source == inventory.source && body.symbol == inventory.symbol && body.profile == inventory.profile && body.interface == inventory.interface, "body differs from separately selected inventory/source/profile/interface contract")?;
     if restoring { rv64_restore::verify(body, inventory)?; }
+    if resume_a64 { aarch64_restore::verify(body, inventory)?; }
     if let Some(initial)=initial_cie { validate_initial_cie(initial,body)?; }
     if repeat_control {
         require(body.profile.abi == MachineAbi::SysvAmd64
@@ -671,7 +718,7 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
             "pending AArch64 branch requires source reconstruction")?;
         require(transfer == matches!(exit.kind, ExitKind::Rv64PendingJump | ExitKind::Rv64PendingFallthrough),
             "pending transfer exits require source reconstruction")?;
-        require(restoring == (exit.kind == ExitKind::RestoredContinuation), "restored SP/PC exit requires unimplemented semantic/provider proof")?;
+        require((restoring || resume_a64) == (exit.kind == ExitKind::RestoredContinuation), "restored SP/PC exit requires unimplemented semantic/provider proof")?;
         masks(&body.profile,&exit.preserved)?; masks(&body.profile,&exit.outputs)?;
         for &v in &exit.preserved { initialized(&seed,&body.profile,v)?; let (_,m)=view(&body.profile,v)?; *protected.entry(v.register).or_insert(0) |= m; }
     }
@@ -716,12 +763,18 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                     initialized(&registers,&body.profile,*v)?;
                     result(i,v.bits)?;
                 }
+                MachineOperation::Aarch64WriteStack { value, .. } => {
+                    no_result(i)?;
+                    require(resume_a64 && available(&values,*value)? == 64 && !protected.contains_key(&sp),
+                        "AArch64 continuation requires a full-width stack value")?;
+                    registers.insert(sp,full_mask(64));
+                }
                 MachineOperation::Aarch64Nop => {
-                    require(pending_a64, "AArch64 NOP requires V12")?;
+                    require(unit_a64, "AArch64 NOP requires a reconstructed unit")?;
                     no_result(i)?;
                 }
                 MachineOperation::Aarch64GotPage { symbol: name } | MachineOperation::Aarch64GotOffset { symbol: name } => {
-                    require(pending_a64, "AArch64 GOT address requires V12")?;
+                    require(unit_a64, "AArch64 GOT address requires a reconstructed unit")?;
                     symbol(name)?;
                     result(i,64)?;
                 }
@@ -840,6 +893,25 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                 // at the externally held whole-unit boundary.
                 for &input in &selected.interface.entry.initialized {
                     initialized(&registers, &body.profile, input)?;
+                }
+            }
+            MachineControl::Aarch64PendingCall { name, resume, .. } => {
+                require(resume_a64 && resume.target == 1 && !b.instructions.iter()
+                    .any(|op|op.source_item == b.terminator.source_item),
+                    "AArch64 BL needs an explicit continuation")?;
+                symbol(name)?;
+                edge(resume)?;
+                for register in [sp, PhysicalRegister::Aarch64Gpr {index:0}, PhysicalRegister::Aarch64Gpr {index:1}] {
+                    initialized(&registers, &body.profile, RegisterView { register, low_bit:0, bits:64 })?;
+                }
+            }
+            MachineControl::Aarch64Resume { stack_pointer, program_counter } => {
+                require(resume_a64 && available(&values,*stack_pointer)? == 64 && available(&values,*program_counter)? == 64,
+                    "AArch64 BR needs full-width restored SP and target")?;
+                let exit = &body.interface.exits[0];
+                require(exit.preserved.is_empty(), "AArch64 continuation cannot promise entry values survive the call")?;
+                for &v in &exit.outputs {
+                    if v.register != pc { initialized(&registers,&body.profile,v)?; }
                 }
             }
             MachineControl::Aarch64PendingBranch { .. } => {

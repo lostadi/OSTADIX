@@ -133,7 +133,7 @@ impl Model {
                 MachineOperation::ReadRegister { view } | MachineOperation::ReadFlags { view } => {
                     Some(self.register(*view)?)
                 }
-                MachineOperation::Aarch64Nop | MachineOperation::Aarch64GotPage { .. }
+                MachineOperation::Aarch64WriteStack { .. } | MachineOperation::Aarch64Nop | MachineOperation::Aarch64GotPage { .. }
                 | MachineOperation::Aarch64GotOffset { .. } => panic!("unexpected AArch64 operation"),
                 MachineOperation::X86RipAddress { kind, symbol } => {
                     let Some((expected, name, address)) = self.symbol else {

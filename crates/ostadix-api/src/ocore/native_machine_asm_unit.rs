@@ -1486,6 +1486,20 @@ enum Storage {
     },
 }
 
+fn restore_cfi(p: &asm::ParsedRecord) -> Check<Option<DirectiveRecord>> {
+    let asm::Syntax::Directive(asm::Directive::Cfi(c)) = &p.syntax else {
+        return cfi(p);
+    };
+    let directive = match c {
+        asm::Cfi::AdjustCfaOffset(delta) => MachineDirective::CfiAdjustCfaOffset { delta: *delta },
+        asm::Cfi::Offset { register, offset, relative: true } =>
+            MachineDirective::CfiRelativeOffset { register: *register, offset: *offset },
+        asm::Cfi::SameValue(register) => MachineDirective::CfiSameValue { register: *register },
+        _ => return cfi(p),
+    };
+    Ok(Some(DirectiveRecord { source_item: p.required.id, directive }))
+}
+
 fn cfi(p: &asm::ParsedRecord) -> Check<Option<DirectiveRecord>> {
     let directive = match &p.syntax {
         asm::Syntax::Directive(asm::Directive::Cfi(c)) => match c {
@@ -1801,6 +1815,9 @@ fn pending_gnu_transfer(
             && matches!(&size.syntax,S::Directive(D::Size { name, .. }) if name == &inv.symbol),
         "GNU function must end at its own size directive",
     )?;
+    if inv.interface.exits[0].kind == ExitKind::RestoredContinuation {
+        return pending_aarch64_call(instructions, declarations, required);
+    }
     if inv.interface.exits[0].kind == ExitKind::Aarch64PendingBranch {
         let (id, target) = pending_aarch64_branch(instructions, declarations, required)?;
         return Ok((id, MachineControl::Aarch64PendingBranch { target }));
@@ -1918,6 +1935,61 @@ fn pending_gnu_transfer(
         _ => return Err("unselected RV64 transfer kind".into()),
     };
     Ok((id, MachineControl::Rv64PendingTransfer { target }))
+}
+
+// Require one direct BL inside a complete CFI region. Its successor
+// is a conditional continuation, never an ordinary local fallthrough.
+fn pending_aarch64_call(
+    rows: &[&asm::ParsedRecord],
+    declarations: &unit::UnitDeclarations,
+    required: &unit::RequiredBody,
+) -> Check<(SourceItemId, MachineControl)> {
+    use asm::{Aarch64Opcode as A, Opcode::Aarch64, Syntax};
+    let mut call = None;
+    let (last, prefix) = rows.split_last().ok_or("empty AArch64 continuation")?;
+    require(matches!(last.syntax, Syntax::Instruction { opcode: Aarch64(A::BranchRegister), .. }),
+        "AArch64 continuation must end in BR")?;
+    // Opcode checks complement the typed restore layout and keep the
+    // ordinary integer lifter responsible for the NZCV arithmetic.
+    let mut end = prefix.iter().rev().filter_map(|row| match &row.syntax {
+        Syntax::Instruction { opcode: Aarch64(op), .. } => Some(*op),
+        _ => None,
+    });
+    require(end.next() == Some(A::ConditionalSelect(asm::Condition::NotEqual))
+        && end.next() == Some(A::Move) && end.next() == Some(A::Compare),
+        "AArch64 restore requires a final CMP, MOV, CSEL NE sequence")?;
+
+    for row in prefix {
+        match &row.syntax {
+            Syntax::Directive(asm::Directive::Cfi(_)) => {}
+            Syntax::Instruction { opcode: Aarch64(A::BranchLink), operands } => {
+                require(call.is_none(), "multiple AArch64 continuation calls")?;
+                let [asm::Operand::Expression(expr) | asm::Operand::Immediate(expr)] = operands.as_slice() else {
+                    return Err("BL needs a single expression".into());
+                };
+                let asm::ExprAtom::Symbol(name) = &expr.first else {
+                    return Err("BL requires a named external".into());
+                };
+                require(expr.rest.is_empty(), "BL addends are unsupported")?;
+                let id = row.required.id;
+                let record = declarations.records.iter().find(|r| r.id == id).ok_or("missing BL")?;
+                let [unit::RecordEffect::InstructionReference {symbol,operand:0,atom:0},
+                     unit::RecordEffect::BodyItem {body}] = record.effects.as_slice() else {
+                    return Err("BL requires a single whole-unit reference".into());
+                };
+                require(*body == required.id && declarations.symbols.iter().any(|s|s.id == *symbol
+                    && matches!(&s.name, unit::SymbolName::Named {value} if value == name)
+                    && matches!(s.kind, unit::SymbolKind::NoType | unit::SymbolKind::Function)
+                    && s.definition == unit::SymbolDefinition::Undefined), "BL target is not an external function")?;
+                call = Some((id, MachineControl::Aarch64PendingCall {
+                    symbol:*symbol, name:name.clone(), resume: Edge { target: 1, arguments: vec![] }
+                }));
+            }
+            Syntax::Instruction { opcode: op @ Aarch64(_), .. } if !control_opcode(*op) => {}
+            _ => return Err("unsupported branch or label in AArch64 continuation".into()),
+        }
+    }
+    call.ok_or_else(|| "expected an external BL in AArch64 continuation".into())
 }
 
 // A terminal B can name an external symbol or a numeric label in a
@@ -2080,7 +2152,10 @@ fn build_body(
     }
     let pending_a64 = matches!(inv.interface.exits.as_slice(), [ExitInterface {
         kind: ExitKind::Aarch64PendingBranch, .. }]);
-    let pending = if pending_a64 || matches!(inv.interface.exits.as_slice(), [ExitInterface {
+    let resume_a64 = parsed.profile.architecture == Architecture::Aarch64
+        && matches!(inv.interface.exits.as_slice(), [ExitInterface { kind: ExitKind::RestoredContinuation, .. }]);
+    let unit_a64 = pending_a64 || resume_a64;
+    let pending = if unit_a64 || matches!(inv.interface.exits.as_slice(), [ExitInterface {
         kind: ExitKind::Rv64PendingJump | ExitKind::Rv64PendingFallthrough, .. }]) {
         Some(pending_gnu_transfer(parsed, declarations, &inv, required, parsed_by_id)
             .map_err(|reason|vec![error(None, reason)])?)
@@ -2145,7 +2220,7 @@ fn build_body(
                     current = BlockPlan::default();
                 }
             }
-            _ => match cfi(p) {
+            _ => match if resume_a64 { restore_cfi(p) } else { cfi(p) } {
                 Ok(Some(d)) => directives.push(d),
                 Ok(None) => issues.push(error(
                     Some(p.required.id),
@@ -2186,13 +2261,45 @@ fn build_body(
                 &mut ids,
                 &mut instructions,
             );
-            let page_half = pending_a64.then(|| asm::page_half(&p.syntax)).flatten();
+            if resume_a64 && pending.as_ref().is_some_and(|(item,_)| *item == p.required.id) {
+                // The BL is represented by the terminal, with no local SSA
+                // effects that could be mistaken for a callee implementation.
+                continue;
+            }
+            if resume_a64 {
+                if let asm::Syntax::Instruction {opcode: asm::Opcode::Aarch64(asm::Aarch64Opcode::BranchRegister),operands} = &p.syntax {
+                    let word = |register| RegisterView {register,low_bit:0,bits:64};
+                    let lr = word(PhysicalRegister::Aarch64Gpr {index:30});
+                    if !matches!(operands.as_slice(), [asm::Operand::Register(v)] if *v == lr) {
+                        return Err(vec![error(Some(p.required.id), "expected BR X30".into())]);
+                    }
+                    let sp = b.read_register(word(PhysicalRegister::Aarch64Sp)).map_err(|e|vec![error(Some(p.required.id),e.reason)])?;
+                    let pc = b.read_register(lr).map_err(|e|vec![error(Some(p.required.id),e.reason)])?;
+                    control = Some(MachineControl::Aarch64Resume { stack_pointer: sp.id, program_counter: pc.id });
+                    state = b.state();
+                    continue;
+                }
+            }
+            let page_half = unit_a64.then(|| asm::page_half(&p.syntax)).flatten();
             let lowered = if let Some((kind, dst, expr)) = page_half {
                 super::native_machine_lift_aarch64::got_half(kind, dst, expr, &mut b)
             } else {
                 match &p.syntax {
+                    asm::Syntax::Instruction { opcode: asm::Opcode::Aarch64(op @ (asm::Aarch64Opcode::LoadPair | asm::Aarch64Opcode::StorePair)),operands }
+                        if resume_a64 && matches!(operands.get(2),Some(asm::Operand::Address(asm::Address::Aarch64 {
+                            base:RegisterView {register:PhysicalRegister::Aarch64Sp,..},..}))) =>
+                        super::native_machine_lift_aarch64::frame_pair(
+                            &mut b, operands, *op == asm::Aarch64Opcode::LoadPair, record_mnemonic(parsed, p)),
+                    asm::Syntax::Instruction { opcode: asm::Opcode::Aarch64(asm::Aarch64Opcode::Move),operands }
+                        if resume_a64 && matches!(operands.as_slice(), [asm::Operand::Register(RegisterView {
+                            register:PhysicalRegister::Aarch64Sp,low_bit:0,bits:64}),asm::Operand::Register(
+                            RegisterView {register:PhysicalRegister::Aarch64Gpr {..},low_bit:0,bits:64})]) => {
+                            let asm::Operand::Register(src) = operands[1] else { unreachable!() };
+                            b.read_register(src).and_then(|v|b.aarch64_write_stack(v,Aarch64StackWrite::Restore))
+                                .map(|()|LiftFlow::Continue)
+                        }
                     asm::Syntax::Instruction { opcode: asm::Opcode::Aarch64(asm::Aarch64Opcode::Nop), operands }
-                        if pending_a64 && operands.is_empty() => b.aarch64_nop().map(|()| LiftFlow::Continue),
+                        if unit_a64 && operands.is_empty() => b.aarch64_nop().map(|()| LiftFlow::Continue),
                     asm::Syntax::Instruction { opcode: asm::Opcode::Riscv(asm::RiscvOpcode::LoadDouble), operands }
                         if restoring && matches!(operands.as_slice(),
                             [asm::Operand::Register(RegisterView { register: PhysicalRegister::RiscvGpr { index: 2 },
@@ -2239,7 +2346,7 @@ fn build_body(
                                     ..
                                 }
                             );
-                            if instructions.len() == before || (explicit_nop && !pending_a64) {
+                            if instructions.len() == before || (explicit_nop && !unit_a64) {
                                 issues.push(error(Some(p.required.id),"zero-operation instruction needs an explicit inventory-preserving machine operation".into()));
                             }
                         }
@@ -2412,7 +2519,9 @@ fn build_body(
         }
     }
     let contract = MachineBodyContract {
-        format: if pending_a64 {
+        format: if resume_a64 {
+            AARCH64_RESTORE_FORMAT
+        } else if pending_a64 {
             AARCH64_TRANSFER_FORMAT
         } else if pending.is_some() {
             RV64_TRANSFER_FORMAT
@@ -2488,7 +2597,7 @@ fn mentions_x86_opcode(text: &str, matches: impl Fn(&str) -> bool) -> bool {
     false
 }
 
-/// Recheck the complete V6 through V12 lift, even for deserialized MachineUnit inputs.
+/// Recheck the complete V6 through V13 lift, even for deserialized MachineUnit inputs.
 /// The consumed unit floor supplies every selector, including nonmonotonic
 /// record IDs. No successful instruction or body chooses its own membership.
 pub(super) fn verify_reconstructed_source(
