@@ -547,6 +547,7 @@ class LLVM:
             "LLVMGetStringAttributeKind": (P, [P, C.POINTER(U)]),
             "LLVMGetStringAttributeValue": (P, [P, C.POINTER(U)]),
             "LLVMCountParams": (U, [P]), "LLVMGetParams": (None, [P, C.POINTER(P)]),
+            "LLVMBasicBlockAsValue": (P, [P]),
             "LLVMGetFirstBasicBlock": (P, [P]), "LLVMGetNextBasicBlock": (P, [P]),
             "LLVMGetBasicBlockParent": (P, [P]), "LLVMValueAsBasicBlock": (P, [P]),
             "LLVMGetBlockAddressFunction": (P, [P]), "LLVMGetBlockAddressBasicBlock": (P, [P]),
@@ -793,6 +794,7 @@ class Importer:
         self.exception_handling = None
         self.byval_signatures = {}
         self.indirect_callees = set()
+        self.fast_thread_readers = set()
         self.symbol = ""
         self.strict_fp_sites = set()
         self.constrained_mul_seen = False
@@ -2898,6 +2900,33 @@ class Importer:
             "generic-rv64", "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc"),
     }
 
+    def check_fast_thread_readers(self):
+        """The enclosing helper may use fastcc. Its inline assembly must still use C."""
+        a = self.a
+        original = self.symbol
+        for fn in sorted(self.fast_thread_readers, key=a.name):
+            self.symbol = a.name(fn)
+            ty = a.GlobalGetValueType(fn)
+            if (a.GetLinkage(fn) != 8 or a.IsFunctionVarArg(ty) or fn in self.indirect_callees):
+                self.reject("fastcc thread reader requires an internal fixed direct-call ABI")
+            # A blockaddress refers to the label, not to the Function in
+            # LLVM 22's use list. Check the labels independently.
+            for block in a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, fn):
+                label = a.BasicBlockAsValue(block)
+                if any(a.IsABlockAddress(a.GetUser(use))
+                       for use in a.sequence(a.GetFirstUse, a.GetNextUse, label)):
+                    self.reject("block address exposes a fastcc thread reader")
+            signature = self.signature(ty, fn)
+            for use in a.sequence(a.GetFirstUse, a.GetNextUse, fn):
+                call = a.GetUser(use)
+                if (not a.IsAInstruction(call) or a.GetInstructionOpcode(call) != 45
+                        or a.GetCalledValue(call) != fn or a.GetCalledFunctionType(call) != ty
+                        or a.GetNumOperandBundles(call) or a.GetInstructionCallConv(call) != 8
+                        or any(a.GetOperand(call, i) == fn for i in range(a.GetNumArgOperands(call)))
+                        or self.signature(ty, call, call=True) != signature):
+                    self.reject("fastcc thread reader requires ordinary matching direct calls")
+        self.symbol = original
+
     def inline_thread_read(self, value, callee, signature, args):
         a = self.a
         def raw(getter):
@@ -2910,7 +2939,7 @@ class Importer:
         actual = abi.get("target_features") or ""
         rv = cpu == "generic-rv64"
         if (self.tls_profile != self.TLS_PROFILE or self.linux_syscall_profile
-                or self.atomic_profile or self.wide_volatile_profile or self.current_abi != "c"
+                or self.atomic_profile or self.wide_volatile_profile or self.current_abi not in ("c", "fastcc")
                 or not self.current_strict_fp or a.GetDataLayoutStr(self.module) != layout
                 or abi.get("target_cpu") != cpu or self.target_abi != ("lp64d" if rv else None)
                 or (hashlib.sha256(actual.encode()).hexdigest() if rv else actual) != features
@@ -2945,6 +2974,8 @@ class Importer:
                       align_stack=False, dialect=0, can_unwind=False, calling_convention=0,
                       tail_kind=a.GetTailCallKind(value), signature=signature, srcloc=location,
                       attributes=[dict(index=0xffffffff, name=name, value=0) for name in expected])
+        if self.current_abi == "fastcc":
+            self.fast_thread_readers.add(fn)
         self.refinements.add("Linux thread read requires per-thread ABI setup and a stable thread pointer. "
                              "On x86-64 FS:0 must be a readable, stable 64-bit self word. No provider is supplied.")
         return dict(op="linux_thread_read", source=source)
@@ -5233,6 +5264,7 @@ class Importer:
             self.capture_noalias_source_roots(source_functions)
             functions = [self.function(value) for value in source_functions]
             self.check_byval_uses()
+            self.check_fast_thread_readers()
             register_decls = [f["intrinsic"] for f in functions if f["intrinsic"] in self.THREAD_POINTERS]
             if (len(register_decls) != int(self.thread_pointer_site is not None)
                     or bool(self.thread_register) != ("llvm.read_register.i64" in register_decls)):

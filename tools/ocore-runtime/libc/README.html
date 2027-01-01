@@ -633,7 +633,7 @@ the original side-effect flag. The emitter uses its own instructions.
 Each object requires a stable thread pointer. The x86-64 self word must
 also be readable and stable. The platform note and verification receipt
 retain these requirements even for an object with no undefined symbols.</p>
-<p>The <a href="../validation/musl-thread-read-review-20270101.json">independent review</a>
+<p>The <a href="../validation/musl-thread-read-review-20270101.json">initial review</a>
 examined 198 original modules containing these reads. The compiler verified
 and emitted 107 objects with 114 reads. Twelve modules required unsupported
 strict floating-point behavior, three used an unsupported calling convention
@@ -641,6 +641,13 @@ and 76 combined a thread read with other inline assembly. The default import
 profile still refuses these thread reads. The source reader checks the original
 LLVM instruction number, including when computing an earlier address required
 extra MIR instructions.</p>
+<p>The three calling-convention refusals came from the original <code>fnmatch.c</code>.
+Clang placed the read inside an internal <code>fastcc</code> helper. The importer now
+accepts a fixed signature with matching direct calls only. The read itself
+retains the C calling convention. The source and MIR checks reject aliases,
+indirect targets, function pointers and addresses of the helper&#39;s blocks.
+The <a href="#compare-fnmatch-under-two-thread-locales">two-locale test</a> exercises
+all three original modules.</p>
 <p>A <a href="../validation/thread-read-inventory-20270101.json">separate inventory</a>
 checked all 156 Lua and chibicc diagnostic units across x86-64, AArch64
 and RV64. Three Lua <code>ldo.c</code> admissions remain blocked. The default chibicc
@@ -753,3 +760,59 @@ empty output. The changed value must appear at both expected positions.
 <code>MODULE_MATCH</code> requires all 24 executions and comparisons. A separate
 <code>--reference-only</code> run omits the compiler and LLVM library arguments.
 It can report only <code>REFERENCE_ONLY</code>.</p>
+<h2>Compare fnmatch under two thread locales</h2>
+<p>Run this from the repository or source release with the same trusted Linux
+x86-64 inputs as the errno comparison. Use Python 3.10+, the Clang 22.1.6
+SDK, QEMU user 10.2.1, the LLVM library from Rust 1.97.1 and all three
+static musl builds under <code>$RUN/ISA/build</code> from the
+<a href="reimport/README.md#fresh-capture-and-replay">fresh capture</a>.
+Set <code>OCOREC_SHA256</code> from the frozen compiler manifest. Use a fresh output
+directory. The runner imports the independent reader from this checkout.</p>
+<pre><code class="language-bash">set -eu
+python3 -IB tools/ocore-runtime/libc/test_compare_fnmatch.py -v
+python3 -IB tools/ocore-runtime/libc/compare_fnmatch.py \
+  --source &quot;$MUSL_SOURCE&quot; --build-root &quot;$RUN&quot; \
+  --llvm-bin &quot;$MUSL_SDK/bin&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; --qemu-bin &quot;$QEMU_BIN&quot; \
+  --ocorec &quot;$OCOREC&quot; --ocorec-sha256 &quot;$OCOREC_SHA256&quot; --output &quot;$RUN/fnmatch-check&quot;
+</code></pre>
+<p>The runner recompiles the unchanged <code>src/regex/fnmatch.c</code> for x86-64,
+AArch64 and RV64GC with the original flags. The reference object must
+match the captured build. The LLVM IR body must match its pin, and its
+first two lines must name the current source. O-core imports the whole
+unit under <code>linux-elf-static-nonpreemptive-v1</code>. The independent reader
+compares the source inventory with MIR. The verifier must report exactly
+the thread read in the internal <code>fastcc</code> function <code>fnmatch_internal</code>.</p>
+<p>Both static programs link the same harness, startup objects and copy of
+the original musl archive with <code>fnmatch.lo</code> removed. The linker map must
+show the selected object providing <code>fnmatch</code>, the expected musl providers
+for all seven imports and identical sets of extracted archive members.
+The x86-64 program runs in a native subprocess. The AArch64 and RV64GC
+programs run under QEMU user with <code>-cpu max</code>.</p>
+<p>Each program runs 26,686 cases in two threads with separate <code>C</code> and
+<code>C.UTF-8</code> locales. The inputs include 28 cases with explicit expected
+answers, all 32 flag combinations, all 256 byte values, path components,
+character classes, escaped and malformed patterns, embedded NULs and valid
+and invalid UTF-8. Each 16-byte output record holds four signed 32-bit
+little-endian integers. The first pair gives the C result and <code>errno</code>,
+the second the UTF-8 result and <code>errno</code>. The harness checks that each
+call preserves its inputs and thread locale. The runner checks each
+reference against the frozen result and each O-core result against its
+reference and every other O-core target.</p>
+<p><code>MODULE_MATCH</code> also requires two controls per program. Forcing both threads
+to use the C locale must still exit successfully, duplicate the C rows
+and fail the ordinary comparisons. Dropping the final input byte must
+exit 13 with empty output. See <code>report.json</code>, <code>cases.bin</code> and each target&#39;s
+command logs, IR, MIR, verification and preservation records, linker maps
+and raw streams. This is a hosted comparison of one unit. Startup, thread
+management, locale data and other providers still come from original musl.</p>
+<p>In the <a href="../validation/musl-fnmatch-20270101.json">recorded run</a>, 1,988 cases
+gave different match results across the two locales. In C.UTF-8, 1,032 calls
+set <code>errno</code> to <code>EILSEQ</code>. Of these, 108 had well-formed UTF-8 in both C strings.
+For example, the pattern <code>?[é-ö]</code> and the string <code>.a</code> with flags zero returned
+<code>FNM_NOMATCH</code> in both locales. The C result kept the initial <code>errno</code> value
+4711, while the C.UTF-8 result set it to 84. The comparison requires those
+exact observations on each target. The <a href="../validation/musl-fnmatch-review-20270101.json">independent review</a>
+also exercised 8,452 additional cases.</p>
+<p>The <a href="../validation/fnmatch-inventory-20270101.json">compiler inventory</a>
+reports the separate Lua and chibicc replays. Hosted matches do not qualify
+the complete runtime or the compiler&#39;s generated programs.</p>

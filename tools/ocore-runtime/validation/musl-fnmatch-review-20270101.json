@@ -1,0 +1,234 @@
+{
+  "comparison": "Both C and C.UTF-8 results and errno values were compared as complete byte sequences. Each of the six binaries used the same input streams with LC_ALL=C. Every normal execution matched the original native reference and all other targets.",
+  "compiler_sha256": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+  "compiler_tree": "ad97895018b8bde32ea0ef54b18e9879c578f732",
+  "complete_import": false,
+  "controls": {
+    "correction": "The first compiler revision allowed a fastcc helper block address in a MIR relocation. The revised verifier, importer and Reader rejected matching altered copies of the original modules. Counts use validly parsed negative inputs only.",
+    "rejected": {
+      "check_refused": 21,
+      "import_refused": 15,
+      "object_refused": 21,
+      "reader_refused": 15,
+      "verification_refused": 21
+    },
+    "scope": "Five LLVM variants and seven MIR variants per ISA. The checker rejected each altered binding, signature, argument and address exposure. The importer and the independent Reader rejected global and argument block addresses. The native verifier and object emitter also refused symbol and block relocations."
+  },
+  "date": "2027-01-01",
+  "execution_qualified": false,
+  "extra": {
+    "cases_per_locale": 8452,
+    "controls": {
+      "force_c": {
+        "status": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "f96abcb11f3a6307823ce1ad2f8ce619fc7ad691a8f87cdd7e772507fd0a121a"
+      },
+      "scope": "Forcing both threads to C produced the same C results in both columns and differed from the dual-locale reference. Removing the final input byte produced exit 13 and no stdout in all six binaries.",
+      "truncated": {
+        "status": 13,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "counts": {
+      "C_matches": 2531,
+      "UTF8_EILSEQ": 175,
+      "UTF8_EILSEQ_well_formed_inputs": 175,
+      "UTF8_matches": 3904,
+      "cases": 8452,
+      "locale_differences": 1663
+    },
+    "initial_reference": "Before running the other variants, the first x86-64 original run contradicted the assumption that every valid UTF-8 pattern preserves the initial errno 4711. Its unmodified stdout became the exact comparison reference. Every rerun matched, including the 175 EILSEQ values.",
+    "payload_sha256": "f9cc8ba83faed949e70249bae1761c62015d1d320c20ea75bb4d77a57e1f79e3",
+    "python_lines": [
+      "import random, struct",
+      "rng=random.Random(162)",
+      "cases=[(b'?', '水'.encode(),0),(b'???','水'.encode(),0),(b'a\\x00b',b'a\\x00z',0),(b'foo/*',b'foo/.foo',5)]",
+      "parts=['a','d','R','-','9','/','.', 'Ω', 'é', 'Ω', '水', 'あ', '💧', 'ß', 'á', 'e\\u0301']",
+      "ps=parts+['*','*','?','?','[abc]','[!0-9]','[[:upper:]]','[[:lower:]]','[[:alnum:]]','[![:alpha:]]','[é-ñ]','[.]','[a-]',r'\\?',r'\\*',r'\\.','[[]','[]]']",
+      "for i in range(8192):",
+      "    p=''.join(rng.choices(ps,k=rng.randrange(1,15)))",
+      "    v=''.join(rng.choices(parts,k=rng.randrange(14)))",
+      "    if i%5==0:v=p",
+      "    if i%5==1:p='*'+v+'*'",
+      "    if i%5==2:p='?'*len(v)",
+      "    if i%5==3:p='*'+v.swapcase()+'?'; v+='X'",
+      "    cases.append((p.encode(),v.encode(),i%32))",
+      "for n in (255,256,511,512):",
+      "    for flag in range(32):",
+      "        cases.append((b'?'*n,b'a'*n,flag))",
+      "        cases.append((b'*'+b'?'*(n-1),'é'.encode()*(n//2),flag))",
+      "payload=struct.pack(\"<I\",len(cases))+b''.join(struct.pack('<HHI',len(p),len(s),f)+p+s for p,s,f in cases)",
+      "open(\"extra.bin\",\"xb\").write(payload)"
+    ],
+    "reference_sha256": "03db52a06c9967d9d79e1666242f0aba6617e64049b13806d2fdf084c1080862",
+    "reproduce": "Run the listed Python lines in order with the recorded CPython version. Feed extra.bin to the same linked probes as the primary corpus.",
+    "result": {
+      "status": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "03db52a06c9967d9d79e1666242f0aba6617e64049b13806d2fdf084c1080862"
+    }
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "system": "Linux"
+  },
+  "isolated_check": {
+    "C": [
+      1,
+      4711
+    ],
+    "C_UTF8": [
+      1,
+      84
+    ],
+    "candidate": "a",
+    "candidates": [
+      "a",
+      "b",
+      "é",
+      "ñ",
+      "A",
+      "z",
+      "Z"
+    ],
+    "flags": 0,
+    "input_sha256": "4402e0e740818d5110aa5353152434ed938f608417fcbb001551d5f0b421f992",
+    "output_sha256": "0e573abc3b29a57dbc8cf1b69b4d774be8d7b27c1031dccfea2ca29a9124e36d",
+    "pattern": "[é-ñ]",
+    "patterns": [
+      "[é-ñ]",
+      "[a-ñ]",
+      "[á-ż]",
+      "[é-ê]",
+      "[a-z]"
+    ],
+    "reproduce": "Cartesian product in listed order with flags 0, all strings encoded as UTF-8.",
+    "result": "All six binaries reproduced this first row of a separate 35-case check."
+  },
+  "limitations": "The harness supplies the rest of musl and Linux services. A finite corpus does not establish complete locale, threading, provider or runtime support.",
+  "llvm_library_sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+  "mcp": {
+    "commands": [
+      "ocorec LLVM import",
+      "ocorec native verification",
+      "ocorec object emission"
+    ],
+    "result": "All nine exits were zero. MIR, verification receipts and ELF objects matched the independent local CLI invocations byte for byte.",
+    "sha256": {
+      "o-cli": "6ef2d0b0af64c945bec80a7568c6e4abbcdb385cc648fbf30eb8fc7f6ce29ecb",
+      "ocorec": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+      "ostadix-mcp": "6037a44ef7057c21ac2cb23a7002f4f564885892ee4a55564f191528238f7d78",
+      "ostadix_mcp_client.py": "f4191b96140fc00e6a43c4c3a590b77c6c9d4cf538f710533fea78139e38ec54"
+    },
+    "tool": "o_cli"
+  },
+  "paired_report_sha256": "ed3c16765301d62e9610ce0d87163f8ee5651f3d717918cb0775662a4ab7b110",
+  "primary": {
+    "cases_per_locale": 26686,
+    "cases_script_sha256": "6c1cfa756355621c784da51ce566a7b0e8f2d3d7f1f9eed3d485ad40c00c3595",
+    "count_check": "Recomputed every result pair and both errno counts in all six replays. Well-formed inputs require strict UTF-8 decoding of both byte strings up to the first NUL.",
+    "counts": {
+      "C_matches": 5815,
+      "UTF8_EILSEQ": 1032,
+      "UTF8_EILSEQ_well_formed_inputs": 108,
+      "UTF8_matches": 5273,
+      "cases": 26686,
+      "locale_differences": 1988
+    },
+    "payload_sha256": "6947cc25b1874f006bfd61deea204cceaa7d6aea4a1e38614876f342ef14fd67",
+    "result": {
+      "status": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "e577f53d48e1452d70ee466ba6e3f2fc4e0b5fc15f30c0e9da9c31c4875afdd8"
+    }
+  },
+  "provider_qualified": false,
+  "reader_sha256": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+  "runtime_accepted": false,
+  "schema": "ostadix.musl-fnmatch-independent-review/v1",
+  "scope": "Independent import of the original musl fnmatch entries, malformed-call controls and replay of the six hosted binaries identified below. No independent relinking.",
+  "source": "src/regex/fnmatch.c",
+  "source_review": "Each fnmatch_internal is internal, fixed and fastcc. All three direct calls per module retain its signature. Each inline thread read keeps C calling convention and one unresolved platform obligation.",
+  "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "targets": {
+    "aarch64": {
+      "binary_sha256": {
+        "original": "a1a1757b5c586ffd31c1ec563700d0b84a62cbb78a4d1bfb70c0b7ed6e7aa3fc",
+        "owned": "be7a63443482cb8d6bb81735be8d47b56d480bf5051af9f9bea3d22e6fa5e842"
+      },
+      "entry": "native-source-0783",
+      "execution": "QEMU Linux user 10.2.1 -cpu max",
+      "llvm_sha256": "726874205acecbbfc0fe65f0fa07ed42201cbfcd14b1b282d00c5fe335fbe609",
+      "location": "tpidr_el0",
+      "object_sha256": {
+        "original": "82388475c270edb2e524c98316ed72cce0e05907abacdf35bc595acc10eca9a1",
+        "owned": "384d9657641469d9bf47a927b90ff54d577d93a6550f78921a9239017d6abebb"
+      },
+      "runner_sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "thread_read": {
+        "result": 87,
+        "site": {
+          "block": 28,
+          "function": "fnmatch_internal",
+          "source_instruction": 0
+        }
+      },
+      "verified_receipt_sha256": "26e3f588903ed9a3c8a9ca5f2bf8019fa0c6ac5665481a7626c64df6858be96c"
+    },
+    "riscv64": {
+      "binary_sha256": {
+        "original": "14985b53ade5a7a23ba1547f0f3cf3eaf7c5dc6c3d7f6072266a54963108b3f1",
+        "owned": "e6b3ee3a0656f26a8b693a2923663ce12847dddee2d35eb3e1d32e6d734ac5e6"
+      },
+      "entry": "native-source-0784",
+      "execution": "QEMU Linux user 10.2.1 -cpu max",
+      "llvm_sha256": "f2f45c488650184dc2e2a21ddac37366db98d3dbf9fd80ab647fe9d1c84b607b",
+      "location": "tp",
+      "object_sha256": {
+        "original": "05763b5dbd126a8b5a17a3b9c60243a38423ad0662e5ac3386ae0efeade0ccbf",
+        "owned": "7399469375ded363db0da2a2e556d72630ccc4353958718ee8eb4f6f1fc5b0ac"
+      },
+      "runner_sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "thread_read": {
+        "result": 86,
+        "site": {
+          "block": 27,
+          "function": "fnmatch_internal",
+          "source_instruction": 0
+        }
+      },
+      "verified_receipt_sha256": "43f504716b8ad539f28d4fca13b744c0f92829069f67029429ef737961b7cdae"
+    },
+    "x86_64": {
+      "binary_sha256": {
+        "original": "456e69ee09da81b528adc406a97e0ad7dc4976092de57bb8d34b21e1373c1cdc",
+        "owned": "9b3e7c603a0de63bfa60b67e479a17bf22d028fd91b77d40adcc304cb3e1fa0a"
+      },
+      "entry": "native-source-0783",
+      "execution": "native Linux subprocess",
+      "llvm_sha256": "680744b394223b250a57852e15a4ec6ad1d3f4826e419622e496c7f14ef56613",
+      "location": "fs:0",
+      "object_sha256": {
+        "original": "daaa3f3f3a9448c1032f4a2b6045f1b6abe9ed28115f7c943afb2917de2eb6e1",
+        "owned": "e931bd0bb3d5e9c72df9f9de593659fe3936a8f132e35a8907ddcf20357f7e8e"
+      },
+      "runner_sha256": null,
+      "thread_read": {
+        "result": 87,
+        "site": {
+          "block": 28,
+          "function": "fnmatch_internal",
+          "source_instruction": 0
+        }
+      },
+      "verified_receipt_sha256": "45d5f177fa536e98f883475a16e53008bf1c7092380463c0ec39ec4c7b8f930b"
+    }
+  },
+  "tls_profile": "linux-elf-static-nonpreemptive-v1",
+  "toolchain": "Clang 22.1.6 source captures. Rust 1.97.1 LLVM 22.1.6 C API."
+}

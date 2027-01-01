@@ -160,6 +160,7 @@ class Reader:
             "GetFirstGlobal": (P, [P]), "GetNextGlobal": (P, [P]),
             "GetFirstGlobalAlias": (P, [P]), "GetNextGlobalAlias": (P, [P]),
             "AliasGetAliasee": (P, [P]), "GetInitializer": (P, [P]),
+            "BasicBlockAsValue": (P, [P]),
             "GetFirstBasicBlock": (P, [P]), "GetNextBasicBlock": (P, [P]),
             "GetBasicBlockParent": (P, [P]), "ValueAsBasicBlock": (P, [P]),
             "ValueIsBasicBlock": (c.c_int, [P]),
@@ -2603,6 +2604,31 @@ class Reader:
                             or storage["tls_model"] != "initial_exec"):
                         raise InventoryMismatch("expected hidden initial-exec TLS alias")
                     output.setdefault("initial_exec_tls_aliases", []).append(self.name(alias))
+            # Metadata-only callee sets do not appear in LLVM's use list.
+            indirect_targets = {target for f in output["functions"].values()
+                                for site in f["ssa_indirect_calls"] for target in site["callees"] or []}
+            readers = {site["site"]["function"] for site in output.get("linux_thread_reads", [])}
+            for fn in effects:
+                name = self.name(fn)
+                if name not in readers or not self.GetFunctionCallConv(fn):
+                    continue
+                sig = self.GlobalGetValueType(fn)
+                if (self.GetFunctionCallConv(fn) != 8 or self.GetLinkage(fn) != 8
+                        or self.IsFunctionVarArg(sig) or name in indirect_targets):
+                    raise InventoryMismatch("unsupported fastcc thread reader binding")
+                for block in self.sequence(self.GetFirstBasicBlock, self.GetNextBasicBlock, fn):
+                    label = self.BasicBlockAsValue(block)
+                    for use in self.sequence(self.GetFirstUse, self.GetNextUse, label):
+                        if self.IsABlockAddress(self.GetUser(use)):
+                            raise InventoryMismatch("fastcc thread reader has an addressable block")
+                for use in self.sequence(self.GetFirstUse, self.GetNextUse, fn):
+                    call = self.GetUser(use)
+                    if (not self.IsAInstruction(call) or self.GetInstructionOpcode(call) != 45
+                            or self.GetCalledValue(call) != fn or self.GetCalledFunctionType(call) != sig
+                            or self.GetInstructionCallConv(call) != 8 or self.GetNumOperandBundles(call)
+                            or self.extension_vectors(fn) != self.extension_vectors(call, True)
+                            or any(self.GetOperand(call, i) == fn for i in range(self.GetNumArgOperands(call)))):
+                        raise InventoryMismatch("fastcc thread reader lacks a matching direct call")
             tp_names = THREAD_POINTERS.keys() & output["functions"].keys()
             if (tp_names != {s["intrinsic"] for s in output.get("thread_pointer_reads", [])}
                     or bool(tp_register) != ("llvm.read_register.i64" in tp_names)):
@@ -3721,6 +3747,11 @@ def check_linux_thread_reads(source, module):
             and t.get("tls_profile") == "linux_elf_static_nonpreemptive_v1"
             and all(t.get(k) is None for k in ("linux_syscall_profile", "atomic_profile", "wide_volatile_profile")))
     for site, (fn, block, index, ins) in zip(original, actual):
+        owner = source["functions"][fn["name"]]
+        if owner["calling_convention"]:
+            require(owner["calling_convention"] == 8 and owner["type"]["variadic"] is False
+                    and fn["signature"]["abi"] == "fastcc" and fn["signature"]["variadic"] is False
+                    and fn["linkage"] == owner["linkage"] == "internal")
         abi = fn["source_abi"]
         observed = abi["target_features"]
         require(abi == source["functions"][fn["name"]]["source_abi"] and abi["target_cpu"] == cpu

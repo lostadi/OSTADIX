@@ -177,6 +177,45 @@ class Checks(unittest.TestCase):
                 check.thread_requirement(module)
             source[key] = original
 
+    def test_fast_thread_reader_binding(self):
+        signature = dict(abi="fastcc", variadic=False, params=[0], result=0)
+        owner = dict(name="helper", signature=signature, linkage="internal", blocks=[])
+        symbol = dict(kind="symbol", name="helper", ty=0)
+        arg = dict(kind="value", id=1)
+        direct = dict(op="call", callee=symbol, signature=signature, args=[arg])
+
+        def verify(call, **changes):
+            module = dict(
+                functions=[owner, dict(blocks=[dict(instructions=[dict(operation=call)])])],
+                aliases=[], globals=[], types=[dict(kind="pointer", address_space=0)],
+            )
+            check.check_fast_thread_reader(dict(module, **changes), owner)
+
+        verify(direct)
+        for change in (
+            dict(op="invoke"),
+            dict(callee=dict(symbol, kind="symbol_offset", addend=0)),
+            dict(args=[symbol]),
+            dict(args=[dict(kind="pointer_to_integer", pointer=symbol)]),
+            dict(args=[dict(kind="block_address", function="helper", block=1)]),
+            dict(signature=dict(signature, abi="c")),
+            dict(signature=dict(signature, result=1)),
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                verify(dict(direct, **change))
+        with self.assertRaises(ValueError):
+            verify(direct, aliases=[dict(aliasee="helper")])
+        for relocation in (dict(symbol="helper"), dict(symbol="", block=dict(function="helper", block=1))):
+            with self.assertRaises(ValueError):
+                verify(direct, globals=[dict(initializer=dict(relocations=[relocation]))])
+        for change in (
+            dict(linkage="external"),
+            dict(signature=dict(signature, abi="other")),
+            dict(signature=dict(signature, variadic=True)),
+        ):
+            with self.assertRaises(ValueError):
+                check.check_fast_thread_reader({}, dict(owner, **change))
+
     def test_platform_obligations(self):
         for isa in ("x86_64", "aarch64", "riscv64"):
             lane = run / isa

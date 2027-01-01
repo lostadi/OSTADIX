@@ -47,6 +47,20 @@ attributes #1 = {{ nounwind strictfp{memory} }}
 """
     return body, arch + "-unknown-linux-musl", layout
 
+
+def fast_helper(arch):
+    body, triple, layout = sample(arch)
+    body = body.replace("define i64 @observe", "define internal fastcc i64 @observe")
+    body = body.replace("  %p =", "  br label %read\nread:\n  %p =")
+    wrapper = """
+define i64 @wrapper(ptr %base, i64 %i) #0 {
+  %answer = call fastcc i64 @observe(ptr %base, i64 %i) #0
+  ret i64 %answer
+}
+"""
+    return wrapper + body, triple, layout
+
+
 class InlineThreadTests(unittest.TestCase):
     setUpClass = classmethod(base.ThreadPointerTests.setUpClass.__func__)
     setUp = base.ThreadPointerTests.setUp
@@ -120,3 +134,98 @@ class InlineThreadTests(unittest.TestCase):
                 result = subprocess.run([*command, "--verify-native", "--receipt", receipt], capture_output=True)
                 self.assertNotEqual(result.returncode, 0, key)
                 self.assertFalse(receipt.exists())
+
+    def test_internal_fast_helper_keeps_c_read_and_fixed_direct_calls(self):
+        for arch in CASES:
+            path = self.write(*fast_helper(arch))
+            for unit in (path, self.bitcode(path)):
+                with self.subTest(arch=arch, kind=unit.suffix):
+                    source = self.reader.read(unit)
+                    module = self.imported(unit)
+                    self.assertFalse(check_inventory(source, module)["provider_resolution_complete"])
+                    wrapper, helper = module["functions"]
+                    call = wrapper["blocks"][0]["instructions"][0]["operation"]
+                    read = helper["blocks"][1]["instructions"][-1]["operation"]["source"]
+                    self.assertEqual(helper["signature"]["abi"], "fastcc")
+                    self.assertEqual(call["signature"], helper["signature"])
+                    self.assertEqual(read["signature"]["abi"], "c")
+                    self.assertEqual(read["calling_convention"], 0)
+                    for field, value in (("linkage", "external"), ("signature", dict(helper["signature"], abi="c"))):
+                        changed = deepcopy(module)
+                        changed["functions"][1][field] = value
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(source, changed)
+
+    def test_fast_reader_address_and_call_changes_refused_at_source(self):
+        for arch in CASES:
+            body, triple, layout = fast_helper(arch)
+            for case, changed in {
+                "linkage": body.replace("internal fastcc", "fastcc"),
+                "call": body.replace("call fastcc", "call"),
+                "self-argument": body.replace("call fastcc i64 @observe(ptr %base",
+                                              "call fastcc i64 @observe(ptr @observe"),
+                "alias": "@other = alias i64 (ptr, i64), ptr @observe\n" + body,
+                "address": "@exposed = global ptr @observe\n" + body,
+                "block-address": "@exposed = global ptr blockaddress(@observe, %read)\n" + body,
+                "block-argument": body.replace("call fastcc i64 @observe(ptr %base",
+                                               "call fastcc i64 @observe(ptr blockaddress(@observe, %read)"),
+            }.items():
+                path = self.write(changed, triple, layout)
+                for unit in (path, self.bitcode(path)):
+                    with self.subTest(arch=arch, case=case, kind=unit.suffix):
+                        with self.assertRaises(importer.ImportFailure):
+                            self.imported(unit)
+                        with self.assertRaises(InventoryMismatch):
+                            self.reader.read(unit)
+            with self.assertRaises(importer.ImportFailure):
+                self.imported(self.write(body.replace("tail call i64 asm", "tail call fastcc i64 asm"),
+                                         triple, layout))
+
+    def test_fast_reader_verifier_rechecks_every_use(self):
+        compiler = Path(os.environ.get("OCORE_TEST_OCOREC", "target/debug/ocorec")).resolve()
+        if not compiler.is_file():
+            if os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS"):
+                self.fail("the native ocorec executable is required")
+            self.skipTest("build ocorec or set OCORE_TEST_OCOREC")
+        for arch in CASES:
+            path = self.write(*fast_helper(arch))
+            module = self.imported(path)
+            mir = path.with_suffix(".mir")
+            command = [compiler, mir, "--input-kind", "native-ir"]
+            receipt, obj = path.with_suffix(".json"), path.with_suffix(".o")
+            for change in ("original", "linkage", "call", "argument", "relocation", "label", "block-relocation"):
+                altered = deepcopy(module)
+                wrapper, helper = altered["functions"]
+                call = wrapper["blocks"][0]["instructions"][0]["operation"]
+                ty = call["callee"]["ty"]
+                label = dict(function=helper["name"], block=helper["blocks"][1]["id"])
+                if change == "linkage":
+                    helper["linkage"] = "external"
+                elif change == "call":
+                    call["signature"]["abi"] = "c"
+                elif change == "argument":
+                    call["args"][0] = deepcopy(call["callee"])
+                elif change == "label":
+                    call["args"][0] = dict(kind="block_address", ty=ty, **label)
+                elif change.endswith("relocation"):
+                    reloc = dict(offset=0, width=64, symbol=helper["name"], addend=0)
+                    if change == "block-relocation":
+                        reloc.update(symbol="", block=label)
+                    altered["globals"].append(dict(name="exposed", ty=ty, linkage="external",
+                        alignment=8, constant=False, thread_local=False,
+                        initializer=dict(bytes=[0] * 8, relocations=[reloc])))
+                    altered["provenance"]["source_global_count"] += 1
+                mir.write_text(json.dumps(altered))
+                for output, options in ((receipt, ["--verify-native", "--receipt"]),
+                                        (obj, ["--emit", "obj", "--target", arch+"-unknown-none", "-o"])):
+                    with self.subTest(arch=arch, case=change, output=output.suffix):
+                        result = subprocess.run([*command, *options, output], capture_output=True, text=True)
+                        if change == "original":
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            self.assertGreater(output.stat().st_size, 0)
+                            output.unlink()
+                        else:
+                            self.assertNotEqual(result.returncode, 0, change)
+                            self.assertIn("unsupported Linux inline thread read" if change == "linkage"
+                                          else "fastcc thread reader", result.stderr)
+                            self.assertFalse(output.exists())

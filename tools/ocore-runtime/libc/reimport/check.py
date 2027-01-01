@@ -131,15 +131,59 @@ def check_target(target, profile):
     )
 
 
+def check_fast_thread_reader(module, fn):
+    """Only a local, fixed helper may enclose the C-convention register read."""
+    name = fn["name"]
+    signature = fn["signature"]
+    require(
+        fn["linkage"] == "internal" and signature["abi"] == "fastcc" and signature["variadic"] is False,
+        "unexpected thread reader ABI",
+    )
+    # The independent Reader checks source call sites and callee metadata.
+    # The receipt audit also checks all MIR references, including constant operands.
+    for alias in module["aliases"]:
+        require(alias["aliasee"] != name, "thread reader alias")
+    for global_ in module["globals"]:
+        for relocation in (global_.get("initializer") or {}).get("relocations", []):
+            block = relocation.get("block") or {}
+            require(relocation["symbol"] != name and block.get("function") != name, "thread reader relocation")
+
+    def inspect(value, direct=None):
+        if isinstance(value, list):
+            for item in value:
+                inspect(item)
+        elif isinstance(value, dict):
+            kind = value.get("kind")
+            if kind in ("symbol", "symbol_offset") and value["name"] == name:
+                require(
+                    direct is not None and kind == "symbol"
+                    and canonical(direct["signature"]) == canonical(signature)
+                    and len(direct["args"]) == len(signature["params"])
+                    and module["types"][value["ty"]] == dict(kind="pointer", address_space=0),
+                    "expected a direct matching call to fastcc thread reader",
+                )
+            if kind == "block_address":
+                require(value["function"] != name, "thread reader block address")
+            for key, child in value.items():
+                inspect(child, value if key == "callee" and value.get("op") == "call" else None)
+
+    for caller in module["functions"]:
+        inspect(caller["blocks"])
+
+
 def thread_requirement(module):
     """Recover each original call site, excluding synthesized GEP temporaries from its ordinal."""
     sites = []
     for fn in module["functions"]:
+        owner_checked = False
         for block in fn["blocks"]:
             for position, ins in enumerate(block["instructions"]):
                 op = ins["operation"]
                 if op["op"] != "linux_thread_read":
                     continue
+                if not owner_checked and fn["signature"]["abi"] != "c":
+                    check_fast_thread_reader(module, fn)
+                    owner_checked = True
                 source = op["source"]
                 result = ins["result"]
                 value = result["id"]
@@ -152,8 +196,7 @@ def thread_requirement(module):
                 require(
                     source["schema"] == "ocore.llvm-linux-thread-read-source/v1"
                     and canonical(source["site"]) == canonical(site)
-                    and fn["signature"]["abi"] == "c"
-                    and source["calling_convention"] == 0
+                    and type(source["calling_convention"]) is int and source["calling_convention"] == 0
                     and source["signature"]["abi"] == "c"
                     and source["signature"]["params"] == []
                     and source["signature"]["variadic"] is False

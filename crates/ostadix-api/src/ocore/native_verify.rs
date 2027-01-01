@@ -1817,6 +1817,7 @@ struct Verifier<'a> {
     data_layout: DataLayout,
     layouts: Vec<Option<Layout>>,
     symbols: HashMap<&'a str, Symbol<'a>>,
+    fast_thread_readers: HashSet<&'a str>,
     literal_pointer_profile: bool,
     native_tls_profile: bool,
     metadata_personalities: BTreeSet<String>,
@@ -2207,6 +2208,9 @@ impl<'a> Verifier<'a> {
                     .symbols
                     .get(name.as_str())
                     .ok_or_else(|| fail(context, format!("unknown symbol {name:?}")))?;
+                if self.fast_thread_readers.contains(name.as_str()) {
+                    return Err(fail(context, "fastcc thread reader requires a direct call"));
+                }
                 if matches!(symbol, Symbol::Function(f) if !f.signature.argument_storage.is_empty())
                 {
                     return Err(fail(
@@ -3318,6 +3322,7 @@ pub fn verify(module: &NativeModule) -> Result<()> {
         data_layout,
         layouts: layouts(module)?,
         symbols: HashMap::new(),
+        fast_thread_readers: HashSet::new(),
         metadata_personalities: super::native_eh::metadata_personality_declarations(module),
         literal_pointer_profile,
         native_tls_profile,
@@ -3326,6 +3331,16 @@ pub fn verify(module: &NativeModule) -> Result<()> {
     };
     for function in &module.functions {
         symbol_name(&function.name, "functions")?;
+        if function.signature.abi == "fastcc"
+            && function.blocks.iter().any(|block| {
+                block
+                    .instructions
+                    .iter()
+                    .any(|ins| matches!(ins.operation, Operation::LinuxThreadRead { .. }))
+            })
+        {
+            v.fast_thread_readers.insert(&function.name);
+        }
         if v.symbols
             .insert(&function.name, Symbol::Function(function))
             .is_some()
@@ -3878,6 +3893,9 @@ impl<'a> Verifier<'a> {
                 if function.entry.is_none() || function.linkage == "available_externally" {
                     return Err(fail(&context, "alias target must be an emitted definition"));
                 }
+                if self.fast_thread_readers.contains(function.name.as_str()) {
+                    return Err(fail(&context, "fastcc thread reader cannot be aliased"));
+                }
                 if !function.signature.argument_storage.is_empty() {
                     return Err(fail(
                         &context,
@@ -3929,6 +3947,9 @@ impl<'a> Verifier<'a> {
     }
 
     fn block_address(&self, name: &str, block: BlockId, context: &str) -> Result<()> {
+        if self.fast_thread_readers.contains(name) {
+            return Err(fail(context, "block address exposes a fastcc thread reader"));
+        }
         if !self.literal_pointer_profile {
             return Err(fail(context, "block address requires the integral AS0 little-endian 64-bit pointer/index profile"));
         }
@@ -4046,6 +4067,12 @@ impl<'a> Verifier<'a> {
                             relocation.symbol
                         ),
                     ));
+                }
+                if self
+                    .fast_thread_readers
+                    .contains(relocation.symbol.as_str())
+                {
+                    return Err(fail(&context, "relocation exposes fastcc thread reader"));
                 }
                 if matches!(self.symbols.get(relocation.symbol.as_str()), Some(Symbol::Function(f)) if !f.signature.argument_storage.is_empty())
                 {
@@ -4238,6 +4265,14 @@ impl<'a> Verifier<'a> {
                 }
             }
             for name in &constraint.callees {
+                if matches!(callee, Operand::Value { .. })
+                    && self.fast_thread_readers.contains(name.as_str())
+                {
+                    return Err(fail(
+                        context,
+                        "indirect call targets a fastcc thread reader",
+                    ));
+                }
                 let target = self
                     .module
                     .functions
@@ -4789,8 +4824,10 @@ impl<'a> Verifier<'a> {
                         // The direct symbol was checked by call(). All argument
                         // uses still require ordinary SSA dominance and typing.
                         Operation::Call {
-                            signature, args, ..
-                        } if !signature.argument_storage.is_empty() => args.iter().collect(),
+                            callee, signature, args, ..
+                        } if !signature.argument_storage.is_empty() || self.fast_thread_reader(callee) => {
+                            args.iter().collect()
+                        }
                         op => instruction_operands(op),
                     };
                     for operand in operands {
@@ -6140,9 +6177,10 @@ impl<'a> Verifier<'a> {
             }
             _ => None,
         };
-        // A byval symbol is valid here only. Operand validation elsewhere
+        // These symbols are valid here only. Operand validation elsewhere
         // rejects address-taking, including a call with erased ABI metadata.
-        let byval_target = if !signature.argument_storage.is_empty() {
+        let fast_reader = self.fast_thread_reader(callee);
+        let direct_target = if fast_reader || !signature.argument_storage.is_empty() {
             let Operand::Symbol { name, ty } = callee else {
                 return Err(fail(context, "byval requires a direct named call"));
             };
@@ -6153,14 +6191,18 @@ impl<'a> Verifier<'a> {
             {
                 return Err(fail(
                     context,
-                    "byval requires an ordinary call with the exact original signature",
+                    if fast_reader {
+                        "fastcc thread reader requires an ordinary call with the exact signature"
+                    } else {
+                        "byval requires an ordinary call with the exact original signature"
+                    },
                 ));
             }
             Some(*ty)
         } else {
             None
         };
-        let callee_type = match owned_va.or(byval_target) {
+        let callee_type = match owned_va.or(direct_target) {
             Some(ty) => ty,
             None => self.operand(callee, definitions, context)?,
         };
@@ -6240,6 +6282,10 @@ impl<'a> Verifier<'a> {
             )?;
         }
         Ok(())
+    }
+
+    fn fast_thread_reader(&self, callee: &Operand) -> bool {
+        matches!(callee, Operand::Symbol { name, .. } if self.fast_thread_readers.contains(name.as_str()))
     }
 
     fn check_use(

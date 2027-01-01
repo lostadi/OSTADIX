@@ -120,7 +120,13 @@ pub(super) fn requirement(
                 };
                 let spec = access(module, function)?;
                 let result = ins.result.as_ref().ok_or_else(invalid)?;
-                if function.signature.abi != "c"
+                // The enclosing function's ABI is distinct from the inline
+                // assembly's C convention. The verifier also checks every use
+                // of an internal fastcc reader against its fixed signature.
+                let internal_fast = function.signature.abi == "fastcc"
+                    && function.linkage == "internal"
+                    && !function.signature.variadic;
+                if !(function.signature.abi == "c" || internal_fast)
                     || source.site.function != function.name
                     || source.site.block != block.id
                     || source.site.source_instruction

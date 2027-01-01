@@ -680,7 +680,7 @@ Each object requires a stable thread pointer. The x86-64 self word must
 also be readable and stable. The platform note and verification receipt
 retain these requirements even for an object with no undefined symbols.
 
-The [independent review](../validation/musl-thread-read-review-20270101.json)
+The [initial review](../validation/musl-thread-read-review-20270101.json)
 examined 198 original modules containing these reads. The compiler verified
 and emitted 107 objects with 114 reads. Twelve modules required unsupported
 strict floating-point behavior, three used an unsupported calling convention
@@ -688,6 +688,14 @@ and 76 combined a thread read with other inline assembly. The default import
 profile still refuses these thread reads. The source reader checks the original
 LLVM instruction number, including when computing an earlier address required
 extra MIR instructions.
+
+The three calling-convention refusals came from the original `fnmatch.c`.
+Clang placed the read inside an internal `fastcc` helper. The importer now
+accepts a fixed signature with matching direct calls only. The read itself
+retains the C calling convention. The source and MIR checks reject aliases,
+indirect targets, function pointers and addresses of the helper's blocks.
+The [two-locale test](#compare-fnmatch-under-two-thread-locales) exercises
+all three original modules.
 
 A [separate inventory](../validation/thread-read-inventory-20270101.json)
 checked all 156 Lua and chibicc diagnostic units across x86-64, AArch64
@@ -789,3 +797,69 @@ empty output. The changed value must appear at both expected positions.
 `MODULE_MATCH` requires all 24 executions and comparisons. A separate
 `--reference-only` run omits the compiler and LLVM library arguments.
 It can report only `REFERENCE_ONLY`.
+
+## Compare fnmatch under two thread locales
+
+Run this from the repository or source release with the same trusted Linux
+x86-64 inputs as the errno comparison. Use Python 3.10+, the Clang 22.1.6
+SDK, QEMU user 10.2.1, the LLVM library from Rust 1.97.1 and all three
+static musl builds under `$RUN/ISA/build` from the
+[fresh capture](reimport/README.md#fresh-capture-and-replay).
+Set `OCOREC_SHA256` from the frozen compiler manifest. Use a fresh output
+directory. The runner imports the independent reader from this checkout.
+
+```bash
+set -eu
+python3 -IB tools/ocore-runtime/libc/test_compare_fnmatch.py -v
+python3 -IB tools/ocore-runtime/libc/compare_fnmatch.py \
+  --source "$MUSL_SOURCE" --build-root "$RUN" \
+  --llvm-bin "$MUSL_SDK/bin" --llvm-library "$LLVM_LIBRARY" --qemu-bin "$QEMU_BIN" \
+  --ocorec "$OCOREC" --ocorec-sha256 "$OCOREC_SHA256" --output "$RUN/fnmatch-check"
+```
+
+The runner recompiles the unchanged `src/regex/fnmatch.c` for x86-64,
+AArch64 and RV64GC with the original flags. The reference object must
+match the captured build. The LLVM IR body must match its pin, and its
+first two lines must name the current source. O-core imports the whole
+unit under `linux-elf-static-nonpreemptive-v1`. The independent reader
+compares the source inventory with MIR. The verifier must report exactly
+the thread read in the internal `fastcc` function `fnmatch_internal`.
+
+Both static programs link the same harness, startup objects and copy of
+the original musl archive with `fnmatch.lo` removed. The linker map must
+show the selected object providing `fnmatch`, the expected musl providers
+for all seven imports and identical sets of extracted archive members.
+The x86-64 program runs in a native subprocess. The AArch64 and RV64GC
+programs run under QEMU user with `-cpu max`.
+
+Each program runs 26,686 cases in two threads with separate `C` and
+`C.UTF-8` locales. The inputs include 28 cases with explicit expected
+answers, all 32 flag combinations, all 256 byte values, path components,
+character classes, escaped and malformed patterns, embedded NULs and valid
+and invalid UTF-8. Each 16-byte output record holds four signed 32-bit
+little-endian integers. The first pair gives the C result and `errno`,
+the second the UTF-8 result and `errno`. The harness checks that each
+call preserves its inputs and thread locale. The runner checks each
+reference against the frozen result and each O-core result against its
+reference and every other O-core target.
+
+`MODULE_MATCH` also requires two controls per program. Forcing both threads
+to use the C locale must still exit successfully, duplicate the C rows
+and fail the ordinary comparisons. Dropping the final input byte must
+exit 13 with empty output. See `report.json`, `cases.bin` and each target's
+command logs, IR, MIR, verification and preservation records, linker maps
+and raw streams. This is a hosted comparison of one unit. Startup, thread
+management, locale data and other providers still come from original musl.
+
+In the [recorded run](../validation/musl-fnmatch-20270101.json), 1,988 cases
+gave different match results across the two locales. In C.UTF-8, 1,032 calls
+set `errno` to `EILSEQ`. Of these, 108 had well-formed UTF-8 in both C strings.
+For example, the pattern `?[é-ö]` and the string `.a` with flags zero returned
+`FNM_NOMATCH` in both locales. The C result kept the initial `errno` value
+4711, while the C.UTF-8 result set it to 84. The comparison requires those
+exact observations on each target. The [independent review](../validation/musl-fnmatch-review-20270101.json)
+also exercised 8,452 additional cases.
+
+The [compiler inventory](../validation/fnmatch-inventory-20270101.json)
+reports the separate Lua and chibicc replays. Hosted matches do not qualify
+the complete runtime or the compiler's generated programs.
