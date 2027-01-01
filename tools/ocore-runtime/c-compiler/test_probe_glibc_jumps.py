@@ -1,6 +1,7 @@
 """Independent mutation controls. No glibc checkout, compiler or execution required."""
 from copy import deepcopy
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -265,18 +266,31 @@ class JumpInventoryTests(unittest.TestCase):
             jump.errno_resolution(dict(table, definition_references=refs[:2]), ids, wrapper)
 
     def test_five_actions_and_both_unattempted_providers(self):
-        self.make_events(jump.inventory.WITH_UNWIND)
-        self.recipe["name"] = jump.inventory.UNWIND_GROUP + jump.lock.KEY
+        self.check_trailing(jump.inventory.WITH_UNWIND, jump.inventory.UNWIND_GROUP)
+
+    def test_six_actions_and_all_three_unattempted_providers(self):
+        self.check_trailing(jump.inventory.WITH_CLEANUP, jump.inventory.CLEANUP_GROUP)
+        manifest = jump.read(jump.pin(jump.CLEANUP_MANIFEST))
+        self.assertEqual(set(manifest["targets"]), set(jump.p.linux.ROUTES))
+        for lane, action in manifest["targets"].items():
+            self.assertEqual(action["gcc"]["source"], "nptl/pthread_cleanup_upto.c")
+            self.assertIn("llvm_sha256" if lane == jump.lock.KEY else "source_sha256", action)
+
+    def check_trailing(self, actions, prefix):
+        self.make_events(actions)
+        self.recipe["name"] = prefix + jump.lock.KEY
         self.assertEqual([r["id"] for r in self.collect(self.events)["units"]],
-                         ["original-" + n for n in jump.inventory.WITH_UNWIND])
-        for omitted in range(5):
+                         ["original-" + n for n in actions])
+        for omitted in range(len(actions)):
             with self.assertRaises(ValueError):
                 self.collect(self.events[:omitted] + self.events[omitted + 1:])
         events = [*self.events[:2], dict(self.events[2], exit_code=1, units=[], outputs=[])]
         path = "sysdeps/unix/sysv/linux/sigprocmask.c"
-        self.recipe["coverage"]["required_units"][-1]["source"] = path
-        for i, (folder, src, target) in enumerate([("csu", "errno.c", "errno"),
-                                                    ("signal", "../" + path, "sigprocmask")], 4):
+        self.recipe["coverage"]["required_units"][4]["source"] = path
+        remaining = [("csu", "errno.c", "errno"), ("signal", "../" + path, "sigprocmask")]
+        if jump.CLEANUP in actions:
+            remaining.append(("nptl", "pthread_cleanup_upto.c", jump.CLEANUP))
+        for i, (folder, src, target) in enumerate(remaining, 4):
             output = "{build}/" + folder + "/" + target + ".os"
             self.recipe["commands"][i].update(cwd="{source}/" + folder, argv=["{cc}", src, "-c", "-o", output])
 
@@ -284,37 +298,124 @@ class JumpInventoryTests(unittest.TestCase):
             return [r[0] for r in jump.inventory.journal(recipe, self.source, self.build, events, stopped_at=jump.UNWIND)]
 
         self.assertEqual(captured(self.recipe), ["sigjmp", "longjmp", "jmp-unwind"])
-        for index in (-1, -2):
+        for index in range(4, len(actions) + 1):
             for key in ("commands", "coverage"):
                 bad = deepcopy(self.recipe)
                 if key == "commands":
                     bad[key][index]["argv"].pop()
                 else:
-                    bad[key]["required_units"][index]["role"] = "excluded"
+                    bad[key]["required_units"][index - 1]["role"] = "excluded"
                 with self.assertRaises(ValueError):
                     captured(bad)
 
+    def test_cleanup_loop_and_alias(self):
+        def val(index):
+            return dict(kind="value", id=index)
+
+        def item(index, op, **values):
+            result = None if index is None else {"id": index, "ty": 3 if index == 29 else 0}
+            return {"operation": dict(op=op, **values), "result": result}
+
+        def load(index, source):
+            return item(index, "load", pointer=val(source), alignment=8, volatile=False)
+
+        def gep(index, amount):
+            return item(index, "gep", base=val(14), offset=dict(kind="int", ty=2, bits=str(amount)), inbounds=True)
+
+        signature = dict(params=[0], result=1, abi="c", variadic=False, param_attributes=[[]],
+                         result_attributes=[], return_storage=None)
+        header = item(14, "phi", incoming=[dict(block=1, value=val(11)), dict(block=4, value=val(28))])
+        call = item(None, "call", callee=val(24), signature=signature, args=[val(26)])
+        end = item(29, "i_cmp", predicate="eq", lhs=val(28), rhs=dict(kind="null", ty=0))
+        loop = [load(24, 14), gep(25, 8), load(26, 25), call, gep(27, 24), load(28, 27), end]
+        body = dict(id=4, instructions=loop, terminator=dict(op="branch", condition=val(29), on_true=5, on_false=2))
+        blocks = [dict(id=2, instructions=[header]), body]
+        jump.check_cleanup_loop(blocks, signature)
+        for i in range(len(loop)):
+            altered = deepcopy(blocks)
+            rows = altered[1]["instructions"]
+            rows[i]["operation"]["op"] = "other"
+            with self.assertRaises(ValueError):
+                jump.check_cleanup_loop(altered, signature)
+        for change in (lambda r: r.insert(3, r.pop(5)), lambda r: r[0]["operation"].update(pointer=val(11)),
+                       lambda r: r[3]["operation"].update(args=[val(24)]), lambda r: r[4]["operation"]["offset"].update(bits="16"),
+                       lambda r: r[5]["operation"].update(pointer=val(25))):
+            altered = deepcopy(blocks)
+            change(altered[1]["instructions"])
+            with self.assertRaises(ValueError):
+                jump.check_cleanup_loop(altered, signature)
+        table = ("1: 0000 100 FUNC GLOBAL HIDDEN 1 __GI___pthread_cleanup_upto\n"
+                 "2: 0000 100 FUNC GLOBAL DEFAULT 1 __pthread_cleanup_upto\n")
+        jump.symbols(table, jump.CLEANUP, True, False)
+        for old, new in (("HIDDEN", "DEFAULT"), ("DEFAULT", "HIDDEN"), ("2: 0000", "2: 0001"), ("GLOBAL", "WEAK")):
+            with self.assertRaises(ValueError):
+                jump.symbols(table.replace(old, new), jump.CLEANUP, True, False)
+
+    def test_cleanup_diagnostic_needs_bound_object_and_unresolved_interface(self):
+        def file(label, contents):
+            path = self.root / label
+            path.write_bytes(contents)
+            return jump.pin(path)
+
+        interface = [dict(dynamic_targets_resolved=False, provider_qualified=False)]
+        module = file("module", b"module")
+        receipt = dict(verified=True, module_sha256=module["sha256"], scope="structural_ir_verification",
+                       required_platform_interfaces=interface, platform_resource_closure_complete=False)
+        data = json.dumps(receipt).encode()
+        original, consumed = file("source.ll", b"llvm"), file("input", b"llvm")
+        verified, obj = file("verified", data), file("object", b"object")
+        held = dict(status="GREEN", claimed_module=module, original_inputs=[consumed], complete_olangc_artifact=False,
+                    module=file("fresh", b"module"), verification=file("verification", data),
+                    claimed_verification=file("claimed", data), fresh_owned_diagnostic_object=file("output", b"object"))
+        record = dict(claimed_module=module, original_llvm=original, consumed_llvm=consumed,
+                      verification=verified, object=obj, readmission=held)
+        source = dict(imported_mir=module, original_llvm=original, consumed_llvm=consumed,
+                      verification=verified, emitted_object=obj)
+        proof = dict(status=0, exact_byte_identity=True, input_files_match_verified_bytes=True,
+                     module_sha256=module["sha256"], supplied_object_sha256=obj["sha256"],
+                     reproduced_object_sha256=obj["sha256"], native_execution_qualified=False)
+        row = dict(failure=jump.CALLBACK_FAILURE, required_platform_interfaces=interface,
+                   verification_receipt=verified["path"], verification_sha256=verified["sha256"],
+                   platform_resource_closure_complete=False, source_action_contract=source,
+                   independent_object_reproduction=proof)
+        jump.check_cleanup_diagnostic(row, record, interface)
+        for key, value in (("failure", ""), ("required_platform_interfaces", []),
+                           ("platform_resource_closure_complete", True), ("verification_sha256", "0" * 64),
+                           ("independent_object_reproduction", dict(proof, status=False)),
+                           ("independent_object_reproduction", dict(proof, native_execution_qualified=True))):
+            with self.assertRaises(ValueError):
+                jump.check_cleanup_diagnostic({**row, key: value}, record, interface)
+        verified_wrong = file("wrong", json.dumps(dict(receipt, platform_resource_closure_complete=True)).encode())
+        for key, value in (("complete_olangc_artifact", True), ("claimed_verification", verified_wrong),
+                           ("verification", verified_wrong), ("fresh_owned_diagnostic_object", module)):
+            with self.assertRaises(ValueError):
+                jump.check_cleanup_diagnostic(row, dict(record, readmission={**held, key: value}), interface)
+
     def test_unwind_header_relative_spelling_and_identity(self):
+        for action in (jump.UNWIND, jump.CLEANUP):
+            self.compare_includes(action)
+
+    def compare_includes(self, action):
         spellings = []
         for length in (3, 41):
-            directory = self.root / ("x" * length)
-            cwd = directory / "product/capture/source-origin/source/setjmp"
+            directory = self.root / action / ("x" * length)
+            cwd = directory / "product/capture/source-origin/source" / jump.inventory.folder(action)
             cwd.mkdir(parents=True)
             header = directory / "configured/libc-modules.h"
             header.parent.mkdir()
             header.write_text("original")
             options = ["-include", str(header), "-include", "../include/libc-symbols.h"]
-            args = jump.unwind_include(options, directory)
+            args = jump.unwind_include(options, directory, action)
             self.assertEqual(options[1], str(header))
             event = dict(argv=args, cwd=str(cwd), units=[dict(replay_argv=args, dependencies=[jump.pin(header)])])
-            spellings.append(jump.check_unwind_include(event, directory)["relative_path"])
+            spellings.append(jump.check_unwind_include(event, directory, action)["relative_path"])
             for altered in (dict(argv=options), dict(cwd=str(header.parent)),
                             dict(units=[dict(replay_argv=options, dependencies=[jump.pin(header)])])):
                 with self.assertRaises(ValueError):
-                    jump.check_unwind_include(dict(event, **altered), directory)
+                    jump.check_unwind_include(dict(event, **altered), directory, action)
             header.write_text("modified")
             with self.assertRaises(ValueError):
-                jump.check_unwind_include(event, directory)
+                jump.check_unwind_include(event, directory, action)
         self.assertEqual(spellings[0], spellings[1])
 
     def test_unwind_stack_and_environment_arguments(self):

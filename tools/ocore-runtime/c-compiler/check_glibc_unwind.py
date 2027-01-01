@@ -201,7 +201,7 @@ def execute(report, directory, runner):
     report["negative"] = sum(row["differences"] for row in images.values())
 
 
-def make_action(lane, base, key, config, rebuild):
+def make_action(lane, base, key, config, rebuild, *, cleanup=False):
     """Recompute the original command and dependency set from the retained Make log."""
     prior = read(rebuild)["lanes"][key]["compile"]
     source = Path(prior["cwd"]).parent
@@ -209,36 +209,52 @@ def make_action(lane, base, key, config, rebuild):
     arch = p.linux.ROUTES[key][1]
     sdk = Path("/usr/lib/gcc") if key == KEY else checked(rebuild).parent / "packages" / arch
     sysroot = Path("/usr") if key == KEY else Path(config["clang_targets"][key]["sysroot"])
-    target = build / "setjmp/jmp-unwind.os"
-    log = pin(base / "make-jumps.stdout")
+    name = jump.CLEANUP if cleanup else jump.UNWIND
+    target = build / jump.inventory.folder(name) / (name + ".os")
+    log = pin(base / ("make-cleanup.stdout" if cleanup else "make-jumps.stdout"))
     make = p.one(c for c in lane["commands"] if c["stdout"] == log)
     trace.expect(make, status=0, cwd=str(base))
     require(make["argv"][-1] == str(target), "wrong original Make target")
     argv = p.one(shlex.split(line) for line in checked(log).read_text().splitlines() if f"-o {target} " in line)
     trace.expect(lane["gcc_tools"], producer=pin(argv[0]))
-    gcc = jump.gcc_unit((source, build, sdk, sysroot), base / "configured", jump.UNWIND, argv)
+    gcc = jump.gcc_unit((source, build, sdk, sysroot), base / "configured", name, argv)
     native = dict(pointer_bits=64, little_endian=True, triple=arch + "-unknown-linux-gnu",
                   abi="lp64d" if arch == "riscv64" else None)
     spec = dict(target=arch + "-unknown-none", native_target=native)
     obj = p.check.check_diagnostic_object(checked(gcc["object"]), spec)
-    trace.expect(lane["gcc"][jump.UNWIND], diagnostic_object=obj, **gcc)
+    trace.expect(lane["gcc"][name], diagnostic_object=obj, **gcc)
     return gcc["inputs"]
 
 
-def held(source, tools, directory):
-    selected = probe.held(source, tools, directory, with_unwind=True)
+def held(source, tools, directory, *, with_cleanup=False):
+    selected = probe.held(source, tools, directory, with_unwind=not with_cleanup, with_cleanup=with_cleanup)
+    names = jump.inventory.WITH_CLEANUP if with_cleanup else jump.inventory.WITH_UNWIND
     config, rebuild = read(tools), read(source["provider"])["objects"]
     for key, lane in source["lanes"].items():
         base = directory / key
         build, capture = base / "product/build", base / "product/capture"
         recipe = read(lane["recipe"])
-        require(jump.inventory.actions(recipe) == jump.inventory.WITH_UNWIND, "incomplete unwind recipe")
+        require(jump.inventory.actions(recipe) == names, "incomplete unwind recipe")
         trace.expect(lane, capture=pin(capture / "report.json"))
         journal = read(lane["capture"])
         expected = None if key == KEY else jump.UNWIND
         actions = jump.inventory.journal(recipe, capture / "source-origin/source", build,
                                          journal["invocations"], stopped_at=expected)
-        event, = [event for name, _, event, _ in actions if name == jump.UNWIND]
+        actions = {name: event for name, _, event, _ in actions}
+        if with_cleanup:
+            result = lane["units"][jump.CLEANUP]
+            deps = make_action(lane, base, key, config, rebuild, cleanup=True)
+            require(deps[0]["sha256"] == result["source"]["sha256"], "changed cleanup source")
+            if key == KEY:
+                record = actions[jump.CLEANUP]
+                generated = jump.check_unwind_include(record, base, jump.CLEANUP)
+                trace.expect(lane, cleanup_include=generated)
+                require(generated["generated_header"] in deps, "changed generated cleanup header")
+                trace.expect(result, reference_object=jump.inventory.completed(jump.CLEANUP, record, result["source"], build))
+                trace.expect(record["units"][0]["ir"], **result["original_llvm"])
+            else:
+                require("cleanup_include" not in lane, "unexpected attempted cleanup action")
+        event = actions[jump.UNWIND]
         include = jump.check_unwind_include(event, base)
         trace.expect(lane, unwind_include=include)
         unit = lane["units"][jump.UNWIND]

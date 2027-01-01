@@ -1,0 +1,1650 @@
+{
+  "schema": "ostadix.glibc-jump-cleanup-results/v1",
+  "date": "2026-12-31",
+  "status": "BLOCKED",
+  "outcome": "Six verified x86-64 objects reproduced from pinned LLVM inputs. The compiler withheld the cleanup unit from symbol closure pending actual verified callback targets. Clang rejected both cross builds at jmp-unwind.c.",
+  "scope": "Selected glibc shared GCC actions and Clang replay from glibc 2.43 on x86-64 and glibc 2.39 on AArch64 and RV64GC. No link or execution in this probe. Other architectures remain unqualified.",
+  "command": "o glibc-jumps --with-cleanup --provider PROVIDER.json --tools TOOLS.json --host-archives HOST_PACKAGE_DIR --cross-archives CROSS_PACKAGE_DIR --output NEW_DIRECTORY",
+  "method": "GCC 15 on the host and GCC 13 on the two cross profiles used the original Make commands in copied configured builds. Clang and LLVM 22.1.6 use pinned inputs, including the generated tcb-offsets.h. The static nonpreemptive TLS profile keeps provider and ABI obligations open.",
+  "host": {
+    "isa": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "kernel": "7.0.14-38-ostadix-native"
+  },
+  "source_tree": "3d89c95e933af6de0c40301aa2266b74c12d61ad",
+  "toolchain": {
+    "bytes": 5029,
+    "sha256": "fe71dc61bc76f81d48d729c82b0a24b1047da477d378c124fe9173a9475a39e7"
+  },
+  "tools": {
+    "ocorec": "a4bae82f89792a2d8f4a6b9841161de8f0366e7c1deb779a219747f232fa111d",
+    "olangc": "6e95b4250e6f77699c31177e42de9cf35b15cd18283abe2844824ce0a09b9ee3",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+    "inventory_helper": "34a68647da63aa423d991734dfc90c8cd72cb290d3641ba4c79e834713e3b637"
+  },
+  "tls_profile": "linux-elf-static-nonpreemptive-v1",
+  "report": {
+    "bytes": 1696789,
+    "sha256": "159c148e98672cc132f63a33f745ad03ccd8140c145354fb10dadf05c14784c0"
+  },
+  "manifests": {
+    "provider": {
+      "bytes": 674373,
+      "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b"
+    },
+    "manifest": {
+      "bytes": 5441,
+      "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+    },
+    "signal_manifest": {
+      "bytes": 1513,
+      "sha256": "11dd30375414cf08c151f9f35a6a7e238eec186425e7254be66f31d59df50f34"
+    },
+    "errno_manifest": {
+      "bytes": 1828,
+      "sha256": "8b79d394a58c6b5fe888d054c3f99ad1a03d6410afcb30bd7978a3cb85f98bb6"
+    },
+    "unwind_manifest": {
+      "bytes": 1510,
+      "sha256": "8ef0aca104ca06e35ce19d597be9566bca63a7df4903b9acb5a75e8e5d109867"
+    },
+    "cleanup_manifest": {
+      "bytes": 1537,
+      "sha256": "d27ce4d5d541ff025b531a3a4b901c06741644fc7696bc28aeb0e3f636430e52"
+    }
+  },
+  "helpers": {
+    "probe_glibc_jumps.py": "b965b398de93955e74610d50542e417b59e0af7a4c4d8913aa2f65ab894a9e7f",
+    "jump_inventory.py": "7880ad972eaa60473cf9acfa3a28bf9a3609397a7aea04c34e14af4ec6f5487d",
+    "probe_lowlevellock.py": "86b8f0d544fa3d80c3f586a116462ecd3e6f12d2edc6304158bcb73e3191b0d1",
+    "gcc_pipe_inputs.py": "b940f4226292432414c27f6b78aa68079509175f604fd69c800ac4b5909af21c",
+    "probe_cxa_atexit.py": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+    "check_runtime.py": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+    "x86_64-linux-gnu-readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+    "make": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49"
+  },
+  "targets": {
+    "riscv64-lp64d": {
+      "status": "FRONTEND_BLOCKED",
+      "recipe": {
+        "bytes": 22379,
+        "sha256": "7f5b065be9da41ffd040b99c47aed6f298264a7385c151307af2321dcbaaa893"
+      },
+      "driver": {
+        "bytes": 16831106,
+        "sha256": "7dc0e095855cf6d7587cefd87b99c59c09b01f7b66ed4f5fbbccb9150fe95897"
+      },
+      "capture": {
+        "bytes": 17110346,
+        "sha256": "9e574db177093b264179071caea244baf627193d8ec04d85d782507884a0b236"
+      },
+      "gcc_tools": {
+        "producer": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b",
+        "frontend": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf",
+        "assembler": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+      },
+      "commands": [
+        {
+          "stage": "make-errno",
+          "status": 0,
+          "stdout": {
+            "bytes": 8210,
+            "sha256": "bfb61becfacc63c63856b425b059717b417a7bddc837b6e5fc477bf1a776a5a2"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-jumps",
+          "status": 0,
+          "stdout": {
+            "bytes": 12260,
+            "sha256": "f85b27f2642e5b73f2f4401b05bf136d8e1b4a86cc4bd02cee863637e944b9fe"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-signal",
+          "status": 0,
+          "stdout": {
+            "bytes": 3126,
+            "sha256": "41f33e359720e87a94b05e2521b877df2127307739d1c99bb89f025ca6f258c8"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-cleanup",
+          "status": 0,
+          "stdout": {
+            "bytes": 9624,
+            "sha256": "17a65136efb35dfda2f5d2080148731f6077d077c9963dd96a379c234094a632"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "compile",
+          "status": 1,
+          "stdout": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "bytes": 307,
+            "sha256": "ee90db2693acc6890986aff3d5195b694621047ad081911f5ec5e949b6b003f4"
+          }
+        }
+      ],
+      "units": {
+        "sigjmp": {
+          "status": "CAPTURED_ONLY",
+          "source": "setjmp/sigjmp.c",
+          "source_sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b",
+          "gcc_object": {
+            "bytes": 10336,
+            "sha256": "3200f020a8dd4ed228e3959f7c257df68b3b54a5525d737a20a7f41e7316c243"
+          },
+          "gcc_content_sha256": "6566afedda47b4dd42dbcd91ae41da187f84950c7f1cebccf9532ad17017d497",
+          "gcc_action_sha256": "6d5a4a93fe4690162c5ade6ca4c8e4f7841f5b980971885b0f9a21a96756add4",
+          "gcc_input_count": 95,
+          "llvm": {
+            "bytes": 13006,
+            "sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8"
+          },
+          "reference_object": {
+            "bytes": 7544,
+            "sha256": "3ce05222d5f095520267d9b471f61631f345f60eb12c298c114b8e913912a018"
+          }
+        },
+        "longjmp": {
+          "status": "CAPTURED_ONLY",
+          "source": "setjmp/longjmp.c",
+          "source_sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9",
+          "gcc_object": {
+            "bytes": 10424,
+            "sha256": "5cc6b95763bd6204036595d0a42e1b46e922d125ea10419a4eb827f5a1182a74"
+          },
+          "gcc_content_sha256": "2010cd13a98cfa6e8f1e83fda72bdf5a0e8918d10d63ad2f00aefc722cc46c03",
+          "gcc_action_sha256": "9e3053eab50ee37bbcb7d33153109ba300da1d9d18ad0ddf628c7c68c0c85b9a",
+          "gcc_input_count": 93,
+          "llvm": {
+            "bytes": 16735,
+            "sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995"
+          },
+          "reference_object": {
+            "bytes": 7600,
+            "sha256": "2c75df76cd4a200c2821a8dce43e57ad3bee345bf16f55ab25b47ff76cd0a0f6"
+          }
+        },
+        "jmp-unwind": {
+          "status": "FRONTEND_REJECTED",
+          "source": "sysdeps/nptl/jmp-unwind.c",
+          "source_sha256": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63",
+          "gcc_object": {
+            "bytes": 9840,
+            "sha256": "2f1b61b0f2017e852842796b5491b60855ae9b6f4a40ce1db77e1a96bec29881"
+          },
+          "gcc_content_sha256": "f8cdefa3b044aab2728a81771a6264310a5f55450c1d817cf52b610cbfaf27db",
+          "gcc_action_sha256": "19914f7ccf80fdd3379e029dd0d7c1bf900d76227b7df3da996ed31749d90f70",
+          "gcc_input_count": 276,
+          "diagnostic": "cannot apply asm label to function after its first use",
+          "header": {
+            "bytes": 13405,
+            "sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+          },
+          "log": {
+            "bytes": 45804,
+            "sha256": "305b4e7e8db8e99f01641e946fd8068c1e3de0f095d837a9b3368c201675102a"
+          }
+        },
+        "errno": {
+          "status": "NOT_ATTEMPTED",
+          "source": "csu/errno.c",
+          "source_sha256": "25a81ab1a12b6ff132722c13b3d33dabd540010d693d2a1272db8d8ec4137ecd",
+          "gcc_object": {
+            "bytes": 4784,
+            "sha256": "5a42714649a01b65fd57b74fae095af35dfd8b21b0e3d2af517a8c71fdf2ba52"
+          },
+          "gcc_content_sha256": "38a6183467537c1a489e5edf920cdc571e7be64d4d43c389346c67ebe5287819",
+          "gcc_action_sha256": "cddc2f8b7cb51c8f1f417a4aae0aeff11862fc28495eb0ea17179f6a69c5cf31",
+          "gcc_input_count": 255
+        },
+        "sigprocmask": {
+          "status": "NOT_ATTEMPTED",
+          "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "source_sha256": "913f4a33d7f8c4f13dda7a6140ab5096350637edf64b0383265f6ae16ec773e8",
+          "gcc_object": {
+            "bytes": 10480,
+            "sha256": "aa011185b18a55b00aa118383804a4c5ae1385c8a626bc7de2515195d584d28d"
+          },
+          "gcc_content_sha256": "a11f5070d64127ca7126ea3fe1809bfe862137ae8af5cdcc0fe446fa28b43b6d",
+          "gcc_action_sha256": "3139a5f5304a1685b4e9ff15745f43ad5bd1c0e5f29b4c07cfd48ae87fcf0883",
+          "gcc_input_count": 273
+        },
+        "pthread_cleanup_upto": {
+          "status": "NOT_ATTEMPTED",
+          "source": "nptl/pthread_cleanup_upto.c",
+          "source_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+          "gcc_object": {
+            "bytes": 31248,
+            "sha256": "dfcff6c2f8fee1128081e7ad6734488ee6a500160c998424d98a67352bf8ce39"
+          },
+          "gcc_content_sha256": "edb780a362669e6ecdb95cb495d2f796e7311dea94ce06d1f9ae8d732998a1da",
+          "gcc_action_sha256": "5a2e16c3b6865d1c59a376aee67bebaba4727b20fb36865e6a62f4ae4dab3563",
+          "gcc_input_count": 275
+        }
+      },
+      "unwind_include": {
+        "relative_path": "../../../../../configured/libc-modules.h",
+        "generated_header": {
+          "bytes": 1104,
+          "sha256": "d1635f40d28445a8b8fe237b4c72529ae69718576c979431ca6942100e9e385b"
+        }
+      },
+      "lowering_attempted": false
+    },
+    "x86_64-sysv": {
+      "status": "DYNAMIC_CALLBACK_BLOCKED",
+      "recipe": {
+        "bytes": 25211,
+        "sha256": "d9f6e2e0a62b04cca815ec0347c8b1914cf102cf2fac195af335824131153bc9"
+      },
+      "driver": {
+        "bytes": 18017612,
+        "sha256": "8362bbda4e2b65110ba2fc2aa833bdeb0e86ff7e6da816ff8773e72d08eae13a"
+      },
+      "capture": {
+        "bytes": 19467809,
+        "sha256": "b10b95bf82bdb67aa8fc7e06ae70876b7ae5a6c0cbcfb39a9fb3a121de44c7ab"
+      },
+      "gcc_tools": {
+        "producer": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+        "frontend": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+        "assembler": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+      },
+      "commands": [
+        {
+          "stage": "make-errno",
+          "status": 0,
+          "stdout": {
+            "bytes": 43396,
+            "sha256": "4dfa2bf7ea1827c4a7ee32925c318a62a03bb180fb065a550e6d1e2bb6885066"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-jumps",
+          "status": 0,
+          "stdout": {
+            "bytes": 17865,
+            "sha256": "e9ff4f8ebdf3ab0b7727fcf3a59c9710f23c2e1c092a269f1802612c4a389297"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-signal",
+          "status": 0,
+          "stdout": {
+            "bytes": 3414,
+            "sha256": "bd19a3f34ec2c44498d4f4993469e00bf61ce73cd630f54eca0f9ae4777b29c1"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-cleanup",
+          "status": 0,
+          "stdout": {
+            "bytes": 14806,
+            "sha256": "aa1368416bc3f7205773e3f49fc4068cd39372968e3a7351ea2b38931874bb06"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "compile",
+          "status": 1,
+          "stdout": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "bytes": 497,
+            "sha256": "989161f204892831455cfaf7cfd24069c9671177b850a9168578042ad6fc414b"
+          }
+        }
+      ],
+      "units": {
+        "sigjmp": {
+          "status": "UNIT_READMITTED",
+          "source": "setjmp/sigjmp.c",
+          "source_sha256": "507a4bfc625c860b40e5e1c77c1d17b13585b9a555b7e25250e2c6325a8f048a",
+          "gcc_object": {
+            "bytes": 6688,
+            "sha256": "4d7a3d0e5e206da2a721e9ab4f0c3515f03c71d7a12f99d81c48b52c401e60a2"
+          },
+          "gcc_content_sha256": "4e65e40d13dc57cc60a62082c530bc671e2252029503d04aac528283b326424b",
+          "gcc_action_sha256": "eaa051455160d5d13306ee64fa59cfc69c78e8cfdd2f36c7b8f7f6fdcf52922f",
+          "gcc_input_count": 98,
+          "llvm": {
+            "bytes": 9295,
+            "sha256": "44297118bfe3f139765ec05cb9d0a38df4606e638cd16daeb88d1a3f0db04cbb"
+          },
+          "reference_object": {
+            "bytes": 5904,
+            "sha256": "452756837346703d48b1b3d845b5d16d67f3177a5a79e77034706b35dfac8eeb"
+          },
+          "module": {
+            "bytes": 24131,
+            "sha256": "5d5a000bd4fca0265b00d0041cc2b58b05ccc4b0158d958742e1377e76fe112d"
+          },
+          "verification": {
+            "bytes": 881,
+            "sha256": "87fa9ed11484bdb8232c7d61025d3a3f4408f1f62a6f8455a39efd5bac50b6c5"
+          },
+          "readmission": {
+            "bytes": 6246,
+            "sha256": "67bae8b1a125212f5b68b878b9615683b4862357b979c10c6e293a9b8c769ca0"
+          },
+          "source_inventory": {
+            "bytes": 7242,
+            "sha256": "283bdeacefc62640363b740d5f68ae4ccb873783c85645a47a79f38a281f8766"
+          },
+          "preservation": {
+            "bytes": 4404,
+            "sha256": "b43e4883be9074fbc6b12b40d6bad168fbbad45cea400c309f4f361e4ed8c27d"
+          },
+          "owned_diagnostic_object": {
+            "bytes": 1992,
+            "sha256": "cf1a0fc0a64dd66a0a390052c14b2de9b21b9a6063fb6cde01b8556397a2aa28"
+          },
+          "fresh_owned_object_byte_match": true,
+          "definitions": [
+            "__sigjmp_save"
+          ],
+          "aliases": {},
+          "selected_elf_rows": {
+            "gcc": {
+              "entries": {
+                "__sigjmp_save": [
+                  1,
+                  0,
+                  60
+                ]
+              },
+              "bindings": {
+                "__sigjmp_save": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___sigprocmask": "DEFAULT"
+              }
+            },
+            "clang": {
+              "entries": {
+                "__sigjmp_save": [
+                  2,
+                  0,
+                  53
+                ]
+              },
+              "bindings": {
+                "__sigjmp_save": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___sigprocmask": "HIDDEN"
+              }
+            },
+            "owned": {
+              "entries": {
+                "__sigjmp_save": [
+                  2,
+                  0,
+                  304
+                ]
+              },
+              "bindings": {
+                "__sigjmp_save": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___sigprocmask": "HIDDEN"
+              }
+            }
+          }
+        },
+        "longjmp": {
+          "status": "UNIT_READMITTED",
+          "source": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "source_sha256": "4195f52bb87441fe095d596f7b958f86859b907458212588161476d6bfd2cbf5",
+          "gcc_object": {
+            "bytes": 8968,
+            "sha256": "f5c8505bb5409ef57c5f7ec6c71b3ab04486c58d6d3916ae1d45d5eb929ef401"
+          },
+          "gcc_content_sha256": "08a0e17c109722a8b06871452192bdff243eaaf98304b915dd98f29f1d9523bd",
+          "gcc_action_sha256": "6240b5d3b76f402fe3855814bf1c3fb31385c83627bb09dda79736d171e4898f",
+          "gcc_input_count": 318,
+          "llvm": {
+            "bytes": 13221,
+            "sha256": "90df47a7dcf13c5dbe46c1fdc7f8f2dc60e4cabb08029065eee88a1995a35b69"
+          },
+          "reference_object": {
+            "bytes": 7072,
+            "sha256": "34a5b661d176102d9ea1652169bf8c11a9fda1b80598d31eafe1edcdad767218"
+          },
+          "module": {
+            "bytes": 47495,
+            "sha256": "2316ea0466a1c6ef7cedc246cd571b51f7e30395a072f3173c7fc572282d2e77"
+          },
+          "verification": {
+            "bytes": 1522,
+            "sha256": "9d151c7ac2ccb5419be495c1448de835b5b6dc28229934cbfc5a5818d9813c78"
+          },
+          "readmission": {
+            "bytes": 6264,
+            "sha256": "9a15546af3e7563644ce9b9febb66f6b98f78115f2d6f8a265f5d4aa35a0c8b0"
+          },
+          "source_inventory": {
+            "bytes": 26840,
+            "sha256": "87ae7be06c68f142570a97f76ae78f8e2860ff3cc6f047fe0f733abd61690c03"
+          },
+          "preservation": {
+            "bytes": 17140,
+            "sha256": "7db64f2e079dab6bf30c01b17ef91a8a6114736cedacfdae45622e01815090ed"
+          },
+          "owned_diagnostic_object": {
+            "bytes": 2656,
+            "sha256": "850240a699ff6b0afcbad05e1562e584cf84a5f165e1405a57996c629750f430"
+          },
+          "fresh_owned_object_byte_match": true,
+          "definitions": [
+            "__libc_longjmp",
+            "__libc_siglongjmp"
+          ],
+          "aliases": {
+            "_longjmp": [
+              "__libc_siglongjmp",
+              "weak"
+            ],
+            "longjmp": [
+              "__libc_siglongjmp",
+              "weak"
+            ],
+            "siglongjmp": [
+              "__libc_siglongjmp",
+              "weak"
+            ]
+          },
+          "selected_elf_rows": {
+            "gcc": {
+              "entries": {
+                "__libc_siglongjmp": [
+                  1,
+                  0,
+                  69
+                ],
+                "__libc_longjmp": [
+                  1,
+                  80,
+                  75
+                ],
+                "_longjmp": [
+                  1,
+                  0,
+                  69
+                ],
+                "longjmp": [
+                  1,
+                  0,
+                  69
+                ],
+                "siglongjmp": [
+                  1,
+                  0,
+                  69
+                ]
+              },
+              "bindings": {
+                "__libc_siglongjmp": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__libc_longjmp": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "_longjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ],
+                "longjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ],
+                "siglongjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___sigprocmask": "DEFAULT",
+                "_longjmp_unwind": "DEFAULT",
+                "__longjmp": "HIDDEN",
+                "__longjmp_cancel": "HIDDEN"
+              }
+            },
+            "clang": {
+              "entries": {
+                "__libc_siglongjmp": [
+                  2,
+                  0,
+                  60
+                ],
+                "__libc_longjmp": [
+                  2,
+                  64,
+                  60
+                ],
+                "_longjmp": [
+                  2,
+                  0,
+                  60
+                ],
+                "longjmp": [
+                  2,
+                  0,
+                  60
+                ],
+                "siglongjmp": [
+                  2,
+                  0,
+                  60
+                ]
+              },
+              "bindings": {
+                "__libc_siglongjmp": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__libc_longjmp": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "_longjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ],
+                "longjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ],
+                "siglongjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___sigprocmask": "HIDDEN",
+                "_longjmp_unwind": "DEFAULT",
+                "__longjmp": "HIDDEN",
+                "__longjmp_cancel": "HIDDEN"
+              }
+            },
+            "owned": {
+              "entries": {
+                "__libc_siglongjmp": [
+                  2,
+                  0,
+                  282
+                ],
+                "__libc_longjmp": [
+                  2,
+                  284,
+                  282
+                ],
+                "_longjmp": [
+                  2,
+                  0,
+                  282
+                ],
+                "longjmp": [
+                  2,
+                  0,
+                  282
+                ],
+                "siglongjmp": [
+                  2,
+                  0,
+                  282
+                ]
+              },
+              "bindings": {
+                "__libc_siglongjmp": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__libc_longjmp": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "_longjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ],
+                "longjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ],
+                "siglongjmp": [
+                  "WEAK",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___sigprocmask": "HIDDEN",
+                "_longjmp_unwind": "DEFAULT",
+                "__longjmp": "HIDDEN",
+                "__longjmp_cancel": "HIDDEN"
+              }
+            }
+          }
+        },
+        "jmp-unwind": {
+          "status": "UNIT_READMITTED",
+          "source": "sysdeps/nptl/jmp-unwind.c",
+          "source_sha256": "ebaf83053382a5993970a9666810ad575489ca9b1bc5220ec129d91baad21b11",
+          "gcc_object": {
+            "bytes": 7072,
+            "sha256": "4b963368577b6321bfd68f12d84981c09b6505834fef6eace79ad0e4ddbd796b"
+          },
+          "gcc_content_sha256": "f8fe0437c8d745a56d64c59ee59852c4c59d17441e228e020f6fb09723f98a2a",
+          "gcc_action_sha256": "fd082e7801dd5fd9b3d9a97cf80e513f1f854e40d7f99d57b78480ed2d73dc28",
+          "gcc_input_count": 326,
+          "llvm": {
+            "bytes": 6980,
+            "sha256": "e99c659db468a834714a4d3a1f64e4c056ad0b97c37c64fdb45801bec8b604c3"
+          },
+          "reference_object": {
+            "bytes": 5448,
+            "sha256": "fda5844f5a350ef9e99139ec63e0eb367f7757bc5c33514c2db44c0bc9b83d40"
+          },
+          "module": {
+            "bytes": 18460,
+            "sha256": "e103c5099ac6739e524f07d25587c029e6af52132d38a46d863ef9554f69e1ec"
+          },
+          "verification": {
+            "bytes": 892,
+            "sha256": "cf821228f0ec01b423c14461a7b866f92decc54bed3d8f1fb0ab5c41af54fd43"
+          },
+          "readmission": {
+            "bytes": 6306,
+            "sha256": "9c4a21e804543167200743f14aa948de10f4323ac27c1205fbb71041a170ff0b"
+          },
+          "source_inventory": {
+            "bytes": 6030,
+            "sha256": "ea624b4ad55de378e489ccd45e0f3bc799bf26f87606fe7cd53a2195ad4d46c2"
+          },
+          "preservation": {
+            "bytes": 3986,
+            "sha256": "0ac4be4460dbbe81f22977f2d630d08d00219b329af3ef8b1ba2db687134cbba"
+          },
+          "owned_diagnostic_object": {
+            "bytes": 1752,
+            "sha256": "650123f7241d44e519ce4ac28e7ccd83237b7a5540cc7dbf46e7970ff869a916"
+          },
+          "fresh_owned_object_byte_match": true,
+          "definitions": [
+            "_longjmp_unwind"
+          ],
+          "aliases": {},
+          "selected_elf_rows": {
+            "gcc": {
+              "entries": {
+                "_longjmp_unwind": [
+                  1,
+                  0,
+                  17
+                ]
+              },
+              "bindings": {
+                "_longjmp_unwind": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___pthread_cleanup_upto": "DEFAULT"
+              }
+            },
+            "clang": {
+              "entries": {
+                "_longjmp_unwind": [
+                  2,
+                  0,
+                  17
+                ]
+              },
+              "bindings": {
+                "_longjmp_unwind": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___pthread_cleanup_upto": "HIDDEN"
+              }
+            },
+            "owned": {
+              "entries": {
+                "_longjmp_unwind": [
+                  2,
+                  0,
+                  17
+                ]
+              },
+              "bindings": {
+                "_longjmp_unwind": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___pthread_cleanup_upto": "HIDDEN"
+              }
+            }
+          }
+        },
+        "errno": {
+          "status": "UNIT_READMITTED",
+          "source": "csu/errno.c",
+          "source_sha256": "6271a29d90b88999c63519f83a95fa99cdc73baa6b0eb7509c02b9236631d2d1",
+          "gcc_object": {
+            "bytes": 4288,
+            "sha256": "919995bb8bb0eeae6a74d2da20a843fdff01c27cd681498966d6c01db84def24"
+          },
+          "gcc_content_sha256": "1731e5aa6998a25895df97d448790296a85b55c0b6bc96544ce8a0ae1074c671",
+          "gcc_action_sha256": "2290f9a9a3fbf496bfba955f29482c35be65c4042f561e76ba21f3a4f808b123",
+          "gcc_input_count": 271,
+          "llvm": {
+            "bytes": 2481,
+            "sha256": "a153f9ed7c2f128d9b3aaa7a618dd1bf0d5c7508c45ad419d3c055f608e2aec2"
+          },
+          "reference_object": {
+            "bytes": 3056,
+            "sha256": "e4c19bcddc4707539cf34bc44215874864cd78ede0a03c5426c31308af8dc723"
+          },
+          "module": {
+            "bytes": 10994,
+            "sha256": "9c77801f0a94861d754b7dc81030e69f658d8fd092e029b9f84872ee682d8f31"
+          },
+          "verification": {
+            "bytes": 625,
+            "sha256": "e540d4edad6e0579ef401150de7f56d6fa1f6bbf5db383aeedbe2de66f71a604"
+          },
+          "readmission": {
+            "bytes": 6231,
+            "sha256": "657d06ed9b66e673d8c23c6ff1d3c0a6e15c41fa72c244c913509e5fda8f920d"
+          },
+          "source_inventory": {
+            "bytes": 1616,
+            "sha256": "efc380bb583769979ed569a8ca3182b62019c570fdd5d6b2710b4c9e6250f33f"
+          },
+          "preservation": {
+            "bytes": 1500,
+            "sha256": "15c35b16c1cb881dd77c5dac7c9ebb5556110514380f04c368322ac438a17ca3"
+          },
+          "owned_diagnostic_object": {
+            "bytes": 1384,
+            "sha256": "411d9c5123c5d952604d608758770bcac7afb2c8c6b23974df1ef56c42892c58"
+          },
+          "fresh_owned_object_byte_match": true,
+          "definitions": [
+            "errno"
+          ],
+          "aliases": {
+            "__libc_errno": [
+              "errno",
+              "external"
+            ]
+          },
+          "selected_elf_rows": {
+            "gcc": {
+              "entries": {
+                "errno": [
+                  4,
+                  0,
+                  4
+                ],
+                "__libc_errno": [
+                  4,
+                  0,
+                  4
+                ]
+              },
+              "bindings": {
+                "errno": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "__libc_errno": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ]
+              },
+              "required_references": {}
+            },
+            "clang": {
+              "entries": {
+                "errno": [
+                  4,
+                  0,
+                  4
+                ],
+                "__libc_errno": [
+                  4,
+                  0,
+                  4
+                ]
+              },
+              "bindings": {
+                "errno": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "__libc_errno": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ]
+              },
+              "required_references": {}
+            },
+            "owned": {
+              "entries": {
+                "errno": [
+                  3,
+                  0,
+                  4
+                ],
+                "__libc_errno": [
+                  3,
+                  0,
+                  4
+                ]
+              },
+              "bindings": {
+                "errno": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "__libc_errno": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ]
+              },
+              "required_references": {}
+            }
+          }
+        },
+        "sigprocmask": {
+          "status": "UNIT_READMITTED",
+          "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "source_sha256": "a0215914d7ef65cf68dec9062e4abc3367208fa4b5e0a40321e730497f815a53",
+          "gcc_object": {
+            "bytes": 7080,
+            "sha256": "a490b1e23df165c92ecf0e77875c5bfd921ce3e0b87178be16b51c9b14f7fbc1"
+          },
+          "gcc_content_sha256": "66e2dad612c1e60d14eeec1868b1b0e7586223e91c33a1428b606d83f659c655",
+          "gcc_action_sha256": "fc30ba85ca8fbf0b30a480baa1fe25aaa2c568707acf99bf631d9b51d8cccd1c",
+          "gcc_input_count": 326,
+          "llvm": {
+            "bytes": 7216,
+            "sha256": "09500154caa5aa9479311295b164a4919ba5dd373e6e07b2198fef3672fcaf13"
+          },
+          "reference_object": {
+            "bytes": 5312,
+            "sha256": "063e18808d73ab38202516815f3c030f6f71ca7b90a356ebdec4b14068009c69"
+          },
+          "module": {
+            "bytes": 28307,
+            "sha256": "d2e7ea93faacf6465be966722342be7784fb91617891c978d783daf2dcbce8fe"
+          },
+          "verification": {
+            "bytes": 1054,
+            "sha256": "8790d4d7640d73033f911cac81a8a149b7a594b324742749e386e0fc4c13dd0e"
+          },
+          "readmission": {
+            "bytes": 6322,
+            "sha256": "f337839dae619a45435a175a98761eec9b94aedd14fb4cb242c0ed6945cb6f15"
+          },
+          "source_inventory": {
+            "bytes": 10577,
+            "sha256": "cc0604a8b47ede114d1a01c577ecda97a6ec8cca509af2fb323887f59470ee15"
+          },
+          "preservation": {
+            "bytes": 6076,
+            "sha256": "b6f2d37b04acbfac57862931aa7762a87817c4ac09b7af5a9694b61b71d862b4"
+          },
+          "owned_diagnostic_object": {
+            "bytes": 2104,
+            "sha256": "3656cc99e20d01cd7b411b5abd58330d62a0076631c8e82412b8644853f855bb"
+          },
+          "fresh_owned_object_byte_match": true,
+          "definitions": [
+            "__GI___sigprocmask"
+          ],
+          "aliases": {
+            "__sigprocmask": [
+              "__GI___sigprocmask",
+              "external"
+            ],
+            "sigprocmask": [
+              "__GI___sigprocmask",
+              "weak"
+            ]
+          },
+          "selected_elf_rows": {
+            "gcc": {
+              "entries": {
+                "__GI___sigprocmask": [
+                  1,
+                  0,
+                  41
+                ],
+                "__sigprocmask": [
+                  1,
+                  0,
+                  41
+                ],
+                "sigprocmask": [
+                  1,
+                  0,
+                  41
+                ]
+              },
+              "bindings": {
+                "__GI___sigprocmask": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__sigprocmask": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "sigprocmask": [
+                  "WEAK",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___pthread_sigmask": "DEFAULT",
+                "__libc_errno": "DEFAULT"
+              }
+            },
+            "clang": {
+              "entries": {
+                "__GI___sigprocmask": [
+                  2,
+                  0,
+                  38
+                ],
+                "__sigprocmask": [
+                  2,
+                  0,
+                  38
+                ],
+                "sigprocmask": [
+                  2,
+                  0,
+                  38
+                ]
+              },
+              "bindings": {
+                "__GI___sigprocmask": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__sigprocmask": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "sigprocmask": [
+                  "WEAK",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___pthread_sigmask": "HIDDEN",
+                "__libc_errno": "DEFAULT"
+              }
+            },
+            "owned": {
+              "entries": {
+                "__GI___sigprocmask": [
+                  2,
+                  0,
+                  254
+                ],
+                "__sigprocmask": [
+                  2,
+                  0,
+                  254
+                ],
+                "sigprocmask": [
+                  2,
+                  0,
+                  254
+                ]
+              },
+              "bindings": {
+                "__GI___sigprocmask": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__sigprocmask": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ],
+                "sigprocmask": [
+                  "WEAK",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {
+                "__GI___pthread_sigmask": "HIDDEN",
+                "__libc_errno": "DEFAULT"
+              }
+            }
+          }
+        },
+        "pthread_cleanup_upto": {
+          "status": "VERIFIED_EMITTED_DIAGNOSTIC",
+          "source": "nptl/pthread_cleanup_upto.c",
+          "source_sha256": "01f04dbf9d57476819d40fff722a122f0dd46866bfaa5a588aa63bb42c48b792",
+          "gcc_object": {
+            "bytes": 19904,
+            "sha256": "70e4f1f5f23dcb20126d007b1995ab6e6e863e26e145cc384214be2db6067a44"
+          },
+          "gcc_content_sha256": "df67dbe4843568e039291168c1d0f37dc86126e27659b13627b03540fb83b441",
+          "gcc_action_sha256": "d418102d1fee9ee16245bb2bc64a3be1e30d3eb4aa8bb8115cf42d61e7c83ff9",
+          "gcc_input_count": 330,
+          "llvm": {
+            "bytes": 50078,
+            "sha256": "a244db9207ddc976f6327e65d8450a2b83a16393f2dd778e9a5036d3d3f316a9"
+          },
+          "reference_object": {
+            "bytes": 18024,
+            "sha256": "a13a58b3a435c52c30e8617a0b315c2dcf41ca3ec4c51c7d60db8b6f57b4c153"
+          },
+          "module": {
+            "bytes": 45863,
+            "sha256": "8c6cfe5ab8928be891f9be4fc67ab3fe6491454a9ccf51c7e399f1d2a47ad7d2"
+          },
+          "verification": {
+            "bytes": 3508,
+            "sha256": "0cd9ab655864a45b1879d03869560fa0343d61b4b6b06f93153d85fa6ea4abb7"
+          },
+          "readmission": {
+            "bytes": 6459,
+            "sha256": "65bff9eabe5ad1619e00ae1d70d981125fe8fc2202de051f8c1648976da6322a"
+          },
+          "source_inventory": {
+            "bytes": 8039,
+            "sha256": "dd9a63328bc14d18e085d18cf7fd2215bea6cd1800358b1e86d3774f82ed461a"
+          },
+          "preservation": {
+            "bytes": 2952,
+            "sha256": "ba5f1fffe3cbd22c15e3b0cc26271c44e612728d303442328b584eb56861992a"
+          },
+          "owned_diagnostic_object": {
+            "bytes": 4216,
+            "sha256": "db43b9ec2edb7f0f8196ac13be290327424c769d7032f50f9ef2b7c5cc3488a7"
+          },
+          "fresh_owned_object_byte_match": true,
+          "definitions": [
+            "__GI___pthread_cleanup_upto"
+          ],
+          "aliases": {
+            "__pthread_cleanup_upto": [
+              "__GI___pthread_cleanup_upto",
+              "external"
+            ]
+          },
+          "selected_elf_rows": {
+            "gcc": {
+              "entries": {
+                "__GI___pthread_cleanup_upto": [
+                  1,
+                  0,
+                  140
+                ],
+                "__pthread_cleanup_upto": [
+                  1,
+                  0,
+                  140
+                ]
+              },
+              "bindings": {
+                "__GI___pthread_cleanup_upto": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__pthread_cleanup_upto": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {}
+            },
+            "clang": {
+              "entries": {
+                "__GI___pthread_cleanup_upto": [
+                  2,
+                  0,
+                  137
+                ],
+                "__pthread_cleanup_upto": [
+                  2,
+                  0,
+                  137
+                ]
+              },
+              "bindings": {
+                "__GI___pthread_cleanup_upto": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__pthread_cleanup_upto": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {}
+            },
+            "owned": {
+              "entries": {
+                "__GI___pthread_cleanup_upto": [
+                  2,
+                  0,
+                  903
+                ],
+                "__pthread_cleanup_upto": [
+                  2,
+                  0,
+                  903
+                ]
+              },
+              "bindings": {
+                "__GI___pthread_cleanup_upto": [
+                  "GLOBAL",
+                  "HIDDEN"
+                ],
+                "__pthread_cleanup_upto": [
+                  "GLOBAL",
+                  "DEFAULT"
+                ]
+              },
+              "required_references": {}
+            }
+          }
+        }
+      },
+      "unwind_include": {
+        "relative_path": "../../../../../configured/libc-modules.h",
+        "generated_header": {
+          "bytes": 1104,
+          "sha256": "d1635f40d28445a8b8fe237b4c72529ae69718576c979431ca6942100e9e385b"
+        }
+      },
+      "lowered": 5,
+      "lowering": {
+        "bytes": 149730828,
+        "sha256": "62df784728129d69fab50782875f2022753b652429d993e9ba7465d7e56559bb"
+      },
+      "inventory": {
+        "bytes": 2864,
+        "sha256": "75a08e2c749e99977c1db453f8cc9ba8065821a2071def34ec5a65a68496eec5"
+      },
+      "signal_calls": {
+        "symbol": "__GI___sigprocmask",
+        "source_abi": {
+          "target_cpu": "x86-64",
+          "target_features": "+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"
+        },
+        "callers": [
+          "__sigjmp_save",
+          "__libc_longjmp",
+          "__libc_siglongjmp"
+        ],
+        "provider_qualified": false
+      },
+      "remaining_issues": [
+        "retained definition __GI___sigprocmask in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"0c4666948daa4ab0a8e2ac976522be89:0\"] has an unresolved group/symbol reference __GI___pthread_sigmask",
+        "retained definition __libc_longjmp in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"b9ad2c7b5c7444b791dcea7e4ec2e087:0\"] has an unresolved group/symbol reference __longjmp_cancel",
+        "retained definition __libc_siglongjmp in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"b9ad2c7b5c7444b791dcea7e4ec2e087:0\"] has an unresolved group/symbol reference __longjmp",
+        "retained definition __sigprocmask in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"0c4666948daa4ab0a8e2ac976522be89:0\"] has an unresolved group/symbol reference __GI___pthread_sigmask",
+        "retained definition _longjmp in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"b9ad2c7b5c7444b791dcea7e4ec2e087:0\"] has an unresolved group/symbol reference __longjmp",
+        "retained definition _longjmp_unwind in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"238a41e65e534ebd8193c37ee733d7f9:0\"] has an unresolved group/symbol reference __GI___pthread_cleanup_upto",
+        "retained definition longjmp in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"b9ad2c7b5c7444b791dcea7e4ec2e087:0\"] has an unresolved group/symbol reference __longjmp",
+        "retained definition siglongjmp in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"b9ad2c7b5c7444b791dcea7e4ec2e087:0\"] has an unresolved group/symbol reference __longjmp",
+        "retained definition sigprocmask in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"0c4666948daa4ab0a8e2ac976522be89:0\"] has an unresolved group/symbol reference __GI___pthread_sigmask",
+        "unit b85362be9d9a45b29cd1c2fbeba851f8:0: symbol closure requires resolved and verified dynamic x86 record callback targets",
+        "unresolved or incompatible declaration __GI___pthread_cleanup_upto in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"238a41e65e534ebd8193c37ee733d7f9:0\"]",
+        "unresolved or incompatible declaration __GI___pthread_sigmask in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"0c4666948daa4ab0a8e2ac976522be89:0\"]",
+        "unresolved or incompatible declaration __longjmp in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"b9ad2c7b5c7444b791dcea7e4ec2e087:0\"]",
+        "unresolved or incompatible declaration __longjmp_cancel in [\"glibc-shared-jump-cleanup-actions-x86_64-sysv\",\"b9ad2c7b5c7444b791dcea7e4ec2e087:0\"]"
+      ],
+      "required": 6,
+      "verified": 6,
+      "independently_reproduced_objects": 6,
+      "cleanup_include": {
+        "relative_path": "../../../../../configured/libc-modules.h",
+        "generated_header": {
+          "bytes": 1104,
+          "sha256": "d1635f40d28445a8b8fe237b4c72529ae69718576c979431ca6942100e9e385b"
+        }
+      },
+      "cleanup_obligation": {
+        "failure": "symbol closure requires resolved and verified dynamic x86 record callback targets",
+        "outstanding": [
+          "__GI___pthread_cleanup_upto",
+          "__GI___pthread_sigmask",
+          "__longjmp",
+          "__longjmp_cancel"
+        ],
+        "required_platform_interfaces": [
+          {
+            "unit": "b85362be9d9a45b29cd1c2fbeba851f8:0",
+            "interfaces": [
+              {
+                "schema": "ocore.x86-record-callback/v1",
+                "architecture": "x86_64",
+                "execution_environment": "linux_compatible_user_process_v1",
+                "privilege": "user_mode_only",
+                "sites": [
+                  {
+                    "profile": "x86_64_linux_record_callback_v1",
+                    "site": {
+                      "function": "__GI___pthread_cleanup_upto",
+                      "block": 4,
+                      "source_instruction": 3
+                    },
+                    "instruction": 3,
+                    "record": 14,
+                    "callee": 24,
+                    "argument_address": 25,
+                    "argument": 26,
+                    "next_address": 27,
+                    "next": 28
+                  }
+                ],
+                "target_abi": "sysv_amd64_c_void_ptr",
+                "target_endbr64_required": true,
+                "dynamic_targets_resolved": false,
+                "provider_qualified": false,
+                "thread_context": {
+                  "schema": "ocore.x86-fs-thread-context/v2",
+                  "architecture": "x86_64",
+                  "execution_environment": "linux_compatible_user_process_v1",
+                  "privilege": "user_mode_only",
+                  "address_space": 257,
+                  "fs_base_alignment": 16,
+                  "bytes_per_access": 8,
+                  "tls_profile": "linux_elf_static_nonpreemptive_v1",
+                  "reads": [
+                    {
+                      "profile": "x86_64_linux_fs_load_ptr_v1",
+                      "site": {
+                        "function": "__GI___pthread_cleanup_upto",
+                        "block": 0,
+                        "source_instruction": 0
+                      },
+                      "instruction": 0,
+                      "result": 2,
+                      "offset": 16,
+                      "alignment": 16
+                    },
+                    {
+                      "profile": "x86_64_linux_fs_load_ptr_v1",
+                      "site": {
+                        "function": "__GI___pthread_cleanup_upto",
+                        "block": 0,
+                        "source_instruction": 9
+                      },
+                      "instruction": 9,
+                      "result": 11,
+                      "offset": 760,
+                      "alignment": 8
+                    },
+                    {
+                      "profile": "x86_64_linux_fs_load64_v1",
+                      "site": {
+                        "function": "__GI___pthread_cleanup_upto",
+                        "block": 2,
+                        "source_instruction": 5
+                      },
+                      "instruction": 8,
+                      "result": 19,
+                      "offset": 48,
+                      "alignment": 16
+                    }
+                  ],
+                  "stores": [
+                    {
+                      "profile": "x86_64_linux_fs_store_ptr_v1",
+                      "site": {
+                        "function": "__GI___pthread_cleanup_upto",
+                        "block": 5,
+                        "source_instruction": 1
+                      },
+                      "instruction": 1,
+                      "value": 30,
+                      "offset": 760,
+                      "alignment": 8
+                    }
+                  ],
+                  "provider_qualified": false
+                }
+              }
+            ]
+          }
+        ],
+        "platform_resource_closure_complete": false
+      },
+      "symbol_closure_complete": false,
+      "module_set_complete": false
+    },
+    "aarch64-aapcs64": {
+      "status": "FRONTEND_BLOCKED",
+      "recipe": {
+        "bytes": 21477,
+        "sha256": "c1ebc1983a13329dbb0bd610beb6544424277c7deae09839bfffbd7d3e59eaca"
+      },
+      "driver": {
+        "bytes": 16879155,
+        "sha256": "583b7c0834fdfc74908ffe41fe01fa0742969b885304ff55e691dff8681c1f54"
+      },
+      "capture": {
+        "bytes": 17204703,
+        "sha256": "78eb2887e3082747dbf997d107aff36f5f9e5ea8b1129e5841b00cca07dc0947"
+      },
+      "gcc_tools": {
+        "producer": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515",
+        "frontend": "c8427dd0c47f8e4008e97b9d94010284354440eac6ffc451a8d3537a5bc02d75",
+        "assembler": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+      },
+      "commands": [
+        {
+          "stage": "make-errno",
+          "status": 0,
+          "stdout": {
+            "bytes": 15971,
+            "sha256": "aa286a445a466de3feaaef28debf32ea5bc3084bb23b5494774d508e5b344e21"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-jumps",
+          "status": 0,
+          "stdout": {
+            "bytes": 11987,
+            "sha256": "791f059f65a4512951076f8766b131bd468585174e03a19c030c491fcebfe892"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-signal",
+          "status": 0,
+          "stdout": {
+            "bytes": 3063,
+            "sha256": "646e168796c4d7080f3978d2feb2a20ece06e97e3aa52f322b2ef90754728e4d"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "make-cleanup",
+          "status": 0,
+          "stdout": {
+            "bytes": 9389,
+            "sha256": "1ba9c3f2db6f570b665ed9949f0d2f8d57e02a8245b87fd1c41f9dfe5cb50627"
+          },
+          "stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "stage": "compile",
+          "status": 1,
+          "stdout": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "bytes": 309,
+            "sha256": "8b54ad2aa5fe29e9598a5e6dd365b388aafc35a9c9e72b8cde110b994f7c590c"
+          }
+        }
+      ],
+      "units": {
+        "sigjmp": {
+          "status": "CAPTURED_ONLY",
+          "source": "setjmp/sigjmp.c",
+          "source_sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b",
+          "gcc_object": {
+            "bytes": 5744,
+            "sha256": "c4a7ccdcb354940b2c83c4eb904c7fd7c5e0b62686c5ed4701cbcc097b0e2162"
+          },
+          "gcc_content_sha256": "d65473f6edb8af0786c55194cbd4987ea9db809c0d09987bbde4218211677c3b",
+          "gcc_action_sha256": "1ef62bb79a7d02bfe0f9b7951bfe175cfe7caddcbfd0d25cfbc6df1d6d363648",
+          "gcc_input_count": 137,
+          "llvm": {
+            "bytes": 7175,
+            "sha256": "69f1b2050f548709045db5dab892e4eed67c45b7d2271f640c37c2480f75cb5b"
+          },
+          "reference_object": {
+            "bytes": 5120,
+            "sha256": "18712b97a5ae73dcb05d1d32b733b3bcb533f2f8d6473e9312234cc3488d621a"
+          }
+        },
+        "longjmp": {
+          "status": "CAPTURED_ONLY",
+          "source": "setjmp/longjmp.c",
+          "source_sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9",
+          "gcc_object": {
+            "bytes": 6176,
+            "sha256": "835a50248f4e8d61c6097666020972b0c6c8937fa874d12c2b12ed232a6472d3"
+          },
+          "gcc_content_sha256": "33c575ebdbf3b528a916caea86fa3e587e9a736e71c8dcff1566a2d8718511ea",
+          "gcc_action_sha256": "fba46f17b5866488c6ad8abb2a4b977e67c0000db5f905410a83de940ae7d698",
+          "gcc_input_count": 133,
+          "llvm": {
+            "bytes": 8551,
+            "sha256": "f74daf53e03cf8ee5b799c36b9853b877886ed2ed8d531dba714880d3cc964ff"
+          },
+          "reference_object": {
+            "bytes": 5504,
+            "sha256": "137c796b5c4dad9ccb1b21cb464cc8b5dcc75823e56e8322f1460078223569f4"
+          }
+        },
+        "jmp-unwind": {
+          "status": "FRONTEND_REJECTED",
+          "source": "sysdeps/nptl/jmp-unwind.c",
+          "source_sha256": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63",
+          "gcc_object": {
+            "bytes": 6160,
+            "sha256": "a49a32fa5ca23ba37c62068c09d4ad0c882fc6b70c14887021052412f375655b"
+          },
+          "gcc_content_sha256": "541fa88c922d65a28d429e9f2d33fb0b6e22b8a985f96e9fd36afd53db93be55",
+          "gcc_action_sha256": "7359c12a82fa23190982e3c1e863958b401c93a3bebef90fcfd761a669cae675",
+          "gcc_input_count": 285,
+          "diagnostic": "cannot apply asm label to function after its first use",
+          "header": {
+            "bytes": 13405,
+            "sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+          },
+          "log": {
+            "bytes": 45876,
+            "sha256": "12c5420928c5468be45dd18e8444d20d4ec06c8bee0be64a4b3699ecbe1ca1b7"
+          }
+        },
+        "errno": {
+          "status": "NOT_ATTEMPTED",
+          "source": "csu/errno.c",
+          "source_sha256": "25a81ab1a12b6ff132722c13b3d33dabd540010d693d2a1272db8d8ec4137ecd",
+          "gcc_object": {
+            "bytes": 3664,
+            "sha256": "8b54caec3ad1cfd2b2f02f893660b06c5f17b045539f161b0c89308812b3af99"
+          },
+          "gcc_content_sha256": "230307cd3111cfb3eb8df879fc1cfc8ea02dfbc5cb459b460e9c7b2393104381",
+          "gcc_action_sha256": "18f990827f428fa6ec4f12f58b5985eb3a5c5d8f6f3d7560a15bb4d9b0c4dcbe",
+          "gcc_input_count": 264
+        },
+        "sigprocmask": {
+          "status": "NOT_ATTEMPTED",
+          "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "source_sha256": "913f4a33d7f8c4f13dda7a6140ab5096350637edf64b0383265f6ae16ec773e8",
+          "gcc_object": {
+            "bytes": 6320,
+            "sha256": "fa8f0fd65130ad2cea977a33120b3ab1e1927e662d7a08d95130d2ce44135e0d"
+          },
+          "gcc_content_sha256": "33523e87e7d2d5b92a1885c1e9bdbd74703cb3716844dcc18f5e9669c0031b80",
+          "gcc_action_sha256": "ae2ddd89723e4d278e348fab355ac2c481ce7a3bb4941ed9ed5a530d16d274f2",
+          "gcc_input_count": 282
+        },
+        "pthread_cleanup_upto": {
+          "status": "NOT_ATTEMPTED",
+          "source": "nptl/pthread_cleanup_upto.c",
+          "source_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+          "gcc_object": {
+            "bytes": 18432,
+            "sha256": "90ab0881aee10972debc3c54c2436d3ba62ebaca2a770a09d6b65ce9fe485dad"
+          },
+          "gcc_content_sha256": "0e710ee74340cdfe26486351d8bd30e4675b9606555a20f7e1955d809c4cee55",
+          "gcc_action_sha256": "ffc6a42e957d643cc703c8c8c986f7c6ea6f05120b389ef2d725d451a28602a4",
+          "gcc_input_count": 285
+        }
+      },
+      "unwind_include": {
+        "relative_path": "../../../../../configured/libc-modules.h",
+        "generated_header": {
+          "bytes": 1104,
+          "sha256": "d1635f40d28445a8b8fe237b4c72529ae69718576c979431ca6942100e9e385b"
+        }
+      },
+      "lowering_attempted": false
+    }
+  },
+  "checks": {
+    "hosted_controls_before_native_observer": 291,
+    "added": 3,
+    "skipped": 0,
+    "log": {
+      "bytes": 43608,
+      "sha256": "0aac523005e79f995fa650b25d03ee52354bd7ec7290048f431f9be778fa80ef"
+    },
+    "documentation_check": {
+      "bytes": 63,
+      "sha256": "d062f5c667a2da6bec74349b74f9048f7d5065e3c09a1843761d1302a2712206"
+    }
+  },
+  "repeated_runs": [
+    {
+      "invocation": "initial private replay",
+      "report": {
+        "bytes": 1696555,
+        "sha256": "8cdb4ff97d4a5a00e9643d79861128691480fe9f46fccb9daeb26c6219fc38d2"
+      },
+      "private_build_path_bytes": 100,
+      "probe": "1e0eb038d24b10c2c65362e78cc3f3d5a6e29d2ccd4e0b79b11b7fc4e3878997",
+      "same_source_actions_input_digests_statuses_llvm_and_owned_object_bytes": true
+    },
+    {
+      "invocation": "longer private build root",
+      "report": {
+        "bytes": 1713742,
+        "sha256": "5944f9952bfbaceff69de0efbb2946d6783b7edb9641f3fb16eaa5d36b8f45ae"
+      },
+      "private_build_path_bytes": 117,
+      "probe": "2a1d43736a9d92d0071f6163c4211acedfd1dabb41edcd2bf529fea58302d266",
+      "same_source_actions_input_digests_statuses_llvm_and_owned_object_bytes": true
+    },
+    {
+      "invocation": "o glibc-jumps",
+      "report": {
+        "bytes": 1698793,
+        "sha256": "ac42149bc95b3d3259fdff25dcaf7658d2d6f0c7d6a0eb1c0ce4d310bd41fb53"
+      },
+      "private_build_path_bytes": 102,
+      "probe": "b965b398de93955e74610d50542e417b59e0af7a4c4d8913aa2f65ab894a9e7f",
+      "same_source_actions_input_digests_statuses_llvm_and_owned_object_bytes": true
+    },
+    {
+      "invocation": "OSTADIX MCP o_cli",
+      "report": {
+        "bytes": 1696789,
+        "sha256": "159c148e98672cc132f63a33f745ad03ccd8140c145354fb10dadf05c14784c0"
+      },
+      "private_build_path_bytes": 100,
+      "probe": "b965b398de93955e74610d50542e417b59e0af7a4c4d8913aa2f65ab894a9e7f",
+      "same_source_actions_input_digests_statuses_llvm_and_owned_object_bytes": true
+    }
+  ],
+  "selected_units_readmitted": false,
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "lowering_complete": false,
+  "link_performed": false,
+  "artifact_complete": false,
+  "independent_review": [
+    "Independent checks found stale module, LLVM input and nested object facts that the first blocked-receipt validator accepted. The revised validator accepted the genuine run and rejected all 28 altered cases.",
+    "A separate observer consumed the retained objects in an isolated test. This source report claims no execution or semantic qualification."
+  ],
+  "receipt_scope": "Only a verified diagnostic object is retained for pthread_cleanup_upto. Fresh original-body reimport and byte equality give no dynamic dispatch, FS provider, hardware CET or symbol closure qualification."
+}

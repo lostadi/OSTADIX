@@ -8,11 +8,15 @@ RV64GC. Requires bubblewrap, GNU readelf and ld.bfd. The separate
 --with-sigprocmask profile is incompatible. MATCHED covers calls into
 recorders only. No signal change, stack unwind or nonlocal transfer occurs.
 
-For extended builds, select the same profile used by o glibc-jumps. Both
-require all selected x86-64 units to be readmitted and run only on native
-x86-64 Linux. Cross-target failures remain in the original report. The
+For extended builds, select the same profile used by o glibc-jumps. The
+errno and unwind traces require all selected x86-64 units readmitted.
+Cleanup also needs a verified sixth object with unresolved dynamic
+callbacks. Extended traces run only on native x86-64 Linux.
+Cross-target failures remain in the original report. The
 errno trace also requires static glibc with pthread support. The unwind
-trace needs GNU as and the pinned LLD. Neither extended trace runs QEMU.
+and cleanup traces need GNU as and the pinned LLD. The cleanup trace
+invokes the callback loop with isolated thread data. No extended trace
+runs QEMU.
 """
 import argparse
 import importlib.util
@@ -126,6 +130,7 @@ def require_profile(report, expected):
         "ostadix.glibc-jump-probe/v1": "without a profile flag",
         "ostadix.glibc-jump-errno-probe/v1": "with --with-errno",
         "ostadix.glibc-jump-unwind-probe/v1": "with --with-unwind",
+        "ostadix.glibc-jump-cleanup-probe/v1": "with --with-cleanup",
     }
     actual = report.get("schema")
     if actual == expected:
@@ -191,10 +196,11 @@ def readmission(item, folder, tools):
             "readmitted module changed")
 
 
-def paired(lane, root, arch, selected, runner, *, with_errno=False, with_unwind=False):
+def paired(lane, root, arch, selected, runner, *, with_errno=False, with_unwind=False, with_cleanup=False):
     """Join fixed action paths back to original source, object and readmission pins."""
-    require(not (with_unwind and with_errno), "conflicting jump profiles")
-    names = (jump.inventory.WITH_UNWIND if with_unwind else
+    require(sum((with_errno, with_unwind, with_cleanup)) <= 1, "conflicting jump profiles")
+    names = (jump.inventory.WITH_CLEANUP if with_cleanup else
+             jump.inventory.WITH_UNWIND if with_unwind else
              jump.inventory.WITH_ERRNO if with_errno else jump.UNITS)
     require(set(selected) == set(names) == set(lane["units"]) == set(lane["gcc"]),
             "changed action inventory")
@@ -202,22 +208,24 @@ def paired(lane, root, arch, selected, runner, *, with_errno=False, with_unwind=
     product = root / "product"
     expect(lane, lowering=pin(product / "lowered/coverage.json"))
     coverage = read(lane["lowering"])
-    expect(coverage, unit_lowering_complete=True, captured_unit_count=len(names), **jump.GATES)
+    expect(coverage, unit_lowering_complete=not with_cleanup, captured_unit_count=len(names), **jump.GATES)
     require(len(coverage["units"]) == len(names), "wrong lowered unit count")
     for name in names:
         item, gcc = lane["units"][name], lane["gcc"][name]
         source = product / "capture/source-origin/source" / selected[name]["gcc"]["source"]
         pos, row = p.one((i, u) for i, u in enumerate(coverage["units"]) if u["id"] == item["id"])
         folder = product / "lowered" / f"unit-{pos:06}"
-        subdir = jump.inventory.folder(name) if (with_errno or with_unwind) else "setjmp"
+        subdir = jump.inventory.folder(name)
         expect(gcc, object=pin(root / "configured" / subdir / (name + ".os")), **selected[name]["gcc"])
-        expect(item, status="UNIT_READMITTED", source=pin(source), consumed_llvm=pin(folder / "original-input.ll"),
+        diagnostic = with_cleanup and name == jump.CLEANUP
+        status = "VERIFIED_EMITTED_DIAGNOSTIC" if diagnostic else "UNIT_READMITTED"
+        expect(item, status=status, source=pin(source), consumed_llvm=pin(folder / "original-input.ll"),
                reference_object=pin(product / "build" / subdir / (name + ".os")), object=pin(folder / "module.o"),
                claimed_module=pin(folder / "module.native-ir.json"), verification=pin(folder / "verification.json"))
         expect(item, metadata=pin(folder / "llvm-metadata-diagnostics.json"))
         expect(item["clang"], original_llvm=item["consumed_llvm"])
         original = row["source_action_contract"]
-        expect(row, lowered=True, verified=True, required_for_lowering=True, object=item["object"])
+        expect(row, lowered=not diagnostic, verified=True, required_for_lowering=True, object=item["object"])
         expect(original, consumed_llvm=item["consumed_llvm"], emitted_object=item["object"],
                imported_mir=item["claimed_module"], original_llvm=item["original_llvm"], verification=item["verification"])
         expect(original["original_unit"], id=item["id"], source=item["source"])
@@ -230,6 +238,16 @@ def paired(lane, root, arch, selected, runner, *, with_errno=False, with_unwind=
                 checked(item["readmission"]["fresh_owned_diagnostic_object"]).read_bytes(), "changed unit bytes")
         module = read(item["claimed_module"])
         expect(item, **jump.check_module(module, name, arch == "x86_64"))
+        if diagnostic:
+            expect(item, lowered=False, failure=row["failure"])
+            expect(row["independent_object_reproduction"], status=0, exact_byte_identity=True,
+                   module_sha256=item["claimed_module"]["sha256"], input_files_match_verified_bytes=True,
+                   supplied_object_sha256=item["object"]["sha256"], reproduced_object_sha256=item["object"]["sha256"],
+                   native_execution_qualified=False)
+            for receipt in (item["verification"], item["readmission"]["verification"],
+                            item["readmission"]["claimed_verification"]):
+                expect(read(receipt), platform_resource_closure_complete=False,
+                       required_platform_interfaces=[item["cleanup_interface"]])
         if name in jump.UNITS:
             check_abi(module, arch)
         for key, obj in (("gcc", gcc["object"]), ("clang", item["reference_object"]), ("owned", item["object"])):
@@ -394,15 +412,17 @@ def main():
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument("--with-errno", action="store_true", help="trace sigprocmask and errno from a four-action build")
     profile.add_argument("--with-unwind", action="store_true", help="trace the cleanup handoff from a five-action build")
+    profile.add_argument("--with-cleanup", action="store_true", help="trace the callback loop from a six-action build")
     parser.add_argument("--jumps", required=True, type=Path,
                         help="matching jumps.json (default requires both actions on all three targets)")
     parser.add_argument("--tools", required=True, type=Path, help="exact tools manifest used by the source probe")
     parser.add_argument("--output", required=True, type=Path, help="new directory for traces.json and test images")
     args = parser.parse_args()
-    if args.with_errno or args.with_unwind:
+    if args.with_errno or args.with_unwind or args.with_cleanup:
         # Only load a known sibling chosen explicitly by the caller. The receipt
         # cannot select code, and each observer validates its own input schema.
-        sibling = "check_glibc_errno.py" if args.with_errno else "check_glibc_unwind.py"
+        sibling = ("check_glibc_cleanup.py" if args.with_cleanup else
+                   "check_glibc_errno.py" if args.with_errno else "check_glibc_unwind.py")
         spec = importlib.util.spec_from_file_location("observer", Path(__file__).resolve().with_name(sibling))
         observer = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(observer)

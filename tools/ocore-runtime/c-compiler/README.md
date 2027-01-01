@@ -939,6 +939,64 @@ OCOREC="$PWD/target/debug/ocorec" OLANGC="$PWD/target/debug/olangc" \
 These checks inspect the compiled objects. Live thread cleanup, CET
 enforcement, stack unwinding and cross-ISA execution remain open.
 
+### Replay all six glibc build actions
+
+Use the same provider inputs and tools as the five-action run. The
+`--with-cleanup` option adds the original
+[`nptl/pthread_cleanup_upto.os` rule](glibc-pthread-cleanup.lock.json).
+Choose a new output directory for each run.
+
+```sh
+o glibc-jumps --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --with-cleanup --output "$RUN/glibc-jumps-cleanup"
+```
+
+The [recorded replay](../validation/glibc-jump-cleanup-actions-20261231.json)
+exits with status 1. Inspect `jumps.json` for the result on each target.
+
+* On x86-64, the probe reimports all six original LLVM inputs and checks
+  each emitted object byte for byte. Five units pass group admission.
+  The sixth is a `VERIFIED_EMITTED_DIAGNOSTIC`. Its three verification
+  receipts agree on the unresolved callback and FS requirements.
+  `DYNAMIC_CALLBACK_BLOCKED` keeps this object out of symbol resolution.
+* On AArch64 and RV64GC, GCC builds all six actions. The Clang replay
+  captures two and stops in `jmp-unwind.c` at the glibc 2.39 `strtod`
+  declaration. Both `FRONTEND_BLOCKED` reports mark `errno.c`,
+  `sigprocmask.c` and `pthread_cleanup_upto.c` as `NOT_ATTEMPTED`.
+
+The probe performs no link or execution. Keep the run directory and
+matching tool manifest together for independent checks.
+
+### Trace the x86-64 callback loop
+
+Use the six-action `jumps.json` and its original tools. The trace checks
+the five admitted units and reproduces the sixth diagnostic object before
+linking it with test callbacks. It runs static images on native x86-64
+Linux with a private FS area. It requires `arch_prctl`, GNU as, ld.bfd,
+objdump, readelf, the pinned LLD and bubblewrap.
+
+Choose one of these commands and a fresh output directory.
+
+```sh
+o glibc-jump-trace --with-cleanup --jumps "$RUN/glibc-jumps-cleanup/jumps.json" \
+  --tools "$TOOLS" --output "$RUN/cleanup-trace"
+```
+
+```sh
+ostadix-mcp-client --background --cli glibc-jump-trace --with-cleanup \
+  --jumps "$RUN/glibc-jumps-cleanup/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/cleanup-trace"
+```
+
+Keep the MCP job ID. After completion inspect `traces.json` in the output
+directory. The [native run](../validation/x86-glibc-cleanup-20261231.json)
+matched 912 records across GCC, Clang and O-core. The active callbacks
+changed 168 visit sequences. They exercised changes to the next record,
+target, guard and published head. A stale read would change the result.
+`MATCHED` covers these controlled calls only. The source report retains
+its unresolved providers and both cross-target failures.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

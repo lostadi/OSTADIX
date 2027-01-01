@@ -52,7 +52,8 @@ class TraceControls(unittest.TestCase):
         for extra in (dict(schema="ostadix.glibc-jump-signal-probe/v1"), dict(signal_manifest={})):
             with self.assertRaisesRegex(ValueError, "without --with-sigprocmask"):
                 trace.held({**report, **extra}, report["toolchain"])
-        modes = {"": "without a profile flag", "-errno": "with --with-errno", "-unwind": "with --with-unwind"}
+        modes = {"": "without a profile flag", "-errno": "with --with-errno", "-unwind": "with --with-unwind",
+                 "-cleanup": "with --with-cleanup"}
         for actual, hint in modes.items():
             for expected, required in modes.items():
                 if actual == expected:

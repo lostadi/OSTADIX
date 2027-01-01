@@ -1,0 +1,201 @@
+{
+  "schema": "ostadix.glibc-cleanup-trace-results/v1",
+  "date": "2026-12-31",
+  "status": "MATCHED",
+  "exit_code": 0,
+  "scope": "Manual x86-64 static links. Private FS data and inert callbacks. No libc thread, signal, unwind, dynamic target, CET enforcement or runtime qualification.",
+  "host": {
+    "isa": "x86_64",
+    "execution": "native_linux_lp64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "platform": "Linux-7.0.14-38-ostadix-native-x86_64-with-glibc2.43"
+  },
+  "command": "o glibc-jump-trace --with-cleanup --jumps JUMPS.json --tools TOOLS.json --output NEW",
+  "prerequisites": "Use the trusted retained six-action glibc capture and exact tool manifest. Requires native x86-64 Linux LP64, arch_prctl, GNU as, ld.bfd, objdump, readelf, the pinned LLD and bubblewrap.",
+  "source_probe": {
+    "command": "o glibc-jumps --with-cleanup --provider PROVIDER.json --tools TOOLS.json --host-archives HOST --cross-archives CROSS --output NEW",
+    "compiler_source_tree": "a08454cd0a7d9fa8da47a6ee8a36ce5ea1a01993",
+    "portal_tree": "b0024e32f355bdd9c883f1a3fcf08368df0c296b",
+    "report": {
+      "bytes": 1696789,
+      "sha256": "159c148e98672cc132f63a33f745ad03ccd8140c145354fb10dadf05c14784c0"
+    },
+    "toolchain": {
+      "bytes": 5029,
+      "sha256": "fe71dc61bc76f81d48d729c82b0a24b1047da477d378c124fe9173a9475a39e7"
+    },
+    "status": "BLOCKED",
+    "exit_code": 1,
+    "selected_units_readmitted": false,
+    "lanes": {
+      "riscv64-lp64d": "FRONTEND_BLOCKED",
+      "x86_64-sysv": "DYNAMIC_CALLBACK_BLOCKED",
+      "aarch64-aapcs64": "FRONTEND_BLOCKED"
+    },
+    "x86_64": {
+      "captured_unit_count": 6,
+      "lowered_unit_count": 5,
+      "unit_lowering_complete": false,
+      "symbol_closure_complete": false,
+      "platform_resource_closure_complete": false
+    },
+    "outstanding": [
+      "__GI___pthread_cleanup_upto",
+      "__GI___pthread_sigmask",
+      "__longjmp",
+      "__longjmp_cancel"
+    ],
+    "failure": "symbol closure requires resolved and verified dynamic x86 record callback targets",
+    "manifest": {
+      "bytes": 1537,
+      "sha256": "d27ce4d5d541ff025b531a3a4b901c06741644fc7696bc28aeb0e3f636430e52"
+    },
+    "source": {
+      "bytes": 2005,
+      "sha256": "01f04dbf9d57476819d40fff722a122f0dd46866bfaa5a588aa63bb42c48b792"
+    },
+    "llvm": {
+      "bytes": 50078,
+      "sha256": "a244db9207ddc976f6327e65d8450a2b83a16393f2dd778e9a5036d3d3f316a9"
+    },
+    "module": {
+      "bytes": 45863,
+      "sha256": "8c6cfe5ab8928be891f9be4fc67ab3fe6491454a9ccf51c7e399f1d2a47ad7d2"
+    },
+    "verification": {
+      "bytes": 3508,
+      "sha256": "0cd9ab655864a45b1879d03869560fa0343d61b4b6b06f93153d85fa6ea4abb7"
+    },
+    "callback": {
+      "profile": "x86_64_linux_record_callback_v1",
+      "site": {
+        "function": "__GI___pthread_cleanup_upto",
+        "block": 4,
+        "source_instruction": 3
+      },
+      "instruction": 3,
+      "record": 14,
+      "callee": 24,
+      "argument_address": 25,
+      "argument": 26,
+      "next_address": 27,
+      "next": 28
+    }
+  },
+  "reports": {
+    "cli": {
+      "bytes": 131337,
+      "sha256": "215377539e9f346ea231c8e9d6b15793e835d090827b801e67785290fecb77c3"
+    },
+    "mcp": {
+      "bytes": 131337,
+      "sha256": "3d0768b3a783f74b53450ac5fdd3e77ed962d5594510a0660433443ed7c09bd3"
+    }
+  },
+  "helpers_sha256": {
+    "check_glibc_cleanup.py": "8bfc2ed77b80c2f89aa9d9e0849f3c4eec07939d367f08fbff9830fec79290ce",
+    "glibc_cleanup_observe.s": "1b99416a8b10af7d475c08185b13f11f30f186636573d27ecd88d6eb5a911e10",
+    "check_glibc_unwind.py": "e1669b48a590ee9d5afed7cc6d5e41a93d47e45fefdcae476bbdd7a9c4e77e8a",
+    "check_glibc_errno.py": "d49fbb01de1627023d019dfafeaa8ab50a3b488f99721ef3538c326492868bc1",
+    "check_glibc_jumps.py": "c5ce97ed8cadf272122dcc6ad7756daa898b9cf23a3750212c880f4c4a1df079",
+    "probe_glibc_jumps.py": "b965b398de93955e74610d50542e417b59e0af7a4c4d8913aa2f65ab894a9e7f",
+    "jump_inventory.py": "7880ad972eaa60473cf9acfa3a28bf9a3609397a7aea04c34e14af4ec6f5487d",
+    "probe_cxa_atexit.py": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+    "compare_linux.py": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+    "compare_hosted.py": "c3bc6c237583b63e60598c5b874002965d7ea7c3d58f4d0095e57e799d4c00f0",
+    "import_atexit.py": "af3e66ca292cf7c3484e6ac2621279264cc7028f747b9c52e9e08eb22acc2e5e",
+    "x86_64-linux-gnu-readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+    "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+  },
+  "tools_sha256": {
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "ocorec": "a4bae82f89792a2d8f4a6b9841161de8f0366e7c1deb779a219747f232fa111d",
+    "olangc": "6e95b4250e6f77699c31177e42de9cf35b15cd18283abe2844824ce0a09b9ee3",
+    "as": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+    "bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+    "objdump": "3df41b6f5929f1f3ae1d932ef6bffbde1333451808263bdccf2d6c43a14d5bd5",
+    "gcc_producer": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+    "gcc_frontend": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+    "gcc_assembler": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+    "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+  },
+  "objects": {
+    "gcc": {
+      "bytes": 19904,
+      "sha256": "70e4f1f5f23dcb20126d007b1995ab6e6e863e26e145cc384214be2db6067a44"
+    },
+    "clang": {
+      "bytes": 18024,
+      "sha256": "a13a58b3a435c52c30e8617a0b315c2dcf41ca3ec4c51c7d60db8b6f57b4c153"
+    },
+    "owned": {
+      "bytes": 4216,
+      "sha256": "db43b9ec2edb7f0f8196ac13be290327424c769d7032f50f9ef2b7c5cc3488a7"
+    }
+  },
+  "callbacks": {
+    "gcc": {
+      "instruction": "call   *(%rbx)",
+      "encoded": "ff13",
+      "resume_offset": 75
+    },
+    "clang": {
+      "instruction": "call   *(%r15)",
+      "encoded": "41ff17",
+      "resume_offset": 107
+    },
+    "owned": {
+      "instruction": "call   *%rax",
+      "encoded": "ffd0",
+      "resume_offset": 738
+    }
+  },
+  "cases": {
+    "bytes": 389728,
+    "sha256": "17684d75d9319aa108232b061b49e726d7d42ded2adfb63a07241bac00bf467d"
+  },
+  "image_sha256": {
+    "clang-bfd-0": "0ab96b2f3c58b45232569674a4f96e832e5ebc6d4024a96d47a6f59d9b9bd966",
+    "clang-bfd-1": "0bbe5738d85d317aca7600091aecd9089978479e90a23f2c7ac0e0fc67a6faad",
+    "clang-lld-0": "6f05d8687a2c2331e03d27f0d30a1db400e4b023dae07566d6ed689a3bd14b32",
+    "clang-lld-1": "dc277698faa885dc6b7523f9e4543ecf10104ede9d3307cb3b535c84eb3911e3",
+    "gcc-bfd-0": "4667672cd9e6704b8597b62c260472e9363af4bae19f7a4ef8aa49e011a8291d",
+    "gcc-bfd-1": "5b09dc81a2c70b32d50809558bcc2b1f13b489efcf1af282349c7e641f512a31",
+    "gcc-lld-0": "cae68eb26598eae9a9951eb1eb6a8ba1885c3c08c58ace30c7b99972281a93c5",
+    "gcc-lld-1": "7f41d0c415de5281f5f9d49aaea8379397e90658becd242c3372223b7534678f",
+    "owned-bfd-0": "e1ed80915fc67ca20ecf1c7d3206477fe9ac3fa3e56a45d325c76c10eef2bdc8",
+    "owned-bfd-1": "e1d67dc94d6393cfbb73085369d7c817f98023e779cf39a23ab6a2100e2dfd59",
+    "owned-lld-0": "874cf7c1a8bab422729be70ee6dc320887e3a2557d064810d2de153b74d39a4f",
+    "owned-lld-1": "9054b1466c984edc6ecbf8d512e357271f40173d823b77db816720e94fa5f379"
+  },
+  "trace_per_image": {
+    "passive": {
+      "bytes": 409792,
+      "sha256": "0fc1e658f6db1bfa766ed5a440a1501a589778425d50a378f533819d79134808"
+    },
+    "changes": {
+      "bytes": 409792,
+      "sha256": "89bfcb040c2c983b1c7b1da71f8c2e89ec84f9faaf5d1f2e4069a65b61461273"
+    }
+  },
+  "records_per_image": 76,
+  "records": 912,
+  "callback_visits": 1368,
+  "observations": "For each of GCC, Clang and O-core, each linker produced two fixed-address freestanding images. Each ran 19 cases under four guard values. CLI and MCP reproduced the same raw results and image digests. Counts refer to one run.",
+  "oracle": "Compared record order, callback identities, arguments, previous links, guard and target words, head, stack alignment, return site and all 5120 bytes of each final private arena. Each passive image had 140 visits and each active image had 88.",
+  "control": "Callbacks splice or truncate the chain and change the target, guard, published head or next callback. Each pair changed 28 call sequences, 168 across the six pairs. Counterfactual stale reads of the next link, guard and target all changed expected traces.",
+  "untested": "No live glibc thread, signal behavior, actual nonlocal jump, arbitrary callback provider, CET enforcement or cross-ISA execution.",
+  "runtime_link_performed": false,
+  "dynamic_targets_resolved": false,
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "lowering_complete": false,
+  "artifact_complete": false
+}

@@ -4,8 +4,9 @@
 Use trusted local probe_cxa_atexit.py evidence with its matching checkout,
 prepare_linux_tools.py pins and original glibc .dsc package directories.
 Reuse the configured GCC builds to obtain the actual selected Make rules.
-Clang capture is a separate frontend profile. These units do not include
-the assembly entries, thread cleanup, signal provider or a linked runtime.
+Clang capture is a separate frontend profile. Use --with-cleanup for the
+x86-64 thread cleanup callback. Assembly entries, signal operations,
+dynamic callback providers and complete runtime linkage remain unresolved.
 Use --with-sigprocmask to include its Linux C provider and explicitly
 select the static Linux TLS profile. This profile cannot qualify a DSO.
 Return 1 while provider closure is unresolved, 2 for invalid evidence.
@@ -34,6 +35,8 @@ SIGNAL_MANIFEST = HELPER.with_name("glibc-sigprocmask.lock.json")
 ERRNO_MANIFEST = HELPER.with_name("glibc-errno.lock.json")
 UNWIND = inventory.UNWIND
 UNWIND_MANIFEST = HELPER.with_name("glibc-jmp-unwind.lock.json")
+CLEANUP = inventory.CLEANUP
+CLEANUP_MANIFEST = HELPER.with_name("glibc-pthread-cleanup.lock.json")
 TLS = "linux-elf-static-nonpreemptive-v1"
 
 
@@ -43,6 +46,8 @@ def action_names(selected):
         names = inventory.WITH_ERRNO
     if UNWIND in selected:
         names = inventory.WITH_UNWIND
+    if CLEANUP in selected:
+        names = inventory.WITH_CLEANUP
     require(set(selected) == set(names), "missing selected original actions")
     return names
 
@@ -136,6 +141,9 @@ def original_make(lane, directory, roots, held, spec, selected):
     if SIGNAL in names:
         additional.append(Path("signal"))
         lines += make("signal", "make-signal", targets[SIGNAL])
+    if CLEANUP in names:
+        additional.append(Path("nptl"))
+        lines += make("nptl", "make-cleanup", targets[CLEANUP])
     for name, target in targets.items():
         argv = p.one(shlex.split(line) for line in lines if f"-o {target} " in line)
         require(pin(argv[0]) == held["producer"], "changed GCC driver")
@@ -147,26 +155,30 @@ def original_make(lane, directory, roots, held, spec, selected):
         headers += ["jmp_buf-ssp", "sem_t-align"]
     if ERRNO in names:
         headers.extend(selected[ERRNO]["generated_headers"])
+    if CLEANUP in names:
+        headers.extend(selected[CLEANUP]["generated_headers"])
     new = {Path(name + suffix) for name in headers for suffix in (".h", ".h.d")}
     if ERRNO in names:
         new.add(Path("csu/abi-tag.h"))
+    if CLEANUP in names:
+        new.add(Path("nptl/multidir.mk"))
     new.update(Path(inventory.folder(name), name + suffix) for name in names for suffix in (".os", ".os.dt"))
     lane["generated"] = lock.generated_files(build, mirror, Path("setjmp"), new, *additional)
     lane["private_build"] = tree(mirror)
 
 
-def unwind_include(options, directory):
+def unwind_include(options, directory, name=UNWIND):
     # Clang's inline-asm !srcloc depends on the byte length of the forced
     # include path. Use the same generated file relative to the staged cwd.
     header = directory / "configured/libc-modules.h"
-    cwd = directory / "product/capture/source-origin/source/setjmp"
+    cwd = directory / "product/capture/source-origin/source" / inventory.folder(name)
     pos = p.one(i for i, x in enumerate(options) if x == str(header))
     require(pos > 0 and options[pos - 1] == "-include", "changed forced include")
     return [*options[:pos], os.path.relpath(header, cwd), *options[pos + 1:]]
 
 
-def check_unwind_include(event, directory):
-    source = directory / "product/capture/source-origin/source/setjmp"
+def check_unwind_include(event, directory, name=UNWIND):
+    source = directory / "product/capture/source-origin/source" / inventory.folder(name)
     header = directory / "configured/libc-modules.h"
     expected = pin(header)
     require(event["cwd"] == str(source) and Path(expected["path"]) == header, "changed unwind include roots")
@@ -198,6 +210,8 @@ def recipe(lane, roots, directory, spec, config, package):
         steps[0]["argv"].append("{build}/signal")
     if ERRNO in names:
         steps[0]["argv"].append("{build}/csu")
+    if CLEANUP in names:
+        steps[0]["argv"].append("{build}/nptl")
     for name in names:
         record = lane["gcc"][name]
         # Preserve the original source spelling, flag order and dependencies.
@@ -205,8 +219,8 @@ def recipe(lane, roots, directory, spec, config, package):
         argv = record["argv"][1:]
         options = [arg.replace(str(build), str(mirror) if i < len(argv) - 8 else "{build}")
                    .replace(str(source), "{source}") for i, arg in enumerate(argv)]
-        if name == UNWIND:
-            options = unwind_include(options, directory)
+        if name in (UNWIND, CLEANUP):
+            options = unwind_include(options, directory, name)
         steps.append(dict(name="build-" + name, cwd="{source}/" + inventory.folder(name), argv=["{cc}", *prefix, *options]))
         outputs.append(inventory.folder(name) + "/" + name + ".os")
         units.append(dict(id=name, kind="clang", source=record["source"], role="runtime", build_step="build-" + name))
@@ -217,6 +231,8 @@ def recipe(lane, roots, directory, spec, config, package):
         prefix = inventory.ERRNO_GROUP
     if UNWIND in names:
         prefix = inventory.UNWIND_GROUP
+    if CLEANUP in names:
+        prefix = inventory.CLEANUP_GROUP
     return dict(schema="ocore-runtime-recipe-v1", name=prefix + key,
                 source=package, toolchain=dict(llvm_version="22.1.6"), intended_targets=[spec["target"]],
                 source_inventory_helper=pin(HELPER), commands=steps,
@@ -314,7 +330,84 @@ def check_unwind(module):
     return dict(definitions=[name], entry_aliases={})
 
 
+def check_cleanup(module):
+    """Check the pinned glibc ABI and the callback and thread-context obligations."""
+    owner, alias = "__GI___pthread_cleanup_upto", "__pthread_cleanup_upto"
+    signature = dict(params=[0, 0], result=1, abi="c", variadic=False, param_attributes=[[], []],
+                     result_attributes=[], return_storage=None)
+    expect(module, aliases=[dict(name=alias, ty=5, aliasee=owner, linkage="external", visibility="default")],
+           globals=[], types=[dict(kind="pointer", address_space=0), dict(kind="void"),
+                              *(dict(kind="int", bits=n) for n in (64, 1, 8)), dict(kind="function", signature=signature)],
+           x86_branch_protection=dict(cf_protection_branch=1, cf_protection_return=1),
+           stack_protection=[dict(function=owner, kind="sspstrong", buffer_size=8)])
+    expect(module["target"], triple="x86_64-unknown-linux-gnu", pointer_bits=64, little_endian=True,
+           tls_profile=TLS.replace("-", "_"), strict_fp_profile="integer_only_v1")
+    fn, = module["functions"]
+    expect(fn, name=owner, linkage="external", visibility="hidden", signature=signature, entry=0, alignment=0,
+           comdat=None, intrinsic=None, managed_method=None, exception_handling=None,
+           params=[dict(id=0, ty=0), dict(id=1, ty=0)],
+           source_abi=dict(target_cpu="x86-64", target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"))
+    require("control_effects" not in fn and not fn.get("call_target_constraints"), "changed callback control effects")
+
+    def site(block, ordinal):
+        return dict(function=owner, block=block, source_instruction=ordinal)
+
+    reads = [dict(profile="x86_64_linux_fs_load_ptr_v1", site=site(0, 0), instruction=0, result=2, offset=16, alignment=16),
+             dict(profile="x86_64_linux_fs_load_ptr_v1", site=site(0, 9), instruction=9, result=11, offset=760, alignment=8),
+             dict(profile="x86_64_linux_fs_load64_v1", site=site(2, 5), instruction=8, result=19, offset=48, alignment=16)]
+    stores = [dict(profile="x86_64_linux_fs_store_ptr_v1", site=site(5, 1), instruction=1, value=30, offset=760, alignment=8)]
+    source = read(pin(CLEANUP_MANIFEST))["targets"][lock.KEY]
+    rotate = dict(profile="x86_64_linux_ror17_i64_v1", site=site(2, 4), instruction=4, input=17, result=18,
+                  srcloc=source["rotate_srcloc"])
+    callback = dict(profile="x86_64_linux_record_callback_v1", site=site(4, 3), instruction=3, record=14, callee=24,
+                    argument_address=25, argument=26, next_address=27, next=28)
+    expect(module["provenance"], input_sha256=source["llvm_sha256"], x86_fs_reads=reads, x86_fs_stores=stores,
+           x86_pointer_rotates=[rotate], x86_record_callbacks=[callback])
+    check_cleanup_loop(fn["blocks"], dict(signature, params=[0], param_attributes=[[]]))
+    common = dict(architecture="x86_64", execution_environment="linux_compatible_user_process_v1",
+                  privilege="user_mode_only", provider_qualified=False)
+    thread = dict(schema="ocore.x86-fs-thread-context/v2", address_space=257, fs_base_alignment=16,
+                  bytes_per_access=8, tls_profile=TLS.replace("-", "_"), reads=reads, stores=stores, **common)
+    interface = dict(schema="ocore.x86-record-callback/v1", sites=[callback], target_abi="sysv_amd64_c_void_ptr",
+                     target_endbr64_required=True, dynamic_targets_resolved=False, thread_context=thread, **common)
+    return dict(definitions=[owner], entry_aliases={alias: (owner, "external")}, cleanup_interface=interface)
+
+
+
+def check_cleanup_loop(blocks, signature):
+    # Check the actual field accesses in the emitted module as well as the
+    # provenance IDs. In particular, the next pointer is loaded after the call.
+    def value(index):
+        return dict(kind="value", id=index)
+
+    def instruction(index, op, **fields):
+        return dict(result=None if index is None else dict(id=index, ty=3 if index == 29 else 0),
+                    operation=dict(op=op, **fields))
+
+    def load(index, pointer):
+        return instruction(index, "load", pointer=value(pointer), alignment=8, volatile=False)
+
+    def field(index, offset):
+        return instruction(index, "gep", base=value(14), offset=dict(kind="int", ty=2, bits=offset), inbounds=True)
+
+    header, = [b for b in blocks if b["id"] == 2]
+    incoming = [dict(block=1, value=value(11)), dict(block=4, value=value(28))]
+    require(exact(header["instructions"][0]) == exact(instruction(14, "phi", incoming=incoming)),
+            "changed cleanup loop header")
+    body, = [b for b in blocks if b["id"] == 4]
+    call = instruction(None, "call", callee=value(24), args=[value(26)], signature=signature)
+    end = instruction(29, "i_cmp", predicate="eq", lhs=value(28), rhs=dict(kind="null", ty=0))
+    expect(body, id=4, instructions=[load(24, 14), field(25, "8"), load(26, 25), call,
+                                    field(27, "24"), load(28, 27), end],
+           terminator=dict(op="branch", condition=value(29), on_true=5, on_false=2))
+    require(sum(row["operation"]["op"] == "call" for b in blocks for row in b["instructions"]) == 1,
+            "changed cleanup call count")
+
+
 def check_module(module, name, host):
+    if name == CLEANUP:
+        require(host, "cleanup requires the x86-64 source profile")
+        return check_cleanup(module)
     if name == UNWIND:
         return check_unwind(module)
     if name == ERRNO:
@@ -421,6 +514,11 @@ def symbols(table, name, host, gcc):
     if name == UNWIND:
         functions = {"_longjmp_unwind": ("GLOBAL", "DEFAULT")}
         undefined = {"__GI___pthread_cleanup_upto": "DEFAULT" if gcc else "HIDDEN"}
+    if name == CLEANUP:
+        require(host, "unexpected cleanup target")
+        owner, aliases = "__GI___pthread_cleanup_upto", ["__pthread_cleanup_upto"]
+        functions = {owner: ("GLOBAL", "HIDDEN"), aliases[0]: ("GLOBAL", "DEFAULT")}
+        undefined = {}
     entries = {}
     require(sorted(r[7] for r in rows if r[3] == "FUNC" and r[6] != "UND") == sorted(functions),
             "missing or extra ELF entry")
@@ -464,7 +562,112 @@ def readmit(record, row, directory, target, config, reader, name, gcc, clang):
     for label, item in (("gcc", gcc), ("clang", clang), ("owned", row["object"])):
         text = p.elf_table(runner, "symbols-" + label, checked(item), "-s")
         record["symbol_evidence"][label] = symbols(text, name, target["id"] == lock.KEY, label == "gcc")
-    record["status"] = "UNIT_READMITTED"
+    if name == CLEANUP:
+        # This re-import compares the original body and object only. The driver
+        # explicitly withheld the unit from group admission after emission.
+        record.update(status="VERIFIED_EMITTED_DIAGNOSTIC", lowered=False, failure=CALLBACK_FAILURE)
+    else:
+        record["status"] = "UNIT_READMITTED"
+
+
+CALLBACK_FAILURE = "symbol closure requires resolved and verified dynamic x86 record callback targets"
+
+
+def check_cleanup_diagnostic(row, record, interface):
+    """Require three bound verification receipts and exact object reproduction."""
+    held = record["readmission"]
+    expect(held, claimed_module=record["claimed_module"], complete_olangc_artifact=False,
+           original_inputs=[record["consumed_llvm"]], status="GREEN")
+    expect(row, failure=CALLBACK_FAILURE, required_platform_interfaces=interface,
+           platform_resource_closure_complete=False, verification_receipt=record["verification"]["path"],
+           verification_sha256=record["verification"]["sha256"])
+    expect(row["source_action_contract"], consumed_llvm=record["consumed_llvm"],
+           emitted_object=record["object"], imported_mir=record["claimed_module"],
+           original_llvm=record["original_llvm"], verification=record["verification"])
+    expect(row["independent_object_reproduction"], exact_byte_identity=True, input_files_match_verified_bytes=True,
+           module_sha256=record["claimed_module"]["sha256"], supplied_object_sha256=record["object"]["sha256"],
+           reproduced_object_sha256=record["object"]["sha256"], status=0, native_execution_qualified=False)
+    require(checked(record["object"]).read_bytes() == checked(held["fresh_owned_diagnostic_object"]).read_bytes()
+            and checked(record["claimed_module"]).read_bytes() == checked(held["module"]).read_bytes()
+            and checked(record["original_llvm"]).read_bytes() == checked(record["consumed_llvm"]).read_bytes(),
+            "changed original cleanup input, verified module or emitted bytes")
+    for receipt, module in ((record["verification"], record["claimed_module"]),
+                            (held["claimed_verification"], record["claimed_module"]),
+                            (held["verification"], held["module"])):
+        expect(read(receipt), verified=True, module_sha256=module["sha256"], scope="structural_ir_verification",
+               platform_resource_closure_complete=False, required_platform_interfaces=interface)
+
+
+def check_cleanup_custody(row, record, module, capture, interface):
+    """Check the driver's nested object and import facts against the held bytes."""
+    claimed, original = record["claimed_module"], record["original_llvm"]
+    expect(row, module=dict(path=claimed["path"], sha256=claimed["sha256"],
+                            target=module["target"], provenance=module["provenance"]))
+    expect(row["input"], format="llvm-text", target_triple=module["target"]["triple"],
+           data_layout=module["target"]["data_layout"], **original)
+    expect(module["provenance"], input_sha256=original["sha256"])
+    source = row["source_action_contract"]
+    expect(source, imported_target=module["target"], object_inventory=row["object_inventory"],
+           emission_argv=row["emit_argv"], final_byte_identity_stable=True, final_link_qualified=False,
+           original_abi_qualified=False, original_frontend_defaults_qualified=False, runtime_qualified=False)
+    expect(source["capture"], report=capture)
+    expect(source["original_unit"], ir=row["input"], id=row["id"], source=record["source"])
+    expect(row["object_inventory"], required_platform_interfaces=interface, platform_resource_closure_complete=False)
+    expect(row["object_inventory"]["x86_branch_protection"], feature_and_bits=3, object_reproduction_required=True,
+           provider_closure_complete=False, shadow_stack_execution_qualified=False, hardware_execution_qualified=False)
+    expect(row["independent_object_reproduction"], assembler_stable=True, target="x86_64-unknown-none",
+           frontend_target_and_profiles=module["target"])
+
+
+def check_cleanup_failure(coverage, lane):
+    """The verified object is withheld from the group's symbol inventory."""
+    units = lane["units"]
+    require(set(units) == set(inventory.WITH_CLEANUP), "changed six-action group")
+    expect(lane, status="DYNAMIC_CALLBACK_BLOCKED", remaining_issues=coverage["issues"])
+    require("signal_resolution" not in lane, "unexpected complete signal resolution")
+    for name in inventory.WITH_UNWIND:
+        expect(units[name], status="UNIT_READMITTED")
+    record = units[CLEANUP]
+    expect(record, status="VERIFIED_EMITTED_DIAGNOSTIC", lowered=False, failure=CALLBACK_FAILURE)
+    module = read(record["claimed_module"])
+    expected = check_cleanup(module)
+    expect(record, **expected)
+    interface = [expected["cleanup_interface"]]
+    obligations = dict(required_platform_interfaces=[dict(unit=record["id"], interfaces=interface)],
+                       platform_resource_closure_complete=False)
+    expect(coverage, name=inventory.CLEANUP_GROUP + lock.KEY, captured_unit_count=6, required_lowering_unit_count=6,
+           lowered_unit_count=5, unit_lowering_complete=False, module_set_complete=False,
+           capture_complete=True, capture_report=lane["capture"]["path"], capture_sha256=lane["capture"]["sha256"],
+           tls_profile=TLS.replace("-", "_"), tls_platform_execution_qualified=False, requested_target="x86_64-unknown-none",
+           module_set_artifact=None, native_module_dependency_closure_complete=False,
+           symbol_closure_complete=False, **GATES, **obligations)
+    require(len(coverage["units"]) == len({u["id"] for u in units.values()}) == 6, "changed coverage unit set")
+    for name, unit in units.items():
+        row, = [r for r in coverage["units"] if r["id"] == unit["id"]]
+        expect(row, verified=True, required_for_lowering=True, lowered=name != CLEANUP, object=unit["object"])
+        if name == CLEANUP:
+            check_cleanup_diagnostic(row, record, interface)
+            check_cleanup_custody(row, record, module, lane["capture"], interface)
+    table = coverage["symbol_inventory"]
+    expect(table, closed=False, source_inventory_complete=False, inventory_complete=False, **obligations)
+    require(f"unit {record['id']}: {CALLBACK_FAILURE}" in coverage["issues"], "missing dynamic callback issue")
+    outstanding = sorted(r["symbol"] for r in table["declarations"] if r["compatible"] is False)
+    symbol = "__GI___pthread_cleanup_upto"
+    require(outstanding == [symbol, "__GI___pthread_sigmask", "__longjmp", "__longjmp_cancel"],
+            "changed outstanding declarations")
+    caller = json.dumps([coverage["name"], units[UNWIND]["id"]], separators=(",", ":"))
+    require(table["image_visibility"][symbol] == "hidden"
+            and not any(r["symbol"] in (symbol, "__pthread_cleanup_upto")
+                        for k in ("definitions", "export_resolutions") for r in table[k]),
+            "unexpected cleanup symbol or visibility")
+    declaration, = [r for r in table["declarations"] if r["symbol"] == symbol]
+    contract = dict(kind="function", params=[dict(kind="pointer", address_space=0)] * 2, result=dict(kind="void"),
+                    abi="c", variadic=False, param_attributes=[[], []], result_attributes=[], return_storage=None)
+    expect(declaration, compatible=False, resolved_unit=None, unit=caller,
+           contract=contract, abi_adaptation=None, storage_refinement=None)
+    edge, = [r for r in table["definition_references"] if r["symbol"] == symbol]
+    expect(edge, resolved=False, builtin=False, resolved_unit=None, unit=caller, definition="_longjmp_unwind")
+    expect(lane, cleanup_obligation=dict(failure=CALLBACK_FAILURE, outstanding=outstanding, **obligations))
 
 
 def signal_edges(modules):
@@ -628,7 +831,7 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
         expect(recipe_doc, coverage=original["coverage"])
         require(exact(recipe_doc["commands"][:-1]) == exact(original["commands"][:-1]),
                 "changed original actions after failed capture")
-        for name in names[len(UNITS):-1]:
+        for name in names[len(UNITS):]:
             relative = inventory.folder(name) + "/" + name + ".os"
             output = build / relative
             require("required build output missing: " + relative in issues
@@ -738,9 +941,10 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
         src = pin(source / expected["gcc"]["source"])
         unit, = [u for u in cap["units"] if u["source"] == src]
         action, = [a for a in cap["invocations"] if a["units"] == [unit]]
-        if name == UNWIND:
-            lane["unwind_include"] = check_unwind_include(action, directory)
-            require(lane["unwind_include"]["generated_header"] in lane["gcc"][name]["inputs"],
+        if name in (UNWIND, CLEANUP):
+            key = "cleanup_include" if name == CLEANUP else "unwind_include"
+            lane[key] = check_unwind_include(action, directory, name)
+            require(lane[key]["generated_header"] in lane["gcc"][name]["inputs"],
                     "changed generated GCC header")
         expect(action, frontend=cap["tools"]["clang"], capture_worker=cap["capture_worker"]["artifact"])
         expect(capture.native_source_output(action, action["outputs"][0]), native_source_owned=True,
@@ -766,7 +970,9 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
                parser=dict(version=[22, 1, 6], sha256=config["tools"]["llvm_library"]["sha256"]))
         rec = lane["units"][name] = dict(id=unit["id"], source=src, original_llvm=llvm,
                                          consumed_llvm=consumed, metadata=diagnostics, status="FAILED")
-        if row["lowered"] is False:
+        if name == CLEANUP:
+            expect(row, lowered=False, verified=True, failure=CALLBACK_FAILURE)
+        elif row["lowered"] is False:
             expect(row, verified=False, failure=f"O-core compiler failed (exit status: 1); see {folder / 'import.log'}")
             expect(row["source_action_contract"], imported_mir=None, emitted_object=None, verification=None)
             require(name == "longjmp" and "object" not in row and not (folder / "module.o").exists(),
@@ -781,7 +987,8 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
         rec["object"] = pin(folder / "module.o")
         rec["verification"] = pin(folder / "verification.json")
         module = pin(folder / "module.native-ir.json")
-        expect(row, lowered=True, verified=True, object=rec["object"], verification_receipt=rec["verification"]["path"],
+        expect(row, lowered=name != CLEANUP, verified=True, object=rec["object"],
+               verification_receipt=rec["verification"]["path"],
                verification_sha256=rec["verification"]["sha256"])
         expect(row["module"], path=module["path"], sha256=module["sha256"], target=target["native_target"])
         expect(row["source_action_contract"], emitted_object=row["object"], imported_mir=module,
@@ -793,13 +1000,21 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
     complete = all(record["status"] == "UNIT_READMITTED" for record in lane["units"].values())
     expect(coverage, unit_lowering_complete=complete)
     if SIGNAL in names:
-        require(complete, "missing member of the signal group")
-        lane["signal_resolution"] = signal_resolution(coverage, lane["units"])
+        if CLEANUP not in names:
+            require(complete, "missing member of the signal group")
+            lane["signal_resolution"] = signal_resolution(coverage, lane["units"])
         lane["signal_calls"] = signal_edges({k: read(lane["units"][k]["claimed_module"]) for k in inventory.GROUP})
     else:
         require(any("__GI___sigprocmask" in issue for issue in coverage["issues"]), "signal dependency disappeared")
     lane["remaining_issues"] = coverage["issues"]
     lane["status"] = "SELECTED_UNITS_READMITTED" if complete else "BLOCKED"
+    if CLEANUP in names:
+        outstanding = sorted(r["symbol"] for r in coverage["symbol_inventory"]["declarations"] if not r["compatible"])
+        lane.update(status="DYNAMIC_CALLBACK_BLOCKED",
+                    cleanup_obligation=dict(failure=CALLBACK_FAILURE, outstanding=outstanding,
+                                            required_platform_interfaces=coverage["required_platform_interfaces"],
+                                            platform_resource_closure_complete=False))
+        check_cleanup_failure(coverage, lane)
 
 
 def run_lane(lane, directory, context, config, held, spec, selected, packages, original):
@@ -887,6 +1102,12 @@ def observe(out, directory, archives):
         require(unwind["targets"].keys() == context["targets"].keys(), "uncovered unwind target")
         for key, selected in frozen["targets"].items():
             selected[UNWIND] = unwind["targets"][key]
+    if "cleanup_manifest" in out:
+        cleanup = read(out["cleanup_manifest"])
+        expect(cleanup, schema="ostadix.glibc-pthread-cleanup-actions/v1")
+        require(cleanup["targets"].keys() == context["targets"].keys(), "uncovered cleanup target")
+        for key, selected in frozen["targets"].items():
+            selected[CLEANUP] = cleanup["targets"][key]
     previous = {}
     for key, spec in context["targets"].items():
         lane = out["lanes"][key] = dict(status="FAILED", commands=[])
@@ -920,6 +1141,8 @@ def observe(out, directory, archives):
         checked(out["errno_manifest"])
     if "unwind_manifest" in out:
         checked(out["unwind_manifest"])
+    if "cleanup_manifest" in out:
+        checked(out["cleanup_manifest"])
     p.gcc.recheck_logs(out["commands"])
     if not out["failures"]:
         out["status"] = "BLOCKED"
@@ -935,6 +1158,8 @@ def main():
                         help="include original sigprocmask.c under the static Linux TLS profile")
     parser.add_argument("--with-errno", action="store_true",
                         help="include sigprocmask.c and its original csu/errno.c TLS storage provider")
+    parser.add_argument("--with-cleanup", action="store_true",
+                        help="add nptl/pthread_cleanup_upto.os to the five unwind actions")
     parser.add_argument("--with-unwind", action="store_true",
                         help="include the signal mask, errno and original setjmp/jmp-unwind.os action")
     args = parser.parse_args()
@@ -944,13 +1169,15 @@ def main():
                selected_units_readmitted=False, **LIMITS)
     try:
         out.update(provider=pin(args.provider), toolchain=pin(args.tools), manifest=pin(MANIFEST))
-        if args.with_sigprocmask or args.with_errno or args.with_unwind:
+        if args.with_sigprocmask or args.with_errno or args.with_unwind or args.with_cleanup:
             out.update(schema="ostadix.glibc-jump-signal-probe/v1", signal_manifest=pin(SIGNAL_MANIFEST),
                        tls_profile=TLS)
-        if args.with_errno or args.with_unwind:
+        if args.with_errno or args.with_unwind or args.with_cleanup:
             out.update(schema="ostadix.glibc-jump-errno-probe/v1", errno_manifest=pin(ERRNO_MANIFEST))
-        if args.with_unwind:
+        if args.with_unwind or args.with_cleanup:
             out.update(schema="ostadix.glibc-jump-unwind-probe/v1", unwind_manifest=pin(UNWIND_MANIFEST))
+        if args.with_cleanup:
+            out.update(schema="ostadix.glibc-jump-cleanup-probe/v1", cleanup_manifest=pin(CLEANUP_MANIFEST))
         observe(out, directory, dict(host=args.host_archives, cross=args.cross_archives))
     except Exception as error:
         out["failures"].append(f"{type(error).__name__}: {error}")

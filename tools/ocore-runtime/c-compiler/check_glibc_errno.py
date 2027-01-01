@@ -119,8 +119,10 @@ def cross_failure(lane, base, selected, *, with_unwind=False):
     jump.require_signal_diagnostic(checked(record["log"]).read_text(), record["diagnostic"])
 
 
-def held(source, tools, directory, *, with_unwind=False):
-    profile = "unwind" if with_unwind else "errno"
+def held(source, tools, directory, *, with_unwind=False, with_cleanup=False):
+    require(not (with_unwind and with_cleanup), "conflicting cleanup and unwind profiles")
+    profile = "cleanup" if with_cleanup else "unwind" if with_unwind else "errno"
+    with_unwind = with_unwind or with_cleanup
     trace.require_profile(source, f"ostadix.glibc-jump-{profile}-probe/v1")
     expect(source, status="BLOCKED", toolchain=tools,
            tls_profile=jump.TLS, selected_units_readmitted=False, failures=[], **jump.LIMITS)
@@ -131,6 +133,7 @@ def held(source, tools, directory, *, with_unwind=False):
     current = p.linux.isa.registry_catalog(checked(source["source_registry"]).read_text())
     require(not p.linux.isa.catalog_differences(current, catalog)
             and current == p.linux.isa.registry_catalog(p.linux.REGISTRY.read_text()), "changed ISA catalog")
+    require(("cleanup_manifest" in source) == with_cleanup, "wrong cleanup profile")
     require(("unwind_manifest" in source) == with_unwind, "wrong unwind profile")
     require(checked(source["manifest"]).read_bytes() == jump.MANIFEST.read_bytes(), "changed original actions")
     manifests = read(source["manifest"])["targets"]
@@ -138,19 +141,31 @@ def held(source, tools, directory, *, with_unwind=False):
              (jump.ERRNO, "errno_manifest", jump.ERRNO_MANIFEST)]
     if with_unwind:
         extra.append((jump.UNWIND, "unwind_manifest", jump.UNWIND_MANIFEST))
+    if with_cleanup:
+        extra.append((jump.CLEANUP, "cleanup_manifest", jump.CLEANUP_MANIFEST))
     for name, manifest, local in extra:
         require(checked(source[manifest]).read_bytes() == local.read_bytes(), "changed " + manifest)
         for key, record in read(source[manifest])["targets"].items():
             manifests[key][name] = record
-    names = set(jump.inventory.WITH_UNWIND if with_unwind else jump.inventory.WITH_ERRNO)
+    names = set(jump.inventory.WITH_CLEANUP if with_cleanup else
+                jump.inventory.WITH_UNWIND if with_unwind else jump.inventory.WITH_ERRNO)
     for key, lane in source["lanes"].items():
         require(set(lane["units"]) == set(lane["gcc"]) == names, "missing original actions")
         if key != KEY:
             cross_failure(lane, directory / key, manifests[key], with_unwind=with_unwind)
+            if with_cleanup:
+                expect(lane["units"][jump.CLEANUP], status="NOT_ATTEMPTED")
             continue
-        expect(lane, status="SELECTED_UNITS_READMITTED")
-        expect(lane, signal_calls=jump.signal_edges({k: read(lane["units"][k]["claimed_module"]) for k in jump.inventory.GROUP}),
-               signal_resolution=jump.signal_resolution(read(lane["lowering"]), lane["units"]))
+        expect(lane, status="DYNAMIC_CALLBACK_BLOCKED" if with_cleanup else "SELECTED_UNITS_READMITTED")
+        expect(lane, signal_calls=jump.signal_edges(
+            {k: read(lane["units"][k]["claimed_module"]) for k in jump.inventory.GROUP}))
+        coverage = read(lane["lowering"])
+        if with_cleanup:
+            require("signal_resolution" not in lane, "incomplete symbol inventory cannot establish resolution")
+            expect(lane, remaining_issues=coverage["issues"])
+            jump.check_cleanup_failure(coverage, lane)
+        else:
+            expect(lane, signal_resolution=jump.signal_resolution(coverage, lane["units"]))
     return manifests[KEY]
 
 

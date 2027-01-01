@@ -17,14 +17,19 @@ ERRNO_GROUP = "glibc-shared-jump-errno-actions-"
 UNWIND = "jmp-unwind"
 WITH_UNWIND = (*UNITS, UNWIND, ERRNO, SIGNAL)
 UNWIND_GROUP = "glibc-shared-jump-unwind-actions-"
+CLEANUP = "pthread_cleanup_upto"
+WITH_CLEANUP = (*WITH_UNWIND, CLEANUP)
+CLEANUP_GROUP = "glibc-shared-jump-cleanup-actions-"
 
 
 def folder(name):
-    return {SIGNAL: "signal", ERRNO: "csu"}.get(name, "setjmp")
+    return {SIGNAL: "signal", ERRNO: "csu", CLEANUP: "nptl"}.get(name, "setjmp")
 
 
 def actions(recipe):
     name = recipe.get("name", "")
+    if name.startswith(CLEANUP_GROUP):
+        return WITH_CLEANUP
     if name.startswith(UNWIND_GROUP):
         return WITH_UNWIND
     if name.startswith(ERRNO_GROUP):
@@ -46,15 +51,16 @@ def journal(recipe, source, build, events, *, stopped_at=None):
     names = actions(recipe)
     expected = recipe["coverage"]["required_units"]
     if stopped_at is not None:
-        check((names, stopped_at) in ((WITH_ERRNO, ERRNO), (WITH_UNWIND, UNWIND))
+        check((names, stopped_at) in ((WITH_ERRNO, ERRNO), (WITH_UNWIND, UNWIND), (WITH_CLEANUP, UNWIND))
               and [r["id"] for r in expected] == list(names), "changed required action list")
         commands = recipe["commands"]
         check(len(commands) > len(names), "missing later required action")
         count = names.index(stopped_at) + 1
         for index, name in enumerate(names[count:], count + 1):
             step, subdir = "build-" + name, folder(name)
-            src = "csu/errno.c" if name == ERRNO else "sysdeps/unix/sysv/linux/sigprocmask.c"
-            spelling = "errno.c" if name == ERRNO else "../" + src
+            src = {ERRNO: "csu/errno.c", SIGNAL: "sysdeps/unix/sysv/linux/sigprocmask.c",
+                   CLEANUP: "nptl/pthread_cleanup_upto.c"}[name]
+            spelling = "../" + src if name == SIGNAL else name + ".c"
             check(expected[index - 1] == dict(id=name, source=src, kind="clang", role="runtime", build_step=step),
                   "changed unattempted source rule")
             command = commands[index]
@@ -107,7 +113,8 @@ def inventory(recipe, source, build, events):
         units.append(dict(rule, id="original-" + name))
         outputs.append(obj)
     return dict(schema="ocore-runtime-unit-inventory-v1", complete=True,
-                scope={UNITS: "two", GROUP: "three", WITH_ERRNO: "four", WITH_UNWIND: "five"}[actions(recipe)]
+                scope={UNITS: "two", GROUP: "three", WITH_ERRNO: "four", WITH_UNWIND: "five",
+                       WITH_CLEANUP: "six"}[actions(recipe)]
                       + " selected glibc shared C actions, excluding assembly and dependency closure",
                 units=units, runtime_outputs=outputs, non_lowering_units=[])
 

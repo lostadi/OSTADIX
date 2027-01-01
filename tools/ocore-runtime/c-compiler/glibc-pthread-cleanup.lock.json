@@ -1,0 +1,41 @@
+{
+  "schema": "ostadix.glibc-pthread-cleanup-actions/v1",
+  "targets": {
+    "x86_64-sysv": {
+      "gcc": {
+        "source": "nptl/pthread_cleanup_upto.c",
+        "action_sha256": "d418102d1fee9ee16245bb2bc64a3be1e30d3eb4aa8bb8115cf42d61e7c83ff9",
+        "content_sha256": "df67dbe4843568e039291168c1d0f37dc86126e27659b13627b03540fb83b441"
+      },
+      "generated_headers": [
+        "descr-const",
+        "unwindbuf"
+      ],
+      "rotate_srcloc": 2149560090,
+      "llvm_sha256": "a244db9207ddc976f6327e65d8450a2b83a16393f2dd778e9a5036d3d3f316a9",
+      "headers_sha256": "3295b12c50501a7a0d1c3c76f1e581a70a20918b6240bf3f54707a5ceef3b722"
+    },
+    "aarch64-aapcs64": {
+      "gcc": {
+        "source": "nptl/pthread_cleanup_upto.c",
+        "action_sha256": "ffc6a42e957d643cc703c8c8c986f7c6ea6f05120b389ef2d725d451a28602a4",
+        "content_sha256": "0e710ee74340cdfe26486351d8bd30e4675b9606555a20f7e1955d809c4cee55"
+      },
+      "generated_headers": [
+        "unwindbuf"
+      ],
+      "source_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc"
+    },
+    "riscv64-lp64d": {
+      "gcc": {
+        "source": "nptl/pthread_cleanup_upto.c",
+        "action_sha256": "5a2e16c3b6865d1c59a376aee67bebaba4727b20fb36865e6a62f4ae4dab3563",
+        "content_sha256": "edb780a362669e6ecdb95cb495d2f796e7311dea94ce06d1f9ae8d732998a1da"
+      },
+      "generated_headers": [
+        "unwindbuf"
+      ],
+      "source_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc"
+    }
+  }
+}
