@@ -1,0 +1,206 @@
+<h1>Recheck every production input in a static musl build</h1>
+<p>The <a href="../../validation/musl-reimport-20270101.json">January 2027 measurement</a>
+started with the five <a href="../README.md#recheck-original-function-signatures">original Clang captures</a>.
+It kept all 6,887 production entries and all failures. The separate role
+check identified 272 configure probes. None replaces a production input.</p>
+<table>
+<thead>
+<tr>
+<th>Frontend</th>
+<th align="right">C inputs</th>
+<th align="right">Import refused</th>
+<th align="right">Matched and emitted</th>
+<th align="right">Unsupported assembly</th>
+<th align="right">Reader errors</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x86-64</td>
+<td align="right">1,318</td>
+<td align="right">650</td>
+<td align="right">668</td>
+<td align="right">32</td>
+<td align="right">16</td>
+</tr>
+<tr>
+<td>AArch64</td>
+<td align="right">1,334</td>
+<td align="right">680</td>
+<td align="right">654</td>
+<td align="right">16</td>
+<td align="right">11</td>
+</tr>
+<tr>
+<td>RV64</td>
+<td align="right">1,339</td>
+<td align="right">630</td>
+<td align="right">709</td>
+<td align="right">12</td>
+<td align="right">13</td>
+</tr>
+<tr>
+<td>i686</td>
+<td align="right">1,343</td>
+<td align="right">1,343</td>
+<td align="right">0</td>
+<td align="right">72</td>
+<td align="right">14</td>
+</tr>
+<tr>
+<td>ARMv7</td>
+<td align="right">1,402</td>
+<td align="right">1,402</td>
+<td align="right">0</td>
+<td align="right">19</td>
+<td align="right">43</td>
+</tr>
+<tr>
+<td>All</td>
+<td align="right">6,736</td>
+<td align="right">4,705</td>
+<td align="right">2,031</td>
+<td align="right">151</td>
+<td align="right">97</td>
+</tr>
+</tbody></table>
+<p>Each emitted module passed native structure verification and independent
+source comparison. The audit checked the ELF envelope and machine ID.
+No target program was linked or executed. The run cannot qualify a runtime,
+provider or ISA. The source assembly entries retained their original failures.</p>
+<p>The 64-bit compiler rejected 1,960 imports. Its first reported cause was
+unsupported metadata kind 47 on 1,008 inputs. For all 2,745 32-bit C inputs,
+<code>ocorec</code> refused the unregistered target. A separate call to the Python
+importer refused <code>NumRegisterParameters</code> on i686 and <code>min_enum_size</code> on
+ARMv7. The measurement records both diagnostics for each 32-bit input.</p>
+<p>The independent Reader also ran on inputs the compiler refused. It recorded
+5,952 inventories, refused 687 and raised 97 <code>KeyError</code> exceptions for inline
+assembly without an SSA result. Every exception involved a refused import.
+The full run exited 2 with <code>DIAGNOSTIC_ERRORS</code>. A separate Reader experiment
+replaced those exceptions with explicit refusals and preserved all other
+Reader outcomes. The table retains the original errors.</p>
+<h2>What was rechecked</h2>
+<p>The full measurement used the original driver whose SHA-256 starts with
+<code>dd1722a5</code>. Its compiler sources and imported helpers match commit
+<code>d73f473dbadeb139d8a1230df26695cb34cb8bdb</code>. The validation record identifies
+the original compiler input tree, tools and files by digest. The command
+and artifact checks in this directory ran against all retained historical
+outputs. They reconstructed all reported Reader outcomes, successful
+source comparisons and verification receipts. A numeric key from the
+legacy Reader exception can differ on another process. The checker
+retains the raw diagnostic and checks its exception type and numeric form.</p>
+<p>The current driver adds startup checks for the selected tools, binds
+the independently reconstructed role evidence and reports an object
+emission failure separately. Its initial pilot covered four C inputs and
+one assembly input per target. The nine control tests include changed
+source, stale proof, wrong CPU, altered object status and missing input.
+The pilot did not replace the earlier full run.</p>
+<h2>Fresh capture and replay</h2>
+<p>Use the exact musl commit in <code>tools/ocore-runtime/libc/build_inventory.py</code>,
+the Clang 22.1.6 SDK, GNU Make, Python 3, a trusted LLVM 22.1.6 library and a
+freshly built <code>ocorec</code> from the compiler source revision under evaluation.
+Keep the matching Python importer, bitcode module, both Reader copies and
+capture worker in that checkout. The original run used the default native
+import profile. It did not enable extra TLS, syscall or atomic profiles.</p>
+<p>Keep the trusted partition record and compiler tools under your control.
+The checker reloads the LLVM library identified by the verified ABI scan.
+Run these commands from a trusted OSTADIX checkout on x86-64 Linux. Set
+<code>MUSL_SOURCE</code>, <code>MUSL_SDK</code>, <code>OCOREC</code>, <code>LLVM_LIBRARY</code>, <code>LLVM_SHA256</code> and <code>RUN</code>
+to the clean upstream Git checkout, extracted SDK root, compiler path,
+shared library, trusted library digest and fresh output directory.
+Use absolute paths. Follow the <a href="../README.md">prerequisites</a> for Clang,
+Make and LLVM. Each capture is expected to exit 1 because the existing
+worker reports unsupported assembly inputs and unresolved configure
+roles. Each later diagnostic reads that original report unchanged.
+The two scans and role reconstruction must agree exactly.</p>
+<pre><code class="language-bash">set -eu
+export PATH=&quot;$MUSL_SDK/bin:$PATH&quot;
+libc=tools/ocore-runtime/libc
+KIT=&quot;$libc/reimport&quot;
+mkdir &quot;$RUN&quot;
+mkdir &quot;$RUN/ledgers&quot;
+roles=()
+for isa in x86_64 aarch64 riscv64 i686 armv7; do
+  lane=&quot;$RUN/$isa&quot;
+  mkdir -p &quot;$lane/recipe&quot;
+  cp &quot;$libc/build_inventory.py&quot; &quot;$libc/$isa.static.recipe.json&quot; &quot;$lane/recipe/&quot;
+  chmod a-w &quot;$lane/recipe/&quot;*
+  status=0
+  LC_ALL=C python3 -IB scripts/ocore_runtime_capture.py capture \
+    &quot;$lane/recipe/$isa.static.recipe.json&quot; --source &quot;$MUSL_SOURCE&quot; \
+    --build &quot;$lane/build&quot; --output &quot;$lane/capture&quot; --cc &quot;$MUSL_SDK/bin/clang&quot; \
+    --cxx &quot;$MUSL_SDK/bin/clang++&quot; --llvm-nm &quot;$MUSL_SDK/bin/llvm-nm&quot; \
+    --unit-inventory &quot;$lane/build/unit-inventory.json&quot; --jobs 2 \
+    &gt; &quot;$lane/capture.log&quot; 2&gt;&amp;1 || status=$?
+  echo &quot;$status&quot; &gt; &quot;$lane/capture.exit&quot;
+  test &quot;$status&quot; = 1
+  common=(--isa &quot;$isa&quot; --source &quot;$MUSL_SOURCE&quot; --build &quot;$lane/build&quot;
+          --capture &quot;$lane/capture&quot;)
+  python3 -IB &quot;$libc/check_configure_probes.py&quot; &quot;${common[@]}&quot; \
+    --output &quot;$lane/probe-check&quot;
+  roles+=(--role &quot;$lane/probe-check/diagnostic.json&quot;)
+  common+=(--llvm-library &quot;$LLVM_LIBRARY&quot; --llvm-sha256 &quot;$LLVM_SHA256&quot;)
+  python3 -IB &quot;$libc/check_function_abi.py&quot; &quot;${common[@]}&quot; --output &quot;$lane/abi&quot;
+  python3 -IB &quot;$libc/check_function_abi.py&quot; &quot;${common[@]}&quot; \
+    --compare &quot;$lane/abi&quot; --output &quot;$RUN/ledgers/$isa&quot;
+done
+python3 -IB &quot;$KIT/trust.py&quot; &quot;$RUN/ledgers&quot; &quot;$RUN/trusted.json&quot; &quot;${roles[@]}&quot;
+options=(--source &quot;$MUSL_SOURCE&quot; --abi-dir &quot;$RUN/ledgers&quot;
+         --ocorec &quot;$OCOREC&quot; --llvm-library &quot;$LLVM_LIBRARY&quot;
+         --llvm-sha256 &quot;$LLVM_SHA256&quot; --jobs 2 --trust &quot;$RUN/trusted.json&quot;)
+python3 -IB &quot;$KIT/reimport.py&quot; &quot;${options[@]}&quot; --output &quot;$RUN/pilot&quot; --probe
+python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/pilot&quot; &quot;$RUN/pilot.checked.json&quot; \
+  --trust &quot;$RUN/trusted.json&quot; --probe
+python3 -IB &quot;$KIT/controls.py&quot; &quot;$RUN/pilot&quot; &quot;$RUN/trusted.json&quot; \
+  &quot;$RUN/x86_64/probe-check/diagnostic.json&quot; -v
+status=0
+python3 -IB &quot;$KIT/reimport.py&quot; &quot;${options[@]}&quot; --output &quot;$RUN/full&quot; \
+  &gt; &quot;$RUN/full.log&quot; 2&gt;&amp;1 || status=$?
+echo &quot;$status&quot; &gt; &quot;$RUN/full.exit&quot;
+python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/full&quot; &quot;$RUN/full.checked.json&quot; \
+  --trust &quot;$RUN/trusted.json&quot;
+python3 -IB &quot;$KIT/portable.py&quot; &quot;$RUN/full&quot; &quot;$RUN/full.checked.json&quot; \
+  &quot;$RUN/trusted.json&quot; &quot;$RUN/display&quot;
+</code></pre>
+<p>The pilot exits 0 on completion. Full runs exit 1 for RED or 2 for a
+diagnostic error. A missing report or failed postcheck means the inventory
+failed. Keep the original stdout, stderr, artifacts, reports and exit codes.</p>
+<p><code>display/units.jsonl</code> contains one entry per production input.
+<code>display/display.json</code> holds target summaries, phase command templates
+and a dictionary of diagnostics. The display substitutes build paths with
+variables. Numeric keys from Reader exceptions stay in the raw records.
+Review display files for local details before sharing them.</p>
+<h2>Recheck the historical pins</h2>
+<p>This mode requires the original retained captures, source paths, configure
+diagnostics and ABI ledgers. Their hashes include capture IDs and absolute
+paths. A fresh capture has its own identities. Keep it separate.</p>
+<p>For a new compiler run on the historical inputs, set <code>LEDGERS</code> to the
+directory with five ISA subdirectories holding the retained ABI scans.
+Set <code>ROLE_ROOT</code> to a directory with the corresponding per-ISA original
+<code>diagnostic.json</code> and <code>proposed-inventory.json</code> pairs. The paths embedded
+in those records must still resolve. Use the same environment as above
+and a new <code>RUN</code> directory. Regenerate the trust file in each compiler
+checkout to bind its local copy of the published validation files.</p>
+<pre><code class="language-bash">set -eu
+export PATH=&quot;$MUSL_SDK/bin:$PATH&quot;
+KIT=tools/ocore-runtime/libc/reimport
+mkdir &quot;$RUN&quot;
+roles=()
+for isa in x86_64 aarch64 riscv64 i686 armv7; do
+  roles+=(--role &quot;$ROLE_ROOT/$isa/diagnostic.json&quot;)
+done
+python3 -IB &quot;$KIT/trust.py&quot; &quot;$LEDGERS&quot; &quot;$RUN/trusted.json&quot; \
+  --historical &quot;${roles[@]}&quot;
+status=0
+python3 -IB &quot;$KIT/reimport.py&quot; --source &quot;$MUSL_SOURCE&quot; \
+  --abi-dir &quot;$LEDGERS&quot; --ocorec &quot;$OCOREC&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; \
+  --llvm-sha256 &quot;$LLVM_SHA256&quot; --trust &quot;$RUN/trusted.json&quot; --jobs 2 \
+  --reference tools/ocore-runtime/validation/musl-function-abi-20270101.json \
+  --output &quot;$RUN/full&quot; &gt; &quot;$RUN/full.log&quot; 2&gt;&amp;1 || status=$?
+echo &quot;$status&quot; &gt; &quot;$RUN/full.exit&quot;
+python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/full&quot; &quot;$RUN/full.checked.json&quot; \
+  --trust &quot;$RUN/trusted.json&quot;
+</code></pre>
+<p>To recheck existing results without running the compiler again, invoke
+<code>check.py</code> in the original unchanged compiler checkout. Point <code>KIT</code> at
+the current helper directory and pass the retained run and matching trust
+record. Choose a fresh audit output path.</p>

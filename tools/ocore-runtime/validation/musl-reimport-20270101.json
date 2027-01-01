@@ -1,0 +1,553 @@
+{
+  "assembly_lowered": false,
+  "capture_complete": false,
+  "complete_import": false,
+  "date": "2027-01-01",
+  "diagnostic_only": true,
+  "historical": {
+    "compiler_input_tree": "0cd909cd04487c480128073f4bd4a8832c50cd96",
+    "corresponding_source_commit": "d73f473dbadeb139d8a1230df26695cb34cb8bdb",
+    "counts": {
+      "IMPORT_REFUSED": 4705,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2031,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2031,
+      "import_exit_1": 1960,
+      "import_exit_2": 2745,
+      "object_exit_0": 2031,
+      "preservation_MATCH": 2031,
+      "reader_ERROR": 97,
+      "reader_RECORDED": 5952,
+      "reader_REFUSED": 687,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2031
+    },
+    "exit": 2,
+    "hash_scope": "The full run used the initial driver pinned here. The PATH tools clang and python3 and the independent ELF checker were hashed separately after launch. Report, input and ledger hashes identify retained files including build paths, capture IDs and process-local diagnostic keys. Fresh captures have distinct identities.",
+    "inputs_sha256": "be599bc9c83f0ee4993ed37d2eca180228f37e7da0c16f2dd74efb10c2086d45",
+    "log_sha256": "c2aec3a6d81776aafc6225a58c5d32eb3a96046668f50c9ee517130223763366",
+    "report_sha256": "0bbc7fed2fdad94148b4e7dcb15269f3558661ca02196e97a2ec223ec5816ad7",
+    "required": 6887,
+    "status": "DIAGNOSTIC_ERRORS",
+    "tools_sha256": {
+      "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+      "build_inventory.py": "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
+      "check_configure_probes.py": "697aa0d5a7337514479d3e317cbdcab7eebf18c335c86c5d60f668e01729b294",
+      "check_function_abi.py": "c71a75808938d731ceda97470fca32f8d001ade22910d4133faeb985356482d8",
+      "check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+      "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "ilp32_layout.py": "ee838e4b66a4a99410844ca581748aff849a2251b44f3a3cde78b442d68c25e0",
+      "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+      "ocore_llvm_import.py": "6a4a19635ea09d854fe0401a80537b2427bbd11d31ed3db3043066c7cf3a0420",
+      "ocore_llvm_source_inventory.py": "42d85e07540db388120fd2f7f127611b4c6e61679ed6ce5a0d4c5e8c8dac6941",
+      "ocore_producer_registry.json": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+      "ocore_runtime_capture.py": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "ocorec": "6a34c2a8426346da0ca4a8a54b1106a303015dc0b2d0e286b6851e7b2b37c0da",
+      "python3": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "reimport.py": "dd1722a58f689b0eefbc1b9f0cf19c20c7a89ef6208251ce1a086b7ddc74363c",
+      "source_inventory.py": "42d85e07540db388120fd2f7f127611b4c6e61679ed6ce5a0d4c5e8c8dac6941"
+    },
+    "worker_count": 2
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "system": "Linux"
+  },
+  "import_diagnostics": {
+    "direct_import": {
+      "unsupported module flag NumRegisterParameters": {
+        "i686": 1343
+      },
+      "unsupported module flag min_enum_size": {
+        "armv7": 1402
+      }
+    },
+    "import": {
+      "alias and target require the exact same value type, not merely the same opaque pointer type": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "byval requires x86-64 Linux SysV C, scalar or void result and no sret or intrinsic": {
+        "x86_64": 18
+      },
+      "dynamic alloca is unsupported": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "fixed vectors require lane-wise integer casts or exact floating bit transport": {
+        "aarch64": 1,
+        "x86_64": 1
+      },
+      "fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64": {
+        "aarch64": 1,
+        "x86_64": 27
+      },
+      "intrinsic llvm.bswap.v2i32 requires explicit call lowering": {
+        "aarch64": 1
+      },
+      "intrinsic llvm.bswap.v4i32 requires explicit call lowering": {
+        "aarch64": 1,
+        "x86_64": 2
+      },
+      "intrinsic llvm.copysign.f32 requires explicit call lowering": {
+        "aarch64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.copysign.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 1,
+        "x86_64": 2
+      },
+      "intrinsic llvm.cttz.i32 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 2
+      },
+      "intrinsic llvm.cttz.i64 requires explicit call lowering": {
+        "riscv64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fadd.f128 requires explicit call lowering": {
+        "aarch64": 4,
+        "riscv64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering": {
+        "aarch64": 9,
+        "riscv64": 13,
+        "x86_64": 13
+      },
+      "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering": {
+        "aarch64": 7,
+        "riscv64": 8,
+        "x86_64": 8
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f128 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f80 requires explicit call lowering": {
+        "x86_64": 1
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f128 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f80 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 5,
+        "x86_64": 5
+      },
+      "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fmul.f128 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 7
+      },
+      "intrinsic llvm.experimental.constrained.fmul.f80 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fmuladd.f128 requires explicit call lowering": {
+        "aarch64": 4,
+        "riscv64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 6,
+        "x86_64": 7
+      },
+      "intrinsic llvm.experimental.constrained.fmuladd.f80 requires explicit call lowering": {
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f128.f32 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f128.f64 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 6
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering": {
+        "aarch64": 15,
+        "riscv64": 16,
+        "x86_64": 17
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f80.f32 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f80.f64 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f128 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f32 requires explicit call lowering": {
+        "riscv64": 4,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f64 requires explicit call lowering": {
+        "riscv64": 4,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f80 requires explicit call lowering": {
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f32.f128 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 5
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f32.f80 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f64.f128 requires explicit call lowering": {
+        "aarch64": 15,
+        "riscv64": 20
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f128 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 7
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 10,
+        "x86_64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 13,
+        "x86_64": 12
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f80 requires explicit call lowering": {
+        "x86_64": 1
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f128.i32 requires explicit call lowering": {
+        "aarch64": 9,
+        "riscv64": 9
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f128.i64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering": {
+        "aarch64": 15,
+        "riscv64": 19,
+        "x86_64": 15
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering": {
+        "aarch64": 13,
+        "riscv64": 19,
+        "x86_64": 18
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f80.i32 requires explicit call lowering": {
+        "x86_64": 2
+      },
+      "intrinsic llvm.is.fpclass.f32 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 7,
+        "x86_64": 6
+      },
+      "intrinsic llvm.is.fpclass.f64 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 7,
+        "x86_64": 7
+      },
+      "intrinsic llvm.scmp.i32.i32 requires explicit call lowering": {
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.stacksave.p0 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 5,
+        "x86_64": 5
+      },
+      "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.vector.reduce.or.v16i32 requires explicit call lowering": {
+        "aarch64": 1
+      },
+      "intrinsic llvm.vector.reduce.or.v4i32 requires explicit call lowering": {
+        "aarch64": 1,
+        "x86_64": 1
+      },
+      "ocorec: unsupported target `armv7-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none": {
+        "armv7": 1402
+      },
+      "ocorec: unsupported target `i686-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none": {
+        "i686": 1343
+      },
+      "returned requires a supported scalar fixed parameter/call argument with enum payload zero": {
+        "riscv64": 4,
+        "x86_64": 2
+      },
+      "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": {
+        "aarch64": 75,
+        "riscv64": 65,
+        "x86_64": 64
+      },
+      "unsupported attribute kind 97 at index 1": {
+        "aarch64": 68
+      },
+      "unsupported integer width i80": {
+        "x86_64": 26
+      },
+      "unsupported metadata kind 47": {
+        "aarch64": 345,
+        "riscv64": 324,
+        "x86_64": 339
+      },
+      "unsupported module assembly; assignment requires two ordinary symbols": {
+        "aarch64": 3,
+        "riscv64": 3,
+        "x86_64": 3
+      },
+      "vector div/rem requires nontrapping poison-lane realization": {
+        "aarch64": 1
+      }
+    }
+  },
+  "independent_review": {
+    "findings": "Changed role evidence, false status or execution, altered verified data and inflated display counts are rejected by the replay checks. The current driver records failed object emissions separately. The full run had no failed object emissions.",
+    "reader_replay_sha256": "303ef34d9fd6648771467790e7d371094e4d35472f7adbd6d946797251d6419e",
+    "scope": "Two independent reviewers checked retained data and the replay workflow. The second replay matched every Reader outcome category and all retained ELF and preservation records."
+  },
+  "inputs_sha256": {
+    "musl-configure-probes-20270101.json": "53c48f6e36f49f5923f551bf35e8dfe5de09399f918568893ea00b60dbb00989",
+    "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109"
+  },
+  "native_execution_qualified": false,
+  "profiles": {
+    "aarch64": {
+      "c": 1334,
+      "canonical_roles_sha256": "4c217450b4aae4ef5f4237e2b51cb17172de73878d860cefca8985b63a1e8cc4",
+      "configure_units": 53,
+      "counts": {
+        "IMPORT_REFUSED": 680,
+        "UNSUPPORTED_ASSEMBLY": 16,
+        "VERIFIED": 654,
+        "import_exit_0": 654,
+        "import_exit_1": 680,
+        "object_exit_0": 654,
+        "preservation_MATCH": 654,
+        "reader_ERROR": 11,
+        "reader_RECORDED": 1191,
+        "reader_REFUSED": 132,
+        "verification_exit_0": 654
+      },
+      "frontend_triple": "aarch64-unknown-linux-musl",
+      "object_outcomes": {
+        "ELF_CHECKED": 654,
+        "NOT_ATTEMPTED": 696
+      },
+      "raw_results_sha256": "215383c8c73f7956a18a5e4853f08bf4814d3b0331662a58d67fd49d46dbc25b",
+      "raw_summary_sha256": "9eb6707452ab6dad339c260c7a64a41f4601e9f2d7c289c526f9867279155217",
+      "required": 1350,
+      "roles_sha256": "11640124112f3fa2fd154cf8340f7067fb241f3c520b9057403bc04bfa45bfff"
+    },
+    "armv7": {
+      "c": 1402,
+      "canonical_roles_sha256": "7770c92c8b1f9cd241a0efc69b6707aeb76b49cd9fcb8b1bae5dcf5392ea5ad5",
+      "configure_units": 55,
+      "counts": {
+        "IMPORT_REFUSED": 1402,
+        "UNSUPPORTED_ASSEMBLY": 19,
+        "direct_import_exit_1": 1402,
+        "import_exit_2": 1402,
+        "reader_ERROR": 43,
+        "reader_RECORDED": 1250,
+        "reader_REFUSED": 109,
+        "unsupported module flag min_enum_size": 1402
+      },
+      "frontend_triple": "armv7-unknown-linux-musleabihf",
+      "object_outcomes": {
+        "NOT_ATTEMPTED": 1421
+      },
+      "raw_results_sha256": "0d135f3ea01dfcaee0b624cfa2340061207484cb33736cf993dc72ea5acadc44",
+      "raw_summary_sha256": "4593f56d6f7be9caa551926727eaf698711bae72bda5ad6a96035f58f704745b",
+      "required": 1421,
+      "roles_sha256": "0e1d3fe68dfd1d277b9a06fcd9af6fb21b4be1ee80455c5edf85ac4194249c13"
+    },
+    "i686": {
+      "c": 1343,
+      "canonical_roles_sha256": "5ff5b4558ff869e705117c954232a0d8f6ee504e5d740b7dfcce2a744f6adcef",
+      "configure_units": 54,
+      "counts": {
+        "IMPORT_REFUSED": 1343,
+        "UNSUPPORTED_ASSEMBLY": 72,
+        "direct_import_exit_1": 1343,
+        "import_exit_2": 1343,
+        "reader_ERROR": 14,
+        "reader_RECORDED": 1102,
+        "reader_REFUSED": 227,
+        "unsupported module flag NumRegisterParameters": 1343
+      },
+      "frontend_triple": "i686-unknown-linux-musl",
+      "object_outcomes": {
+        "NOT_ATTEMPTED": 1415
+      },
+      "raw_results_sha256": "1e1a53638140cf4ba384ffd32a6e345c91dd0113b7fe1d17b87ea1148563dc47",
+      "raw_summary_sha256": "7ac433bd55c375e279a9044bf8eb9546dc8fcd1cc5e3720a0e4f33b7ddc336f6",
+      "required": 1415,
+      "roles_sha256": "42eaa60237a83244b94320937057b001b0ebe5e3e1971041a0c5ad670c09b5e3"
+    },
+    "riscv64": {
+      "c": 1339,
+      "canonical_roles_sha256": "9233a68df9fca9578b9fdcec95cf17708b764377686fc8e1d63105258a88e170",
+      "configure_units": 54,
+      "counts": {
+        "IMPORT_REFUSED": 630,
+        "UNSUPPORTED_ASSEMBLY": 12,
+        "VERIFIED": 709,
+        "import_exit_0": 709,
+        "import_exit_1": 630,
+        "object_exit_0": 709,
+        "preservation_MATCH": 709,
+        "reader_ERROR": 13,
+        "reader_RECORDED": 1275,
+        "reader_REFUSED": 51,
+        "verification_exit_0": 709
+      },
+      "frontend_triple": "riscv64-unknown-linux-musl",
+      "object_outcomes": {
+        "ELF_CHECKED": 709,
+        "NOT_ATTEMPTED": 642
+      },
+      "raw_results_sha256": "f07ee48392d36a75ae59093ae86fde90134ff3af4f07021e3c7396690c0409f0",
+      "raw_summary_sha256": "1f8609d1a2abe923a664294009349d3e9da0018b923ff21a0117ef2c559282f5",
+      "required": 1351,
+      "roles_sha256": "d11d2e643544e1996896cc43eb1c448aeb66da8a7072d43bd0997255dbca4cc6"
+    },
+    "x86_64": {
+      "c": 1318,
+      "canonical_roles_sha256": "84db9cc9d7d16d01d9fbc7362784e2ac5888e0cbca50519bd0756f5e5cd9f384",
+      "configure_units": 56,
+      "counts": {
+        "IMPORT_REFUSED": 650,
+        "UNSUPPORTED_ASSEMBLY": 32,
+        "VERIFIED": 668,
+        "import_exit_0": 668,
+        "import_exit_1": 650,
+        "object_exit_0": 668,
+        "preservation_MATCH": 668,
+        "reader_ERROR": 16,
+        "reader_RECORDED": 1134,
+        "reader_REFUSED": 168,
+        "verification_exit_0": 668
+      },
+      "frontend_triple": "x86_64-unknown-linux-musl",
+      "object_outcomes": {
+        "ELF_CHECKED": 668,
+        "NOT_ATTEMPTED": 682
+      },
+      "raw_results_sha256": "627914067481f713d3f0c5cdd833e34b5fe02e66fe4b37f115203b63bd898015",
+      "raw_summary_sha256": "fb90e8da1c16fcdb2071e73bc935af74a6849d0fc67bdaf0359ffd82fe293784",
+      "required": 1350,
+      "roles_sha256": "76e84d39c108c38d76c37ad18a933add153b154c749e5e103181da4a249e328f"
+    }
+  },
+  "provider_resolution_complete": false,
+  "replay": "tools/ocore-runtime/libc/reimport/README.md",
+  "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "runtime_accepted": false,
+  "schema": "ostadix.musl-reimport-validation/v1",
+  "scope": "Default native import from existing original Clang C and assembly capture records. No linking or target execution.",
+  "separate_reader_experiment": {
+    "comparison_sha256": "56057f6276122cb1fd61a16e48aab7b781b97e64325d2392a394aa77a8a7640b",
+    "original_reader_sha256": "42d85e07540db388120fd2f7f127611b4c6e61679ed6ce5a0d4c5e8c8dac6941",
+    "preserved_records": 5952,
+    "replaced_key_errors_with_explicit_refusals": 97,
+    "revised_reader_sha256": "571cd2a4a087389847050177864e9b4ceca7bf66e8efb4b112cf8548085823b5",
+    "scope": "Independent Reader replay only. Every original error occurred after supplying a compiler-refused input. No compiler rerun or change to reported historical results.",
+    "unchanged_refusals": 687
+  },
+  "source": "https://git.musl-libc.org/git/musl",
+  "subsequent_audit": {
+    "controls": 9,
+    "display_sha256": "d245adbc6638878e393c04f2290492d6d32459957627a73a7ad1b8135870c9a4",
+    "historical_receipts_sha256": "6759c356b4960f089f137428a0154667b9f88f89d24d027d99952196e889e75f",
+    "original_outputs_preserved": true,
+    "pilot": {
+      "audit_sha256": "67d6ff386ac0f90178970343b0290237f8594deef5690fa4be1bb720880755f9",
+      "complete_run": false,
+      "counts": {
+        "IMPORT_REFUSED": 15,
+        "UNSUPPORTED_ASSEMBLY": 5,
+        "VERIFIED": 5,
+        "direct_import_exit_1": 8,
+        "import_exit_0": 5,
+        "import_exit_1": 7,
+        "import_exit_2": 8,
+        "object_exit_0": 5,
+        "preservation_MATCH": 5,
+        "reader_RECORDED": 18,
+        "reader_REFUSED": 2,
+        "unsupported module flag NumRegisterParameters": 4,
+        "unsupported module flag min_enum_size": 4,
+        "verification_exit_0": 5
+      },
+      "exit": 0,
+      "report_sha256": "f5c62ee30d29aa821b9bcdab2e184c349b9c78f53f03a1b535bc77953d4ba980",
+      "required": 25,
+      "status": "PROBE",
+      "worker_count": 1
+    },
+    "report_sha256": "14d78772e14f3a4084bc0beffbdfa4e204c2e64aa6433b772cb27b0e877d27e0",
+    "scope": "Rechecked every phase command, original Reader outcome, matching preservation proof, verification receipt and emitted ELF envelope against the retained historical run.",
+    "source_sha256": {
+      "check.py": "b6eadb099fc9eee938b986acdbfdf08ea5ea7c876f3d9778d37519587575a477",
+      "controls.py": "292644418f9fcd86659ae47794415db3a96a651e3d8ef5a0a4877b7e7cf3d083",
+      "portable.py": "f0ec640ee87d57364176054cab96983d263fc271a259ffd476c1551b79914173",
+      "reimport.py": "e52a996cc30e28e9a62fb2b67f174fa9e4217531632339fe0c2c6bec9903a6a6",
+      "trust.py": "93e90bf2c4b08870c020f6472c11e9aeaa571df4ad33af9db5d3ee90d156b5f3"
+    },
+    "status": "RECONSTRUCTED",
+    "units_sha256": "7c8c102dd2edea4b62a5ac38b77ce5bfcb7055f35ba0fd04515928d12128a231"
+  },
+  "target_program_executed": false,
+  "toolchain": "LLVM 22.1.6 C API from Rust 1.97.1. Each capture used Clang 22.1.6."
+}

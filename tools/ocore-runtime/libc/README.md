@@ -330,6 +330,12 @@ comparison. The comparison checks the original partition, report and every
 site, allowing only the fresh proposed inventory's output path to differ.
 No backend, import, provider closure or execution profile is admitted.
 
+To try every production input with a pinned compiler, follow the
+[full musl reimport instructions](reimport/README.md). They cover the
+five target profiles, verification of the original input partition, a
+25-entry pilot and an independent audit of the complete result. Preserve
+all refusals and diagnostics when comparing compiler revisions.
+
 ## Run an original musl callback implementation on x86-64 Linux
 
 The [native comparison](../validation/musl-fopencookie-20270101.json)

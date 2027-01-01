@@ -349,6 +349,11 @@ argument while ARMv7 passes and returns a pair of doubles.</p>
 comparison. The comparison checks the original partition, report and every
 site, allowing only the fresh proposed inventory&#39;s output path to differ.
 No backend, import, provider closure or execution profile is admitted.</p>
+<p>To try every production input with a pinned compiler, follow the
+<a href="reimport/README.md">full musl reimport instructions</a>. They cover the
+five target profiles, verification of the original input partition, a
+25-entry pilot and an independent audit of the complete result. Preserve
+all refusals and diagnostics when comparing compiler revisions.</p>
 <h2>Run an original musl callback implementation on x86-64 Linux</h2>
 <p>The <a href="../validation/musl-fopencookie-20270101.json">native comparison</a>
 exercises the original <code>src/stdio/fopencookie.c</code>. Its third argument is
