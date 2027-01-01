@@ -20,6 +20,8 @@ const RECEIPT_FORMAT: &str = "ocore-runtime-lowering-v1";
 #[path = "native_runtime/artifact.rs"]
 mod artifact;
 
+#[path = "native_runtime/assembly_unit.rs"]
+mod assembly_unit;
 #[path = "native_runtime/source_recipe.rs"]
 mod source_recipe;
 #[path = "native_runtime/source_selector.rs"]
@@ -3318,6 +3320,16 @@ pub(super) fn compile_runtime(
         .with_context(|| format!("read native runtime input {}", input.display()))?;
     let document: InputSchema = serde_json::from_reader(std::io::BufReader::new(file))
         .context("decode native runtime input schema")?;
+    if output_kind == "machine-unit" || document.schema.as_deref() == Some(assembly_unit::FORMAT) {
+        if output_kind != "machine-unit"
+            || document.schema.as_deref() != Some(assembly_unit::FORMAT)
+        {
+            bail!(
+                "assembly unit recipes require --native-runtime-output machine-unit and vice versa"
+            );
+        }
+        return assembly_unit::compile(input, target, output, import_options, source_options);
+    }
     if output_kind == "transfer-objects"
         || document.schema.as_deref() == Some(transfer_objects::FORMAT)
     {

@@ -321,9 +321,10 @@ struct Cli {
     #[arg(long, requires = "native_runtime")]
     native_isa: Option<String>,
 
-    /// Output kind (default ir). transfer-objects builds paired register transfer leaves
+    /// Output kind (default ir). machine-unit reconstructs one pinned assembly input
+    /// for structural verification. transfer-objects builds paired register transfer leaves
     /// from a pinned assembly recipe. It cannot admit a runtime or execute code.
-    #[arg(long, requires = "native_runtime", value_parser = ["ir", "obj", "mixed-diagnostic", "transfer-objects"])]
+    #[arg(long, requires = "native_runtime", value_parser = ["ir", "obj", "mixed-diagnostic", "transfer-objects", "machine-unit"])]
     native_runtime_output: Option<String>,
 
     /// Include a self-contained verified native module-set for a declared
@@ -331,7 +332,8 @@ struct Cli {
     #[arg(long, requires = "native_runtime")]
     native_runtime_dependency: Vec<PathBuf>,
 
-    /// Clean pinned checkout for an original-source recipe. Recipe outputs own
+    /// Clean pinned checkout, or the held selection directory for machine-unit.
+    /// Original-source recipe outputs own
     /// separate build, capture and lowered subdirectories under -o NEWDIR.
     #[arg(long, requires = "native_runtime")]
     native_runtime_source: Option<PathBuf>,

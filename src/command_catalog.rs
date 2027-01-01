@@ -52,8 +52,8 @@ static COMMANDS: &[Capability] = &[
     },
     binary!("O", "runtime", "Evaluate or parse O source; inline expressions, JSON, REPL, graph workers, morphism contracts and crossing evidence.", true, "runtime", "src/main.rs", "README.md"),
     binary!("o-cli", "projects", "Full intent CLI: run, routes, optimize, plan, explain, inspect, computation, objects, operation, realizations, observe and replan.", true, "projects", "src/bin/o-cli.rs", "docs/OPERATION_PLANNING_V1.md"),
-    binary!("olangc", "compiler", "Native AOT, WebAssembly (wasm/WASI), browser bundles, native-runtime source lowering, runtime bundles, generated projects, script execution, IR/DOT and schedules.", true, "compiler", "src/bin/olangc.rs", "docs/EMBEDDED_RUNTIME_BUNDLES.md", "docs/LINUX_RUNTIME_ROOTFS.md"),
-    binary!("ocorec", "core", "Compile O-core modules to AST, HIR, MIR, assembly or objects for x86_64, aarch64 and riscv64 freestanding targets, or to a standalone Linux executable with --emit exe.", true, "core", "src/bin/ocorec.rs", "docs/OCORE.md"),
+    binary!("olangc", "compiler", "Native AOT, WebAssembly (wasm/WASI), browser bundles, native-runtime source lowering, runtime bundles, generated projects, script execution, IR/DOT and schedules. Reconstruct configured assembly with --native-runtime-output machine-unit.", true, "compiler", "src/bin/olangc.rs", "docs/EMBEDDED_RUNTIME_BUNDLES.md", "docs/LINUX_RUNTIME_ROOTFS.md"),
+    binary!("ocorec", "core", "Compile O-core modules to AST, HIR, MIR, assembly or objects for x86_64, aarch64 and riscv64 freestanding targets, or to a standalone Linux executable with --emit exe. Inspect configured assembly using --emit assembly-syntax or reconstruct a selected machine unit with --emit machine-unit.", true, "core", "src/bin/ocorec.rs", "docs/OCORE.md"),
     binary!("o-link", "projects", "Literal linking, inert project lifting, route discovery and policies, parallel groups, mesh execution and trace/selection receipts.", true, "projects", "src/bin/olink.rs", "docs/PROJECT_MESH_V1.md"),
     binary!("o-unlink", "projects", "Recover source files from linked O documents or project bundles; dry-run lists files without extraction.", true, "projects", "src/bin/ounlink.rs", "README.md"),
     binary!("o-notebook", "runtime", "Persistent notebook evaluation server; positional backend directory, optional browser opener, long-running process.", false, "runtime", "src/bin/o-notebook.rs"),
@@ -78,6 +78,7 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-asm", "compiler", "Capture configured glibc jump assembly for setjmp.S and __longjmp.S on x86-64, AArch64 and RV64GC. Reassemble nine GNU objects and save jump-asm.json.", "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-syntax", "compiler", "Inspect configured glibc jump assembly including setjmp.S and __longjmp.S from a trusted jump-asm.json. Use a pinned ocorec to report unsupported syntax without running target code.", "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-csel", "compiler", "Observe the AArch64 CSEL value selection in glibc __longjmp with QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux. No stack restoration or branch.", "tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-rv64-recipe", "compiler", "Select a configured glibc RV64 __longjmp machine-unit recipe from trusted assembly-syntax results in syntax.json. Requires its independently retained SHA-256.", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py"),
     script!("glibc-jump-rv64", "compiler", "Observe glibc RV64GC __longjmp with synthetic buffers under QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux, GNU ld and LLD.", "tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold", "compiler", "Capture original glibc sighold.c and inspect Linux stack guard requirements on x86-64, AArch64 and RV64GC. This diagnostic leaves provider resolution open.", "tools/ocore-runtime/c-compiler/probe_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -438,6 +439,30 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-syntax --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-syntax","args":["--help"]}},
             "effect":"shows the capture and compiler requirements without invoking ocorec"
+        }),
+        json!({
+            "id":"glibc-jump-rv64-recipe", "summary":"Inspect prerequisites for selecting a glibc RV64 __longjmp machine-unit recipe from assembly-syntax results in syntax.json.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-recipe --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-recipe","args":["--help"]}},
+            "effect":"shows help without inspecting a capture"
+        }),
+        json!({
+            "id":"assembly-syntax", "summary":"Inspect configured assembly with ocorec from a pinned syntax selection.",
+            "guide_topic":"core", "human":"o tool ocorec OWNER/__longjmp.s --input-kind configured-assembly --assembly-selection OWNER/selection.json --assembly-selection-sha256 SOURCE_SHA256 --target riscv64-unknown-none --emit assembly-syntax -o SYNTAX.json",
+            "mcp":{"tool":"o_cli","arguments":{"command":"ocorec","args":["OWNER/__longjmp.s","--input-kind","configured-assembly","--assembly-selection","OWNER/selection.json","--assembly-selection-sha256","SOURCE_SHA256","--target","riscv64-unknown-none","--emit","assembly-syntax","-o","SYNTAX.json"],"background":true}},
+            "effect":"writes a fresh syntax report, including unsupported records"
+        }),
+        json!({
+            "id":"machine-unit", "summary":"Reconstruct one configured assembly unit using a trusted olangc recipe.",
+            "guide_topic":"compiler", "human":"o tool olangc --native-runtime --native-runtime-output machine-unit RECIPE.json --native-isa riscv64 --native-runtime-source OWNER -o UNIT",
+            "mcp":{"tool":"o_cli","arguments":{"command":"olangc","args":["--native-runtime","--native-runtime-output","machine-unit","RECIPE.json","--native-isa","riscv64","--native-runtime-source","OWNER","-o","UNIT"],"background":true}},
+            "effect":"writes a new directory outside OWNER, with no provider admission or execution"
+        }),
+        json!({
+            "id":"machine-unit-replay", "summary":"Reconstruct an olangc machine-unit with ocorec using the emitted selection and its prior digest.",
+            "guide_topic":"core", "human":"o tool ocorec UNIT/configured.s --input-kind configured-assembly --assembly-selection UNIT/selection.json --assembly-selection-sha256 REPLAY_SHA256 --target riscv64-unknown-none --emit machine-unit -o REPLAY.json",
+            "mcp":{"tool":"o_cli","arguments":{"command":"ocorec","args":["UNIT/configured.s","--input-kind","configured-assembly","--assembly-selection","UNIT/selection.json","--assembly-selection-sha256","REPLAY_SHA256","--target","riscv64-unknown-none","--emit","machine-unit","-o","REPLAY.json"],"background":true}},
+            "effect":"writes a new structural verification report without running code"
         }),
         json!({
             "id":"glibc-jump-csel", "summary":"Inspect AArch64 CSEL prerequisites to observe glibc __longjmp value selection under QEMU user from jump-asm.json and replay it in Rust.",
@@ -849,6 +874,19 @@ Select a trusted host ocorec supporting --emit assembly-syntax. Replace SHA256 w
   o_cli {"command":"glibc-jump-syntax","args":["--jump-asm","CAPTURE/jump-asm.json","--ocorec","BIN/ocorec","--ocorec-sha256","SHA256","--output","INSPECTION"],"background":true}
 Read INSPECTION/syntax.json and each unit report. Exit 1 with BLOCKED and no failures means all nine inputs were checked twice. Inspect problems even when both runs match. Exit 2 at either step means invalid inputs or incomplete evidence. Neither step admits providers or runs target code.
 
+Reconstruct one configured machine unit with olangc
+Use matched host tools on Unix. Check o tool olangc --help for --native-runtime-output machine-unit. Start with a trusted recipe selecting the configured file, syntax digest, sections, exact records and ABI for each body. For the reviewed RV64 glibc __longjmp sample, use INSPECTION/syntax.json above and its independently retained REPORT_SHA256. OWNER is INSPECTION/riscv64-lp64d/__longjmp. Keep all original files in place.
+  o tool glibc-jump-rv64-recipe --help
+  o_cli {"command":"glibc-jump-rv64-recipe","args":["--help"]}
+  o tool glibc-jump-rv64-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output RECIPE.json
+  ostadix-mcp-client --background --cli glibc-jump-rv64-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output RECIPE.json
+  o_cli {"command":"glibc-jump-rv64-recipe","args":["--syntax","INSPECTION/syntax.json","--syntax-sha256","REPORT_SHA256","--output","RECIPE.json"],"background":true}
+Review RECIPE.json and retain its digest before compiling. Choose one interface per step. Use a new UNIT directory outside OWNER with an existing parent. For MCP keep each job ID and check its exit code and output before continuing.
+  o tool olangc --native-runtime --native-runtime-output machine-unit RECIPE.json --native-isa riscv64 --native-runtime-source OWNER -o UNIT
+  ostadix-mcp-client --background --cli olangc --native-runtime --native-runtime-output machine-unit RECIPE.json --native-isa riscv64 --native-runtime-source OWNER -o UNIT
+  o_cli {"command":"olangc","args":["--native-runtime","--native-runtime-output","machine-unit","RECIPE.json","--native-isa","riscv64","--native-runtime-source","OWNER","-o","UNIT"],"background":true}
+Require exit 0, RECONSTRUCTED and no failures in UNIT/report.json. Keep UNIT/machine-unit.json and the whole directory. Check verification.unresolved_rv64_continuations for the open stack and PC obligations. This verifies structure for one configured .s file. Original source authentication, provider closure, native execution and cross-ISA equivalence remain open. For ocorec --emit assembly-syntax and --emit machine-unit replay use o guide core or o_guide with topic core.
+
 Observe glibc __longjmp under QEMU user and replay the measurements in Rust
 Use the complete trusted CAPTURE/jump-asm.json above on x86-64 Linux. Keep the original checkout, helpers, tools, packages and build paths intact. Choose one interface per probe and a fresh output directory. For MCP keep the job ID and read the final stdout and exit_code.
 
@@ -999,6 +1037,18 @@ o-registry exposes init/profile-local/publish-profile/verify/list/export/import.
 
 const CORE_GUIDE: &str = r#"O-core, kernels, boot media and guests
 ocorec MODULE.oc --emit ast|hir|mir|mir-file|asm|obj|exe --target x86_64-unknown-none|aarch64-unknown-none|riscv64-unknown-none -o OUTPUT compiles native modules. Multiple modules, --keep-asm and --function-sections remain native options. --emit exe writes a standalone Linux executable for the target without an assembler, linker or libc; the program needs a function with the symbol _start. --emit mir-file writes a serialized ocore-mir-v1 document; ocorec DOCUMENT --input-kind ocore-mir verifies it before any output, and with --check verifies only. For --input-kind native-ir or llvm-ir, --native-route mir is an opt-in route that compiles verified pure-integer modules through the O-core MIR backends (others are refused, with no fallback; the default emitter route is unchanged), and --native-route-receipt PATH records which route produced the asm or obj output; a receipt is route attribution, not semantic evidence. ocore-kernel-world-record consumes explicit artifacts for the typed record.
+Inspect and reconstruct configured assembly on Unix
+See o guide compiler or o_guide with topic compiler for the RV64 glibc example and olangc --native-runtime-output machine-unit. Choose one interface per step, a new output file and a matching host ocorec. These two selections serve different purposes. Check o tool ocorec --help first.
+For syntax, OWNER contains the configured __longjmp.s, selection.json, macros and pipeline. SOURCE_SHA256 pins this trusted input selection.json. Exit 1 may retain unsupported records in SYNTAX.json. Check syntax_supported and problems before proceeding.
+  o tool ocorec OWNER/__longjmp.s --input-kind configured-assembly --assembly-selection OWNER/selection.json --assembly-selection-sha256 SOURCE_SHA256 --target riscv64-unknown-none --emit assembly-syntax -o SYNTAX.json
+  ostadix-mcp-client --background --cli ocorec OWNER/__longjmp.s --input-kind configured-assembly --assembly-selection OWNER/selection.json --assembly-selection-sha256 SOURCE_SHA256 --target riscv64-unknown-none --emit assembly-syntax -o SYNTAX.json
+  o_cli {"command":"ocorec","args":["OWNER/__longjmp.s","--input-kind","configured-assembly","--assembly-selection","OWNER/selection.json","--assembly-selection-sha256","SOURCE_SHA256","--target","riscv64-unknown-none","--emit","assembly-syntax","-o","SYNTAX.json"],"background":true}
+For reconstruction use UNIT from a successful olangc machine-unit run. REPLAY_SHA256 is the digest of UNIT/selection.json recorded as replay_selection.identity.sha256 in the trusted UNIT/report.json. Keep configured.s and all selected syntax, unit and body inventories in place.
+  o tool ocorec UNIT/configured.s --input-kind configured-assembly --assembly-selection UNIT/selection.json --assembly-selection-sha256 REPLAY_SHA256 --target riscv64-unknown-none --emit machine-unit -o REPLAY.json
+  ostadix-mcp-client --background --cli ocorec UNIT/configured.s --input-kind configured-assembly --assembly-selection UNIT/selection.json --assembly-selection-sha256 REPLAY_SHA256 --target riscv64-unknown-none --emit machine-unit -o REPLAY.json
+  o_cli {"command":"ocorec","args":["UNIT/configured.s","--input-kind","configured-assembly","--assembly-selection","UNIT/selection.json","--assembly-selection-sha256","REPLAY_SHA256","--target","riscv64-unknown-none","--emit","machine-unit","-o","REPLAY.json"],"background":true}
+Compare REPLAY.json unit and verification with the decoded typed_unit bytes in UNIT/machine-unit.json and verification in UNIT/report.json respectively. Qualification remains false. No target code runs.
+
 The kernel command is scripts/o-kernel.sh, equivalent to o kernel. Its explicit help lists doctor/build/image/boot/console/smoke/gates, media/ISO/capacity-ISO creation and inspection, hosted-live release/smoke, Ventoy installation, physical media writing and challenged boot observations. Run lengthy QEMU/build tasks as independent jobs; interactive console requires stdin/PTY support. Keep existing native confirmation-token contracts for concrete media operations.
 The foreign-kernel-lab command owns catalogued foreign guest acquisition/run/evidence. The ubuntu_vm backend (alias ubuntu) is a separate hosted backend; do not invent a universal o vm command. A hosted foreign guest is distinct from O-core native governance, hardware virtualization and physical boot qualification.
 Build, artifact digest, QEMU/menu boot, physical boot and device support are separate evidence. Read docs/OSTADIX_BOOT.md, docs/OCORE.md and docs/FOREIGN_KERNEL_LAB.md for the current bounded profiles."#;
@@ -1099,6 +1149,101 @@ mod tests {
             assert!(guide(topic).is_some());
         }
         assert!(guide("unknown-topic").is_none());
+    }
+
+    #[test]
+    fn configured_assembly_discovery_pairs_pinned_syntax_and_reconstruction_jobs() {
+        for (id, query, command, topic) in [
+            ("assembly-syntax", "assembly-syntax", "ocorec", "core"),
+            ("machine-unit", "machine-unit", "olangc", "compiler"),
+            ("machine-unit-replay", "machine-unit", "ocorec", "core"),
+        ] {
+            let found = catalog(Path::new("."), Some(query));
+            assert!(found["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == command && r["guide_topic"] == topic));
+            let row = found["recipes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == id)
+                .unwrap();
+            assert_eq!(row["guide_topic"], topic);
+            assert_eq!(row["mcp"]["tool"], "o_cli");
+            let args = &row["mcp"]["arguments"];
+            assert_eq!(args["command"], command);
+            assert_eq!(args["background"], true);
+            let tokens = args["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap())
+                .collect::<Vec<_>>();
+            let expected = match id {
+                "assembly-syntax" => {
+                    "OWNER/selection.json --assembly-selection-sha256 SOURCE_SHA256"
+                }
+                "machine-unit" => "--native-isa riscv64 --native-runtime-source OWNER",
+                _ => "UNIT/selection.json --assembly-selection-sha256 REPLAY_SHA256",
+            };
+            let text = tokens.join(" ");
+            assert!(text.contains(expected));
+            let workflow = guide(topic).unwrap();
+            assert_eq!(row["human"], format!("o tool {command} {text}"));
+            assert!(workflow.contains(row["human"].as_str().unwrap()));
+            assert!(workflow.contains(&format!("--background --cli {command} {text}")));
+            assert!(workflow
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("o_cli "))
+                .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(args)));
+        }
+        assert!(guide("core")
+            .unwrap()
+            .contains("replay_selection.identity.sha256"));
+        assert!(guide("compiler")
+            .unwrap()
+            .contains("verification.unresolved_rv64_continuations"));
+    }
+
+    #[test]
+    fn glibc_recipe_requires_a_prior_report_digest_and_separates_help() {
+        let command = "glibc-jump-rv64-recipe";
+        let found = catalog(Path::new("."), Some("rv64 recipe syntax.json"));
+        for key in ["commands", "recipes"] {
+            let row = found[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == command)
+                .unwrap();
+            assert_eq!(row["guide_topic"], "compiler");
+            if key == "recipes" {
+                assert_eq!(row["human"], format!("o tool {command} --help"));
+                assert_eq!(
+                    row["mcp"],
+                    json!({"tool":"o_cli","arguments":{"command":command,"args":["--help"]}})
+                );
+            }
+        }
+        let workflow = guide("compiler").unwrap();
+        let args = [
+            "--syntax",
+            "INSPECTION/syntax.json",
+            "--syntax-sha256",
+            "REPORT_SHA256",
+            "--output",
+            "RECIPE.json",
+        ];
+        for prefix in ["o tool", "ostadix-mcp-client --background --cli"] {
+            assert!(workflow.contains(&format!("{prefix} {command} {}", args.join(" "))));
+        }
+        let expected = json!({"command":command,"args":args,"background":true});
+        assert!(workflow
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("o_cli "))
+            .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&expected)));
     }
 
     #[test]

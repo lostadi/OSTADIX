@@ -1,4 +1,5 @@
 """Exercise the production configured-text inventory boundary without emitting machine code."""
+from copy import deepcopy
 from hashlib import sha256
 import json
 import os
@@ -12,6 +13,19 @@ def identity(raw):
     return {"bytes": len(raw), "sha256": sha256(raw).hexdigest()}
 
 
+def syntax_selection(root, architecture, abi, code, filename):
+    def hold(name, raw):
+        (root / name).write_bytes(raw)
+        return {"path": name, "identity": identity(raw)}
+
+    profile = dict(architecture=architecture, abi=abi, address_bits=64, byte_order="little",
+                   entry_stack_alignment=16, entry_stack_remainder=8 if architecture == "x86_64" else 0,
+                   features=["user_register_bits"], cfi="no_cfi_declared")
+    return dict(format="ocore-configured-assembly-syntax-selection-v1", owner=str(root),
+                unit_id="first", profile=profile, configured=hold(filename, code),
+                build_configuration=hold("flags", b"-O2"), frontend_event=hold("event", b"driver"))
+
+
 class ConfiguredSyntax(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="selected syntax ")
@@ -21,16 +35,7 @@ class ConfiguredSyntax(unittest.TestCase):
                              or Path(__file__).resolve().parents[1] / "target/debug/ocorec").resolve(strict=True)
 
     def setup_input(self, architecture, abi, code):
-        def hold(name, raw):
-            (self.root / name).write_bytes(raw)
-            return {"path": name, "identity": identity(raw)}
-
-        profile = dict(architecture=architecture, abi=abi, address_bits=64, byte_order="little",
-                       entry_stack_alignment=16, entry_stack_remainder=8 if architecture == "x86_64" else 0,
-                       features=["user_register_bits"], cfi="no_cfi_declared")
-        self.selection = dict(format="ocore-configured-assembly-syntax-selection-v1", owner=str(self.root),
-                              unit_id="first", profile=profile, configured=hold("input.s", code),
-                              build_configuration=hold("flags", b"-O2"), frontend_event=hold("event", b"driver"))
+        self.selection = syntax_selection(self.root, architecture, abi, code, "input.s")
 
     def invoke(self, target, *, pin=None, emit="assembly-syntax", status=1):
         raw = json.dumps(self.selection).encode()
@@ -91,3 +96,173 @@ class ConfiguredSyntax(unittest.TestCase):
             self.assertFalse(self.invoke("x86_64", emit=kind).exists())
         self.selection["native_qualified"] = True
         self.assertFalse(self.invoke("x86_64").exists())
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def file_identity(path):
+    return identity(path.read_bytes())
+
+
+def word(bank, **fields):
+    return dict(register=dict(bank=bank, **fields), low_bit=0, bits=64)
+
+
+def interface(arch):
+    if arch == "x86_64":
+        sp = word("x86_gpr", name="rsp")
+        entry = [sp, word("x86_pc"), word("x86_gpr", name="rdi")]
+        outputs = [sp, word("x86_gpr", name="rax")]
+    elif arch == "aarch64":
+        entry = [word("aarch64_gpr", index=i) for i in (0, 1, 30)]
+        entry += [word("aarch64_sp"), word("aarch64_pc")]
+        outputs = entry[:1]
+    else:
+        entry = [word("riscv_gpr", index=i) for i in (10, 1, 2)] + [word("riscv_pc")]
+        outputs = entry[:1]
+    return dict(entry=dict(policy="no_implicit_frame_or_scratch", initialized=entry,
+                           memory="ordered_process_data" if arch == "x86_64" else "none"),
+                exits=[dict(id=0, kind="ordinary_return", outputs=outputs, preserved=[])])
+
+
+class AssemblyUnit(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="configured assembly unit ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.owner = self.root / "input"
+        self.owner.mkdir()
+        self.compiler = os.getenv("OCORE_TEST_OCOREC") or os.getenv("OCOREC_BIN") or ROOT / "target/debug/ocorec"
+        self.driver = os.getenv("OCORE_TEST_OLANGC") or os.getenv("OLANGC_BIN") or ROOT / "target/debug/olangc"
+        self.recipe = self.root / "recipe.json"
+
+    def replay(self, directory, target, emit="machine-unit", success=True):
+        desc = directory / "selection.json"
+        out = self.root / (directory.name + "-replay.json")
+        out.unlink(missing_ok=True)
+        result = subprocess.run([self.compiler, directory / "configured.s", "--input-kind", "configured-assembly",
+                                 "--assembly-selection", desc, "--assembly-selection-sha256", file_identity(desc)["sha256"],
+                                 "--target", target + "-unknown-none", "--emit", emit, "-o", out],
+                                capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0 if success else 1, result.stderr)
+        if success:
+            return read(out)
+
+    def fixture(self, target="riscv64", arch="rv64", abi="riscv_lp64d", instructions="addi a0,a0,1\nret",
+                symbols=("f",)):
+        source = ".text\n"
+        bodies = []
+        for idx, name in enumerate(symbols):
+            source += f".globl {name}\n.type {name},@function\n{name}:\n{instructions}\n"
+            end = source.count("\n")
+            bodies.append(dict(id=idx, symbol=name, record_ids=list(range(end - instructions.count("\n") - 2, end)),
+                               interface=interface(arch)))
+            source += f".size {name},.-{name}\n"
+        desc = syntax_selection(self.owner, arch, abi, source.encode(), "configured.s")
+        path = self.owner / "selection.json"
+        path.write_text(json.dumps(desc), encoding="utf-8")
+        selection = dict(path=path.name, identity=file_identity(path))
+        syntax = self.replay(self.owner, target, "assembly-syntax")
+        return dict(schema="ocore-native-assembly-unit-recipe-v1", selection=selection,
+                    configured="configured.s", syntax_inventory=syntax["selected_inventory"],
+                    sections="explicit", bodies=bodies)
+
+    def lower(self, recipe, target="riscv64", *, name="output", kind="machine-unit", extra=(), status=0):
+        self.recipe.write_text(json.dumps(recipe), encoding="utf-8")
+        out = self.root / name
+        proc = subprocess.run([self.driver, self.recipe, "--native-runtime", "--native-isa", target,
+                               "--native-runtime-output", kind, "--native-runtime-source", self.owner,
+                               "-o", out, *extra], capture_output=True, timeout=30)
+        self.assertEqual(proc.returncode, status, proc.stderr)
+        if status and not (out / "report.json").exists():
+            self.assertFalse((out / "machine-unit.json").exists())
+            return
+        report = read(out / "report.json")
+        for flag in ("native_execution_qualified", "provider_qualified", "runtime_qualified",
+                     "original_unit_completeness_qualified", "isa_equivalence_qualified"):
+            self.assertIs(report[flag], False)
+        if status:
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertTrue(report["failures"])
+            self.assertFalse((out / "machine-unit.json").exists())
+        else:
+            self.assertEqual(report["status"], "RECONSTRUCTED")
+            self.assertEqual(report["failures"], [])
+        return out
+
+    def test_reconstruct_and_replay_all_primary_targets(self):
+        for params in (("riscv64", "rv64", "riscv_lp64d", "addi a0,a0,1\nret"),
+                       ("aarch64", "aarch64", "aapcs64", "add x0,x0,x1\nret"),
+                       ("x86_64", "x86_64", "sysv_amd64", "push %rdi\npop %rax\nretq")):
+            target = params[0]
+            with self.subTest(target=target):
+                recipe = self.fixture(*params)
+                out = self.lower(recipe, target, name=target)
+                report = read(out / "report.json")
+                replay = self.replay(out, target)
+                self.assertEqual(report["verification"], replay["verification"])
+                self.assertEqual(report["verification"]["checked_records"], len(read(out / "syntax.json")["records"]))
+                self.assertEqual(report["artifact"]["identity"], file_identity(out / "machine-unit.json"))
+                self.assertEqual(report["replay_selection"]["identity"], file_identity(out / "selection.json"))
+                typed = read(out / "machine-unit.json")["typed_unit"]
+                self.assertEqual(json.loads(bytes(typed["bytes"])), replay["unit"])
+                (out / "body-0.json").write_text("{}", encoding="utf-8")
+                self.replay(out, target, success=False)
+
+    def test_every_body_and_record_is_required(self):
+        recipe = self.fixture(symbols=("f", "cold"))
+        out = self.lower(recipe)
+        self.assertEqual(self.replay(out, "riscv64")["verification"]["checked_bodies"], 2)
+        for i, mutate in enumerate((lambda x: x.pop(), lambda x: x[1]["record_ids"].pop(),
+                                    lambda x: x[1]["record_ids"].reverse(),
+                                    lambda x: x[1].update(id=0), lambda x: x[1].update(symbol="f"),
+                                    lambda x: x[1]["interface"]["entry"].update(initialized=[]))):
+            with self.subTest(case=i):
+                bad = deepcopy(recipe)
+                mutate(bad["bodies"])
+                self.assertIsNotNone(self.lower(bad, name=f"bad-{i}", status=1))
+
+    def test_reject_conflicts_and_altered_selections(self):
+        recipe = self.fixture()
+        for i, flags in enumerate((dict(kind="ir"), dict(extra=["--native-runtime-jobs", "2"]),
+                                   dict(extra=["--native-runtime-dependency", "missing"]),
+                                   dict(extra=["--native-runtime-cc", "missing"]))):
+            with self.subTest(flags=flags):
+                self.lower(recipe, name=f"conflict-{i}", status=1, **flags)
+        for i, patch in enumerate((dict(configured="../input/configured.s"), dict(configured="event"),
+                                   dict(syntax_inventory=file_identity(self.owner / "event")),
+                                   dict(selection=dict(recipe["selection"], identity=file_identity(self.owner / "event"))))):
+            with self.subTest(patch=patch):
+                self.assertIsNotNone(self.lower(dict(recipe, **patch), name=f"altered-{i}", status=1))
+        self.assertIsNotNone(self.lower(recipe, "aarch64", name="wrong-target", status=1))
+        path = self.owner / "configured.s"
+        path.write_bytes(path.read_bytes().replace(b",1", b",2"))
+        self.assertIsNotNone(self.lower(recipe, name="changed", status=1))
+        path.rename(self.owner / "other")
+        (self.owner / "other").write_bytes((self.owner / "other").read_bytes().replace(b",2", b",1"))
+        path.symlink_to("other")
+        self.assertIsNotNone(self.lower(recipe, name="linked", status=1))
+
+    def test_reject_wrong_abi_and_preserve_existing_output(self):
+        recipe = self.fixture()
+        path = self.owner / "selection.json"
+        foreign = read(path)
+        foreign["profile"]["abi"] = "aapcs64"
+        path.write_text(json.dumps(foreign), encoding="utf-8")
+        recipe["selection"]["identity"] = file_identity(path)
+        out = self.lower(recipe, name="wrong-abi", status=1)
+        self.assertIsNotNone(out)
+        self.assertNotIn("records", read(out / "report.json"))
+        marker = self.root / "output"
+        marker.mkdir()
+        (marker / "sentinel").write_bytes(b"intact")
+        self.lower(self.fixture(), status=1)
+        self.assertEqual((marker / "sentinel").read_bytes(), b"intact")
+        self.assertFalse((marker / "report.json").exists())
+        self.lower(self.fixture(), name="input/nested", status=1)
+        self.assertFalse((self.owner / "nested").exists())

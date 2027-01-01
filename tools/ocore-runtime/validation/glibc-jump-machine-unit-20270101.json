@@ -1,0 +1,264 @@
+{
+  "schema": "ostadix.configured-assembly-unit-replay/v1",
+  "status": "RECONSTRUCTED",
+  "scope": "The two compilers agreed on one configured unit and its unresolved structural obligations. CLI and MCP produced identical typed units and artifact bytes in both captures.",
+  "base": "5c6022b3861997dd1e65c0c7d67cb799a1c5a909",
+  "source_tree": "df5eb7a92ea735006493be5a879c48c31cfc3978",
+  "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+  "toolchain": "Rust 1.97.1 debug, x86-64 Linux. The configured input uses the GNU RV64 LP64D profile. No target code ran during reconstruction.",
+  "methodology": "Compared every typed field and the complete verification report against ocorec replay from the external files. Owner paths differ between captures and output locations. The descriptors, recipes and reports retain their own digests.",
+  "controls": {
+    "omitted_one_body_record_at_a_time": {
+      "records": [
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143
+      ],
+      "refusals": {
+        "incomplete assembly declarations or body selections": 32
+      }
+    },
+    "changed_replay_inputs": {
+      "configured.s": "selected bytes differ: UNIT/configured.s",
+      "syntax.json": "selected bytes differ: UNIT/syntax.json",
+      "unit.json": "selected bytes differ: UNIT/unit.json",
+      "body-0.json": "selected bytes differ: UNIT/body-0.json",
+      "selection.json": "descriptor SHA-256 differs"
+    },
+    "initial_harness": "An unset private compiler path stopped the first local evidence check before dispatch. The rerun used the two binaries named by SHA-256 below."
+  },
+  "independent_review": "A separate agent inspected the compiler inputs and owner checks, compared the guide and help surfaces, executed each CLI and MCP step and replayed the units. An initial client check looked for path rather than resolved_path and failed before dispatch. Both complete executions use the corrected check.",
+  "verification": {
+    "unresolved_rv64_continuations": [
+      {
+        "body": 0,
+        "stack_load": 127,
+        "transfer": 142,
+        "stack_pointer": 55,
+        "program_counter": 115
+      }
+    ],
+    "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-text-v1",
+    "target": "rv64gc",
+    "checked_records": 145,
+    "checked_symbols": 1,
+    "checked_initializers": 0,
+    "checked_relocations": 0,
+    "checked_bodies": 1,
+    "unresolved_external_symbols": 0,
+    "unresolved_layout_sections": 1,
+    "structural_coverage_relative_to_selected_inventory": true,
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "runs": [
+    {
+      "host": [
+        "Linux",
+        "x86_64",
+        "7.0.14-38-ostadix-native",
+        "3.14.4"
+      ],
+      "compiler_sha256": {
+        "ocorec": "09ff67fbcadeedada5f82647be59669978e6568810fbca63637b132b6592eabf",
+        "olangc": "34aa3a94ff999d5c6df76c06da19b37233fb1a6f5939490ec1b93a6f1a14a8f7"
+      },
+      "frontend_invoked": false,
+      "provider_qualified": false,
+      "native_execution_qualified": false,
+      "runtime_qualified": false,
+      "isa_equivalence_qualified": false,
+      "aggregate_sha256": "d04034fb0152cecc2a2e7ef58d9cda25e19965ec5781713724c7bcbc436ce865",
+      "selected_source_sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9",
+      "catalog_sha256": "e8f81de606e669041388d40b60f48baaa78672dc5a0f0ef633e19f853c8a9754",
+      "helper_sha256": "eb27e63f2586dea5c78390771346f6d51c01c5c1b006d01b25e759b46d1cb34f",
+      "o_cli_sha256": "aa7147fe85464ea083f90321891f91376c875f7672161a1f48b5f6a19ee96d0f",
+      "mcp_sha256": "0a27abb0b8b1b11f2b9602d04b71e7819ac70eaf3c180cba597facb5505194ad",
+      "guides": {
+        "core": "12eed487bfa8c150cc9fe2b35fbf3b723156aac95009aaf10d276cfd0341219e",
+        "compiler": "1b2ee376db63cbd75ceef1b02477476aa45084d7da25aaf981c07a0739864a39"
+      },
+      "discovery": {
+        "assembly-syntax": [
+          "ocorec",
+          "glibc-jump-rv64-recipe"
+        ],
+        "machine-unit": [
+          "olangc",
+          "ocorec",
+          "glibc-jump-rv64-recipe"
+        ],
+        "rv64 recipe syntax.json": [
+          "glibc-jump-rv64-recipe"
+        ]
+      },
+      "results": {
+        "cli": {
+          "status": "RECONSTRUCTED",
+          "records": 145,
+          "bodies": 1,
+          "continuation": {
+            "body": 0,
+            "stack_load": 127,
+            "transfer": 142,
+            "stack_pointer": 55,
+            "program_counter": 115
+          },
+          "recipe_sha256": "ae9ed839361212cc99196ac7f5f3f944b8bc045412cfb20beb6b0f7eb31d95b8",
+          "syntax_sha256": "be95ba55a658f81e5728c025f1f287f53d8e7bc904c656c7c8586085e0ab2a55",
+          "typed_unit_sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796",
+          "artifact_sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce",
+          "replay_sha256": "b5b197444bad0be931ff632d105d8cb1be363c2eea64ef61f5a23ee9e9c58456",
+          "report_sha256": "559380412bc18a23dae3e4d74db6f79d44e1be6388bde2a36b3bbc0cd76c73f2"
+        },
+        "mcp": {
+          "status": "RECONSTRUCTED",
+          "records": 145,
+          "bodies": 1,
+          "continuation": {
+            "body": 0,
+            "stack_load": 127,
+            "transfer": 142,
+            "stack_pointer": 55,
+            "program_counter": 115
+          },
+          "recipe_sha256": "ae9ed839361212cc99196ac7f5f3f944b8bc045412cfb20beb6b0f7eb31d95b8",
+          "syntax_sha256": "be95ba55a658f81e5728c025f1f287f53d8e7bc904c656c7c8586085e0ab2a55",
+          "typed_unit_sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796",
+          "artifact_sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce",
+          "replay_sha256": "931b5e96edeaca165191fbaf38c0d184a19958cf704feb874250149ef497a5eb",
+          "report_sha256": "bfaf77372603039f63013602332d563de8ce60bd91f8e57ce37ebbfa181eb9c4"
+        }
+      }
+    },
+    {
+      "host": [
+        "Linux",
+        "x86_64",
+        "7.0.14-38-ostadix-native",
+        "3.14.4"
+      ],
+      "compiler_sha256": {
+        "ocorec": "09ff67fbcadeedada5f82647be59669978e6568810fbca63637b132b6592eabf",
+        "olangc": "34aa3a94ff999d5c6df76c06da19b37233fb1a6f5939490ec1b93a6f1a14a8f7"
+      },
+      "frontend_invoked": false,
+      "provider_qualified": false,
+      "native_execution_qualified": false,
+      "runtime_qualified": false,
+      "isa_equivalence_qualified": false,
+      "aggregate_sha256": "1dd0128ab45d4fff393410bf8cf371d99b8a09f9b67d7a2d683ef50bf0f17954",
+      "selected_source_sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9",
+      "catalog_sha256": "e8f81de606e669041388d40b60f48baaa78672dc5a0f0ef633e19f853c8a9754",
+      "helper_sha256": "eb27e63f2586dea5c78390771346f6d51c01c5c1b006d01b25e759b46d1cb34f",
+      "o_cli_sha256": "aa7147fe85464ea083f90321891f91376c875f7672161a1f48b5f6a19ee96d0f",
+      "mcp_sha256": "0a27abb0b8b1b11f2b9602d04b71e7819ac70eaf3c180cba597facb5505194ad",
+      "guides": {
+        "core": "12eed487bfa8c150cc9fe2b35fbf3b723156aac95009aaf10d276cfd0341219e",
+        "compiler": "1b2ee376db63cbd75ceef1b02477476aa45084d7da25aaf981c07a0739864a39"
+      },
+      "discovery": {
+        "assembly-syntax": [
+          "ocorec",
+          "glibc-jump-rv64-recipe"
+        ],
+        "machine-unit": [
+          "olangc",
+          "ocorec",
+          "glibc-jump-rv64-recipe"
+        ],
+        "rv64 recipe syntax.json": [
+          "glibc-jump-rv64-recipe"
+        ]
+      },
+      "results": {
+        "cli": {
+          "status": "RECONSTRUCTED",
+          "records": 145,
+          "bodies": 1,
+          "continuation": {
+            "body": 0,
+            "stack_load": 127,
+            "transfer": 142,
+            "stack_pointer": 55,
+            "program_counter": 115
+          },
+          "recipe_sha256": "7bcc55302ada9e2a3902445d5f85edf461ed8e724695171749c1158aff1996f6",
+          "syntax_sha256": "46e7564d15ab855d63936eb49e3008b4ecbacb91a439c624206d164e690a354a",
+          "typed_unit_sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796",
+          "artifact_sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce",
+          "replay_sha256": "70431d106909d8f758dc1febea88da57c84ffc7de43b42f63516bdbd9835db34",
+          "report_sha256": "aa0609415a05d8cbe0ab195819e283ea055ec6275602bd7c2bb7ca90e3e6cd40"
+        },
+        "mcp": {
+          "status": "RECONSTRUCTED",
+          "records": 145,
+          "bodies": 1,
+          "continuation": {
+            "body": 0,
+            "stack_load": 127,
+            "transfer": 142,
+            "stack_pointer": 55,
+            "program_counter": 115
+          },
+          "recipe_sha256": "7bcc55302ada9e2a3902445d5f85edf461ed8e724695171749c1158aff1996f6",
+          "syntax_sha256": "46e7564d15ab855d63936eb49e3008b4ecbacb91a439c624206d164e690a354a",
+          "typed_unit_sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796",
+          "artifact_sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce",
+          "replay_sha256": "978c5607a3d67c46fa365564a87fb1baa3417d68d36b1b6464d3fd843d051a4e",
+          "report_sha256": "f483dbf5c76ce4e826d6ca1238e61f84c52a4c36b4df3ebaae3ea382e782c990"
+        }
+      }
+    }
+  ],
+  "provider_qualified": false,
+  "runtime_qualified": false,
+  "native_execution_qualified": false,
+  "isa_equivalence_qualified": false,
+  "build_provenance": {
+    "cli_and_mcp_base": "4bf53cacf2930ef0d851167b2085698de5c88f39",
+    "cli_and_mcp_tree": "0db2240e79da826852f508d4277d39076347931b",
+    "pilot_compiler_tree": "8cd62e4f861f2bdb2fc894d8f37e68ecba9380e0",
+    "repeat_compiler_tree": "df5eb7a92ea735006493be5a879c48c31cfc3978",
+    "check": "The catalog and helper match the integrated source by digest. Both pairs of compiler binaries matched by SHA-256. The local stdio release smoke passed."
+  }
+}

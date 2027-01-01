@@ -689,6 +689,62 @@ Standalone body verification and native emission refuse this control path.</p>
 unwind offset for register 46. The symbols and addends still need
 relocation checks, and the vector granule rule still needs the active
 frame state. The nine source files retain 32 syntax problems.</p>
+<h3>Reconstruct a configured machine unit with olangc</h3>
+<p>Use <code>--native-runtime-output machine-unit</code> to lift every selected function
+from a configured assembly file. Start with the directory from
+<code>glibc-jump-syntax</code> above. Keep its reports in place and set
+<code>SYNTAX_SHA256</code> to the digest retained when you checked the aggregate
+<code>syntax.json</code>. The RV64 recipe helper requires the reviewed glibc
+<code>__longjmp</code> layout. Other inputs need their own record lists and interfaces.</p>
+<pre><code class="language-sh">inspection=&quot;$RUN/glibc-jump-syntax&quot;
+owner=&quot;$inspection/riscv64-lp64d/__longjmp&quot;
+recipe=&quot;$RUN/rv64-restore.json&quot;
+unit=&quot;$RUN/rv64-unit&quot;
+o tool glibc-jump-rv64-recipe --syntax &quot;$inspection/syntax.json&quot; \
+  --syntax-sha256 &quot;$SYNTAX_SHA256&quot; --output &quot;$recipe&quot;
+</code></pre>
+<p>Review the recipe and save its digest. It selects the descriptor by
+length and SHA-256, the configured file by name, the syntax inventory
+by length and SHA-256, and the initial section policy. Each body selects
+a symbol, ordered record IDs and a register and memory interface. Use
+<code>explicit</code> for explicit section declarations or <code>gnu-elf-text</code> for the
+GNU ELF initial text section. Supply a fresh output path outside the
+input directory. Use matching host builds of both compilers.</p>
+<pre><code class="language-sh">o tool olangc &quot;$recipe&quot; --native-runtime --native-isa riscv64 \
+  --native-runtime-output machine-unit --native-runtime-source &quot;$owner&quot; -o &quot;$unit&quot;
+</code></pre>
+<p>Require success, <code>RECONSTRUCTED</code> and an empty <code>failures</code> array in
+<code>report.json</code>. Retain the whole directory. Save
+<code>replay_selection.identity.sha256</code> from that report as <code>REPLAY_SHA256</code>.
+The input and replay descriptors each bind their absolute directory.
+Recreate the corresponding selection after a move. Reconstruct the unit from its separate inputs and compare it
+with the saved artifact.</p>
+<pre><code class="language-sh">o tool ocorec &quot;$unit/configured.s&quot; --input-kind configured-assembly \
+  --assembly-selection &quot;$unit/selection.json&quot; \
+  --assembly-selection-sha256 &quot;$REPLAY_SHA256&quot; --target riscv64-unknown-none \
+  --emit machine-unit -o &quot;$RUN/rv64-replay.json&quot;
+python3 - &quot;$unit&quot; &quot;$RUN/rv64-replay.json&quot; &lt;&lt;&#39;PY&#39;
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+artifact = json.loads((root / &quot;machine-unit.json&quot;).read_bytes())
+report = json.loads((root / &quot;report.json&quot;).read_bytes())
+replay = json.loads(Path(sys.argv[2]).read_bytes())
+if (json.loads(bytes(artifact[&quot;typed_unit&quot;][&quot;bytes&quot;])) != replay[&quot;unit&quot;]
+        or report[&quot;verification&quot;] != replay[&quot;verification&quot;]):
+    raise SystemExit(&quot;unit or verification differs&quot;)
+print(replay[&quot;verification&quot;])
+PY
+</code></pre>
+<p>For MCP use <code>o_guide</code> with topic <code>compiler</code> for selection and reconstruction
+and <code>core</code> for replay. Each <code>o_cli</code> example has an exact argument array.
+Wait for a successful job exit before starting its dependent step.</p>
+<p>The <a href="../validation/glibc-jump-machine-unit-20270101.json">paired CLI and MCP check</a>
+compares the two artifacts and replays. The compiler checks structural
+coverage relative to the supplied inputs. The person or build system
+selecting the recipe still has to establish its origin and completeness.
+This step runs no frontend or target code. The restored stack, branch,
+section layout, unwind state and complete provider remain open.</p>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

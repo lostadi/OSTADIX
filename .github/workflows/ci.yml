@@ -121,15 +121,15 @@ jobs:
                    "test_check_atexit_handle", "test_probe_cxa_atexit", "test_inventory_cxa_providers",
                    "test_gcc_pipe_inputs", "test_probe_gcc_pipe", "test_check_gcc_spelling", "test_lock_bindings", "test_probe_lowlevellock",
                    "test_probe_glibc_jumps", "test_check_glibc_jumps", "test_check_glibc_errno", "test_check_glibc_unwind", "test_check_glibc_cleanup",
-                   "test_probe_glibc_jump_asm", "test_check_glibc_jump_syntax",
+                   "test_probe_glibc_jump_asm", "test_check_glibc_jump_syntax", "test_rv64_longjmp_recipe",
                    "test_check_tls_storage", "test_glibc_cross_errno", "test_check_glibc_cross_errno", "test_check_glibc_cross_unwind", "test_check_glibc_cross_cleanup", "test_probe_glibc_pthread_sigmask", "test_check_glibc_pthread_sigmask", "test_glibc_pthread_sigmask_system", "test_probe_glibc_sighold", "test_check_glibc_sighold",
                    "test_hosted_inputs", "test_prepare_linux_tools", "test_inventory_generated", "test_probe_frames",
                    "test_select_integer_leaves", "test_check_integer_leaves", "test_check_local_labels"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 376 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 379 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 376 hosted compiler controls must execute without skips")
+              raise SystemExit("all 379 hosted compiler controls must execute without skips")
           PYCROSS
       - name: Verify original Lua inventory and cross-toolchain controls
         run: |

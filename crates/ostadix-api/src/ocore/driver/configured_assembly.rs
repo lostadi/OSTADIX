@@ -189,6 +189,29 @@ fn membership(floor: &unit::SelectedUnitInventory, bodies: &[BodyFloorFile]) -> 
         Ok(())
     }
 }
+/// Acquire a complete configured-text floor from a held syntax descriptor.
+/// The returned bytes are the checked intermediate. No original macro
+/// expansion, interface, semantic instruction or native admission is inferred.
+pub fn select_configured_syntax(
+    configured: &Path,
+    descriptor: &Path,
+    expected: &ArtifactIdentity,
+    target: Target,
+) -> Result<syntax::inventory::SelectedSyntaxFloor, Diagnostic> {
+    #[cfg(unix)]
+    let result = native::select_syntax(configured, descriptor, expected, target);
+    #[cfg(not(unix))]
+    let result: Result<syntax::inventory::SelectedSyntaxFloor, String> = {
+        let _ = (configured, descriptor, expected, target);
+        Err("configured syntax custody requires Unix openat/nofollow".into())
+    };
+    result.map_err(|message| Diagnostic {
+        file: "<configured-assembly>".into(),
+        span: Span::default(),
+        message,
+    })
+}
+
 /// Write the complete syntax report. False retains unsupported records
 /// for diagnosis. Neither result admits a machine unit or native output.
 pub fn inspect_configured_syntax(
@@ -949,6 +972,93 @@ mod native {
         finish(held, body)
     }
 
+    fn syntax_floor(
+        held: &mut Held,
+        configured: &Path,
+        descriptor: &Path,
+        sha: &str,
+        expected: Option<&ArtifactIdentity>,
+        target: Target,
+    ) -> Result<(SyntaxSelection, syntax::inventory::SelectedSyntaxFloor), String> {
+        if !digest(sha) {
+            return Err("invalid descriptor SHA-256 selection".into());
+        }
+        let di = held.input(descriptor, expected)?;
+        if identity(&held.inputs[di].raw).sha256 != sha {
+            return Err("descriptor SHA-256 differs".into());
+        }
+        let selection: SyntaxSelection = serde_json::from_slice(&held.inputs[di].raw)
+            .map_err(|e| format!("syntax selection JSON: {e}"))?;
+        if selection.format != SYNTAX_SELECTION_FORMAT || selection.unit_id.trim().is_empty() {
+            return Err("unsupported syntax selection format or missing unit identity".into());
+        }
+        let owner = absolute(&selection.owner)?;
+        if !selection.owner.is_absolute() || held.inputs[di].path.parent() != Some(owner.as_path())
+        {
+            return Err("syntax descriptor must be directly under its absolute owner".into());
+        }
+        selected_profile(&selection.profile, target)?;
+        let mut consume = |item: &FloorFile| {
+            relative(&item.path)?;
+            pin(&item.identity)?;
+            held.input(&owner.join(&item.path), Some(&item.identity))
+        };
+        let ci = consume(&selection.configured)?;
+        consume(&selection.build_configuration)?;
+        consume(&selection.frontend_event)?;
+        if absolute(configured)? != held.inputs[ci].path {
+            return Err("configured input path differs from syntax selection".into());
+        }
+        let data = &held.inputs[ci].raw;
+        let source = SourceWitness {
+            format: SOURCE_FORMAT.into(),
+            input_form: MachineInputForm::ConfiguredAssemblyText,
+            unit_id: selection.unit_id.clone(),
+            files: vec![SourceFile {
+                id: 0,
+                logical_path: selection
+                    .configured
+                    .path
+                    .to_str()
+                    .ok_or("expected a UTF-8 logical path")?
+                    .into(),
+                identity: selection.configured.identity.clone(),
+            }],
+            decoded_assembly: selection.configured.identity.clone(),
+            build_configuration: selection.build_configuration.identity.clone(),
+            frontend_event: selection.frontend_event.identity.clone(),
+        };
+        let floor = syntax::inventory::select_identity_mapped_source(
+            data,
+            data,
+            0,
+            &source,
+            &selection.profile,
+            target,
+        )
+        .map_err(err)?;
+        Ok((selection, floor))
+    }
+
+    pub(in crate::ocore::driver::configured_assembly) fn select_syntax(
+        configured: &Path,
+        descriptor: &Path,
+        expected: &ArtifactIdentity,
+        target: Target,
+    ) -> Result<syntax::inventory::SelectedSyntaxFloor, String> {
+        let mut held = Held::new();
+        let result = syntax_floor(
+            &mut held,
+            configured,
+            descriptor,
+            &expected.sha256,
+            Some(expected),
+            target,
+        )
+        .map(|(_, floor)| floor);
+        finish(held, result)
+    }
+
     // The configured bytes are the only file with an identity origin. The
     // build and event records are checked inputs, never evidence of an
     // original macro expansion, instruction meaning or complete source set.
@@ -961,64 +1071,8 @@ mod native {
     ) -> Result<bool, String> {
         let mut held = Held::new();
         let body = (|| {
-            if !digest(sha) {
-                return Err("invalid descriptor SHA-256 selection".into());
-            }
-            let di = held.input(descriptor, None)?;
-            if identity(&held.inputs[di].raw).sha256 != sha {
-                return Err("descriptor SHA-256 differs".into());
-            }
-            let selection: SyntaxSelection = serde_json::from_slice(&held.inputs[di].raw)
-                .map_err(|e| format!("syntax selection JSON: {e}"))?;
-            if selection.format != SYNTAX_SELECTION_FORMAT || selection.unit_id.trim().is_empty() {
-                return Err("unsupported syntax selection format or missing unit identity".into());
-            }
-            let owner = absolute(&selection.owner)?;
-            if !selection.owner.is_absolute()
-                || held.inputs[di].path.parent() != Some(owner.as_path())
-            {
-                return Err("syntax descriptor must be directly under its absolute owner".into());
-            }
-            selected_profile(&selection.profile, target)?;
-            let mut consume = |item: &FloorFile| {
-                relative(&item.path)?;
-                pin(&item.identity)?;
-                held.input(&owner.join(&item.path), Some(&item.identity))
-            };
-            let ci = consume(&selection.configured)?;
-            consume(&selection.build_configuration)?;
-            consume(&selection.frontend_event)?;
-            if absolute(configured)? != held.inputs[ci].path {
-                return Err("configured input path differs from syntax selection".into());
-            }
-            let data = &held.inputs[ci].raw;
-            let source = SourceWitness {
-                format: SOURCE_FORMAT.into(),
-                input_form: MachineInputForm::ConfiguredAssemblyText,
-                unit_id: selection.unit_id.clone(),
-                files: vec![SourceFile {
-                    id: 0,
-                    logical_path: selection
-                        .configured
-                        .path
-                        .to_str()
-                        .ok_or("expected a UTF-8 logical path")?
-                        .into(),
-                    identity: selection.configured.identity.clone(),
-                }],
-                decoded_assembly: selection.configured.identity.clone(),
-                build_configuration: selection.build_configuration.identity.clone(),
-                frontend_event: selection.frontend_event.identity.clone(),
-            };
-            let floor = syntax::inventory::select_identity_mapped_source(
-                data,
-                data,
-                0,
-                &source,
-                &selection.profile,
-                target,
-            )
-            .map_err(err)?;
+            let (selection, floor) =
+                syntax_floor(&mut held, configured, descriptor, sha, None, target)?;
             let parsed = floor.read(target).map_err(err)?;
             let inventory: syntax::SyntaxInventory =
                 serde_json::from_slice(floor.inventory_json()).map_err(err)?;

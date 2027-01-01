@@ -845,6 +845,74 @@ unwind offset for register 46. The symbols and addends still need
 relocation checks, and the vector granule rule still needs the active
 frame state. The nine source files retain 32 syntax problems.
 
+### Reconstruct a configured machine unit with olangc
+
+Use `--native-runtime-output machine-unit` to lift every selected function
+from a configured assembly file. Start with the directory from
+`glibc-jump-syntax` above. Keep its reports in place and set
+`SYNTAX_SHA256` to the digest retained when you checked the aggregate
+`syntax.json`. The RV64 recipe helper requires the reviewed glibc
+`__longjmp` layout. Other inputs need their own record lists and interfaces.
+
+```sh
+inspection="$RUN/glibc-jump-syntax"
+owner="$inspection/riscv64-lp64d/__longjmp"
+recipe="$RUN/rv64-restore.json"
+unit="$RUN/rv64-unit"
+o tool glibc-jump-rv64-recipe --syntax "$inspection/syntax.json" \
+  --syntax-sha256 "$SYNTAX_SHA256" --output "$recipe"
+```
+
+Review the recipe and save its digest. It selects the descriptor by
+length and SHA-256, the configured file by name, the syntax inventory
+by length and SHA-256, and the initial section policy. Each body selects
+a symbol, ordered record IDs and a register and memory interface. Use
+`explicit` for explicit section declarations or `gnu-elf-text` for the
+GNU ELF initial text section. Supply a fresh output path outside the
+input directory. Use matching host builds of both compilers.
+
+```sh
+o tool olangc "$recipe" --native-runtime --native-isa riscv64 \
+  --native-runtime-output machine-unit --native-runtime-source "$owner" -o "$unit"
+```
+
+Require success, `RECONSTRUCTED` and an empty `failures` array in
+`report.json`. Retain the whole directory. Save
+`replay_selection.identity.sha256` from that report as `REPLAY_SHA256`.
+The input and replay descriptors each bind their absolute directory.
+Recreate the corresponding selection after a move. Reconstruct the unit from its separate inputs and compare it
+with the saved artifact.
+
+```sh
+o tool ocorec "$unit/configured.s" --input-kind configured-assembly \
+  --assembly-selection "$unit/selection.json" \
+  --assembly-selection-sha256 "$REPLAY_SHA256" --target riscv64-unknown-none \
+  --emit machine-unit -o "$RUN/rv64-replay.json"
+python3 - "$unit" "$RUN/rv64-replay.json" <<'PY'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+artifact = json.loads((root / "machine-unit.json").read_bytes())
+report = json.loads((root / "report.json").read_bytes())
+replay = json.loads(Path(sys.argv[2]).read_bytes())
+if (json.loads(bytes(artifact["typed_unit"]["bytes"])) != replay["unit"]
+        or report["verification"] != replay["verification"]):
+    raise SystemExit("unit or verification differs")
+print(replay["verification"])
+PY
+```
+
+For MCP use `o_guide` with topic `compiler` for selection and reconstruction
+and `core` for replay. Each `o_cli` example has an exact argument array.
+Wait for a successful job exit before starting its dependent step.
+
+The [paired CLI and MCP check](../validation/glibc-jump-machine-unit-20270101.json)
+compares the two artifacts and replays. The compiler checks structural
+coverage relative to the supplied inputs. The person or build system
+selecting the recipe still has to establish its origin and completeness.
+This step runs no frontend or target code. The restored stack, branch,
+section layout, unwind state and complete provider remain open.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with
