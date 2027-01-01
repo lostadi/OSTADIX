@@ -310,6 +310,19 @@ verifier also excludes aggregate result storage, typed storage arguments
 and calls outside the supported fixed C ABI. Functions needing a guard
 and mandatory stack protection remain unsupported.
 
+A protected function without stack objects can use the scalar LLVM
+integer minimum and maximum intrinsics for widths 1 through 64. The
+importer retains the declaration and lowers each site to one typed
+`integer_min_max` operation. The independent source checker verifies the
+operation, signedness, result and operand widths, and rejects extra sites.
+It also follows an unprotected caller's `invoke` result on its normal edge.
+The protected profile still excludes exceptional transfers.
+
+The [protected min/max checks](../validation/protected-minmax-20261231.json)
+cover original LLVM text and bitcode and compare arithmetic results on
+native x86-64 Linux and QEMU user mode for AArch64 and RV64GC. Runtime
+provider closure is checked separately.
+
 On x86-64 Linux the direct control-flow profile requires both CET flags
 together. It covers fixed C calls, branches, joins and returns. An alias
 must name the same protected entry and cover the same bytes as its owner.

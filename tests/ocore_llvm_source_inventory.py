@@ -358,11 +358,23 @@ class Reader:
                 callee = self.GetCalledValue(inst)
                 if self.IsAInlineAsm(callee) and self.protected_futex(inst, callee):
                     continue
-                if (not self.IsAFunction(callee) or self.GetIntrinsicID(callee)
-                        or self.GetPointerAddressSpace(self.TypeOf(callee))
+                if (not self.IsAFunction(callee) or self.GetPointerAddressSpace(self.TypeOf(callee))
                         or self.GetNumOperandBundles(inst)
                         or self.protected_signature(inst, call=True) != self.protected_signature(callee)):
                     raise InventoryMismatch("sspstrong requires matching direct C calls")
+                intrinsic = self.GetIntrinsicID(callee)
+                if intrinsic:
+                    # Identify this register-only operation independently by
+                    # LLVM family and full overload, including in cold blocks.
+                    match = re.fullmatch(r"(llvm\.[su](?:min|max))\.i([1-9][0-9]?)", self.name(callee))
+                    if not match or self.GetLinkage(callee) or self.GetFirstBasicBlock(callee):
+                        raise InventoryMismatch("unsupported intrinsic in sspstrong definition")
+                    family = match[1].encode()
+                    scalar = dict(kind="int", bits=int(match[2]))
+                    expected = dict(kind="function", params=[scalar, scalar], result=scalar, variadic=False)
+                    if (intrinsic != self.LookupIntrinsicID(family, len(family))
+                            or self.shape(self.GetCalledFunctionType(inst)) != expected):
+                        raise InventoryMismatch("wrong sspstrong min/max intrinsic identity or signature")
         return dict(function=self.name(function), kind="sspstrong", buffer_size=int(sizes[0]))
 
     def source_abi_witness(self, function):
@@ -1764,6 +1776,12 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
                         for original_block in function["blocks"] for instruction in original_block["instructions"]
                         if instruction.get("result")})
 
+    for original_block in function["blocks"]:
+        # An invoke defines its result on the normal edge.
+        result = original_block["terminator"].get("result")
+        if result is not None:
+            value_types[result["id"]] = native_shape(types, result["ty"])
+
     def operand_type(operand):
         if operand.get("kind") == "value":
             return value_types.get(operand["id"])
@@ -2005,7 +2023,14 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
             return (op == "integer_overflow" and operation["kind"] == family[1:]
                     and operation["signed"] == family.startswith("s") and same("lhs", 0) and same("rhs", 1))
         if re.fullmatch(r"llvm\.[su](?:min|max)\.i\d+", name):
-            return op == "integer_min_max" and operation["kind"] == name.split(".")[1] and same("lhs", 0) and same("rhs", 1)
+            width = int(name.rsplit(".i", 1)[1])
+            scalar = {"kind": "int", "bits": width}
+            return (op == "integer_min_max" and set(operation) == {"op", "kind", "lhs", "rhs"}
+                    and operation["kind"] == name.split(".")[1] and 1 <= width <= 64
+                    and site["arg_types"] == [scalar, scalar] and site["result_type"] == scalar
+                    and result is not None and native_shape(types, result["ty"]) == scalar
+                    and same("lhs", 0) and same("rhs", 1)
+                    and operand_type(operation["lhs"]) == operand_type(operation["rhs"]) == scalar)
         if name == "llvm.threadlocal.address.p0":
             return op == "thread_local_address" and operation["global"] == args[0]["name"]
         if name == "llvm.eh.typeid.for.p0":
@@ -2720,7 +2745,8 @@ def check_inventory(source, module):
                 for block in translated["blocks"]:
                     for index, instruction in enumerate(block["instructions"]):
                         if instruction["operation"]["op"] in {
-                                "ptr_mask", "integer_count_leading_zeros", "integer_abs", "integer_population_count", "vector_reduce_add", "constrained_float_binary"}:
+                                "integer_min_max", "ptr_mask", "integer_count_leading_zeros", "integer_abs",
+                                "integer_population_count", "vector_reduce_add", "constrained_float_binary"}:
                             require((block["id"], index) in consumed,
                                     f"unaccounted scalar intrinsic operation: {name}")
                 if any(row["site"]["function"] == name for row in source.get("x86_pointer_rotates", [])) or any(

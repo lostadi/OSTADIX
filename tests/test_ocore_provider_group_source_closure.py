@@ -48,7 +48,7 @@ class ProviderGroupSourceClosureTests(unittest.TestCase):
         self.assertTrue(referenced)
     def test_embedded_inventory_is_the_exact_reviewed_independent_source(self):
         self.assertEqual(hashlib.sha256((ROOT/ASSET).read_bytes()).hexdigest(),
-            '418da8bbd4ed692885d0d03fa452691e9bad221eceaeecc0b724b45a6287b86c')
+            'a21dd6a9a4feb1630d3488aff71d959a070317fe450d5f0217f7f4e5dfdb025b')
         self.assertEqual((ROOT/ASSET).read_bytes(),(ROOT/'tests/ocore_llvm_source_inventory.py').read_bytes())
     def test_production_inventory_driver_is_valid_python_without_test_imports(self):
         source=(ROOT/'src/bin/olangc/native_runtime/provider_group.rs').read_text()
@@ -66,7 +66,7 @@ class ProviderGroupSourceClosureTests(unittest.TestCase):
         site={'name':'llvm.sqrt.f64','args':[{'kind':'value','id':0}],
             'arg_types':[ty],'result_type':ty,'block':0,'source_instruction':0,'result_id':1}
         function={'name':'authored_inventory_boundary','params':[{'id':0,'ty':0}],
-            'blocks':[{'id':0,'instructions':[{'result':{'id':1,'ty':0},
+            'blocks':[{'id':0,'terminator':{'op':'return','value':{'kind':'value','id':1}},'instructions':[{'result':{'id':1,'ty':0},
                 'operation':{'op':'float_neg','value':{'kind':'value','id':0}}}]}]}
         with self.assertRaisesRegex(helper.InventoryMismatch,
                 r'^independent intrinsic mapping is unavailable: llvm\.sqrt\.f64$'):

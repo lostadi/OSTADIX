@@ -1032,7 +1032,15 @@ class Importer:
                         # InlineAsm and attribute contract is checked on import.
                         self.stack_protector_signature(inst, call=True)
                         continue
-                    if (not a.IsAFunction(callee) or a.GetIntrinsicID(callee)
+                    if a.IsAFunction(callee) and a.GetIntrinsicID(callee):
+                        # Only the exact scalar min/max family becomes a single
+                        # integer operation. Check the ordinary call constraints
+                        # below too. Import rechecks both overload signatures.
+                        name = a.name(callee)
+                        if name not in self.MINMAX_INTRINSICS:
+                            self.reject("unsupported intrinsic in sspstrong definition")
+                        self.minmax_identity(callee, name)
+                    if (not a.IsAFunction(callee)
                             or a.GetPointerAddressSpace(a.TypeOf(callee)) != 0 or a.GetNumOperandBundles(inst)
                             or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee)
                             or a.GetFunctionCallConv(callee) != 0

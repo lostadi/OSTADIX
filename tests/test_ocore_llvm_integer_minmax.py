@@ -578,8 +578,20 @@ other:
             self.reject(declaration("umax", 8) + "define i8 @entry(i8 %a, i8 %b) { %v = call i8 @llvm.umax.i8(i8 nocreateundeforpoison %a, i8 %b)\nret i8 %v }\n",
                         triple, stage="parse", binary=False)
 
-    def test_unused_float_tls_unknown_named_metadata_and_unsupported_cold_abi_still_reject_full_minmax_units(self):
-        bodies = [("declare double @unused_float(double)\n", "unused_float"),
+    def test_unused_double_declaration_is_retained_with_minmax(self):
+        # Ordinary doubles are now supported. Keep the complete-unit negative
+        # on the distinct, unsupported PowerPC double-double type below.
+        for triple in TRIPLES:
+            text = self.write(declaration("smin", 8) + "declare double @unused_float(double)\n", triple)
+            for path in (text, self.bitcode(text)):
+                module = importer.import_module(path, library_path=self.library)
+                self.assert_declaration(module, "smin", 8)
+                signature = self.function(module, "unused_float")["signature"]
+                self.assertEqual(self.shape(module, signature["result"]), {"kind": "float", "bits": 64})
+                self.assertEqual(signature["params"], [signature["result"]])
+
+    def test_unused_extended_float_tls_unknown_named_metadata_and_unsupported_cold_abi_still_reject_full_minmax_units(self):
+        bodies = [("declare ppc_fp128 @unused_float(ppc_fp128)\n", "unused_float"),
                   ("@unused_tls = thread_local global i64 37\n", "unused_tls"),
                   ("declare i8 @unused_cold(i8 inreg)\n", "unused_cold"),
                   ("!minmax.publication = !{!0}\n!0 = !{i32 1}\n", None)]
@@ -684,15 +696,15 @@ long unused_cold(long value) { return value ^ 37; }
             self.assertEqual(self.realization(modules[0]), self.realization(modules[1]))
         self.assertEqual(source.read_bytes(), original)
 
-    def test_actual_whole_c_cpp_rust_producers_reject_retained_unused_float_without_partial_minmax_import(self):
+    def test_actual_whole_c_cpp_rust_producers_reject_explicit_section_without_partial_minmax_import(self):
         clang, clang_version = baseline.LlvmImportTests.clang22_frontend(self)
         rustc, rust_version = self.rust_compiler()
         for language in ("c", "cpp", "rust"):
             source = self.directory / ("whole-minmax-negative." + {"c": "c", "cpp": "cpp", "rust": "rs"}[language])
             if language == "rust":
-                code = self.rust_source() + '#[no_mangle] pub extern "C" fn unsupported_float(value:u64)->f64 { value as f64 }\n'
+                code = self.rust_source() + '#[no_mangle] #[link_section = ".minmax.custom"] pub extern "C" fn unsupported_section(value:u64)->f64 { value as f64 }\n'
             else:
-                code = self.clang_source() + "double unsupported_float(unsigned long value) { return (double)value; }\n"
+                code = self.clang_source() + '__attribute__((section(".minmax.custom"))) double unsupported_section(unsigned long value) { return (double)value; }\n'
             source.write_text('extern "C" {\n' + code + '}\n' if language == "cpp" else code)
             original = source.read_bytes()
             for triple in TRIPLES:
@@ -705,12 +717,12 @@ long unused_cold(long value) { return value ^ 37; }
                     error = raised.exception
                     self.records.append({"input": noundef.artifact(path), "error": {"stage": error.stage,
                         "symbol": error.symbol, "message": str(error)}})
-                    self.assertEqual((error.stage, error.symbol), ("import", "unsupported_float"))
-                    self.assertIn("unsupported LLVM type kind", str(error))
+                    self.assertEqual((error.stage, error.symbol), ("import", "unsupported_section"))
+                    self.assertIn("unsupported DLL storage or explicit section", str(error))
             self.assertEqual(source.read_bytes(), original)
 
     def test_failed_whole_unit_cli_import_retains_existing_output_and_emits_no_partial_success_artifact(self):
-        body = declaration("umax", 8) + "declare double @unused_float(double)\n"
+        body = declaration("umax", 8) + "declare ppc_fp128 @unused_float(ppc_fp128)\n"
         output = self.directory / "existing-output.json"
         sentinel = b"existing reviewed artifact\x00must remain byte-exact\n"
         for triple in TRIPLES:

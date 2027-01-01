@@ -101,6 +101,132 @@ class ProtectionInventoryTests(unittest.TestCase):
                         with self.assertRaisesRegex(InventoryMismatch, "sspstrong requires scalar"):
                             self.reader.read(self.write(body, triple=triple))
 
+    def test_scalar_minmax_under_strong_policy_retains_operation_and_operands(self):
+        for triple in baseline.TRIPLES:
+            for family, width in (("smin", 1), ("smax", 9), ("umin", 64), ("umax", 32)):
+                ty = f"i{width}"
+                intrinsic = f"llvm.{family}.{ty}"
+                source = self.write(f"""
+                    declare {ty} @{intrinsic}({ty}, {ty})
+                    define {ty} @pick({ty} %x) {STRONG} {{
+                      %r = tail call {ty} @{intrinsic}({ty} %x, {ty} 1)
+                      ret {ty} %r
+                    }}
+                """, triple=triple)
+                for path in (source, self.bitcode(source)):
+                    with self.subTest(triple=triple, intrinsic=intrinsic, fmt=path.suffix):
+                        original = self.reader.read(path)
+                        module = baseline.importer.import_module(
+                            path, library_path=self.library, expected_sha256=self.library_sha256)
+                        check_inventory(original, module)
+                        self.assertEqual(module["stack_protection"],
+                                         [dict(function="pick", kind="sspstrong", buffer_size=8)])
+                        pick = next(f for f in module["functions"] if f["name"] == "pick")
+                        ins, = pick["blocks"][0]["instructions"]
+                        op = ins["operation"]
+                        self.assertEqual((op["op"], op["kind"]), ("integer_min_max", family))
+                        self.assertEqual(op["lhs"]["kind"], "value")
+                        self.assertEqual(op["rhs"]["bits"], "1")
+                        op["kind"] = "smin" if family != "smin" else "umin"
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(original, module)
+                        op["kind"] = family
+                        op["rhs"]["bits"] = "0"
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(original, module)
+
+    def test_minmax_cannot_change_width_or_gain_an_extra_unused_operation(self):
+        for triple in baseline.TRIPLES:
+            source = self.write(f"""
+                declare i32 @llvm.smin.i32(i32, i32)
+                define i64 @choose(i64 %a, i64 %b, i8 %unused) {STRONG} {{
+                  %x = trunc i64 %a to i32
+                  %y = trunc i64 %b to i32
+                  %r = call i32 @llvm.smin.i32(i32 %x, i32 %y)
+                  %out = zext i32 %r to i64
+                  ret i64 %out
+                }}
+            """, triple=triple)
+            for path in (source, self.bitcode(source)):
+                with self.subTest(triple=triple, fmt=path.suffix):
+                    original = self.reader.read(path)
+                    module = baseline.importer.import_module(
+                        path, library_path=self.library, expected_sha256=self.library_sha256)
+                    check_inventory(original, module)
+                    choose = next(f for f in module["functions"] if f["name"] == "choose")
+                    seq = choose["blocks"][0]["instructions"]
+                    self.assertEqual(seq[2]["operation"]["op"], "integer_min_max")
+                    extra = copy.deepcopy(seq[2])
+                    extra["result"]["id"] = seq[-1]["result"]["id"] + 1
+                    seq.append(extra)
+                    with self.assertRaisesRegex(InventoryMismatch, "unaccounted scalar intrinsic"):
+                        check_inventory(original, module)
+                    seq.pop()
+                    # Preserve SSA identities and change both operand producers
+                    # and the result together, leaving a well-typed i8 operation.
+                    for ins in seq[:3]:
+                        ins["result"]["ty"] = module["types"].index(dict(kind="int", bits=8))
+                    with self.assertRaisesRegex(InventoryMismatch, "intrinsic operation"):
+                        check_inventory(original, module)
+
+    def test_minmax_accepts_an_invoke_result_only_on_the_normal_edge(self):
+        body = """
+            declare i32 @llvm.umax.i32(i32, i32)
+            declare i32 @personality(i32, i32, i64, ptr, ptr)
+            declare i32 @compute(i32)
+            define i32 @wrapped(i32 %a) personality ptr @personality {
+              %x = invoke i32 @compute(i32 %a) to label %normal unwind label %landing
+            normal:
+              %v = call i32 @llvm.umax.i32(i32 %x, i32 1)
+              ret i32 %v
+            landing:
+              %e = landingpad {ptr, i32} cleanup
+              resume {ptr, i32} %e
+            }
+        """
+        for triple in baseline.TRIPLES:
+            with self.subTest(triple=triple):
+                module = self.import_ir(body, triple=triple)
+                source = self.reader.read(self.source)
+                check_inventory(source, module)
+                wrapped = next(f for f in module["functions"] if f["name"] == "wrapped")
+                entry, normal, _ = wrapped["blocks"]
+                op = normal["instructions"][0]["operation"]
+                self.assertEqual(op["lhs"]["id"], entry["terminator"]["result"]["id"])
+                op["lhs"]["id"] = wrapped["params"][0]["id"]
+                with self.assertRaisesRegex(InventoryMismatch, "intrinsic operation"):
+                    check_inventory(source, module)
+                protected = body.replace("personality ptr", STRONG + " personality ptr")
+                with self.assertRaisesRegex(baseline.importer.ImportFailure, "sspstrong"):
+                    self.import_ir(protected, triple=triple)
+                with self.assertRaisesRegex(InventoryMismatch, "stack protection"):
+                    self.reader.read(self.source)
+
+    def test_protected_minmax_does_not_admit_storage_or_other_intrinsics(self):
+        body = f"""
+            declare i32 @llvm.umax.i32(i32, i32)
+            define i32 @pick(i32 %x) {STRONG} {{
+              %r = call i32 @llvm.umax.i32(i32 %x, i32 1)
+              ret i32 %r
+            cold:
+              unreachable
+            }}
+        """
+        for triple in baseline.TRIPLES:
+            for changed in (body.replace("unreachable", "%p = alloca i8\n unreachable"),
+                            body.replace("llvm.umax", "llvm.usub.sat"),
+                            body.replace("i32", "i65"),
+                            body.replace("i32 1)", 'i32 1) [ "deopt"() ]')):
+                path = self.write(changed, triple=triple)
+                for source in (path, self.bitcode(path)):
+                    with self.subTest(triple=triple, body=changed, fmt=source.suffix):
+                        with self.assertRaisesRegex(InventoryMismatch, "sspstrong"):
+                            self.reader.read(source)
+                        failure = r"llvm\.umax\.i65 requires explicit lowering" if "i65" in changed else "sspstrong"
+                        with self.assertRaisesRegex(baseline.importer.ImportFailure, failure):
+                            baseline.importer.import_module(
+                                source, library_path=self.library, expected_sha256=self.library_sha256)
+
     def test_storage_and_indirect_calls_in_cold_blocks_are_rejected(self):
         for attribute in ("sret(i64)", "byval(i32)", "byref(i32)"):
             for token in ("@save(ptr", "@finish(ptr)", "@finish(ptr %p)"):
