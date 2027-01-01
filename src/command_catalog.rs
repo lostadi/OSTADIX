@@ -84,6 +84,7 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-rv64-save", "compiler", "Observe glibc RV64 setjmp and its aliases under QEMU user with an inert __sigjmp_save. Requires trusted jump-asm.json, GNU ld and LLD on x86-64 Linux. No signal mask changes.", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py"),
     script!("glibc-jump-rv64-recipe", "compiler", "Select a configured glibc RV64 __longjmp machine-unit recipe from trusted assembly-syntax results in syntax.json. Pin syntax.json with --syntax-sha256. For optional GNU object comparison, add --jump-asm jump-asm.json and --jump-asm-sha256 from the same capture.", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py"),
     script!("glibc-jump-rv64", "compiler", "Observe glibc RV64GC __longjmp with synthetic buffers under QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux, GNU ld and LLD.", "tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-rv64-edge", "compiler", "Check the static RV64 glibc save edge into sigjmp.c using a GNU pair and cross-unwind jumps. Replays the original inputs without executing target code.", "tools/ocore-runtime/c-compiler/rv64_save_edge.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_save_edge.py"),
     script!("glibc-jump-rv64-sigjmp", "compiler", "Compare glibc RV64 sigjmp.c and setjmp.S under QEMU user with a recording __GI___sigprocmask. Uses trusted cross-unwind jumps.json, jump-asm.json and the save reference.json. Requires both GNU ld and LLD on x86-64 Linux.", "tools/ocore-runtime/c-compiler/rv64_sigjmp_compare.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_sigjmp_compare.py"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold", "compiler", "Capture original glibc sighold.c and inspect Linux stack guard requirements on x86-64, AArch64 and RV64GC. This diagnostic leaves provider resolution open.", "tools/ocore-runtime/c-compiler/probe_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -239,7 +240,7 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
             let executable = path_executable(interpreter)
                 .ok_or_else(|| format!("{interpreter} is required to launch {}", command.id))?;
             let mut prefix = vec![script.to_string_lossy().into_owned()];
-            if command.id == "glibc-jump-rv64-pair" {
+            if matches!(command.id, "glibc-jump-rv64-pair" | "glibc-jump-rv64-edge") {
                 // Resolve compiler defaults exactly as direct o tool and o_cli calls do.
                 // User options follow this prefix and override either path. Help needs neither.
                 for tool in ["olangc", "ocorec"] {
@@ -514,6 +515,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-rv64 --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64","args":["--help"]}},
             "effect":"shows the capture and linker requirements without running a guest"
+        }),
+        json!({
+            "id":"glibc-jump-rv64-edge", "summary":"Inspect the RV64 static save edge into glibc sigjmp.c and its prerequisites.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-edge --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-edge","args":["--help"]}},
+            "effect":"lists the two trusted reports needed to check the call interface without running target code"
         }),
         json!({
             "id":"glibc-jump-rv64-sigjmp", "summary":"Inspect RV64 sigjmp.c and setjmp.S comparison prerequisites for QEMU user and a recording __GI___sigprocmask.",
@@ -928,6 +935,15 @@ Use both trusted reports from the same capture and their independently retained 
   o_cli {"command":"glibc-jump-rv64-pair","args":["--syntax","INSPECTION/syntax.json","--syntax-sha256","REPORT_SHA256","--jump-asm","CAPTURE/jump-asm.json","--jump-asm-sha256","CAPTURE_SHA256","--gnu-objects","--output","PAIR"],"background":true}
 Use current compiled olangc and ocorec with rv64_entry_checks. To override discovery, add --olangc BIN/olangc --ocorec BIN/ocorec. If entry checks are missing, rebuild both from the same checkout with cargo build --locked --bin olangc --bin ocorec and select target/debug.
 Require exit 0 and REPLAYED with no failures in PAIR/pair.json (ostadix.rv64-jump-pair/v1). For MCP inspect the completed job. Keep the setjmp and __longjmp directories. Each contains unit/report.json, unit/machine-unit.json and a separate replay.json. Review verification for entry checks, unresolved transfers and the pending restored continuation. No target code runs. Provider, unwind and native admission remain open.
+
+Check the RV64 save edge into sigjmp.c
+Use PAIR from --gnu-objects above and a matching glibc-jumps --with-cross-unwind capture. Keep both directories intact. Use x86-64 Linux with bubblewrap, the original LLVM parser and the same olangc and ocorec builds. Use the SHA-256 digests retained when you produced the two reports. Pick one route and use a fresh output directory.
+  o tool glibc-jump-rv64-edge --help
+  o_cli {"command":"glibc-jump-rv64-edge","args":["--help"]}
+  o tool glibc-jump-rv64-edge --pair PAIR/pair.json --pair-sha256 PAIR_SHA256 --jumps CROSS_UNWIND/jumps.json --jumps-sha256 JUMPS_SHA256 --output EDGE
+  ostadix-mcp-client --background --cli glibc-jump-rv64-edge --pair PAIR/pair.json --pair-sha256 PAIR_SHA256 --jumps CROSS_UNWIND/jumps.json --jumps-sha256 JUMPS_SHA256 --output EDGE
+  o_cli {"command":"glibc-jump-rv64-edge","args":["--pair","PAIR/pair.json","--pair-sha256","PAIR_SHA256","--jumps","CROSS_UNWIND/jumps.json","--jumps-sha256","JUMPS_SHA256","--output","EDGE"],"background":true}
+Wait for exit 0 and CHECKED in EDGE/edge.json (ostadix.rv64-save-edge/v1). Review caller preconditions and outstanding obligations. This checks the static interface to __sigjmp_save. Linking, signal-provider resolution and target execution remain open.
 
 Reconstruct one configured machine unit with olangc
 Use matched host tools on Unix. Check o tool olangc --help for --native-runtime-output machine-unit. Start with a trusted recipe selecting the configured file, syntax digest, sections, exact records and ABI for each body. For the reviewed RV64 glibc __longjmp sample, use INSPECTION/syntax.json above and its independently retained REPORT_SHA256. OWNER is INSPECTION/riscv64-lp64d/__longjmp. Keep all original files in place.
@@ -1649,6 +1665,24 @@ mod tests {
                     "SAVE.json",
                 ],
                 "ocore-gnu-rv64-save-object-observation-v1",
+            ),
+            (
+                "glibc-jump-rv64-edge",
+                "RV64 static save edge",
+                "rv64_save_edge.py",
+                vec![
+                    "--pair",
+                    "PAIR/pair.json",
+                    "--pair-sha256",
+                    "PAIR_SHA256",
+                    "--jumps",
+                    "CROSS_UNWIND/jumps.json",
+                    "--jumps-sha256",
+                    "JUMPS_SHA256",
+                    "--output",
+                    "EDGE",
+                ],
+                "ostadix.rv64-save-edge/v1",
             ),
             (
                 "glibc-jump-rv64-sigjmp",
@@ -2453,6 +2487,14 @@ mod tests {
                 multicall.to_str().unwrap()
             ]
         );
+        let edge = pair.with_file_name("rv64_save_edge.py");
+        std::fs::write(&edge, "").unwrap();
+        let (_, edge_prefix) = resolve_command(&root, "glibc-jump-rv64-edge").unwrap();
+        assert_eq!(
+            edge_prefix[0],
+            edge.canonicalize().unwrap().to_str().unwrap()
+        );
+        assert_eq!(edge_prefix[1..], prefix[1..]);
         let native = root.join("target/release/o-cli");
         std::fs::copy(root.join("target/release/O"), &native).unwrap();
         let (resolved, prefix) = resolve_command(&root, "o").unwrap();

@@ -1,0 +1,464 @@
+{
+  "schema": "ostadix.rv64-save-edge-review/v1",
+  "date": "2027-01-01",
+  "scope": "The selected RV64 glibc assembly save paths and imported C helper agree on the checked static register, symbol and buffer interface, subject to caller obligations. All three transfers remain unresolved.",
+  "profile": "glibc-2.39-rv64gc-lp64d-static-save-v1",
+  "target": "riscv64-lp64d",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "workflow": [
+    "The CLI and MCP labels identify the two prior GNU pair captures. This review invoked the Python checker directly twice with the same local C cross-unwind input.",
+    "Each invocation rechecked both held pair members, reconstructed the save unit with olangc and ocorec, then used bubblewrap for host-side C verification, fresh LLVM import and diagnostic object emission.",
+    "The two runs had identical edge objects. Path-bearing receipts remain separate. Neither invocation ran target code."
+  ],
+  "helper_versions": {
+    "rv64_save_edge.py": {
+      "bytes": 29330,
+      "sha256": "ecfc35c2eb157bd5caa8cc920ddecc45ac7799985946a8794b4702814351cdab"
+    },
+    "test_rv64_save_edge.py": {
+      "bytes": 17903,
+      "sha256": "baaa15249868890513c487c77e1c8a8bbcf3f6a8d378041c7e43c67353d57aec"
+    },
+    "rv64_jump_pair.py": {
+      "bytes": 21526,
+      "sha256": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e"
+    },
+    "rv64_sigjmp_compare.py": {
+      "bytes": 29131,
+      "sha256": "ef7c156a87c35227dde9d68495a88c24ad611b9ab1624507668f5dd5a3defc7e"
+    }
+  },
+  "inputs_and_reproduced_outputs": {
+    "asm_reports": {
+      "syntax": {
+        "bytes": 36631,
+        "sha256": "20623d44ce67f783a9786822cb05088260f0dbea43cfcf5c0755cec96e602b45"
+      },
+      "jump_asm": {
+        "bytes": 610141,
+        "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+      }
+    },
+    "c_action": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "tools": {
+      "olangc": {
+        "bytes": 97001608,
+        "sha256": "da24082995bb41dab3708b52b2eaebb16e64d072f5eaf9968f7a7c23e7a7bf6c"
+      },
+      "ocorec": {
+        "bytes": 44637544,
+        "sha256": "851f027d84f69418a07361442fa83b7b83458b7f74044b302943bafc953d6143"
+      },
+      "libLLVM": {
+        "bytes": 199494192,
+        "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+      },
+      "source_reader": {
+        "bytes": 304247,
+        "sha256": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec"
+      },
+      "bubblewrap": {
+        "bytes": 80424,
+        "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6"
+      }
+    },
+    "setjmp": {
+      "setjmp_S": {
+        "bytes": 2099,
+        "sha256": "ac7109ff7bb2c30f096ca17b5f4d269b66d399e2b9a4a5514f69fe50e1bfe2a2"
+      },
+      "gnu_object": {
+        "bytes": 6680,
+        "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+      },
+      "gnu_text": {
+        "bytes": 112,
+        "sha256": "8d1e9a0a8e757694f7b0ebb56ea85c8dededc601f0402649303eac664cbeabf2"
+      },
+      "typed_machine_unit": {
+        "bytes": 157216,
+        "sha256": "4c5bcf1cd31f1c8c63e7a5b23b1efe2428efe8fdf3786a244f4dc8575a47ac78"
+      },
+      "records": 165,
+      "instructions": 30,
+      "primitives": 134,
+      "bodies": 3,
+      "unresolved_layout_sections": 1,
+      "frame_extents": [
+        {
+          "section_index": 1,
+          "start": 2,
+          "size": 4
+        },
+        {
+          "section_index": 1,
+          "start": 8,
+          "size": 2
+        },
+        {
+          "section_index": 1,
+          "start": 12,
+          "size": 100
+        }
+      ],
+      "cfa_offset_known": false
+    },
+    "sigjmp": {
+      "source": {
+        "bytes": 1195,
+        "sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b"
+      },
+      "captured_llvm": {
+        "bytes": 13006,
+        "sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8"
+      },
+      "claimed_and_fresh_mir": {
+        "bytes": 28949,
+        "sha256": "2a89af41f1000910115b1a2e67f25579ef0319365269b026d18061ae51d429bb"
+      },
+      "reference_and_owned_objects": {
+        "gcc": {
+          "bytes": 10336,
+          "sha256": "3200f020a8dd4ed228e3959f7c257df68b3b54a5525d737a20a7f41e7316c243"
+        },
+        "clang": {
+          "bytes": 7544,
+          "sha256": "3ce05222d5f095520267d9b471f61631f345f60eb12c298c114b8e913912a018"
+        },
+        "owned": {
+          "bytes": 1672,
+          "sha256": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+        }
+      },
+      "independent_inventory_counts": {
+        "functions": 2,
+        "globals": 0,
+        "aliases": 0
+      },
+      "metadata_validated": true,
+      "typed_module_equal": true,
+      "object_bytes_reproduced": true
+    }
+  },
+  "receipts": {
+    "cli_pair": {
+      "pair": {
+        "bytes": 18269,
+        "sha256": "b1de5111f3d91c70e4d0d2e2c5aa0bf1d329578ddbafa104e885ba92d967b293"
+      },
+      "static_result": {
+        "bytes": 79071,
+        "sha256": "a656b1d7b382c81e1836d7f01695a688df4d8672be6cb37eba1a142286309746"
+      },
+      "assembly": {
+        "report": {
+          "bytes": 170093,
+          "sha256": "b67c878d391c5a7ebc2e62f122532055e4505a080de32b1aa3925ee8e22e03ac"
+        },
+        "recipe": {
+          "bytes": 36770,
+          "sha256": "10eedcb2998f2d70bdab450c81b8e692800e65ab34640bc66233b64108f52995"
+        },
+        "artifact": {
+          "bytes": 842451,
+          "sha256": "4d8f8b5a006c0830450e791f6b1c6b13a47cf38bfa77607b7e3c513031287cbf"
+        },
+        "replay": {
+          "bytes": 1312842,
+          "sha256": "babce2f20e0c75bfeca9fa6adc861c8b75f08f1a9ab460dd5416b92792e396c8"
+        }
+      },
+      "c": {
+        "verification": {
+          "bytes": 847,
+          "sha256": "69e123dee68f3b8e40e8bfc24d111eb3de894e230be8092016d36524f136a479"
+        },
+        "original_ir_readmission": {
+          "bytes": 6394,
+          "sha256": "06b06e9bde1855633d615f55a8eb81a618823a62b6221ec24493ae2d31d6abf1"
+        },
+        "source_inventory": {
+          "bytes": 11990,
+          "sha256": "e38d8bd98daff5e752c0dd549e9a560ed7944ba79fcba7a41c29acbcdd94d998"
+        },
+        "preservation": {
+          "bytes": 9300,
+          "sha256": "cc00e44393d47e83f2053eb6b75dc4f9200e8d042735022c2731e6dcf2031396"
+        },
+        "metadata_diagnostic_receipt": {
+          "bytes": 3264,
+          "sha256": "525100d604fe3b49753dbee7ff56125a969b1b8beaab7b25ecac372845e6ee75"
+        }
+      },
+      "host_commands": {
+        "reconstruction": 2,
+        "readmission": 6,
+        "all_exited_zero": true
+      }
+    },
+    "mcp_pair": {
+      "pair": {
+        "bytes": 18269,
+        "sha256": "2dbd80138a573f2f34737c02cdf34780509874988de4f88b1322b96d866cdef4"
+      },
+      "static_result": {
+        "bytes": 79071,
+        "sha256": "c35c5591e69a5209e5b04b734c969104841ff0186be1b227f3a67a3599050b37"
+      },
+      "assembly": {
+        "report": {
+          "bytes": 170093,
+          "sha256": "d27c489f11a6358028428c947db969de9dd0ad3b5b8041bffdc78d0f17dbe09c"
+        },
+        "recipe": {
+          "bytes": 36770,
+          "sha256": "10eedcb2998f2d70bdab450c81b8e692800e65ab34640bc66233b64108f52995"
+        },
+        "artifact": {
+          "bytes": 842451,
+          "sha256": "4d8f8b5a006c0830450e791f6b1c6b13a47cf38bfa77607b7e3c513031287cbf"
+        },
+        "replay": {
+          "bytes": 1312842,
+          "sha256": "b8c4c706125e178ebe3184a638befa363d3421c7315a4ce7807a4621bef3952b"
+        }
+      },
+      "c": {
+        "verification": {
+          "bytes": 847,
+          "sha256": "69e123dee68f3b8e40e8bfc24d111eb3de894e230be8092016d36524f136a479"
+        },
+        "original_ir_readmission": {
+          "bytes": 6394,
+          "sha256": "a08edb598f79a8411177e7546e5ae9585c18f5f6269a02a1da6bafe230fcdd9e"
+        },
+        "source_inventory": {
+          "bytes": 11990,
+          "sha256": "e38d8bd98daff5e752c0dd549e9a560ed7944ba79fcba7a41c29acbcdd94d998"
+        },
+        "preservation": {
+          "bytes": 9300,
+          "sha256": "cc00e44393d47e83f2053eb6b75dc4f9200e8d042735022c2731e6dcf2031396"
+        },
+        "metadata_diagnostic_receipt": {
+          "bytes": 3264,
+          "sha256": "a1a2c9f7c3a45315140a05ced6455b8d102760e000e5b48aefba3c49fea6c0df"
+        }
+      },
+      "host_commands": {
+        "reconstruction": 2,
+        "readmission": 6,
+        "all_exited_zero": true
+      }
+    }
+  },
+  "observed": {
+    "terminal": {
+      "body": 2,
+      "record": 158,
+      "target": {
+        "route": "named_jump",
+        "symbol": 5,
+        "name": "__sigjmp_save"
+      }
+    },
+    "relocation": {
+      "record": 158,
+      "section_offset": 108,
+      "kind": 17,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 68
+      },
+      "addend": 0
+    },
+    "pending": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "paths": [
+      {
+        "entries": [
+          "_setjmp",
+          "__GI__setjmp"
+        ],
+        "body_path": [
+          0,
+          2
+        ],
+        "x11": "constant zero"
+      },
+      {
+        "entries": [
+          "setjmp"
+        ],
+        "body_path": [
+          1,
+          2
+        ],
+        "x11": "constant one"
+      },
+      {
+        "entries": [
+          "__sigsetjmp",
+          "__GI___sigsetjmp"
+        ],
+        "body_path": [
+          2
+        ],
+        "x11": "caller must supply a sign-extended i32"
+      }
+    ],
+    "buffer": {
+      "stores": 26,
+      "saved_bytes": 208,
+      "mask_saved_offset": 208,
+      "mask_pointer_offset": 216
+    },
+    "c_signature": {
+      "params": [
+        {
+          "kind": "pointer",
+          "address_space": 0
+        },
+        {
+          "kind": "int",
+          "bits": 32
+        }
+      ],
+      "result": {
+        "kind": "int",
+        "bits": 32
+      },
+      "abi": "c",
+      "variadic": false,
+      "param_attributes": [
+        [],
+        [
+          "signext"
+        ]
+      ],
+      "result_attributes": [
+        "signext"
+      ],
+      "return_storage": null,
+      "kind": "function"
+    },
+    "owner_visibility": "default",
+    "owner_bytes": 336,
+    "owner_undefined": [
+      "__GI___sigprocmask",
+      "__GI_memcpy",
+      "__GI_memmove",
+      "__GI_memset",
+      "__stack_chk_fail_local"
+    ],
+    "c_cohort_provider_admission_complete": true,
+    "c_cohort_symbol_closure_complete": false,
+    "caller_and_provider_obligations": [
+      "The caller must supply ra, a 16-byte aligned stack and valid GP, TP and FP context.",
+      "x10 must address a writable 8-byte aligned jump buffer of at least 344 bytes.",
+      "Local paths require actual symbol binding, alignment and layout.",
+      "The C symbol has default visibility. Its runtime owner is unbound.",
+      "Signal handling, unwind, provider closure and runtime execution remain open."
+    ]
+  },
+  "controls": {
+    "offline_tests": 7,
+    "offline_invocation": "python3 -IB -m unittest discover -s tools/ocore-runtime/c-compiler -p test_rv64_save_edge.py",
+    "changed_originals_method": "One isolated in-memory edit per check against the first reconstructed save report. Each of the 134 primitive source records, state transitions, result descriptions and operations was changed separately. Decoded operands of 30 GNU instructions and selected identities, fixups and decisions were also changed. These are validation controls and no modified code ran.",
+    "changed_originals": {
+      "rejected": {
+        "source_item": 134,
+        "state_transition": 134,
+        "result": 134,
+        "primitive_constant": 28,
+        "primitive_write_register": 2,
+        "primitive_read_register": 52,
+        "primitive_binary": 26,
+        "primitive_store": 26,
+        "operand_li": 2,
+        "operand_jump": 2,
+        "operand_store": 26,
+        "name": 6,
+        "binding": 6,
+        "declaration": 6,
+        "gnu_extent": 6,
+        "gnu_symbol": 6,
+        "relocation": 12,
+        "v11_entry": 6,
+        "v11_target": 6,
+        "qualification": 8
+      },
+      "total": 628,
+      "accepted": 0
+    },
+    "historical": [
+      {
+        "case": "No second C input under the separate MCP output folder",
+        "result": "FAILED",
+        "receipt": {
+          "bytes": 673,
+          "sha256": "01d98d50537f1b2c6282af651cc34280263682d0eebeab6c9954d41622979877"
+        }
+      },
+      {
+        "case": "Pair capture without --gnu-objects",
+        "result": "FAILED",
+        "receipt": {
+          "bytes": 1108,
+          "sha256": "c2ca9ae0e8871411981e2f8a7cec79997623e41308320c45a7a412c90ad96b2a"
+        }
+      }
+    ]
+  },
+  "limits": "The C cohort selected a strong default-visible definition internally. No runtime choice, interposition behavior, physical linking, unwind execution or whole-provider authority follows. Sign extension, stack alignment, writable memory and the caller context remain explicit obligations.",
+  "gates": {
+    "provider_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false,
+    "native_execution_qualified": false,
+    "dependency_closure_complete": false,
+    "target_code_executed": false,
+    "final_link_verified": false,
+    "original_abi_qualified": false,
+    "symbol_binding_verified": false
+  }
+}

@@ -1173,6 +1173,48 @@ caught both direct and transitive examples. A path through a reassigned
 name now stops at `reassigned_alias`. No final binding is inferred from
 the last assignment.
 
+### Check where the RV64 save entries pass control to C
+
+Use this check to trace a pending jump from the original assembly to the
+definition of `__sigjmp_save` in glibc's `sigjmp.c`. It needs the
+[`--gnu-objects` pair](#check-both-rv64-jump-units-and-their-replays)
+and a matching `glibc-jumps --with-cross-unwind` capture. Keep both input
+directories intact. Supply the SHA-256 values saved with the two reports.
+Use x86-64 Linux, bubblewrap, the original LLVM parser and the matching
+`olangc` and `ocorec` builds. Choose one command and a fresh directory.
+
+```bash
+o tool glibc-jump-rv64-edge \
+  --pair PAIR/pair.json --pair-sha256 PAIR_SHA256 \
+  --jumps CROSS_UNWIND/jumps.json --jumps-sha256 JUMPS_SHA256 --output EDGE
+```
+
+```bash
+ostadix-mcp-client --background --cli glibc-jump-rv64-edge \
+  --pair PAIR/pair.json --pair-sha256 PAIR_SHA256 \
+  --jumps CROSS_UNWIND/jumps.json --jumps-sha256 JUMPS_SHA256 --output EDGE
+```
+
+The MCP call uses `o_cli` with the same argument array. Wait for the job
+to finish. Both routes accept `--olangc PATH` and `--ocorec PATH`.
+Look for exit 0 and `CHECKED` in `EDGE/edge.json`. A failure report keeps
+the completed steps and their logs. The check reconstructs the save unit,
+reimports the C body and compares the typed module and emitted bytes.
+
+| Original entry | Value passed to C in x11 |
+| --- | --- |
+| `_setjmp` or `__GI__setjmp` | Zero |
+| `setjmp` | One |
+| `__sigsetjmp` or `__GI___sigsetjmp` | The caller's sign-extended 32-bit integer |
+
+Read `edge.obligations` before using the result. For this profile x10 must
+point to at least 344 writable bytes aligned to eight bytes. The caller
+must supply the return address, stack and required platform state. Actual
+symbol binding, layout, unwind and signal handling remain open. The
+[static checks](../validation/rv64-save-edge-review-20270101.json) and
+[CLI and MCP runs](../validation/rv64-save-edge-interfaces-20270101.json)
+do not execute target code.
+
 ### Compare the RV64 signal-mask save helper
 
 Use the same checkout and retained tools for all three inputs. The assembly

@@ -971,6 +971,54 @@ already used the first value. The <a href="../validation/rv64-save-entry-review-
 caught both direct and transitive examples. A path through a reassigned
 name now stops at <code>reassigned_alias</code>. No final binding is inferred from
 the last assignment.</p>
+<h3>Check where the RV64 save entries pass control to C</h3>
+<p>Use this check to trace a pending jump from the original assembly to the
+definition of <code>__sigjmp_save</code> in glibc&#39;s <code>sigjmp.c</code>. It needs the
+<a href="#check-both-rv64-jump-units-and-their-replays"><code>--gnu-objects</code> pair</a>
+and a matching <code>glibc-jumps --with-cross-unwind</code> capture. Keep both input
+directories intact. Supply the SHA-256 values saved with the two reports.
+Use x86-64 Linux, bubblewrap, the original LLVM parser and the matching
+<code>olangc</code> and <code>ocorec</code> builds. Choose one command and a fresh directory.</p>
+<pre><code class="language-bash">o tool glibc-jump-rv64-edge \
+  --pair PAIR/pair.json --pair-sha256 PAIR_SHA256 \
+  --jumps CROSS_UNWIND/jumps.json --jumps-sha256 JUMPS_SHA256 --output EDGE
+</code></pre>
+<pre><code class="language-bash">ostadix-mcp-client --background --cli glibc-jump-rv64-edge \
+  --pair PAIR/pair.json --pair-sha256 PAIR_SHA256 \
+  --jumps CROSS_UNWIND/jumps.json --jumps-sha256 JUMPS_SHA256 --output EDGE
+</code></pre>
+<p>The MCP call uses <code>o_cli</code> with the same argument array. Wait for the job
+to finish. Both routes accept <code>--olangc PATH</code> and <code>--ocorec PATH</code>.
+Look for exit 0 and <code>CHECKED</code> in <code>EDGE/edge.json</code>. A failure report keeps
+the completed steps and their logs. The check reconstructs the save unit,
+reimports the C body and compares the typed module and emitted bytes.</p>
+<table>
+<thead>
+<tr>
+<th>Original entry</th>
+<th>Value passed to C in x11</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>_setjmp</code> or <code>__GI__setjmp</code></td>
+<td>Zero</td>
+</tr>
+<tr>
+<td><code>setjmp</code></td>
+<td>One</td>
+</tr>
+<tr>
+<td><code>__sigsetjmp</code> or <code>__GI___sigsetjmp</code></td>
+<td>The caller&#39;s sign-extended 32-bit integer</td>
+</tr>
+</tbody></table>
+<p>Read <code>edge.obligations</code> before using the result. For this profile x10 must
+point to at least 344 writable bytes aligned to eight bytes. The caller
+must supply the return address, stack and required platform state. Actual
+symbol binding, layout, unwind and signal handling remain open. The
+<a href="../validation/rv64-save-edge-review-20270101.json">static checks</a> and
+<a href="../validation/rv64-save-edge-interfaces-20270101.json">CLI and MCP runs</a>
+do not execute target code.</p>
 <h3>Compare the RV64 signal-mask save helper</h3>
 <p>Use the same checkout and retained tools for all three inputs. The assembly
 report pins helper paths as well as their bytes. If you moved the checkout,

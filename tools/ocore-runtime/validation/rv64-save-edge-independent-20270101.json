@@ -1,0 +1,142 @@
+{
+  "schema": "ostadix.rv64-save-independent-edge-review/v1",
+  "date": "2027-01-01",
+  "scope": "Independent review of a static same-name edge, and separate pre-existing QEMU user control streams. No compiler target code ran in the edge check. The GNU assembly supplies the save instructions in the earlier controlled guest.",
+  "static": {
+    "host": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4"
+    },
+    "pair": {
+      "bytes": 19052,
+      "sha256": "da2c5271b63e3c24eee1d205e77da18ffefaa46b73edeabe9618b48c176225b4"
+    },
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "result": {
+      "bytes": 80236,
+      "sha256": "9d8207e1c60992ffcdb78a818a8435296063b989d12b3f53137aba3e4ff3d099"
+    },
+    "helper": {
+      "bytes": 29330,
+      "sha256": "ecfc35c2eb157bd5caa8cc920ddecc45ac7799985946a8794b4702814351cdab"
+    },
+    "compilers": {
+      "olangc": {
+        "bytes": 97001608,
+        "sha256": "da24082995bb41dab3708b52b2eaebb16e64d072f5eaf9968f7a7c23e7a7bf6c"
+      },
+      "ocorec": {
+        "bytes": 44637544,
+        "sha256": "851f027d84f69418a07361442fa83b7b83458b7f74044b302943bafc953d6143"
+      }
+    },
+    "checks": [
+      "Re-read both GNU object reports and replay files. Rechecked 38 retained file pins.",
+      "Decoded ELF64 symtab and .rela.text for both the original GNU object and the emitted C object without compiler helper code.",
+      "Checked pending transfers in order, decoded both wrapper constants, and verified the address and source of each of 26 64-bit stores. The external JAL writes x0 and names symbol 68, still undefined.",
+      "Compared fresh MIR with the supplied original typed module. Checked C signature, AS0, RV64 integer sign extension, branch, fields at 208 and 216, call operands and zero return.",
+      "The readmitted owned object defines __sigjmp_save at offset 0 with 336 bytes. CALL_PLT at 194 requires hidden __GI___sigprocmask."
+    ],
+    "rejections": {
+      "pair_selection": 65,
+      "cli_input_mismatch": 6,
+      "v11_state_interface_and_operations": 212,
+      "elf_and_call_fields": 17,
+      "symbol_candidate_and_reference": 45,
+      "object_observations": 15,
+      "control_rows_and_duplicate_inventories": 37,
+      "typed_c_interface": 32,
+      "separate_pair_comparison": 26,
+      "real_c_readmission": 3
+    },
+    "offline_tests_passed": 7,
+    "direct_route_mutations": {
+      "total": 157,
+      "isolated_subcheck_refused": 111,
+      "combined_refused": 157,
+      "delegated_fields": {
+        "alignment": 18,
+        "relocation": 12,
+        "body": 9,
+        "effects": 7
+      }
+    },
+    "boundaries": "The alias, wrapper and alignment matrix exercises the final direct check and the surrounding pair comparison on the same inputs. All 157 mutations were rejected by the combined checker, including 46 outside the direct projection. The individual helper checks rely on the whole pair comparison and fresh C import. The 26 replay and 3 C readmission controls exercise those surrounding checks separately. Counts name distinct probe calls and overlap in field coverage.",
+    "limits": {
+      "provider_qualified": false,
+      "runtime_qualified": false,
+      "isa_equivalence_qualified": false,
+      "ordinary_native_admission": false,
+      "native_execution_qualified": false,
+      "dependency_closure_complete": false,
+      "target_code_executed": false,
+      "final_link_verified": false,
+      "original_abi_qualified": false,
+      "symbol_binding_verified": false
+    }
+  },
+  "findings": [
+    "Earlier object reports allowed stale ELF observations. Final controls reject mismatched symbol visibility, alias exports, undefined obligations, call signatures and operands. The final helper adds direct wrapper, C.J, alias and typed route consistency checks.",
+    "The first CLI dropped edge.json on a native readmission exception. Three in-memory claim replacements reproduced the missing report. Each correction test retained the failure at the CLI boundary with static_interface_checked false."
+  ],
+  "guest_review": {
+    "report": {
+      "bytes": 272100,
+      "sha256": "6a9d99499c42b22d94241f12e90d3d954d26400d5fb32f790da11190cc7abb51"
+    },
+    "environment": "qemu-riscv64 -cpu rv64, user mode on Linux x86-64",
+    "images": 84,
+    "rows": 2940,
+    "companion_files_per_command": 654,
+    "equality": "Human and agent results identical. Verified both retained streams, then tested isolated byte and metadata mutations in memory without invoking the altered images.",
+    "control_counts": {
+      "assembly_bytes": 9072,
+      "provider_call_bytes": 672,
+      "crossed_route": 504,
+      "provider_object_bytes": 456,
+      "crossed_destination": 168,
+      "opposite_reply_recorders": 84,
+      "conflicting_reply_outputs": 72,
+      "symbol_fields": 60,
+      "relocation_fields": 32
+    },
+    "rejections": 11120,
+    "inert_recorder": true,
+    "provider_qualified": false
+  },
+  "failed_claim_replay": [
+    {
+      "case": "wrong_entry_branch",
+      "report": {
+        "bytes": 50705,
+        "sha256": "dced72d9b85848b6640bbb5d2abb93fb490c084ec2a49daddfb6ea6678ec0fe1"
+      },
+      "outcome": "claimed module failed actual native verification",
+      "recorded_commands": 1
+    },
+    {
+      "case": "changed_eq_to_ne",
+      "report": {
+        "bytes": 59001,
+        "sha256": "d58046071e8859df512d5dc9dd3444567bbfe162cc625dff141997672835da6b"
+      },
+      "outcome": "fresh original LLVM import does not match claimed typed NativeModule",
+      "recorded_commands": 4
+    },
+    {
+      "case": "phi_wrong_type",
+      "report": {
+        "bytes": 50705,
+        "sha256": "c14be7b83460ecc7abb5114d6f806038ef1380d273113129c7d5b29bee4a9d35"
+      },
+      "outcome": "claimed module failed actual native verification",
+      "recorded_commands": 1
+    }
+  ]
+}

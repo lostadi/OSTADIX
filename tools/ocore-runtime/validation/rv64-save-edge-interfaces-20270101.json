@@ -1,0 +1,153 @@
+{
+  "schema": "ostadix.rv64-save-edge-interfaces/v1",
+  "date": "2027-01-01",
+  "scope": "Static check of the RV64 glibc save path and its sigjmp.c owner. No target code runs.",
+  "host": {
+    "os": "Linux",
+    "os_release": "7.0.14-38-ostadix-native",
+    "isa": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "binaries": {
+    "o-cli": "9eb7afbf8f88a43a17fa9781a672f11fe52c9d4d597b894f8a57d8b93c29da37",
+    "ostadix-mcp": "efafb78a9c946d836e34281cf30b0d5be256e721452265e6946f070b6c6801c4",
+    "olangc": "da24082995bb41dab3708b52b2eaebb16e64d072f5eaf9968f7a7c23e7a7bf6c",
+    "ocorec": "851f027d84f69418a07361442fa83b7b83458b7f74044b302943bafc953d6143"
+  },
+  "scripts": {
+    "rv64_save_edge.py": "ecfc35c2eb157bd5caa8cc920ddecc45ac7799985946a8794b4702814351cdab",
+    "rv64_jump_pair.py": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e",
+    "rv64_sigjmp_compare.py": "ef7c156a87c35227dde9d68495a88c24ad611b9ab1624507668f5dd5a3defc7e"
+  },
+  "catalog_sha256": "b2c3966efa6688d47b560b9b56f82b7d273d38e42c85afedffd5b01cfb2d32e9",
+  "trusted": {
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "cli_pair": {
+      "bytes": 18269,
+      "sha256": "b1de5111f3d91c70e4d0d2e2c5aa0bf1d329578ddbafa104e885ba92d967b293"
+    },
+    "mcp_pair": {
+      "bytes": 18269,
+      "sha256": "2dbd80138a573f2f34737c02cdf34780509874988de4f88b1322b96d866cdef4"
+    }
+  },
+  "runs": {
+    "cli": {
+      "default": {
+        "exit_code": 0,
+        "edge_sha256": "0351d466abf62a9de19c79134d13ee11149501d07f5612301a5ea02bd93a15ac",
+        "commands": 8
+      },
+      "override": {
+        "exit_code": 0,
+        "edge_sha256": "7ad1f173f4fa00032d090a919f422df73d88fa6ef67498f25bd96b6f3ba19e06",
+        "commands": 8
+      },
+      "stale_pair": {
+        "exit_code": 1
+      },
+      "stale_jumps": {
+        "exit_code": 1
+      },
+      "source_only": {
+        "exit_code": 1
+      },
+      "absent_compiler": {
+        "exit_code": 1
+      },
+      "reused_output": {
+        "exit_code": 2
+      },
+      "missing_pin": {
+        "exit_code": 2
+      }
+    },
+    "mcp": {
+      "default": {
+        "exit_code": 0,
+        "edge_sha256": "032b074e0362b92e8ffb246239f2dd1c39f1a1813c22c78a6fd4f4357ac1e1c2",
+        "commands": 8
+      },
+      "override": {
+        "exit_code": 0,
+        "edge_sha256": "988b125cbd87f0c236156146bc06b1ea14806c38e9f9694b0b789bc67ee1e7e9",
+        "commands": 8
+      },
+      "stale_pair": {
+        "exit_code": 1
+      },
+      "stale_jumps": {
+        "exit_code": 1
+      },
+      "source_only": {
+        "exit_code": 1
+      },
+      "absent_compiler": {
+        "exit_code": 1
+      },
+      "reused_output": {
+        "exit_code": 2
+      },
+      "missing_pin": {
+        "exit_code": 2
+      }
+    }
+  },
+  "guide_capabilities_and_help_matched": true,
+  "paths": [
+    {
+      "entries": [
+        "_setjmp",
+        "__GI__setjmp"
+      ],
+      "body_path": [
+        0,
+        2
+      ],
+      "x11": "constant zero"
+    },
+    {
+      "entries": [
+        "setjmp"
+      ],
+      "body_path": [
+        1,
+        2
+      ],
+      "x11": "constant one"
+    },
+    {
+      "entries": [
+        "__sigsetjmp",
+        "__GI___sigsetjmp"
+      ],
+      "body_path": [
+        2
+      ],
+      "x11": "caller must supply a sign-extended i32"
+    }
+  ],
+  "obligations": [
+    "The caller must supply ra, a 16-byte aligned stack and valid GP, TP and FP context.",
+    "x10 must address a writable 8-byte aligned jump buffer of at least 344 bytes.",
+    "Local paths require actual symbol binding, alignment and layout.",
+    "The C symbol has default visibility. Its runtime owner is unbound.",
+    "Signal handling, unwind, provider closure and runtime execution remain open."
+  ],
+  "gates": {
+    "target_code_executed": false,
+    "provider_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false,
+    "native_execution_qualified": false,
+    "dependency_closure_complete": false,
+    "original_abi_qualified": false,
+    "symbol_binding_verified": false,
+    "final_link_verified": false
+  }
+}

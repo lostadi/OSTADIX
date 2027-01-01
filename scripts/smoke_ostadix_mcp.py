@@ -418,6 +418,7 @@ def _run_agent_surface_smoke(
     catalog_help = {
         "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
         "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
+        "glibc-jump-rv64-edge": ("RV64", "sigjmp.c", "--pair-sha256", "--jumps-sha256", "--output", "edge.json"),
         "glibc-jump-rv64-sigjmp": ("RV64", "sigjmp.c", "--jumps", "--reference", "--jump-asm", "--output"),
         "glibc-jump-rv64-save": ("RV64", "setjmp", "QEMU", "--jump-asm", "inert __sigjmp_save"),
         "glibc-jump-rv64-pair": ("RV64", "--syntax-sha256", "--jump-asm-sha256", "--gnu-objects",

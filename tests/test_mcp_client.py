@@ -368,6 +368,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("SME observation help", "glibc-jump-sme", ["--help"]),
             ("RV64 recipe help", "glibc-jump-rv64-recipe", ["--help"]),
             ("CSEL observation help", "glibc-jump-csel", ["--help"]),
+            ("RV64 static save edge", "glibc-jump-rv64-edge", ["--help"]),
             ("RV64 signal mask comparison", "glibc-jump-rv64-sigjmp", ["--help"]),
             ("RV64 setjmp help", "glibc-jump-rv64-save", ["--help"]),
             ("RV64 save restore pair help", "glibc-jump-rv64-pair", ["--help"]),
@@ -397,6 +398,8 @@ class PersistentBridgeTests(unittest.TestCase):
         origin = self.root / "job directory"
         origin.mkdir()
         native = ["guide", "compiler", "--background", "--stream", "stderr"]
+        edge = ["--pair", "save λ/pair.json", "--pair-sha256", "2" * 64,
+                "--jumps", "cross unwind/jumps.json", "--jumps-sha256", "b" * 64, "--output", "new dir"]
         sigjmp = ["--jumps", "cross unwind/jumps.json", "--jump-asm", "asm dir/jump-asm.json",
                   "--reference", "save λ/reference.json", "--output", "new dir"]
         trace = ["--jumps", "retained run/jumps.json", "--tools", "tools.json", "--output", "trace dir"]
@@ -435,6 +438,8 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="glibc-jump-rv64-recipe", args=recipe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-csel", *observe], "o_cli",
              dict(command="glibc-jump-csel", args=observe, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-rv64-edge", *edge], "o_cli",
+             dict(command="glibc-jump-rv64-edge", args=edge, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-sigjmp", *sigjmp], "o_cli",
              dict(command="glibc-jump-rv64-sigjmp", args=sigjmp, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-save", *observe], "o_cli",
