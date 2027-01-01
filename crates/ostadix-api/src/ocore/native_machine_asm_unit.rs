@@ -643,7 +643,7 @@ struct Declarations {
 }
 impl Declarations {
     fn new(f: &unit::SelectedUnitInventory) -> Check<Self> {
-        let initial = if matches!(f.format.as_str(), unit::GNU_ELF_INVENTORY_FORMAT | unit::GNU_TRANSFER_INVENTORY) {
+        let initial = if matches!(f.format.as_str(), unit::GNU_ELF_INVENTORY_FORMAT | unit::GNU_TRANSFER_INVENTORY | unit::AARCH64_TRANSFER_INVENTORY) {
             InitialSection::GnuText
         } else {
             InitialSection::Explicit
@@ -1025,6 +1025,10 @@ impl Declarations {
                     let section = self.section()?;
                     let definition = if let Some(&b) = self.body_symbols.get(&symbol) {
                         unit::SymbolDefinition::Body { section, body: b }
+                    } else if let (Architecture::Aarch64, Some(body), asm::Label::Numeric(_)) =
+                        (self.architecture, body, label)
+                    {
+                        unit::SymbolDefinition::CodeLabel { section, body, record: id }
                     } else {
                         unit::SymbolDefinition::InSection {
                             section,
@@ -1724,25 +1728,25 @@ fn mark_isolated_jumps(
 
 // A pending jump retains the named relocation. Falling through retains
 // the alignment directive, even when a particular linker emits no bytes.
-fn pending_rv64_transfer(
+fn pending_gnu_transfer(
     parsed: &asm::ParsedAssembly,
     declarations: &unit::UnitDeclarations,
     inv: &SelectedInstructionInventory,
     required: &unit::RequiredBody,
     positions: &BTreeMap<SourceItemId, usize>,
-) -> Check<(SourceItemId, Rv64Transfer)> {
+) -> Check<(SourceItemId, MachineControl)> {
     use asm::{Directive as D, RiscvOpcode as R, Syntax as S};
     let (first, last) = inv
         .items
         .first()
         .zip(inv.items.last())
-        .ok_or("empty RV64 entry")?;
-    let start = *positions.get(&first.id).ok_or("RV64 entry label absent")?;
-    let end = *positions.get(&last.id).ok_or("RV64 entry end absent")?;
+        .ok_or("empty GNU entry")?;
+    let start = *positions.get(&first.id).ok_or("GNU entry label absent")?;
+    let end = *positions.get(&last.id).ok_or("GNU entry end absent")?;
     let selected = parsed
         .records
         .get(start..=end)
-        .ok_or("reversed RV64 entry range")?;
+        .ok_or("reversed GNU entry range")?;
     // A preprocessor line marker is a unit-owned record, never an instruction.
     let rows: Vec<_> = selected
         .iter()
@@ -1757,10 +1761,10 @@ fn pending_rv64_transfer(
                 .iter()
                 .map(|i| i.id)
                 .eq(required.record_ids.iter().copied()),
-        "RV64 entry must retain the entire function in order",
+        "GNU entry must retain the entire function in order",
     )?;
     let [label, begin, instructions @ .., finish] = rows.as_slice() else {
-        return Err("incomplete RV64 function".into());
+        return Err("incomplete GNU function".into());
     };
     require(
         matches!(&label.syntax, S::Label(asm::Label::Named(name)) if name == &inv.symbol)
@@ -1772,17 +1776,17 @@ fn pending_rv64_transfer(
             && declarations.sections.len() == 1
             && declarations.sections[0].name == ".text"
             && declarations.sections[0].flags == b"ax",
-        "RV64 transfer requires text and explicit CFI boundaries",
+        "GNU transfer requires text and explicit CFI boundaries",
     )?;
     let source = declarations
         .symbols
         .iter()
         .find(|s| s.id == required.symbol)
-        .ok_or("missing RV64 entry symbol")?;
+        .ok_or("missing GNU entry symbol")?;
     let size = parsed
         .records
         .get(end + 1)
-        .ok_or("missing RV64 function size")?;
+        .ok_or("missing GNU function size")?;
     require(
         source.kind == unit::SymbolKind::Function
             && source.size
@@ -1795,8 +1799,12 @@ fn pending_rv64_transfer(
                     addend: 0,
                 }
             && matches!(&size.syntax,S::Directive(D::Size { name, .. }) if name == &inv.symbol),
-        "RV64 function must end at its own size directive",
+        "GNU function must end at its own size directive",
     )?;
+    if inv.interface.exits[0].kind == ExitKind::Aarch64PendingBranch {
+        let (id, target) = pending_aarch64_branch(instructions, declarations, required)?;
+        return Ok((id, MachineControl::Aarch64PendingBranch { target }));
+    }
     let lookup = |name: &str| -> Check<_> {
         let mut symbols = declarations
             .symbols
@@ -1909,6 +1917,99 @@ fn pending_rv64_transfer(
         }
         _ => return Err("unselected RV64 transfer kind".into()),
     };
+    Ok((id, MachineControl::Rv64PendingTransfer { target }))
+}
+
+// A terminal B can name an external symbol or a numeric label in a
+// different body. Keep the exact destination block, including the case
+// where the branch skips an entry NOP. No byte offset is known here.
+fn pending_aarch64_branch(
+    instructions: &[&asm::ParsedRecord],
+    declarations: &unit::UnitDeclarations,
+    required: &unit::RequiredBody,
+) -> Check<(SourceItemId, Aarch64Branch)> {
+    use asm::{Aarch64Opcode as A, Opcode, Syntax};
+    let (last, prefix) = instructions.split_last().ok_or("empty AArch64 body")?;
+    for p in prefix {
+        match p.syntax {
+            Syntax::Label(asm::Label::Numeric(_)) => {}
+            Syntax::Instruction {
+                opcode: op @ Opcode::Aarch64(_),
+                ..
+            } if !control_opcode(op) => {}
+            _ => return Err("AArch64 save entry needs a straight-line prefix".into()),
+        }
+    }
+    let Syntax::Instruction {
+        opcode: Opcode::Aarch64(A::Branch),
+        operands,
+    } = &last.syntax
+    else {
+        return Err("AArch64 save entry requires a terminal B".into());
+    };
+    let [asm::Operand::Expression(expr) | asm::Operand::Immediate(expr)] = operands.as_slice()
+    else {
+        return Err("AArch64 B needs a target expression".into());
+    };
+    require(expr.rest.is_empty(), "AArch64 B addends are unsupported")?;
+    let id = last.required.id;
+    let row = declarations
+        .records
+        .iter()
+        .find(|r| r.id == id)
+        .ok_or("missing B source record")?;
+    let [unit::RecordEffect::InstructionReference {
+        symbol,
+        operand: 0,
+        atom: 0,
+    }, unit::RecordEffect::BodyItem { body }] = row.effects.as_slice()
+    else {
+        return Err("AArch64 B needs a single cross-body reference".into());
+    };
+    require(*body == required.id, "AArch64 B owner differs")?;
+    let s = declarations
+        .symbols
+        .iter()
+        .find(|s| s.id == *symbol)
+        .ok_or("missing B target symbol")?;
+    let target = match (&expr.first, &s.name, s.definition) {
+        (
+            asm::ExprAtom::Symbol(name),
+            unit::SymbolName::Named { value },
+            unit::SymbolDefinition::Undefined,
+        ) if name == value => Aarch64Branch::External {
+            symbol: s.id,
+            name: name.clone(),
+        },
+        (
+            asm::ExprAtom::NumericLabel { number, .. },
+            unit::SymbolName::NumericLocal {
+                number: n,
+                definition_record,
+            },
+            unit::SymbolDefinition::CodeLabel {
+                section,
+                body,
+                record,
+            },
+        ) if number == n
+            && record == *definition_record
+            && section == declarations.sections[0].id
+            && body != required.id =>
+        {
+            Aarch64Branch::Numeric {
+                symbol: s.id,
+                number: *number,
+                body,
+                label: record,
+            }
+        }
+        _ => {
+            return Err(
+                "AArch64 B requires a defined numeric block or undefined external symbol".into(),
+            )
+        }
+    };
     Ok((id, target))
 }
 
@@ -1977,9 +2078,11 @@ fn build_body(
             )]);
         }
     }
-    let pending = if matches!(inv.interface.exits.as_slice(), [ExitInterface {
+    let pending_a64 = matches!(inv.interface.exits.as_slice(), [ExitInterface {
+        kind: ExitKind::Aarch64PendingBranch, .. }]);
+    let pending = if pending_a64 || matches!(inv.interface.exits.as_slice(), [ExitInterface {
         kind: ExitKind::Rv64PendingJump | ExitKind::Rv64PendingFallthrough, .. }]) {
-        Some(pending_rv64_transfer(parsed, declarations, &inv, required, parsed_by_id)
+        Some(pending_gnu_transfer(parsed, declarations, &inv, required, parsed_by_id)
             .map_err(|reason|vec![error(None, reason)])?)
     } else { None };
     let restoring = matches!(inv.interface.exits.as_slice(),
@@ -2083,13 +2186,20 @@ fn build_body(
                 &mut ids,
                 &mut instructions,
             );
-            let lowered = match &p.syntax {
-                asm::Syntax::Instruction { opcode: asm::Opcode::Riscv(asm::RiscvOpcode::LoadDouble), operands }
-                    if restoring && matches!(operands.as_slice(),
-                        [asm::Operand::Register(RegisterView { register: PhysicalRegister::RiscvGpr { index: 2 },
-                            low_bit: 0, bits: 64 }), asm::Operand::Address(_)]) =>
-                    super::native_machine_lift_rv64::restore_stack(&operands[1], &mut b),
-                _ => lift_body_instruction(parsed, index, &mut b),
+            let page_half = pending_a64.then(|| asm::page_half(&p.syntax)).flatten();
+            let lowered = if let Some((kind, dst, expr)) = page_half {
+                super::native_machine_lift_aarch64::got_half(kind, dst, expr, &mut b)
+            } else {
+                match &p.syntax {
+                    asm::Syntax::Instruction { opcode: asm::Opcode::Aarch64(asm::Aarch64Opcode::Nop), operands }
+                        if pending_a64 && operands.is_empty() => b.aarch64_nop().map(|()| LiftFlow::Continue),
+                    asm::Syntax::Instruction { opcode: asm::Opcode::Riscv(asm::RiscvOpcode::LoadDouble), operands }
+                        if restoring && matches!(operands.as_slice(),
+                            [asm::Operand::Register(RegisterView { register: PhysicalRegister::RiscvGpr { index: 2 },
+                                low_bit: 0, bits: 64 }), asm::Operand::Address(_)]) =>
+                        super::native_machine_lift_rv64::restore_stack(&operands[1], &mut b),
+                    _ => lift_body_instruction(parsed, index, &mut b),
+                }
             };
             match lowered {
                 Err(e) => {
@@ -2129,7 +2239,7 @@ fn build_body(
                                     ..
                                 }
                             );
-                            if instructions.len() == before || explicit_nop {
+                            if instructions.len() == before || (explicit_nop && !pending_a64) {
                                 issues.push(error(Some(p.required.id),"zero-operation instruction needs an explicit inventory-preserving machine operation".into()));
                             }
                         }
@@ -2199,7 +2309,7 @@ fn build_body(
             let source_item = parsed.records[last].required.id;
             if let Some((record, target)) = &pending {
                 if *record == source_item && control.is_none() {
-                    control = Some(MachineControl::Rv64PendingTransfer { target: target.clone() });
+                    control = Some(target.clone());
                 }
             }
             if control.is_none() && bi + 1 < plans.len() {
@@ -2302,7 +2412,9 @@ fn build_body(
         }
     }
     let contract = MachineBodyContract {
-        format: if pending.is_some() {
+        format: if pending_a64 {
+            AARCH64_TRANSFER_FORMAT
+        } else if pending.is_some() {
             RV64_TRANSFER_FORMAT
         } else if restoring {
             RV64_RESTORE_FORMAT
@@ -2376,7 +2488,7 @@ fn mentions_x86_opcode(text: &str, matches: impl Fn(&str) -> bool) -> bool {
     false
 }
 
-/// Recheck the complete V6 through V10 lift, even for deserialized MachineUnit inputs.
+/// Recheck the complete V6 through V12 lift, even for deserialized MachineUnit inputs.
 /// The consumed unit floor supplies every selector, including nonmonotonic
 /// record IDs. No successful instruction or body chooses its own membership.
 pub(super) fn verify_reconstructed_source(
@@ -2389,7 +2501,8 @@ pub(super) fn verify_reconstructed_source(
         body.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT
     ));
     let restore = candidate.bodies.iter().any(|body| body.contract.format == RV64_RESTORE_FORMAT);
-    let transfer = candidate.format == unit::GNU_TRANSFER_UNIT;
+    let a64 = candidate.format == unit::AARCH64_TRANSFER_UNIT;
+    let transfer = a64 || candidate.format == unit::GNU_TRANSFER_UNIT;
     let rv64 = floor.profile.architecture == Architecture::Rv64;
     let check_stack_load = rv64 && configured.windows(2).any(|w| w.eq_ignore_ascii_case(b"ld"));
     let has_rip = |text: &[u8]| text.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rip"));
@@ -2405,7 +2518,11 @@ pub(super) fn verify_reconstructed_source(
     let statements =
         asm::statements(configured, floor.profile.architecture).map_err(|e| e.to_string())?;
     let stack_load = rv64 && statements.iter().any(|(_, text)| asm::mentions_rv64_stack_load(text));
-    if transfer {
+    if a64 {
+        require(floor.profile.architecture == Architecture::Aarch64 && !restore && !replay
+            && statements.len() == floor.required.records.len(),
+            "AArch64 transfers require all GNU source records")?;
+    } else if transfer {
         require(rv64 && !restore && !replay && !stack_load
             && statements.len() == floor.required.records.len(),
             "RV64 transfers require the entire GNU source without a stack restore")?;
@@ -2422,7 +2539,7 @@ pub(super) fn verify_reconstructed_source(
     let mut divide = false;
     let mut repeat = false;
     for (_, text) in &statements {
-        if !rv64 && asm::kind(text) == asm::SyntaxKind::Instruction {
+        if !rv64 && !a64 && asm::kind(text) == asm::SyntaxKind::Instruction {
             rip |= has_rip(text.as_bytes());
             frame |= frame_restore(text);
             divide |= mentions_x86_divide(text);
@@ -2440,12 +2557,13 @@ pub(super) fn verify_reconstructed_source(
             && statements.len() == floor.required.records.len()),
         "x86 RIP references require complete V2 configured records; frames require V1 or V2",
     )?;
+    let arch = if a64 { "AArch64" } else if rv64 { "RV64" } else { "x86" };
     let mut records = Vec::with_capacity(statements.len());
     for ((span, text), row) in statements.into_iter().zip(&floor.required.records) {
         let kind = asm::kind(&text);
         require(
             span == row.span && unit_kind(kind) == Some(row.kind),
-            if rv64 { "RV64 configured statement differs from selected unit record" } else { "x86 configured statement differs from selected unit record" },
+            &format!("{arch} configured statement differs from selected unit record"),
         )?;
         records.push(asm::RequiredRecord {
             id: row.id,
@@ -2472,14 +2590,14 @@ pub(super) fn verify_reconstructed_source(
         .map_err(|e| e.to_string())?;
     require(
         parsed.syntax_supported,
-        if rv64 { "unsupported syntax in RV64 unit" } else { "unsupported syntax in x86 unit" },
+        &format!("unsupported syntax in {arch} unit"),
     )?;
     let owners: BTreeMap<_, _> = floor
         .bodies
         .iter()
         .flat_map(|body| body.record_ids.iter().map(move |&record| (record, body.id)))
         .collect();
-    if restore || transfer {
+    if restore || (transfer && rv64) {
         for r in &parsed.records {
             if r.required.kind != asm::SyntaxKind::Instruction { continue; }
             let text = std::str::from_utf8(&configured[r.required.span.start as usize..r.required.span.end as usize])
@@ -2498,7 +2616,7 @@ pub(super) fn verify_reconstructed_source(
     let (references, issues) = instruction_reference_rows(&parsed, &owners);
     require(
         issues.is_empty(),
-        if rv64 { "RV64 source reference resolution failed" } else { "x86 source reference resolution failed" },
+        &format!("{arch} source reference resolution failed"),
     )?;
     let mut declarations = Declarations::new(floor)?;
     let mut by_id = BTreeMap::new();
@@ -2513,7 +2631,7 @@ pub(super) fn verify_reconstructed_source(
     }
     require(
         declarations.finish()? == floor.required,
-        if rv64 { "RV64 declarations differ from configured source" } else { "x86 declarations differ from configured source" },
+        &format!("{arch} declarations differ from configured source"),
     )?;
 
     // Equality covers the complete state chain and every source-selected
@@ -2531,10 +2649,10 @@ pub(super) fn verify_reconstructed_source(
             &[],
             &by_id,
         )
-        .map_err(|errors| format!("{} body reconstruction failed: {errors:?}", if rv64 { "RV64" } else { "x86" }))?;
+        .map_err(|errors| format!("{arch} body reconstruction failed: {errors:?}"))?;
         require(
             &rebuilt == *body,
-            if rv64 { "RV64 body differs from configured lift" } else { "x86 body differs from configured lift" },
+            &format!("{arch} body differs from configured lift"),
         )?;
         for op in rebuilt.contract.blocks.iter().flat_map(|b| &b.instructions) {
             if let MachineOperation::X86RipAddress { kind, symbol } = &op.operation {
@@ -2549,7 +2667,7 @@ pub(super) fn verify_reconstructed_source(
     }
 
     if transfer {
-        require(addresses.is_empty(), "RV64 transfer cannot use x86 addresses")?;
+        require(addresses.is_empty(), "GNU transfer cannot use x86 addresses")?;
         return Ok(Vec::new());
     }
     if restore {
@@ -2784,7 +2902,7 @@ pub fn construct_configured_unit(
     }
     let (instruction_refs, reference_issues) = instruction_reference_rows(&parsed, &owners);
     failure.issues.extend(reference_issues);
-    if !instruction_refs.is_empty() && (!matches!(floor.format.as_str(), unit::UNIT_INVENTORY_FORMAT_V2 | unit::UNIT_INVENTORY_FORMAT_V3 | unit::GNU_TRANSFER_INVENTORY)) {
+    if !instruction_refs.is_empty() && (!matches!(floor.format.as_str(), unit::UNIT_INVENTORY_FORMAT_V2 | unit::UNIT_INVENTORY_FORMAT_V3 | unit::GNU_TRANSFER_INVENTORY | unit::AARCH64_TRANSFER_INVENTORY)) {
         failure.issues.push(issue(None, None, "instruction-reference",
             "nonlocal instruction reference facts require V2 selected unit inventory"));
     }

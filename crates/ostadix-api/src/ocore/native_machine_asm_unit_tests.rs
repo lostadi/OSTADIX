@@ -2205,19 +2205,26 @@ fn aarch64_vg_slot_cannot_supply_an_ordinary_register_save() {
 }
 // One GNU entry with a global target supplied by another unit.
 fn transfer_fixture(operation: &str, jump: &str, kind: ExitKind) -> Fixture {
-    let mut f = fixture(&["ret"]);
+    let a64 = kind == ExitKind::Aarch64PendingBranch;
+    let target = if a64 {
+        Target::Aarch64UnknownNone
+    } else {
+        Target::Riscv64UnknownNone
+    };
+    let mut f = fixture_for(&["ret"], target);
     let mut source = f.syntax.source;
     let mut profile = f.syntax.profile;
     profile.cfi = CfiPolicy::Required;
     f.raw = format!(".globl f\n.align 2\n.type f,@function\nf:\n.cfi_startproc\n{operation}\n# 12 \"src.S\"\n{jump}\n.cfi_endproc\n.size f,.-f\n").into_bytes();
     source.decoded_assembly = artifact(&f.raw);
     source.files[0].identity = source.decoded_assembly.clone();
-    let target = Target::Riscv64UnknownNone;
     let syntax =
         asm::inventory::select_identity_mapped_source(&f.raw, &f.raw, 0, &source, &profile, target)
             .unwrap();
     let parsed = syntax.read(target).unwrap();
-    let ids = vec![3, 4, 5, 7, 8];
+    // The line marker between the operations and the branch belongs to the unit.
+    let marker = 5 + operation.lines().count() as u64;
+    let ids: Vec<_> = (3..marker).chain([marker + 1, marker + 2]).collect();
     let observed = observe_gnu_elf_source_declarations(
         &parsed,
         &[SourceBodySelection {
@@ -2235,10 +2242,22 @@ fn transfer_fixture(operation: &str, jump: &str, kind: ExitKind) -> Fixture {
     inv.identity = identity.clone();
     inv.interface.entry.memory = MemoryInterface::OrderedProcessData;
     inv.interface.exits[0].kind = kind;
+    if a64 {
+        inv.interface.exits[0].preserved.push(RegisterView {
+            register: PhysicalRegister::Aarch64Sp,
+            low_bit: 0,
+            bits: 64,
+        });
+    }
     inv.items = body.items.clone();
     f.body_raw = serde_json::to_vec(&inv).unwrap();
     f.unit_raw = serde_json::to_vec(&unit::SelectedUnitInventory {
-        format: unit::GNU_TRANSFER_INVENTORY.into(),
+        format: if a64 {
+            unit::AARCH64_TRANSFER_INVENTORY
+        } else {
+            unit::GNU_TRANSFER_INVENTORY
+        }
+        .into(),
         source: source.clone(),
         profile: profile.clone(),
         required: observed.declarations.unwrap(),
@@ -2259,6 +2278,51 @@ fn transfer_fixture(operation: &str, jump: &str, kind: ExitKind) -> Fixture {
     f.syntax = syntax.selection().clone();
     f.syntax_raw = syntax.inventory_json().to_vec();
     f
+}
+
+#[test]
+fn replay_aarch64_got_halves_and_pending_branch_against_selected_source() {
+    let f = transfer_fixture(
+        "nop\nadrp x2,:got:guard\nldr x2,[x2,#:got_lo12:guard]",
+        "b helper",
+        ExitKind::Aarch64PendingBranch,
+    );
+    let built = f.construct().map_err(|e| e.issues).unwrap();
+    let target = Target::Aarch64UnknownNone;
+    let check = |u: &unit::MachineUnit| unit::verify_unit(u, &f.whole, &f.unit_raw, &f.raw, target);
+    check(&built.unit).unwrap();
+    assert_eq!(built.report.unresolved_aarch64_got.len(), 2);
+    assert_eq!(built.report.unresolved_aarch64_branches.len(), 1);
+    assert_eq!(built.report.unresolved_external_symbols, 2);
+    let inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    let body = &built.unit.bodies[0].contract;
+    assert!(super::super::native_machine_verify::verify(body, &inv, target).is_err());
+    let mut changed = built.unit.clone();
+    for op in &mut changed.bodies[0].contract.blocks[0].instructions {
+        match &mut op.operation {
+            MachineOperation::Aarch64GotPage { symbol }
+            | MachineOperation::Aarch64GotOffset { symbol } => {
+                *symbol = "different".into();
+            }
+            _ => {}
+        }
+    }
+    assert!(check(&changed).is_err());
+    let mut changed = built.unit.clone();
+    let MachineControl::Aarch64PendingBranch {
+        target: Aarch64Branch::External { name, .. },
+    } = &mut changed.bodies[0].contract.blocks[0].terminator.control
+    else {
+        panic!()
+    };
+    *name = "other".into();
+    assert!(check(&changed).is_err());
+    let mut changed = built.unit.clone();
+    changed.bodies[0].contract.blocks[0].instructions.remove(0);
+    assert!(check(&changed).is_err());
+    let mut changed = built.unit.clone();
+    changed.bodies[0].contract.format = COMPUTED_CONTROL_FORMAT.into();
+    assert!(check(&changed).is_err());
 }
 
 #[test]

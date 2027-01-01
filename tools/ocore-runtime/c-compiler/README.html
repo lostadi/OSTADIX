@@ -788,6 +788,90 @@ coverage relative to the supplied inputs. The person or build system
 selecting the recipe still has to establish its origin and completeness.
 This step runs no frontend or target code. The restored stack, branch,
 section layout, unwind state and complete provider remain open.</p>
+<h3>Reconstruct the configured AArch64 save entries</h3>
+<p>Start with the <a href="#inspect-all-configured-jump-assembly-in-o-core">configured assembly inspection</a>.
+Use its trusted aggregate <code>syntax.json</code> and the SHA-256 value recorded with
+that inspection. Preserve the original directories. The selector checks the
+reviewed AAPCS64 profile, all 186 records, both local branch destinations
+and the instruction sequence. The supplied digest is the trust boundary.
+The selector cannot authenticate a replacement capture with a new digest.</p>
+<p>Use matched builds of <code>olangc</code> and <code>ocorec</code>. Set <code>INSPECTION</code> to the inspection
+directory and <code>RUN</code> to a new working directory outside it. Set
+<code>REPORT_SHA256</code> to the trusted digest. Each output must be new.</p>
+<pre><code class="language-sh">mkdir -p &quot;$RUN&quot;
+o tool glibc-jump-aarch64-save-recipe --syntax &quot;$INSPECTION/syntax.json&quot; \
+  --syntax-sha256 &quot;$REPORT_SHA256&quot; --output &quot;$RUN/arm-save.json&quot;
+unit=&quot;$RUN/arm-unit&quot;
+o tool olangc &quot;$RUN/arm-save.json&quot; --native-runtime \
+  --native-runtime-output machine-unit --native-isa aarch64 \
+  --native-runtime-source &quot;$INSPECTION/aarch64-aapcs64/setjmp&quot; -o &quot;$unit&quot;
+</code></pre>
+<p>Check for <code>RECONSTRUCTED</code> with no failures in <code>$unit/report.json</code>. Save
+<code>replay_selection.identity.sha256</code> from that report as <code>REPLAY_SHA256</code>.</p>
+<pre><code class="language-sh">o tool ocorec &quot;$unit/configured.s&quot; --input-kind configured-assembly \
+  --assembly-selection &quot;$unit/selection.json&quot; \
+  --assembly-selection-sha256 &quot;$REPLAY_SHA256&quot; --target aarch64-unknown-none \
+  --emit machine-unit -o &quot;$RUN/arm-replay.json&quot;
+</code></pre>
+<p>MCP clients can use <code>o_guide</code> with topic <code>compiler</code> to get all three
+<code>o_cli</code> argument arrays. Wait for each job to finish with exit 0 before
+using its files. Compare the replay&#39;s <code>verification</code> with the compiler
+report. Decode the <code>typed_unit.bytes</code> in <code>machine-unit.json</code> as JSON and
+compare it with the replay&#39;s <code>unit</code>. Keep the artifacts and input hashes.</p>
+<table>
+<thead>
+<tr>
+<th>Report field</th>
+<th>Expected on the reviewed glibc 2.39 input</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>unresolved_aarch64_branches</code></td>
+<td>Two branches to label 159 and an external branch to <code>__sigjmp_save</code></td>
+</tr>
+<tr>
+<td><code>unresolved_aarch64_got</code></td>
+<td>Two pairs of page and low-offset references to <code>__pointer_chk_guard</code></td>
+</tr>
+<tr>
+<td><code>unresolved_aarch64_features</code></td>
+<td>The selected <code>scalable_matrix_za</code> requirement</td>
+</tr>
+</tbody></table>
+<p>The AArch64 <code>gnu-elf-transfers</code> selection uses V12 bodies. Both wrappers
+enter the shared code immediately after the entry NOP. The skipped
+prefix must preserve state. Each wrapper must supply the destination&#39;s
+declared non-PC register bits and preserve SP. The destination PC
+depends on layout. The two guard loads remain separate ordered reads.
+The <a href="../validation/aarch64-save-independent-review-20270101.json">independent source and GNU object review</a>
+covers 28 instructions and 136 reconstructed operations. The assembler&#39;s
+26 alignment NOPs are separate from the three explicit source NOPs.
+Symbol binding, GOT realization, initial unwind rules, ZA state and
+native execution remain open.</p>
+<h3>Compare the AArch64 save helper under QEMU user</h3>
+<p>This experiment executes the original GNU assembly object linked with
+three builds of glibc&#39;s <code>sigjmp.c</code>. GCC and Clang supply the references.
+O-core emits the diagnostic C object. A synthetic pointer guard and an
+inert recording function provide controlled inputs. Use x86-64 Linux,
+the original GNU cross SDK, LLVM tools, GNU ld, LLD and QEMU user.
+Keep the trusted <code>glibc-jump-asm</code> and <code>glibc-jumps --with-cross-unwind</code>
+captures and their helper files in place. Choose one route.</p>
+<pre><code class="language-sh">o tool glibc-jump-aarch64-sigjmp --jump-asm &quot;$CAPTURE/jump-asm.json&quot; \
+  --jumps &quot;$CROSS_UNWIND/jumps.json&quot; --output &quot;$RUN/arm-guest&quot;
+</code></pre>
+<pre><code class="language-sh">ostadix-mcp-client --background --cli glibc-jump-aarch64-sigjmp \
+  --jump-asm &quot;$CAPTURE/jump-asm.json&quot; --jumps &quot;$CROSS_UNWIND/jumps.json&quot; \
+  --output &quot;$RUN/arm-guest&quot;
+</code></pre>
+<p>Require exit 0 and <code>OBSERVED</code> in <code>arm-guest/report.json</code>. The
+<a href="../validation/aarch64-sigjmp-20270101.json">recorded run</a> compared 35
+records in each of 84 images. It retains 13 expected linker refusals.
+LLD also produced three images with an omitted hidden symbol. Those
+images were inspected and never executed. The
+<a href="../validation/aarch64-sigjmp-independent-review-20270101.json">independent review</a>
+checks the linked instructions and guest output. The comparison ends at
+the initial return. Signal changes, stack restoration and runtime
+admission remain unverified.</p>
 <h3>Check both RV64 jump units and their replays</h3>
 <p>Use a trusted <code>jump-asm.json</code> and the corresponding aggregate <code>syntax.json</code>.
 Set both SHA-256 variables from the independent records you kept when

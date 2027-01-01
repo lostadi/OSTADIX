@@ -529,6 +529,34 @@ fn memory(
     }
     Ok(LiftFlow::Continue)
 }
+/// Only a complete, source-reconstructed unit can carry unresolved GOT
+/// references. The reader requires adjacent halves with the same X register
+/// and exact symbol. Keep the ADRP register write and the faulting LDR apart.
+pub(super) fn got_half(
+    kind: syntax::Aarch64PageRelocation,
+    dst: RegisterView,
+    expr: &syntax::Expression,
+    b: &mut BlockLifter,
+) -> R<LiftFlow> {
+    let syntax::ExprAtom::Symbol(name) = &expr.first else {
+        return Err(b.fail("GOT entry needs a plain symbol"));
+    };
+    if !expr.rest.is_empty() || !b.profile().matches_layout(Architecture::Aarch64) {
+        return Err(b.fail("unsupported AArch64 GOT address"));
+    }
+    let value = match kind {
+        syntax::Aarch64PageRelocation::AdrGotPage => b.aarch64_got_page(name)?,
+        syntax::Aarch64PageRelocation::Ld64GotLo12Nc => {
+            let page = b.read_register(dst)?;
+            let offset = b.aarch64_got_offset(name)?;
+            let address = b.binary(BinaryKind::WrappingAdd, page, offset)?;
+            b.load(address, 64, 1)?
+        }
+        _ => return Err(b.fail("expected a GOT address pair")),
+    };
+    b.write_register(dst, value, WriteMode::WholeStorage)?;
+    Ok(LiftFlow::Continue)
+}
 pub(super) fn lower_aarch64(
     operation: syntax::Aarch64Opcode,
     spelling: &str,

@@ -1,0 +1,114 @@
+{
+  "schema": "ostadix.aarch64-sigjmp-interfaces/v1",
+  "scope": "Human and MCP command comparison of the AArch64 setjmp and sigjmp experiment with a recording signal-mask function.",
+  "environment": {
+    "system": "Linux",
+    "host": "x86_64",
+    "release": "7.0.14-38-ostadix-native",
+    "execution": "qemu-user",
+    "target": "aarch64-aapcs64",
+    "cpu": "max"
+  },
+  "helpers": {
+    "rv64_sigjmp_compare.py": {
+      "bytes": 29703,
+      "sha256": "1295fc77ac1b2b3f0ffa7f6fb96e1c256f0165e297f9f8b82afe406aa97a5cbc"
+    },
+    "aarch64_sigjmp_observer.S": {
+      "bytes": 2913,
+      "sha256": "ac015395b3f3c978ed8f3216e7001def973e555b091ab355b00389bb9558656e"
+    },
+    "rv64_setjmp_oracle.py": {
+      "bytes": 17502,
+      "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+    },
+    "check_cross_errno_inputs.py": {
+      "bytes": 16964,
+      "sha256": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1"
+    },
+    "probe_glibc_jumps.py": {
+      "bytes": 109311,
+      "sha256": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40"
+    },
+    "probe_glibc_jump_asm.py": {
+      "bytes": 29215,
+      "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+    },
+    "check_glibc_jumps.py": {
+      "bytes": 28788,
+      "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+    },
+    "rv64_longjmp_oracle.py": {
+      "bytes": 11823,
+      "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+    },
+    "glibc-jump.lock.json": {
+      "bytes": 5441,
+      "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+    },
+    "aarch64_sigjmp_compare.py": {
+      "bytes": 22454,
+      "sha256": "3806793b046142a31ce272e3bf1f0bb7f9b3360af39a155518908cfd61fe2ebc"
+    }
+  },
+  "inputs": {
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    }
+  },
+  "guide_arguments": {
+    "command": "glibc-jump-aarch64-sigjmp",
+    "args": [
+      "--jump-asm",
+      "CAPTURE/jump-asm.json",
+      "--jumps",
+      "CROSS_UNWIND/jumps.json",
+      "--output",
+      "ARM_GUEST"
+    ],
+    "background": true
+  },
+  "binaries": {
+    "o-cli": {
+      "bytes": 79696824,
+      "sha256": "96d55597570a533f1047bd904ed01fefd5b8639c85910c44dd5ff70cd0357bea"
+    },
+    "ostadix-mcp": {
+      "bytes": 38567360,
+      "sha256": "184844a013402193a3e8945e1231bc9e205046a06680b9628d98a34e7503e067"
+    }
+  },
+  "guide_sha256": "7d9844dc9202e20a2d728b9f2cc9d0c97f6d19f088bc41b56170dbe156f59f02",
+  "results": {
+    "cli": {
+      "report": {
+        "bytes": 302692,
+        "sha256": "35499e4e525815c9587c4454059fe24aaf8efb3020acefe734c1275fdf315d20"
+      },
+      "matched": 2940,
+      "images": 84,
+      "checked_files": 693,
+      "help_sha256": "002d0a0a89cff6e6c18c3daeffd10aff141a340762293cd5e0a8359609dbc48d"
+    },
+    "mcp": {
+      "report": {
+        "bytes": 302692,
+        "sha256": "35499e4e525815c9587c4454059fe24aaf8efb3020acefe734c1275fdf315d20"
+      },
+      "matched": 2940,
+      "images": 84,
+      "checked_files": 693,
+      "help_sha256": "002d0a0a89cff6e6c18c3daeffd10aff141a340762293cd5e0a8359609dbc48d"
+    }
+  },
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false,
+  "equal_reports": true
+}

@@ -52,6 +52,8 @@ fn candidate(arch: Architecture, steps: &[Step]) -> Result<String> {
     for step in steps {
         match step {
             Step::Primitive(i) => match &i.operation {
+                Aarch64Nop | Aarch64GotPage { .. } | Aarch64GotOffset { .. } =>
+                    bail!("AArch64 transfer needs a source-reconstructed unit"),
                 X86RipAddress { .. } => bail!("symbolic address outside register transfer profile"),
                 X86RepeatStoreByte { .. } => bail!("unsupported restartable store in nonlocal transfer"),
                 X86Divide { .. } => bail!("unsupported divide fault in nonlocal transfer"),

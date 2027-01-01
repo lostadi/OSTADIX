@@ -1,0 +1,311 @@
+{
+  "schema": "ostadix.aarch64-save-independent-review/v1",
+  "date": "2027-01-01",
+  "scope": "Host-side comparison of selected glibc AArch64 setjmp source, GNU object and reconstructed V12 state operations. No target code executed. Branches, GOT realization, selected ZA feature and provider obligations remain unresolved.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "target": "aarch64-unknown-none",
+  "profile": {
+    "architecture": "aarch64",
+    "abi": "aapcs64",
+    "address_bits": 64,
+    "byte_order": "little",
+    "entry_stack_alignment": 16,
+    "entry_stack_remainder": 0,
+    "features": [
+      "user_register_bits",
+      "scalable_matrix_za"
+    ],
+    "cfi": "required"
+  },
+  "final_compilers": {
+    "ocorec": {
+      "bytes": 44833616,
+      "sha256": "6389008b2d53f7546ade4136459875a29c22565cc238ae1707a19f34dfd8ccd4"
+    },
+    "olangc": {
+      "bytes": 97208040,
+      "sha256": "d5b648292f7ab5d6b7cfbf71e1cc2fbbab6ccf49b12e7497fe5e26701ca22535"
+    }
+  },
+  "trees": {
+    "pilot": "d3a2209aa27aa069a3adf80ad05e7f719e3d40f6",
+    "gate": "a1cef5febd4eb3b456808485fed4de4998537e82",
+    "candidate": "f3472ee34f0e4d5fb14836ca2d95879f57302741",
+    "checked": "e1020a3e8d6df0febcc8487fe9fb7c7b4a649e9b"
+  },
+  "recipe": {
+    "bytes": 30290,
+    "sha256": "7beaa1beee0a4f065783a2a6421a62f6a53af0d76b58c69da4b6d8945ae566b4"
+  },
+  "syntax_report": {
+    "bytes": 36415,
+    "sha256": "bb8e5ead618a566c7632e97d911d4aeec879fdc339b2ed418652c44e24f48e52"
+  },
+  "earlier": {
+    "compilers_sha256": {
+      "ocorec": "792ece7166ca2ec636ad8ff8d8b8c02bc8f7b439e49d418e1d9aa16e468a7ff6",
+      "olangc": "55dd8652de48a9f1c99aa003ac5656004666499fe2523567ee9801972f23cea9"
+    },
+    "replay": {
+      "bytes": 1413305,
+      "sha256": "f14301f39e6402ec896485ab95a3132cfaecf9f08a4e7d67e35d0a0a3f68c20a"
+    },
+    "recipe": {
+      "bytes": 30290,
+      "sha256": "73ff940dacb371ed3c71a94eea1cba6e03e5bf31dfc5ed923ed9e69632c7ba35"
+    },
+    "matched_full_typed_machine_unit_and_verification": true,
+    "raw_output_digest_manifest": {
+      "bytes": 19716,
+      "sha256": "19b4013dae91bab98fe456f0f91978635030402bc2164a254da301865b82fe22"
+    },
+    "host_commands": 65,
+    "accepted": 4,
+    "refused": 61
+  },
+  "replay": {
+    "report": {
+      "bytes": 3629,
+      "sha256": "e08302a0be61f7a0d632458382f0c265f885235a5b792ac77781ccc1f03db926"
+    },
+    "selection": {
+      "bytes": 1730,
+      "sha256": "fe96dede4adfb9a5cd5675676b0533f5a33306c6b65d2e72956ac4b1ea490b09"
+    },
+    "artifact": {
+      "bytes": 875668,
+      "sha256": "4ff8bfc2ab275b6f1e92b4312e23ab25915798bdee9ca66987493b1e467296ab"
+    },
+    "independent_replay": {
+      "bytes": 1413305,
+      "sha256": "702f3dc9a1f4dbbbe248c9e788551bd2721d52f6d0e449db7aa03b3410a49780"
+    },
+    "reselected_directory": {
+      "bytes": 1413385,
+      "sha256": "6c7ee88cd215b41aa5231f0f2725cfd93691c7512a79056cbff28595f4dc256a"
+    },
+    "configured": {
+      "bytes": 7372,
+      "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+    },
+    "records": 186,
+    "represented": 186,
+    "bodies": 3,
+    "all_body_contracts": "ocore-machine-body-contract-v12",
+    "pending_branches": [
+      {
+        "body": 0,
+        "record": 138,
+        "target": {
+          "route": "numeric",
+          "symbol": 5,
+          "number": 1,
+          "body": 2,
+          "label": 159
+        }
+      },
+      {
+        "body": 1,
+        "record": 148,
+        "target": {
+          "route": "numeric",
+          "symbol": 5,
+          "number": 1,
+          "body": 2,
+          "label": 159
+        }
+      },
+      {
+        "body": 2,
+        "record": 181,
+        "target": {
+          "route": "external",
+          "symbol": 7,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "unresolved_got": [
+      {
+        "body": 2,
+        "record": 165,
+        "relocation": "R_AARCH64_ADR_GOT_PAGE",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 2,
+        "record": 166,
+        "relocation": "R_AARCH64_LD64_GOT_LO12_NC",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 2,
+        "record": 175,
+        "relocation": "R_AARCH64_ADR_GOT_PAGE",
+        "symbol": "__pointer_chk_guard"
+      },
+      {
+        "body": 2,
+        "record": 176,
+        "relocation": "R_AARCH64_LD64_GOT_LO12_NC",
+        "symbol": "__pointer_chk_guard"
+      }
+    ],
+    "unsupported_features": [
+      "scalable_matrix_za"
+    ]
+  },
+  "comparison": {
+    "gnu_object": {
+      "bytes": 3592,
+      "sha256": "92c224c3a8095d6e06bd7ab287e691157d1f2773dfa53d8d4b8b4f8c7c79b8ff"
+    },
+    "text": {
+      "bytes": 216,
+      "sha256": "1e473d0a3ba47b5cc9f5673641164162ea83729eb050e915f605d509188d7a6a"
+    },
+    "elf_text_relocations": {
+      "152": [
+        "__pointer_chk_guard",
+        311,
+        0
+      ],
+      "156": [
+        "__pointer_chk_guard",
+        312,
+        0
+      ],
+      "192": [
+        "__pointer_chk_guard",
+        311,
+        0
+      ],
+      "196": [
+        "__pointer_chk_guard",
+        312,
+        0
+      ],
+      "212": [
+        "__sigjmp_save",
+        282,
+        0
+      ]
+    },
+    "decoder": "Independent Python ELF64 and AArch64 word inspection on the original unlinked object. Two B instructions target byte 132 after the common entry NOP. The external JUMP26 retains __sigjmp_save.",
+    "model": "A host-side symbolic register and memory-event comparison followed each straight-line segment. The GOT page symbol and a sample 0x350 byte offset stand in for unresolved addresses. Ordered load tokens keep the two guard observations independent. Store pairs are compared as two 64-bit values, without any conclusion about faults, atomicity or partial stores.",
+    "instruction_words": 28,
+    "padding_nop_words": 26,
+    "typed_primitives": 136,
+    "conditioned_witness": {
+      "bytes": 4886,
+      "sha256": "0ae436a8795d4e67db5c0aeedcb5070422a19736b23635eb05d9f81cb1fa8bbb"
+    },
+    "register_guarantees": "The selected local exits provide x0 and x1, preserve x19 through x30, low 64 bits of v8 through v15 and SP. The interior label bypasses a single NOP.",
+    "stores_in_order": [
+      0,
+      8,
+      16,
+      24,
+      32,
+      40,
+      48,
+      56,
+      64,
+      72,
+      80,
+      88,
+      112,
+      120,
+      128,
+      136,
+      144,
+      152,
+      160,
+      168,
+      104
+    ],
+    "loads": 4
+  },
+  "controls": {
+    "real_commands": {
+      "total": 65,
+      "accepted": [
+        "original capture",
+        "independent replay",
+        "same files in new directory with updated owner",
+        "reordered body-list keyed by unchanged IDs"
+      ],
+      "rejected": 61,
+      "coherent_reorder_reports_same_sites": true,
+      "refused_sets": [
+        "Per body, SP and PC exit errors, missing x0, changed exit, missing CFI, changed record order or omitted NOP.",
+        "Per local edge, missing x0, x1, D8 or x30 guarantee.",
+        "Duplicate or missing IDs, incompatible inventory, stale selection or syntax identity.",
+        "Changed target, feature list, CFI, ABI, alignment, source or command identities, changed or missing inventory, changed configured assembly."
+      ],
+      "output_digest_manifest": {
+        "bytes": 19716,
+        "sha256": "feb6ebce5c866524a2f9ae9cc0ac13742ad173c5b2e681e4c973b7dbc00efaeb"
+      }
+    },
+    "isolated": {
+      "tests_passed": 394,
+      "tests_filtered_by_ignore": 7,
+      "altered_or_standalone_checks_refused": 418,
+      "kinds": {
+        "source_item": 136,
+        "state_out": 136,
+        "operation": 133,
+        "body": 2,
+        "label": 2,
+        "number": 2,
+        "symbol": 3,
+        "name": 1,
+        "standalone": 3
+      },
+      "reselected": {
+        "controls": 82,
+        "rejected": 70,
+        "retained_count": 12,
+        "description": "Fresh general source or interface selections can describe different unresolved symbols, omit ZA for a separate register-only profile, and promise less register coverage for an external exit. Such selections do not establish the original contract."
+      },
+      "prior_checks": [
+        "The pilot accepted missing input coverage on local branches and a stateful skipped prefix. Gate-tree rejected both in fresh controls.",
+        "Gate-tree accepted SP or PC guarantee changes. Candidate and checked revisions reject the listed cases."
+      ],
+      "sp_pc_rejected_after_gate": [
+        "dup-out",
+        "external-dup-out",
+        "external-pc-keep",
+        "external-pc-out",
+        "external-sp-drop",
+        "external-sp-out",
+        "external-sp-out32",
+        "external-zap-ext",
+        "pc-keep",
+        "pc-out",
+        "sp-out"
+      ]
+    }
+  },
+  "qualification": {
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  }
+}

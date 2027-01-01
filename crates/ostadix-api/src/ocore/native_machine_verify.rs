@@ -55,13 +55,13 @@ fn source(value: &SourceWitness) -> Result<()> {
     }
     identity(&value.decoded_assembly)?; identity(&value.build_configuration)?; identity(&value.frontend_event)
 }
-fn profile(value: &MachineProfile, target: Target) -> Result<()> {
+fn profile(value: &MachineProfile, target: Target, pending_a64: bool) -> Result<()> {
     require(!matches!(value.architecture, Architecture::I686 | Architecture::Armv7), "i686/ARMv7 machine-state foundations are not implemented")?;
     let architecture = Architecture::for_target(target);
     require(value.architecture == architecture, "machine profile differs from selected canonical target")?;
     require(value.matches_layout(architecture), "unsupported machine ABI/address layout")?;
     require(value.matches_entry_stack(), "entry stack ABI alignment/remainder differs")?;
-    require(value.features == vec![StateFeature::UserRegisterBits], "required platform/security/floating state feature is not implemented")
+    require(value.structural_features(pending_a64), "required platform/security/floating state feature is not implemented")
 }
 mod stack {
     include!("native_machine_stack.rs");
@@ -382,9 +382,9 @@ fn cfi(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, ini
                     }
                 }
                 MachineDirective::CfiEnd => {
-                    // A reconstructed LP64D transfer retains the original empty
+                    // A reconstructed transfer retains the original empty
                     // CFI region and unresolved initial rule. No CFA is inferred.
-                    let unresolved = matches!(body.format.as_str(), RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT)
+                    let unresolved = matches!(body.format.as_str(), RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT | AARCH64_TRANSFER_FORMAT)
                         && initial_cie.is_none() && matches!(cfa, CfiCfaRule::InitialCie);
                     require(active && (unresolved || matches!(cfa,CfiCfaRule::RegisterOffset {..})) && !ended,
                         "CFI end lacks active CFA state")?;
@@ -511,7 +511,7 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
         let next=match &block.terminator.control {
             MachineControl::Jump {edge} | MachineControl::X86IsolatedJump {edge,..}=>vec![edge.target],
             MachineControl::Branch {on_true,on_false,..}=>vec![on_true.target,on_false.target],
-            MachineControl::Return {..}|MachineControl::ReturnTo {..}|MachineControl::RestoreContext {..}|MachineControl::Rv64PendingTransfer {..}|MachineControl::DirectTailTransfer {..}=>vec![],
+            MachineControl::Return {..}|MachineControl::ReturnTo {..}|MachineControl::RestoreContext {..}|MachineControl::Rv64PendingTransfer {..}|MachineControl::Aarch64PendingBranch {..}|MachineControl::DirectTailTransfer {..}=>vec![],
         };
         for id in &next {
             let Some(preds)=predecessors.get_mut(id) else {return Err(fail("control edge target is missing"));};
@@ -598,6 +598,18 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     let direct_tail_control = body.format == DIRECT_TAIL_CONTROL_FORMAT;
     let restoring = reconstructed && body.format == RV64_RESTORE_FORMAT;
     let transfer = reconstructed && body.format == RV64_TRANSFER_FORMAT;
+    let pending_a64 = reconstructed && body.format == AARCH64_TRANSFER_FORMAT;
+    if pending_a64 {
+        require(target == Target::Aarch64UnknownNone && body.profile.abi == MachineAbi::Aapcs64
+            && body.profile.cfi == CfiPolicy::Required
+            && body.interface.entry.memory == MemoryInterface::OrderedProcessData
+            && body.interface.exits.len() == 1
+            && body.blocks.last().is_some_and(|b| matches!(b.terminator.control, MachineControl::Aarch64PendingBranch { .. }))
+            && matches!(body.directives.as_slice(), [
+                DirectiveRecord { directive: MachineDirective::CfiStart, .. },
+                DirectiveRecord { directive: MachineDirective::CfiEnd, .. }]),
+            "AArch64 branch requires an AAPCS64 body with an explicit CFI boundary")?;
+    }
     if transfer {
         require(target == Target::Riscv64UnknownNone && body.profile.abi == MachineAbi::RiscvLp64d
             && body.profile.cfi == CfiPolicy::Required
@@ -615,8 +627,8 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     let unit_rip = frame_control || (reconstructed && body.format == RIP_CONTROL_FORMAT);
     let stack_control = body.format == STACK_CONTROL_FORMAT || unit_rip;
     let computed_control = body.format == COMPUTED_CONTROL_FORMAT || direct_tail_control || stack_control;
-    require((body.format == FORMAT || computed_control || restoring || transfer) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
-    identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target)?; symbol(&body.symbol)?;
+    require((body.format == FORMAT || computed_control || restoring || transfer || pending_a64) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
+    identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target,pending_a64)?; symbol(&body.symbol)?;
     require(body.selected_inventory == inventory.identity && body.source == inventory.source && body.symbol == inventory.symbol && body.profile == inventory.profile && body.interface == inventory.interface, "body differs from separately selected inventory/source/profile/interface contract")?;
     if restoring { rv64_restore::verify(body, inventory)?; }
     if let Some(initial)=initial_cie { validate_initial_cie(initial,body)?; }
@@ -655,6 +667,8 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     let mut exits = BTreeMap::new(); let mut protected = BTreeMap::<PhysicalRegister,u128>::new();
     for exit in &body.interface.exits {
         require(exits.insert(exit.id,exit).is_none(), "duplicate exit interface")?;
+        require(pending_a64 == (exit.kind == ExitKind::Aarch64PendingBranch),
+            "pending AArch64 branch requires source reconstruction")?;
         require(transfer == matches!(exit.kind, ExitKind::Rv64PendingJump | ExitKind::Rv64PendingFallthrough),
             "pending transfer exits require source reconstruction")?;
         require(restoring == (exit.kind == ExitKind::RestoredContinuation), "restored SP/PC exit requires unimplemented semantic/provider proof")?;
@@ -701,6 +715,15 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                         "flags require an arithmetic view through ReadFlags")?;
                     initialized(&registers,&body.profile,*v)?;
                     result(i,v.bits)?;
+                }
+                MachineOperation::Aarch64Nop => {
+                    require(pending_a64, "AArch64 NOP requires V12")?;
+                    no_result(i)?;
+                }
+                MachineOperation::Aarch64GotPage { symbol: name } | MachineOperation::Aarch64GotOffset { symbol: name } => {
+                    require(pending_a64, "AArch64 GOT address requires V12")?;
+                    symbol(name)?;
+                    result(i,64)?;
                 }
                 MachineOperation::X86RipAddress { .. } => {
                     require(unit_rip, "unresolved x86 RIP-relative symbol, layout and relocation")?;
@@ -817,6 +840,19 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                 // at the externally held whole-unit boundary.
                 for &input in &selected.interface.entry.initialized {
                     initialized(&registers, &body.profile, input)?;
+                }
+            }
+            MachineControl::Aarch64PendingBranch { .. } => {
+                require(pending_a64 && !b.instructions.iter().any(|i| i.source_item == b.terminator.source_item),
+                    "AArch64 pending branch requires an independent final source item")?;
+                let exit = &body.interface.exits[0];
+                require(exit.preserved.iter().any(|v| v.register == PhysicalRegister::Aarch64Sp
+                        && v.low_bit == 0 && v.bits == 64)
+                    && !exit.outputs.iter().any(|v| v.register == PhysicalRegister::Aarch64Sp)
+                    && !exit.outputs.iter().chain(&exit.preserved).any(|v| v.register == PhysicalRegister::Aarch64Pc),
+                    "AArch64 B needs a preserved SP and leaves the destination PC unresolved")?;
+                for &v in exit.preserved.iter().chain(&exit.outputs) {
+                    initialized(&registers,&body.profile,v)?;
                 }
             }
             MachineControl::Rv64PendingTransfer {target} => {

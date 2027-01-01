@@ -2575,7 +2575,7 @@ fn page_instruction(m: &str, args: &str) -> Result<Syntax, String> {
     })
 }
 
-fn page_half(s: &Syntax) -> Option<(Aarch64PageRelocation, RegisterView, &Expression)> {
+pub(super) fn page_half(s: &Syntax) -> Option<(Aarch64PageRelocation, RegisterView, &Expression)> {
     let Syntax::Instruction {
         opcode: Opcode::Aarch64(Aarch64Opcode::PageAddress(kind)), operands,
     } = s else { return None };

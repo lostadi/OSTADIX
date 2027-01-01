@@ -79,6 +79,8 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-syntax", "compiler", "Inspect configured glibc jump assembly including setjmp.S and __longjmp.S from a trusted jump-asm.json. Use a pinned ocorec to report unsupported syntax without running target code.", "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-csel", "compiler", "Observe the AArch64 CSEL value selection in glibc __longjmp with QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux. No stack restoration or branch.", "tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-sme", "compiler", "Compare GNU AArch64 SME encodings and observe the glibc ZA helper under QEMU user. Requires a trusted jump-asm.json on x86-64 Linux. No O-core code runs.", "tools/ocore-runtime/c-compiler/aarch64_sme_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-aarch64-save-recipe", "compiler", "Select the configured glibc AArch64 setjmp save recipe from the trusted syntax.json. Preserve the interior label, guard GOT references and external branch for olangc.", "tools/ocore-runtime/c-compiler/aarch64_setjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/aarch64_setjmp_recipe.py"),
+    script!("glibc-jump-aarch64-sigjmp", "compiler", "Compare the original glibc AArch64 setjmp.S and sigjmp.c with QEMU user, a synthetic pointer guard and an inert signal recorder. Requires GNU ld and LLD on x86-64 Linux.", "tools/ocore-runtime/c-compiler/aarch64_sigjmp_compare.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/aarch64_sigjmp_compare.py"),
     script!("glibc-jump-rv64-pair", "compiler", "Reconstruct and replay the glibc RV64 save and restore pair with olangc and ocorec using pinned syntax.json and jump-asm.json. Add --gnu-objects to compare both original objects. No target code runs.", "tools/ocore-runtime/c-compiler/rv64_jump_pair.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-rv64-save-recipe", "compiler", "Select the three configured glibc RV64 setjmp bodies for a gnu-elf-transfers machine-unit recipe. Requires trusted syntax.json and --syntax-sha256. To compare the GNU object, add --jump-asm jump-asm.json and --jump-asm-sha256. Transfers and providers stay unresolved.", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py"),
     script!("glibc-jump-rv64-save", "compiler", "Observe glibc RV64 setjmp and its aliases under QEMU user with an inert __sigjmp_save. Requires trusted jump-asm.json, GNU ld and LLD on x86-64 Linux. No signal mask changes.", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py"),
@@ -455,6 +457,18 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-syntax --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-syntax","args":["--help"]}},
             "effect":"shows the capture and compiler requirements without invoking ocorec"
+        }),
+        json!({
+            "id":"glibc-jump-aarch64-save-recipe", "summary":"Inspect AArch64 setjmp save recipe inputs for the glibc configured assembly.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-aarch64-save-recipe --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-aarch64-save-recipe","args":["--help"]}},
+            "effect":"shows how to select all three configured functions from syntax.json"
+        }),
+        json!({
+            "id":"glibc-jump-aarch64-sigjmp", "summary":"Inspect AArch64 sigjmp.c comparison prerequisites for QEMU user and a synthetic pointer guard.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-aarch64-sigjmp --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-aarch64-sigjmp","args":["--help"]}},
+            "effect":"shows the trusted assembly and cross-unwind inputs for the guest comparison"
         }),
         json!({
             "id":"glibc-jump-rv64-pair", "summary":"Inspect the glibc RV64 save and restore pair replay prerequisites for olangc and ocorec.",
@@ -925,6 +939,30 @@ Select a trusted host ocorec supporting --emit assembly-syntax. Replace SHA256 w
   ostadix-mcp-client --background --cli glibc-jump-syntax --jump-asm CAPTURE/jump-asm.json --ocorec BIN/ocorec --ocorec-sha256 SHA256 --output INSPECTION
   o_cli {"command":"glibc-jump-syntax","args":["--jump-asm","CAPTURE/jump-asm.json","--ocorec","BIN/ocorec","--ocorec-sha256","SHA256","--output","INSPECTION"],"background":true}
 Read INSPECTION/syntax.json and each unit report. Exit 1 with BLOCKED and no failures means all nine inputs were checked twice. Inspect problems even when both runs match. Exit 2 at either step means invalid inputs or incomplete evidence. Neither step admits providers or runs target code.
+
+Reconstruct the three AArch64 glibc setjmp functions
+Use the trusted glibc-jump-syntax report and the SHA-256 you retained with it. Keep its original files in place. Choose one interface for each step. For a background job wait for exit 0 before using its output.
+  o tool glibc-jump-aarch64-save-recipe --help
+  o_cli {"command":"glibc-jump-aarch64-save-recipe","args":["--help"]}
+  o tool glibc-jump-aarch64-save-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output ARM_SAVE.json
+  ostadix-mcp-client --background --cli glibc-jump-aarch64-save-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output ARM_SAVE.json
+  o_cli {"command":"glibc-jump-aarch64-save-recipe","args":["--syntax","INSPECTION/syntax.json","--syntax-sha256","REPORT_SHA256","--output","ARM_SAVE.json"],"background":true}
+Read the ocore-native-assembly-unit-recipe-v1 selection before lowering. Use matched olangc and ocorec builds with AArch64 gnu-elf-transfers support. Use a new ARM_UNIT directory.
+  o tool olangc ARM_SAVE.json --native-runtime --native-runtime-output machine-unit --native-isa aarch64 --native-runtime-source INSPECTION/aarch64-aapcs64/setjmp -o ARM_UNIT
+  o_cli {"command":"olangc","args":["ARM_SAVE.json","--native-runtime","--native-runtime-output","machine-unit","--native-isa","aarch64","--native-runtime-source","INSPECTION/aarch64-aapcs64/setjmp","-o","ARM_UNIT"],"background":true}
+Look for RECONSTRUCTED in ARM_UNIT/report.json. Set REPLAY_SHA256 to the SHA-256 of ARM_UNIT/selection.json. Keep this unit and its original inputs together. Replay it with the same target.
+  o tool ocorec ARM_UNIT/configured.s --input-kind configured-assembly --assembly-selection ARM_UNIT/selection.json --assembly-selection-sha256 REPLAY_SHA256 --target aarch64-unknown-none --emit machine-unit -o ARM_REPLAY.json
+  o_cli {"command":"ocorec","args":["ARM_UNIT/configured.s","--input-kind","configured-assembly","--assembly-selection","ARM_UNIT/selection.json","--assembly-selection-sha256","REPLAY_SHA256","--target","aarch64-unknown-none","--emit","machine-unit","-o","ARM_REPLAY.json"],"background":true}
+Compare verification in ARM_REPLAY.json with ARM_UNIT/report.json. Inspect unresolved_aarch64_branches, unresolved_aarch64_got and unresolved_aarch64_features. Both short entries branch past the NOP at __sigsetjmp. The guard, external branch, platform state and native execution remain open.
+
+Compare the original AArch64 assembly and sigjmp.c under QEMU user
+Keep the trusted glibc-jump-asm and glibc-jumps --with-cross-unwind reports in place. This separate experiment requires an x86-64 Linux host, the original GNU cross SDK, LLVM tools, GNU ld, LLD and QEMU user.
+  o tool glibc-jump-aarch64-sigjmp --help
+  o_cli {"command":"glibc-jump-aarch64-sigjmp","args":["--help"]}
+  o tool glibc-jump-aarch64-sigjmp --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json --output ARM_GUEST
+  ostadix-mcp-client --background --cli glibc-jump-aarch64-sigjmp --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json --output ARM_GUEST
+  o_cli {"command":"glibc-jump-aarch64-sigjmp","args":["--jump-asm","CAPTURE/jump-asm.json","--jumps","CROSS_UNWIND/jumps.json","--output","ARM_GUEST"],"background":true}
+Require exit 0 and OBSERVED in ARM_GUEST/report.json (ostadix.aarch64-sigjmp-comparison/v1). The guest links the GNU assembly object against three builds of sigjmp.c with a synthetic pointer guard and inert signal recorder. No signal operation or context restoration occurs.
 
 Check the glibc RV64 save and restore pair together
 Use both trusted reports from the same capture and their independently retained SHA-256 values. glibc-jump-asm binds original helper paths as well as hashes. Keep the capture and tools in place or recapture from the active checkout. Choose one interface and a new PAIR directory outside both input trees. Omit --gnu-objects for source-only checks.
@@ -1615,6 +1653,34 @@ mod tests {
         let workflow = guide("compiler").unwrap();
         let capture = "CAPTURE/jump-asm.json";
         for (command, query, script, args, schema) in [
+            (
+                "glibc-jump-aarch64-save-recipe",
+                "AArch64 setjmp save recipe",
+                "aarch64_setjmp_recipe.py",
+                vec![
+                    "--syntax",
+                    "INSPECTION/syntax.json",
+                    "--syntax-sha256",
+                    "REPORT_SHA256",
+                    "--output",
+                    "ARM_SAVE.json",
+                ],
+                "ocore-native-assembly-unit-recipe-v1",
+            ),
+            (
+                "glibc-jump-aarch64-sigjmp",
+                "AArch64 sigjmp.c QEMU",
+                "aarch64_sigjmp_compare.py",
+                vec![
+                    "--jump-asm",
+                    capture,
+                    "--jumps",
+                    "CROSS_UNWIND/jumps.json",
+                    "--output",
+                    "ARM_GUEST",
+                ],
+                "ostadix.aarch64-sigjmp-comparison/v1",
+            ),
             (
                 "glibc-jump-rv64-pair",
                 "RV64 save restore pair replay",

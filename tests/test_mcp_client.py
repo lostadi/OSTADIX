@@ -368,6 +368,8 @@ class PersistentBridgeTests(unittest.TestCase):
             ("SME observation help", "glibc-jump-sme", ["--help"]),
             ("RV64 recipe help", "glibc-jump-rv64-recipe", ["--help"]),
             ("CSEL observation help", "glibc-jump-csel", ["--help"]),
+            ("AArch64 setjmp save recipe", "glibc-jump-aarch64-save-recipe", ["--help"]),
+            ("AArch64 sigjmp comparison", "glibc-jump-aarch64-sigjmp", ["--help"]),
             ("RV64 static save edge", "glibc-jump-rv64-edge", ["--help"]),
             ("RV64 signal mask comparison", "glibc-jump-rv64-sigjmp", ["--help"]),
             ("RV64 setjmp help", "glibc-jump-rv64-save", ["--help"]),
@@ -398,6 +400,8 @@ class PersistentBridgeTests(unittest.TestCase):
         origin = self.root / "job directory"
         origin.mkdir()
         native = ["guide", "compiler", "--background", "--stream", "stderr"]
+        arm_save = ["--syntax", "inspection λ/syntax.json", "--syntax-sha256", "1" * 64, "--output", "save file.json"]
+        arm_guest = ["--jump-asm", "asm dir/jump-asm.json", "--jumps", "C dir/jumps.json", "--output", "guest λ"]
         edge = ["--pair", "save λ/pair.json", "--pair-sha256", "2" * 64,
                 "--jumps", "cross unwind/jumps.json", "--jumps-sha256", "b" * 64, "--output", "new dir"]
         sigjmp = ["--jumps", "cross unwind/jumps.json", "--jump-asm", "asm dir/jump-asm.json",
@@ -438,6 +442,10 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="glibc-jump-rv64-recipe", args=recipe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-csel", *observe], "o_cli",
              dict(command="glibc-jump-csel", args=observe, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-aarch64-save-recipe", *arm_save], "o_cli",
+             dict(command="glibc-jump-aarch64-save-recipe", args=arm_save, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-aarch64-sigjmp", *arm_guest], "o_cli",
+             dict(command="glibc-jump-aarch64-sigjmp", args=arm_guest, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-edge", *edge], "o_cli",
              dict(command="glibc-jump-rv64-edge", args=edge, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-sigjmp", *sigjmp], "o_cli",

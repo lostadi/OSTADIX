@@ -178,6 +178,15 @@ impl<'a> BlockLifter<'a> {
         }
         self.scalar(MachineOperation::Constant { little_endian }, bits)
     }
+    pub(super) fn aarch64_nop(&mut self) -> Result<(), LiftError> {
+        self.emit(MachineOperation::Aarch64Nop, None).map(|_| ())
+    }
+    pub(super) fn aarch64_got_page(&mut self, name: &str) -> Result<Scalar, LiftError> {
+        self.scalar(MachineOperation::Aarch64GotPage { symbol: name.into() }, 64)
+    }
+    pub(super) fn aarch64_got_offset(&mut self, name: &str) -> Result<Scalar, LiftError> {
+        self.scalar(MachineOperation::Aarch64GotOffset { symbol: name.into() }, 64)
+    }
     pub(super) fn x86_rip_address(
         &mut self,
         kind: X86RipAddressKind,

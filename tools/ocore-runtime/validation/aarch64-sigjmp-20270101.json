@@ -1,0 +1,388 @@
+{
+  "schema": "ostadix.aarch64-sigjmp-observation-review/v1",
+  "date": "2027-01-01",
+  "scope": "GNU glibc AArch64 setjmp.S and three sigjmp.c objects under QEMU user. Only the owned C object was emitted by O-core. The pointer guard, downstream mask responses and hidden failure sentinel are synthetic. Observations stop at the initial return. No signal operation, second return, unwind, native execution or provider admission.",
+  "source_tree_before_probe": "fb54d492e0f7fc6b47e4edeebbf94fc3ff8c1ec3",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "execution": {
+    "kind": "qemu-user",
+    "cpu": "max",
+    "target": "aarch64-aapcs64",
+    "abi": "aapcs64",
+    "native_aarch64": false
+  },
+  "prerequisites": "Use the same trusted glibc provider and matching SDK, source and package archives. glibc-jump-asm binds helper paths and bytes. Keep the capture trees and tools in place or regenerate both captures from the current checkout. Both report BLOCKED with exit 1 and no failures. Require the complete three-lane assembly capture and cross-unwind readmission. Each output directory must be new. Preserve the guest executable bits on copied images.",
+  "recipe": [
+    "o glibc-jump-asm --provider \"$RUN/atexit-coherent/provider.json\" --tools \"$TOOLS\" --host-archives \"$HOST_PACKAGE_DIR\" --cross-archives \"$CROSS_PACKAGE_DIR\" --output \"$RUN/glibc-jump-asm\"",
+    "o glibc-jumps --with-cross-unwind --provider \"$RUN/atexit-coherent/provider.json\" --tools \"$TOOLS\" --host-archives \"$HOST_PACKAGE_DIR\" --cross-archives \"$CROSS_PACKAGE_DIR\" --output \"$RUN/cross-unwind\"",
+    "python3 -BI tools/ocore-runtime/c-compiler/aarch64_sigjmp_compare.py --jump-asm \"$RUN/glibc-jump-asm/jump-asm.json\" --jumps \"$RUN/cross-unwind/jumps.json\" --output \"$RUN/aarch64-sigjmp\"",
+    "python3 -BI tools/ocore-runtime/c-compiler/test_aarch64_sigjmp_compare.py -v"
+  ],
+  "inputs": {
+    "glibc": "2.39-0ubuntu8",
+    "assembly_path": "sysdeps/aarch64/setjmp.S",
+    "assembly_action": {
+      "action_sha256": "1ec3969b8feb159a81cc5169335df6b4cab62c43e872dae10192f51b0c37de5e",
+      "inputs_sha256": "e4cc13eb8456976f83fb9f3c1461ab6f1c4e724ae0e6f96a33f8cdba83893c79",
+      "pipeline_sha256": "6f9e30c86ba8f359ed743869f199b4937f887be0babe740db1165b2e77ca0170"
+    },
+    "c_action": {
+      "gcc": {
+        "source": "setjmp/sigjmp.c",
+        "action_sha256": "1ef62bb79a7d02bfe0f9b7951bfe175cfe7caddcbfd0d25cfbc6df1d6d363648",
+        "content_sha256": "d65473f6edb8af0786c55194cbd4987ea9db809c0d09987bbde4218211677c3b"
+      },
+      "llvm_sha256": "69f1b2050f548709045db5dab892e4eed67c45b7d2271f640c37c2480f75cb5b",
+      "headers_sha256": "8b13a93712e31b87b90e0a546f3cf6624f7a0c6032670f04440f3f31ac122f2f"
+    },
+    "provider": {
+      "bytes": 674373,
+      "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b"
+    },
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    },
+    "assembly_tools": {
+      "bytes": 5032,
+      "sha256": "4e5f08837e895f32b62d6f976a25fc9e8c67afa472976ac9798d434b0c87a367"
+    },
+    "capture_tools": {
+      "bytes": 5032,
+      "sha256": "5de95f930b17b65d27eef5ff6119c4f1411170bb6f7ed0c16a20d52ca90a1989"
+    },
+    "units": {
+      "gcc": {
+        "bytes": 5744,
+        "sha256": "c4a7ccdcb354940b2c83c4eb904c7fd7c5e0b62686c5ed4701cbcc097b0e2162"
+      },
+      "clang": {
+        "bytes": 5120,
+        "sha256": "18712b97a5ae73dcb05d1d32b733b3bcb533f2f8d6473e9312234cc3488d621a"
+      },
+      "owned": {
+        "bytes": 1416,
+        "sha256": "94096e70aeabb1b71f1df3156ed16d2354ca7f3bcad5d185cc5c50db678b5a8f"
+      },
+      "consumed_llvm": {
+        "bytes": 7175,
+        "sha256": "69f1b2050f548709045db5dab892e4eed67c45b7d2271f640c37c2480f75cb5b"
+      },
+      "source": {
+        "bytes": 1195,
+        "sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b"
+      },
+      "claimed_module": {
+        "bytes": 20861,
+        "sha256": "68fb2df8a0b6315cc82f7ae16ad49bf2a7199b235c9a151c6fe4c7b1b9828e55"
+      },
+      "assembly": {
+        "bytes": 2043,
+        "sha256": "77b6ece6e2fc26f5afd3474edeea9fbc8c82e92f678210ec2279acdbb0af3453"
+      },
+      "gnu_object": {
+        "bytes": 3592,
+        "sha256": "92c224c3a8095d6e06bd7ab287e691157d1f2773dfa53d8d4b8b4f8c7c79b8ff"
+      },
+      "configured": {
+        "bytes": 7372,
+        "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+      }
+    },
+    "compiler": {
+      "bytes": 44570352,
+      "sha256": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f"
+    },
+    "verification": {
+      "bytes": 892,
+      "sha256": "41640be7b6d9c8e8919386a1e7fabb933f332aa44bdc4570edf29cb51729a5e6"
+    },
+    "reproduction": {
+      "bytes": 1416,
+      "sha256": "94096e70aeabb1b71f1df3156ed16d2354ca7f3bcad5d185cc5c50db678b5a8f"
+    },
+    "comparison_helpers": {
+      "rv64_sigjmp_compare.py": {
+        "bytes": 29703,
+        "sha256": "1295fc77ac1b2b3f0ffa7f6fb96e1c256f0165e297f9f8b82afe406aa97a5cbc"
+      },
+      "aarch64_sigjmp_observer.S": {
+        "bytes": 2913,
+        "sha256": "ac015395b3f3c978ed8f3216e7001def973e555b091ab355b00389bb9558656e"
+      },
+      "rv64_setjmp_oracle.py": {
+        "bytes": 17502,
+        "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+      },
+      "check_cross_errno_inputs.py": {
+        "bytes": 16964,
+        "sha256": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1"
+      },
+      "probe_glibc_jumps.py": {
+        "bytes": 109311,
+        "sha256": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40"
+      },
+      "probe_glibc_jump_asm.py": {
+        "bytes": 29215,
+        "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+      },
+      "check_glibc_jumps.py": {
+        "bytes": 28788,
+        "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+      },
+      "rv64_longjmp_oracle.py": {
+        "bytes": 11823,
+        "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+      },
+      "glibc-jump.lock.json": {
+        "bytes": 5441,
+        "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+      },
+      "aarch64_sigjmp_compare.py": {
+        "bytes": 22454,
+        "sha256": "3806793b046142a31ce272e3bf1f0bb7f9b3360af39a155518908cfd61fe2ebc"
+      }
+    },
+    "fixture_input": {
+      "bytes": 54007,
+      "sha256": "cec49861f7cedd91d76e6b95b81270869305e5f2a3681d26d2b16b1d542f05d5"
+    },
+    "offline_tests": {
+      "bytes": 10165,
+      "sha256": "89a11f0b5eab407bd88aad5b989fb156486240087c3b3aef5e7ff7de9c16f248"
+    }
+  },
+  "tool_versions": {
+    "as": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+    "bfd": "GNU ld (GNU Binutils for Ubuntu) 2.42",
+    "lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+    "qemu": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+    "readelf": "GNU readelf (GNU Binutils for Ubuntu) 2.46"
+  },
+  "tools": {
+    "as": {
+      "bytes": 1054448,
+      "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+    },
+    "bfd": {
+      "bytes": 1694560,
+      "sha256": "0b6513efa05ae9549235afd4f2999ed21fdc715ecf8362e406ecd9f5f9809cb1"
+    },
+    "lld": {
+      "bytes": 200250304,
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+    },
+    "qemu": {
+      "bytes": 7108312,
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20"
+    },
+    "readelf": {
+      "bytes": 818312,
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+    },
+    "gcc": {
+      "bytes": 1723768,
+      "sha256": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515"
+    },
+    "gcc_frontend": {
+      "bytes": 31312928,
+      "sha256": "c8427dd0c47f8e4008e97b9d94010284354440eac6ffc451a8d3537a5bc02d75"
+    },
+    "clang": {
+      "bytes": 271541664,
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+    }
+  },
+  "topology": {
+    "entries": [
+      "setjmp",
+      "_setjmp",
+      "__sigsetjmp",
+      "__GI___sigsetjmp",
+      "__GI__setjmp"
+    ],
+    "masks": [
+      -2147483648,
+      -13,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "producers": [
+      "gcc",
+      "clang",
+      "owned"
+    ],
+    "linkers": [
+      "bfd",
+      "lld"
+    ],
+    "responses": [
+      0,
+      -1
+    ],
+    "controls": [
+      "original",
+      "zero",
+      "one",
+      "lr",
+      "sp",
+      "fp",
+      "tail"
+    ],
+    "entry_extents": {
+      "setjmp": {
+        "binding": "GLOBAL",
+        "offset": 0,
+        "bytes": 12
+      },
+      "_setjmp": {
+        "binding": "GLOBAL",
+        "offset": 64,
+        "bytes": 12
+      },
+      "__GI__setjmp": {
+        "binding": "GLOBAL",
+        "offset": 64,
+        "bytes": 12
+      },
+      "__sigsetjmp": {
+        "binding": "GLOBAL",
+        "offset": 128,
+        "bytes": 88
+      },
+      "__GI___sigsetjmp": {
+        "binding": "GLOBAL",
+        "offset": 128,
+        "bytes": 88
+      }
+    },
+    "fde_ranges": [
+      [
+        0,
+        12
+      ],
+      [
+        64,
+        76
+      ],
+      [
+        128,
+        216
+      ]
+    ],
+    "got_slots": {
+      "bfd": "0x60008",
+      "lld": "0x60000"
+    },
+    "guard": "0x45788",
+    "tail": "__sigjmp_save",
+    "recorder": "__GI___sigprocmask"
+  },
+  "observations": {
+    "status": "OBSERVED",
+    "comparison": {
+      "bytes": 302692,
+      "sha256": "35499e4e525815c9587c4454059fe24aaf8efb3020acefe734c1275fdf315d20"
+    },
+    "commands": 292,
+    "files": 693,
+    "images": 84,
+    "records": 2940,
+    "record_bytes": 640,
+    "sigprocmask_recorder_calls": 1452,
+    "mask_fills": 726,
+    "changed_against_matching_original": 1932,
+    "original_rows_changed_on_failure": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      14,
+      15,
+      16,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      25,
+      26,
+      27
+    ],
+    "changed_rows_per_image": {
+      "original": 0,
+      "zero": 14,
+      "one": 7,
+      "lr": 35,
+      "sp": 35,
+      "fp": 35,
+      "tail": 35
+    },
+    "expected_link_refusals": {
+      "__sigjmp_save": 2,
+      "__pointer_chk_guard": 2,
+      "__GI___sigprocmask": 6,
+      "__stack_chk_fail_local": 3
+    },
+    "unexecuted_lld_omission_images": 3,
+    "omissions": "GNU ld rejects omission of the unreferenced hidden failure helper. LLD retains __stack_chk_fail_local as local hidden UND in these three images. It retains the unreferenced __GI_memmove, __GI_memset and __GI_memcpy declarations in all links.",
+    "raw_stdout_sha256": {
+      "success-original": "82ae4112776cfc85b80d76c3858e641a3261085a5b0fe424cbe5ca83ebcf73af",
+      "success-zero": "d11446dd1b4f00685d1fea4902e42053943ca57a3966d803d7c0096bb7b1fdce",
+      "success-one": "0a6c5342fe5a7eccfc27eac42b98c408cc61eccda61bebb2518f52c64de6e988",
+      "success-lr": "3b994b69b25e6f64d8a4385ebd60ec3167a699f016a3d1e5d3d57eb3f2f475c6",
+      "success-sp": "15b012a8fbdef1c2ea93936437276aaa387b5b1c893842a8a6e87f327f300bd5",
+      "success-fp": "c1b3abba553ce74e69bec48b4a8396c771d483bc04ecb61aafbd979ff42f40b7",
+      "success-tail": "a2f4ff34ab7abe2354d37675047622731434df66f6e3494b50a7e18bf321b496",
+      "failure-original": "5e99a6d2ebd2847c13869366bb715213f8aa85ff595c243085e34380bdf51e21",
+      "failure-zero": "2ea0ebf66f2c550fa154e8624ebd20639d4294a842799fe2c36455c9f4027595",
+      "failure-one": "4f5e3c9455777b17a1cffcd5f93bebb50b03a5d19a6c09d0d97a675928e1f494",
+      "failure-lr": "b47a0a8287b6e06c9a0b4ffa6ce05b6119636351b3168e16dca3d844ee4caa43",
+      "failure-sp": "57e8c5b9809114f5d1ec21677c5e1953868700acd33105fcc6269c9dcba88519",
+      "failure-fp": "440c224e7597e0313aa6143996b5a339203b09ba7559272d31f19ae2c8091be7",
+      "failure-tail": "a2f4ff34ab7abe2354d37675047622731434df66f6e3494b50a7e18bf321b496"
+    },
+    "canonical_json": "SHA-256 of each report field serialized by Python json.dumps with sort_keys=True, separators=(',',':') and no trailing newline.",
+    "commands_sha256": "78a5d9307d2cbade8f713d2a3fc1bb9d41e8ff620dc08f7f3a18ddda692d51e2",
+    "files_sha256": "f705b57e54dcb3767a1c8412f7fe812849c44130dcfdf8a2e383eb635947d012",
+    "runs_sha256": "3d224d9d255e2385f9f3c9aef94f4ecd499959cf23013643a2adbb0bee5a9a4e"
+  },
+  "review": {
+    "offline_tests": 9,
+    "independent": "An independent parser checked all 693 files, 292 commands, 84 linked ELF images, 2940 complete rows and 1932 changed rows. All 83659 supplemental mutation checks were rejected. A separate rerun of the 84 checked images under the pinned qemu-aarch64 -cpu max reproduced every output byte, zero status and empty stderr.",
+    "shared_helper_regression": {
+      "rv64_comparison": {
+        "bytes": 272100,
+        "sha256": "772239f094feacc7537633c1cfe5fda52431ac6557494b64de0e8b912f93096a"
+      },
+      "checks": "All 654 RV64 file identities, 276 commands and 84 runs agreed with the earlier paired CLI and MCP reports. Only the shared helper digest changed."
+    }
+  },
+  "gates": {
+    "machine_body_admitted": false,
+    "provider_closure": false,
+    "provider_qualified": false,
+    "signal_operations": false,
+    "context_restored": false,
+    "native_execution_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false
+  }
+}

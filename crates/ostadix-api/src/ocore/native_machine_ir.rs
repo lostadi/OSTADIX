@@ -33,6 +33,9 @@ pub const REPEAT_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v9";
 /// V11 describes a configured, unresolved cross-function jump or fallthrough.
 /// These carry no control-flow authority, even for a defined alias.
 pub const RV64_TRANSFER_FORMAT: &str = "ocore-machine-body-contract-v11";
+/// V12 is source-reconstructed only. GOT slots and cross-body B edges
+/// still require the linker, entry contracts and platform providers.
+pub const AARCH64_TRANSFER_FORMAT: &str = "ocore-machine-body-contract-v12";
 /// V10 structural coverage requires a source-reconstructed RV64 context
 /// restore. Native continuation and provider admission remain separate.
 pub const RV64_RESTORE_FORMAT: &str = "ocore-machine-body-contract-v10";
@@ -103,6 +106,14 @@ pub struct MachineProfile {
 }
 
 impl MachineProfile {
+    /// A selected ZA-capable source can contain plain AAPCS64 save paths.
+    /// Reconstructing their integer/vector operations gives no ZA realization.
+    pub(super) fn structural_features(&self, pending_a64: bool) -> bool {
+        self.features == [StateFeature::UserRegisterBits]
+            || (pending_a64 && self.architecture == Architecture::Aarch64
+                && self.features == [StateFeature::UserRegisterBits, StateFeature::ScalableMatrixZa])
+    }
+
     /// Layout shared by the configured-assembly reader and machine lowering.
     pub(super) fn matches_layout(&self, architecture: Architecture) -> bool {
         self.architecture == architecture
@@ -166,7 +177,7 @@ pub struct EntryInterface {
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum ExitKind { OrdinaryReturn, RestoredContinuation, Rv64PendingJump, Rv64PendingFallthrough }
+pub enum ExitKind { OrdinaryReturn, RestoredContinuation, Rv64PendingJump, Rv64PendingFallthrough, Aarch64PendingBranch }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ExitInterface {
@@ -252,6 +263,12 @@ pub enum MachineOperation {
     /// V6 through V9 whole-unit structural verification binds the source occurrence
     /// and symbol. Layout, relocation and provider resolution remain open.
     X86RipAddress { kind: X86RipAddressKind, symbol: String },
+    /// AArch64 architectural NOP occupies a source and state position.
+    Aarch64Nop,
+    /// Unresolved 4 KiB page of the symbol's GOT entry, or its unscaled
+    /// byte offset on that page. Neither operation reads the slot.
+    Aarch64GotPage { symbol: String },
+    Aarch64GotOffset { symbol: String },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
     /// V5 through V9 only. Add a signed byte delta to the architectural stack pointer
@@ -309,6 +326,12 @@ pub struct Edge { pub target: BlockId, pub arguments: Vec<ValueId> }
 pub enum ReturnMechanism { Rv64Jalr, Aarch64Ret, X86NearRet }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Aarch64Branch {
+    External { symbol: u64, name: String },
+    Numeric { symbol: u64, number: u64, body: u64, label: SourceItemId },
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Rv64Transfer {
     NamedJump { symbol: u64, name: String },
     Fallthrough { symbol: u64, name: String, alignment: SourceItemId, entry: SourceItemId },
@@ -333,6 +356,7 @@ pub enum MachineControl {
     DirectTailTransfer { target: DirectTailTarget },
     /// The linker, padding semantics and provider interface remain outstanding.
     Rv64PendingTransfer { target: Rv64Transfer },
+    Aarch64PendingBranch { target: Aarch64Branch },
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

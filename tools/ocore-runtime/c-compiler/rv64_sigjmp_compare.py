@@ -43,11 +43,11 @@ cross = rv.sibling("check_cross_errno_inputs")
 require, expect, pin, checked, identity = rv.require, asm.expect, rv.pin, rv.checked, rv.identity
 
 
-def abi(module):
-    trace.check_abi(module, "riscv64")
-    jump.cross_profile(module, "riscv64")
+def abi(module, arch="riscv64"):
+    trace.check_abi(module, arch)
+    jump.cross_profile(module, arch)
     for fn in module["functions"]:
-        jump.cross_signal_cpu(fn, "riscv64")
+        jump.cross_signal_cpu(fn, arch)
         expect(fn, alignment=0,
                params=[dict(id=i, ty=ty) for i, ty in enumerate(fn["signature"]["params"])])
     owner, decl = module["functions"]
@@ -57,27 +57,29 @@ def abi(module):
     expect(decl, name=DEST, linkage="external", visibility="hidden", entry=None, blocks=[])
 
 
-def c_inputs(source, assembly, config):
+def c_inputs(source, assembly, config, lane_id=LANE):
     """Reconcile just the sigjmp.c action against recorded and retained bytes."""
+    arch, target_abi = {"riscv64-lp64d": ("riscv64", "lp64d"),
+                        "aarch64-aapcs64": ("aarch64", None)}[lane_id]
     holds = asm.read(pin(source))
     expect(holds, schema="ostadix.glibc-jump-cross-unwind-probe/v1", status="BLOCKED", failures=[],
            provider=assembly["provider"], selected_units_readmitted=True, tls_profile=jump.TLS, **jump.LIMITS)
     require(set(holds["lanes"]) == set(assembly["lanes"]), "incomplete target matrix")
-    lane = holds["lanes"][LANE]
-    expect(lane, status="SELECTED_UNITS_READMITTED", gcc_tools=assembly["lanes"][LANE]["gcc_tools"],
+    lane = holds["lanes"][lane_id]
+    expect(lane, status="SELECTED_UNITS_READMITTED", gcc_tools=assembly["lanes"][lane_id]["gcc_tools"],
            cross_unwind_manifest=holds["cross_unwind_manifest"])
     names = set(jump.inventory.WITH_UNWIND)
     require(set(lane["units"]) == set(lane["gcc"]) == names, "wrong cross-unwind actions")
-    root = source.resolve().parent / LANE
+    root = source.resolve().parent / lane_id
     prod, mirror = root / "product", root / "configured"
     tree = prod / "capture/source-origin/source"
     u, gcc = lane["units"]["sigjmp"], lane["gcc"]["sigjmp"]
-    lock = asm.read(pin(jump.MANIFEST))["targets"][LANE]["sigjmp"]
+    lock = asm.read(pin(jump.MANIFEST))["targets"][lane_id]["sigjmp"]
     rebuild = asm.read(holds["provider"])["objects"]
-    old = asm.read(rebuild)["lanes"][LANE]["compile"]
+    old = asm.read(rebuild)["lanes"][lane_id]["compile"]
     build = Path(old["object"]["path"]).parents[1]
-    roots = (Path(old["cwd"]).parent, build, checked(rebuild).parent / "packages/riscv64",
-             Path(config["clang_targets"][LANE]["sysroot"]))
+    roots = (Path(old["cwd"]).parent, build, checked(rebuild).parent / "packages" / arch,
+             Path(config["clang_targets"][lane_id]["sysroot"]))
     # Recreate the upstream Make action from its output and dependency file.
     lines = (root / "make-jumps.stdout").read_text().splitlines()
     argv, = [shlex.split(line) for line in lines if f"-o {build}/setjmp/sigjmp.os " in line]
@@ -135,23 +137,25 @@ def c_inputs(source, assembly, config):
     tools = dict(config["tools"], ocorec=compiler)
     folder = root / "readmit-sigjmp"
     trace.readmission(u, folder, tools)
-    target = dict(id=LANE, target="riscv64-unknown-none",
-                  native_target=dict(pointer_bits=64, little_endian=True, triple="riscv64-unknown-linux-gnu",
-                                     abi="lp64d"))
+    target = dict(id=lane_id, target=arch + "-unknown-none",
+                  native_target=dict(pointer_bits=64, little_endian=True, triple=arch + "-unknown-linux-gnu",
+                                     abi=target_abi))
     cross.unit_commands(u, gcc, folder, dict(config, tools=tools), target)
     require(checked(u["original_llvm"]).read_bytes() == checked(u["consumed_llvm"]).read_bytes()
             and checked(u["object"]).read_bytes() ==
             checked(u["readmission"]["fresh_owned_diagnostic_object"]).read_bytes(), "changed readmission bytes")
-    expect(u, **jump.check_module(module, "sigjmp", False, arch="riscv64"))
-    abi(module)
+    expect(u, **jump.check_module(module, "sigjmp", False, arch=arch))
+    abi(module, arch)
     return dict(gcc=gcc["object"], clang=u["reference_object"], owned=u["object"]), u, compiler
 
 
-def object_code(raw, origin):
-    elf = jump.cross_elf()(raw, 243, 1)
-    text, code = jump.cross_text(elf)
-    digest, offset, local = SHAPES[origin]
-    require(asm.sha(code) == digest, "changed sigjmp text")
+def text_relocations(elf, text):
+    targets = [name for name, idx in elf.index.items() if elf.sections[idx][7] == text
+               and (elf.sections[idx][1] in (4, 9, 19) or elf.sections[idx][2] & 0x40)]
+    require(targets == [".rela.text"], "unexpected text relocations")
+
+
+def c_symbols(elf, origin, text, code):
     symbol, = [s for s in elf.symbols if s[0] == NAME]
     callee, = [s for s in elf.symbols if s[0] == DEST]
     require(symbol == (NAME, 18, 0, text, 0, len(code))
@@ -162,11 +166,18 @@ def object_code(raw, origin):
     declarations.append(("__stack_chk_fail_local", 16, 2, 0, 0, 0))
     require(sorted(s for s in elf.symbols if s[1] >> 4) == sorted([symbol, callee, *declarations]),
             "changed external declarations")
+    text_relocations(elf, text)
+    return callee
+
+
+def object_code(raw, origin):
+    elf = jump.cross_elf()(raw, 243, 1)
+    text, code = jump.cross_text(elf)
+    digest, offset, local = SHAPES[origin]
+    require(asm.sha(code) == digest, "changed sigjmp text")
+    callee = c_symbols(elf, origin, text, code)
     require(elf.sections[text][8] >= 2 and struct.unpack_from("<I", raw, 48)[0] == 5,
             "expected RVC double-float identity")
-    targets = [name for name, idx in elf.index.items() if elf.sections[idx][7] == text
-               and (elf.sections[idx][1] in (4, 9, 19) or elf.sections[idx][2] & 0x40)]
-    require(targets == [".rela.text"], "unexpected text relocations")
     rows = []
     for at, info, addend in elf.relocations(".rela.text"):
         target = elf.symbols[info >> 32]
@@ -186,7 +197,7 @@ def object_code(raw, origin):
     return code
 
 
-def check_loads(segments, length):
+def check_loads(segments, length, stack=rv.STACK):
     loads = [s for s in segments if s[0] == 1]
     end = 0
     for _, flags, offset, base, _, size, memory, align in loads:
@@ -194,7 +205,7 @@ def check_loads(segments, length):
                 and align >= 4096 and not align & (align - 1) and not (offset - base) % align
                 and end <= base and base + memory < 1 << 64, "invalid guest mapping")
         end = (base + memory + 4095) & ~4095
-    require(any(s[1] == 6 and s[3] + s[5] <= rv.STACK and rv.STACK + 4096 <= s[3] + s[6] for s in loads),
+    require(any(s[1] == 6 and s[3] + s[5] <= stack and stack + 4096 <= s[3] + s[6] for s in loads),
             "missing isolated guest stack")
 
 
@@ -354,45 +365,25 @@ def inputs(args):
     return {k: identity(getattr(args, k)) for k in ("jumps", "reference", "jump_asm")}
 
 
-def helpers():
-    files = (Path(__file__), FIXTURE, Path(rv.__file__), Path(cross.__file__), Path(jump.__file__),
+def helpers(fixture=FIXTURE):
+    files = (Path(__file__), fixture, Path(rv.__file__), Path(cross.__file__), Path(jump.__file__),
              Path(asm.__file__), Path(trace.__file__), Path(rv.restore.__file__), jump.MANIFEST)
     return {p.name: identity(p) for p in files}
 
 
-def recheck_assembly(path):
+def recheck_assembly(path, *, reference_required=True):
     try:
         return asm.recheck(path)
     except ValueError as exc:
         if str(exc) != "unexpected helpers":
             raise
+        rerun = " and rerun rv64_setjmp_oracle.py for the new capture" if reference_required else ""
         raise ValueError(f"{exc}. glibc-jump-asm pins helper paths as well as bytes. "
-                         "Use the original checkout or recapture with this checkout and rerun "
-                         "rv64_setjmp_oracle.py for the new capture.") from exc
+                         f"Use the original checkout or recapture with this checkout{rerun}.") from exc
 
 
-def observe(args, out):
-    require(platform.machine() == "x86_64" and platform.system() == "Linux", "requires Linux x86-64")
-    out["host"] = dict(system=platform.system(), machine=platform.machine(), kernel=platform.release(),
-                       cpu=next(r.split(":", 1)[1].strip() for r in Path("/proc/cpuinfo").read_text().splitlines()
-                                if r.startswith("model name")), python=platform.python_version())
-    files, directory = out["files"], args.output
-    out.update(inputs=inputs(args), helpers=helpers())
-    assembly = recheck_assembly(args.jump_asm)
-    lane = assembly["lanes"][LANE]
-    config = asm.read(assembly["toolchain"])
-    action = lane["units"]["setjmp"]
-    rv.check_object(action["elf"], "original")
-    ref, text = reference(args.reference, args.jump_asm, lane["gcc_tools"], config)
-    out["tools"] = ref["tools"]
-    objects, unit, compiler = c_inputs(args.jumps, assembly, config)
-    source = args.jumps.parent / LANE / "product/capture/source-origin/source/sysdeps/riscv/setjmp.S"
-    require(checked(action["original_source"]).read_bytes() == source.read_bytes() and
-            checked(action["object"]).read_bytes() == (args.reference.parent / "original.o").read_bytes(),
-            "crossed GNU capture")
-    out["compiler"] = compiler
-    out["units"] = dict(objects, **{k: unit[k] for k in ("consumed_llvm", "source", "claimed_module")})
-    out["units"].update(assembly=action["original_source"], gnu_object=action["object"])
+def command_log(out, directory, config):
+    files = out["files"]
 
     def put(name, data):
         (directory / name).write_bytes(data)
@@ -419,6 +410,33 @@ def observe(args, out):
             files[product] = identity(directory / product)
         return p.stdout
 
+    return put, step
+
+
+def observe(args, out):
+    require(platform.machine() == "x86_64" and platform.system() == "Linux", "requires Linux x86-64")
+    out["host"] = dict(system=platform.system(), machine=platform.machine(), kernel=platform.release(),
+                       cpu=next(r.split(":", 1)[1].strip() for r in Path("/proc/cpuinfo").read_text().splitlines()
+                                if r.startswith("model name")), python=platform.python_version())
+    files, directory = out["files"], args.output
+    out.update(inputs=inputs(args), helpers=helpers())
+    assembly = recheck_assembly(args.jump_asm)
+    lane = assembly["lanes"][LANE]
+    config = asm.read(assembly["toolchain"])
+    action = lane["units"]["setjmp"]
+    rv.check_object(action["elf"], "original")
+    ref, text = reference(args.reference, args.jump_asm, lane["gcc_tools"], config)
+    out["tools"] = ref["tools"]
+    objects, unit, compiler = c_inputs(args.jumps, assembly, config)
+    source = args.jumps.parent / LANE / "product/capture/source-origin/source/sysdeps/riscv/setjmp.S"
+    require(checked(action["original_source"]).read_bytes() == source.read_bytes() and
+            checked(action["object"]).read_bytes() == (args.reference.parent / "original.o").read_bytes(),
+            "crossed GNU capture")
+    out["compiler"] = compiler
+    out["units"] = dict(objects, **{k: unit[k] for k in ("consumed_llvm", "source", "claimed_module")})
+    out["units"].update(assembly=action["original_source"], gnu_object=action["object"])
+
+    put, step = command_log(out, directory, config)
     put("observer.s", FIXTURE.read_bytes())
     put("vectors.inc", rv.include().encode())
     require(files["vectors.inc"] == ref["files"]["vectors.inc"], "changed save vector inputs")

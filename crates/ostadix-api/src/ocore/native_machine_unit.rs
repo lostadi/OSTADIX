@@ -22,7 +22,10 @@ pub const UNIT_INVENTORY_FORMAT_V2: &str = "ocore-selected-machine-whole-unit-in
 pub const UNIT_FORMAT_V3: &str = "ocore-machine-whole-unit-contract-v3";
 pub const UNIT_INVENTORY_FORMAT_V3: &str = "ocore-selected-machine-whole-unit-inventory-v3";
 
-/// V2 GNU transfers retain unresolved references and layout obligations.
+/// GNU transfer formats retain unresolved references and layout obligations.
+/// V3 adds AArch64 interior code labels. V2 remains RV64 only.
+pub const AARCH64_TRANSFER_UNIT: &str = "ocore-machine-whole-unit-gnu-elf-transfers-v3";
+pub const AARCH64_TRANSFER_INVENTORY: &str = "ocore-selected-machine-whole-unit-gnu-elf-transfers-v3";
 pub const GNU_TRANSFER_UNIT: &str = "ocore-machine-whole-unit-gnu-elf-transfers-v2";
 pub const GNU_TRANSFER_INVENTORY: &str = "ocore-selected-machine-whole-unit-gnu-elf-transfers-v2";
 /// GNU ELF begins in .text. This opt-in pair carries the V1 declaration
@@ -34,6 +37,7 @@ pub fn unit_format_for_inventory(format: &str) -> Option<&'static str> {
     match format {
         GNU_ELF_INVENTORY_FORMAT => Some(GNU_ELF_UNIT_FORMAT),
         GNU_TRANSFER_INVENTORY => Some(GNU_TRANSFER_UNIT),
+        AARCH64_TRANSFER_INVENTORY => Some(AARCH64_TRANSFER_UNIT),
         UNIT_INVENTORY_FORMAT => Some(UNIT_FORMAT),
         UNIT_INVENTORY_FORMAT_V2 => Some(UNIT_FORMAT_V2),
         UNIT_INVENTORY_FORMAT_V3 => Some(UNIT_FORMAT_V3),
@@ -138,6 +142,9 @@ pub enum SymbolSize {
 pub enum SymbolDefinition {
     Undefined,
     InSection { section: SectionId, offset: u64 },
+    /// A branch can enter a second function after its entry instruction.
+    /// No section offset is inferred before instruction layout.
+    CodeLabel { section: SectionId, body: BodyId, record: SourceItemId },
     Body { section: SectionId, body: BodyId },
     Alias { target: SymbolId, addend: i64 },
 }
@@ -461,7 +468,7 @@ fn named(n: &SymbolName) -> bool {
         SymbolName::NumericLocal { .. } => true,
     }
 }
-fn compatible(profile: &MachineProfile, target: Target) -> Result<()> {
+fn compatible(profile: &MachineProfile, target: Target, pending_a64: bool) -> Result<()> {
     require(
         profile.matches_layout(Architecture::for_target(target)),
         "unit target/ABI/address layout mismatch; i686/ARMv7 are unsupported",
@@ -471,7 +478,7 @@ fn compatible(profile: &MachineProfile, target: Target) -> Result<()> {
         "unit stack ABI profile mismatch",
     )?;
     require(
-        profile.features == vec![StateFeature::UserRegisterBits],
+        profile.structural_features(pending_a64),
         "unit requires an unimplemented platform/security/floating state realization",
     )
 }
@@ -649,7 +656,7 @@ fn rv64_entry_check(
             SymbolDefinition::Alias { addend, .. } => {
                 break Rv64Destination::NonzeroAlias { addend }
             }
-            SymbolDefinition::InSection { .. } => break Rv64Destination::NotAnEntry,
+            SymbolDefinition::InSection { .. } | SymbolDefinition::CodeLabel { .. } => break Rv64Destination::NotAnEntry,
             SymbolDefinition::Body { body, .. } => {
                 if body == site.body {
                     break Rv64Destination::Recursive;
@@ -710,8 +717,75 @@ fn rv64_entry_check(
     })
 }
 
+// The secondary entry may skip architectural NOPs only. A stateful prefix
+// would need a separate interface at the target label. Every non-PC input
+// must be covered by the caller exit, including the low halves of D8-D15
+// when selected. The destination PC still requires layout and binding.
+fn check_aarch64_entry(
+    caller: &UnitBody,
+    target: &Aarch64Branch,
+    bodies: &BTreeMap<BodyId, &UnitBody>,
+) -> Result<()> {
+    let Aarch64Branch::Numeric { body, label, .. } = target else {
+        return Ok(());
+    };
+    let dest = &bodies
+        .get(body)
+        .ok_or_else(|| UnitError("missing AArch64 destination".into()))?
+        .contract;
+    let index = dest
+        .blocks
+        .iter()
+        .position(|block| block.source_label == Some(*label))
+        .ok_or_else(|| UnitError("missing AArch64 destination block".into()))?;
+    require(index > 0 && dest.blocks[..index].iter().enumerate().all(|(i, block)| {
+        block.instructions.iter().all(|ins| matches!(ins.operation, MachineOperation::Aarch64Nop))
+            && matches!(&block.terminator.control, MachineControl::Jump { edge } if edge.target == i + 1)
+    }), "AArch64 secondary entry would bypass a stateful prefix")?;
+    let [exit] = caller.contract.interface.exits.as_slice() else {
+        return Err(UnitError("ambiguous AArch64 exit".into()));
+    };
+    let mut supplied = BTreeMap::<PhysicalRegister, u128>::new();
+    for &view in exit.outputs.iter().chain(&exit.preserved) {
+        let (_, bits) = native_machine_verify::view(&caller.contract.profile, view)
+            .map_err(|e| UnitError(e.message))?;
+        *supplied.entry(view.register).or_default() |= bits;
+    }
+    for &view in &dest.interface.entry.initialized {
+        if view.register == PhysicalRegister::Aarch64Pc {
+            continue;
+        }
+        let (_, bits) =
+            native_machine_verify::view(&dest.profile, view).map_err(|e| UnitError(e.message))?;
+        require(
+            supplied.get(&view.register).copied().unwrap_or_default() & bits == bits,
+            &format!("AArch64 secondary entry lacks caller guarantee for {view:?}"),
+        )?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Aarch64BranchSite {
+    pub body: BodyId,
+    pub record: SourceItemId,
+    pub target: Aarch64Branch,
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct Aarch64GotSite {
+    pub body: BodyId,
+    pub record: SourceItemId,
+    pub relocation: &'static str,
+    pub symbol: String,
+}
 #[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_aarch64_branches: Vec<Aarch64BranchSite>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_aarch64_got: Vec<Aarch64GotSite>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_aarch64_features: Vec<StateFeature>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rv64_entry_checks: Vec<Rv64EntryCheck>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -759,10 +833,10 @@ pub fn verify_unit(
     target: Target,
 ) -> Result<UnitReport> {
     require(
-        matches!(unit.format.as_str(), UNIT_FORMAT | UNIT_FORMAT_V2 | UNIT_FORMAT_V3 | GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT),
+        matches!(unit.format.as_str(), UNIT_FORMAT | UNIT_FORMAT_V2 | UNIT_FORMAT_V3 | GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT | AARCH64_TRANSFER_UNIT),
         "unit format mismatch",
     )?;
-    compatible(&unit.profile, target)?;
+    compatible(&unit.profile, target, unit.format == AARCH64_TRANSFER_UNIT)?;
     source(&unit.source)?;
     identity(&selection.inventory)?;
     require(
@@ -843,6 +917,15 @@ pub fn verify_unit(
         )?;
         match s.definition {
             SymbolDefinition::Undefined => {}
+            SymbolDefinition::CodeLabel { section, body, record } => {
+                require(unit.format == AARCH64_TRANSFER_UNIT
+                    && matches!(s.name, SymbolName::NumericLocal { definition_record, .. } if definition_record == record)
+                    && s.binding == SymbolBinding::Local
+                    && sections.contains_key(&section)
+                    && bodies.get(&body).is_some_and(|b| b.contract.blocks.iter()
+                        .any(|block| block.source_label == Some(record))),
+                    "numeric code label must name a selected AArch64 block")?;
+            }
             SymbolDefinition::InSection { section, offset } => {
                 let sec = sections
                     .get(&section)
@@ -1028,7 +1111,7 @@ pub fn verify_unit(
             a.boundary.is_power_of_two(),
             "invalid byte alignment boundary",
         )?;
-        if matches!(unit.format.as_str(), GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT) && s.name == ".text" {
+        if matches!(unit.format.as_str(), GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT | AARCH64_TRANSFER_UNIT) && s.name == ".text" {
             require(
                 a.layout.is_none() && s.byte_size.is_none() && a.fill.is_none()
                     && a.maximum_skip.is_none() && a.boundary <= (1 << 31)
@@ -1136,7 +1219,7 @@ pub fn verify_unit(
             .filter(|effect| matches!(effect, RecordEffect::BodyItem { .. })).count();
         for effect in &record.effects {
             if let RecordEffect::InstructionReference { symbol, operand, atom } = effect {
-                require(matches!(unit.format.as_str(), UNIT_FORMAT_V2 | GNU_TRANSFER_UNIT), "instruction references require V2")?;
+                require(matches!(unit.format.as_str(), UNIT_FORMAT_V2 | GNU_TRANSFER_UNIT | AARCH64_TRANSFER_UNIT), "instruction references require V2")?;
                 require(record.kind == UnitRecordKind::Instruction && body_items == 1,
                     "instruction reference has no unique instruction/body record")?;
                 require(symbols.contains_key(symbol), "instruction references missing symbol")?;
@@ -1184,7 +1267,7 @@ pub fn verify_unit(
     // The independently selected inventory fixes the section namespace.
     // A GNU default affects the first source record, including early labels
     // and instructions, without consuming a .text directive or a new ID.
-    let mut current_section = if matches!(unit.format.as_str(), GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT) {
+    let mut current_section = if matches!(unit.format.as_str(), GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT | AARCH64_TRANSFER_UNIT) {
         require(
             unit.source.input_form == MachineInputForm::ConfiguredAssemblyText,
             "GNU ELF initial section requires configured assembly",
@@ -1239,6 +1322,7 @@ pub fn verify_unit(
                     )?;
                     let section = match s.definition {
                         SymbolDefinition::InSection { section, .. }
+                        | SymbolDefinition::CodeLabel { section, .. }
                         | SymbolDefinition::Body { section, .. } => section,
                         _ => return Err(UnitError("label definition has no section".into())),
                     };
@@ -1513,10 +1597,12 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
+        require((unit.format == AARCH64_TRANSFER_UNIT) == (b.contract.format == AARCH64_TRANSFER_FORMAT),
+            "AArch64 GNU transfer unit requires reconstructed V12 bodies")?;
         require((unit.format == GNU_TRANSFER_UNIT) == (b.contract.format == RV64_TRANSFER_FORMAT),
             "GNU transfer unit requires reconstructed V11 bodies")?;
-        // Only the source replay below may check V6 through V11, never the standalone verifier.
-        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT) {
+        // Only the source replay below may check V6 through V12, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT | AARCH64_TRANSFER_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1591,6 +1677,39 @@ pub fn verify_unit(
     }
     unresolved_x86_repeat_stores.sort_by_key(|site| site.span.start);
     unresolved_x86_divide_faults.sort_by_key(|site| site.span.start);
+    let mut unresolved_aarch64_branches = Vec::new();
+    let mut unresolved_aarch64_got = Vec::new();
+    let mut unresolved_aarch64_features = Vec::new();
+    if unit.format == AARCH64_TRANSFER_UNIT {
+        require(!unit.bodies.is_empty(), "empty AArch64 transfer selection")?;
+        for body in &unit.bodies {
+            for block in &body.contract.blocks {
+                if let MachineControl::Aarch64PendingBranch { target } = &block.terminator.control {
+                    check_aarch64_entry(body, target, &bodies)?;
+                    unresolved_aarch64_branches.push(Aarch64BranchSite {
+                        body: body.id, record: block.terminator.source_item, target: target.clone(),
+                    });
+                }
+                for op in &block.instructions {
+                    let (relocation, symbol) = match &op.operation {
+                        MachineOperation::Aarch64GotPage { symbol } => ("R_AARCH64_ADR_GOT_PAGE", symbol),
+                        MachineOperation::Aarch64GotOffset { symbol } => ("R_AARCH64_LD64_GOT_LO12_NC", symbol),
+                        _ => continue,
+                    };
+                    unresolved_aarch64_got.push(Aarch64GotSite {
+                        body: body.id, record: op.source_item, relocation, symbol: symbol.clone(),
+                    });
+                }
+            }
+        }
+        require(unresolved_aarch64_branches.len() == unit.bodies.len(),
+            "expected one terminal AArch64 branch per body")?;
+        unresolved_aarch64_branches.sort_by_key(|site| records[&site.record].span.start);
+        unresolved_aarch64_got.sort_by_key(|site| records[&site.record].span.start);
+        if unit.profile.features.contains(&StateFeature::ScalableMatrixZa) {
+            unresolved_aarch64_features.push(StateFeature::ScalableMatrixZa);
+        }
+    }
     let mut unresolved_rv64_transfers = Vec::new();
     if unit.format == GNU_TRANSFER_UNIT {
         require(!unit.bodies.is_empty(), "empty GNU transfer selection")?;
@@ -1613,13 +1732,18 @@ pub fn verify_unit(
         .map(|site| rv64_entry_check(site, &reassigned, &symbols, &bodies))
         .collect::<Result<Vec<_>>>()?;
     Ok(UnitReport {
+        unresolved_aarch64_branches,
+        unresolved_aarch64_got,
+        unresolved_aarch64_features,
         rv64_entry_checks,
         unresolved_rv64_transfers,
         unresolved_rv64_continuations,
         unresolved_x86_repeat_stores,
         unresolved_x86_divide_faults,
         unresolved_x86_rip_references,
-        format: if unit.format == GNU_TRANSFER_UNIT {
+        format: if unit.format == AARCH64_TRANSFER_UNIT {
+            "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v3"
+        } else if unit.format == GNU_TRANSFER_UNIT {
             "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v2"
         } else if unit.format == GNU_ELF_UNIT_FORMAT {
             "ocore-whole-machine-unit-relative-structure-gnu-elf-text-v1"

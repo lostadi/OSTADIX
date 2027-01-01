@@ -187,6 +187,9 @@ impl Recipe {
         let format = match self.sections {
             Sections::Explicit => unit::inventory_format_for_declarations(&required),
             Sections::GnuElfText => unit::GNU_ELF_INVENTORY_FORMAT,
+            Sections::GnuElfTransfers if target == Target::Aarch64UnknownNone => {
+                unit::AARCH64_TRANSFER_INVENTORY
+            }
             Sections::GnuElfTransfers => unit::GNU_TRANSFER_INVENTORY,
         };
         let mut selected = unit::SelectedUnitInventory {

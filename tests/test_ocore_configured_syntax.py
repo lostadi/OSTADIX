@@ -394,3 +394,89 @@ class AssemblyUnit(unittest.TestCase):
                 self.assertEqual(len(branch["symbol_path"]), depth)
                 self.assertEqual(fall["destination"]["kind"], "candidate")
                 self.assertEqual(external["destination"]["kind"], "undefined")
+
+    def test_aarch64_secondary_entry_and_unresolved_got(self):
+        def recipe(prefix="nop", branch="b 1f", low="guard", include_za=True):
+            lines, bodies = [], []
+            for name, code in (
+                ("skip", ["nop", "mov x1,#0", branch]),
+                ("save", [prefix, "1:", "adrp x2,:got:guard", f"ldr x2,[x2,#:got_lo12:{low}]",
+                          "ldr x3,[x2]", "eor x4,x30,x3", "stp x29,x4,[x0]", "b helper"]),
+            ):
+                lines += [f".globl {name}", f".type {name},%function", ".p2align 6"]
+                start = len(lines)
+                lines += [name + ":", ".cfi_startproc", *code, ".cfi_endproc"]
+                abi = interface("aarch64")
+                preserved = [word("aarch64_sp"), word("aarch64_gpr", index=29), word("aarch64_gpr", index=30)]
+                abi["entry"]["initialized"].append(preserved[1])
+                abi["entry"]["memory"] = "ordered_process_data"
+                abi["exits"][0].update(kind="aarch64_pending_branch", outputs=abi["entry"]["initialized"][:2],
+                                       preserved=preserved)
+                bodies.append(dict(id=len(bodies), symbol=name, record_ids=list(range(start, len(lines))),
+                                   interface=abi))
+                lines.append(f".size {name},.-{name}")
+            raw = ("\n".join(lines) + "\n").encode()
+            selected = syntax_selection(self.owner, "aarch64", "aapcs64", raw, "configured.s")
+            selected["profile"]["cfi"] = "required"
+            if include_za:
+                selected["profile"]["features"].append("scalable_matrix_za")
+            path = self.owner / "selection.json"
+            path.write_text(json.dumps(selected), encoding="utf-8")
+            if low != "guard" or branch == "b 2f":
+                self.replay(self.owner, "aarch64", "assembly-syntax", success=False)
+                syntax = read(self.root / "input-replay.json")
+                self.assertTrue(syntax["problems"])
+            else:
+                syntax = self.replay(self.owner, "aarch64", "assembly-syntax")
+            return dict(schema="ocore-native-assembly-unit-recipe-v1",
+                        selection=dict(path=path.name, identity=file_identity(path)), configured="configured.s",
+                        syntax_inventory=syntax["selected_inventory"], sections="gnu-elf-transfers", bodies=bodies)
+
+        out = self.lower(recipe(), "aarch64")
+        replay = self.replay(out, "aarch64")
+        ver = replay["verification"]
+        self.assertEqual(ver, read(out / "report.json")["verification"])
+        self.assertEqual(ver["checked_records"], 25)
+        self.assertEqual(ver["unresolved_external_symbols"], 2)
+        self.assertEqual(ver["unresolved_aarch64_features"], ["scalable_matrix_za"])
+        skip, save = ver["unresolved_aarch64_branches"]
+        self.assertEqual((skip["record"], skip["target"]["route"], skip["target"]["body"],
+                          skip["target"]["label"]), (7, "numeric", 1, 16))
+        self.assertEqual((save["record"], save["target"]["name"]), (22, "helper"))
+        self.assertEqual([(x["record"], x["relocation"], x["symbol"]) for x in ver["unresolved_aarch64_got"]],
+                         [(17, "R_AARCH64_ADR_GOT_PAGE", "guard"), (18, "R_AARCH64_LD64_GOT_LO12_NC", "guard")])
+        first, shared = replay["unit"]["bodies"][1]["contract"]["blocks"]
+        self.assertEqual([x["operation"]["op"] for x in first["instructions"]], ["aarch64_nop"])
+        self.assertEqual(first["terminator"]["control"]["edge"]["target"], shared["id"])
+        self.assertEqual(shared["source_label"], skip["target"]["label"])
+        self.assertEqual([x["operation"]["op"] for x in shared["instructions"] if x["source_item"] in (17, 18)],
+                         ["aarch64_got_page", "write_register", "read_register", "aarch64_got_offset",
+                          "binary", "load", "write_register"])
+        self.assertFalse(ver["native_realization_verified"])
+        self.assertFalse(ver["target_relocation_realization_verified"])
+        self.assertEqual(json.loads(bytes(read(out / "machine-unit.json")["typed_unit"]["bytes"])), replay["unit"])
+        for name, variant in (("skip-write", dict(prefix="mov x1,#1")), ("bad-pair", dict(low="other")),
+                              ("addend", dict(branch="b 1f+4")), ("missing", dict(branch="b 2f")),
+                              ("own-entry", dict(branch="b skip"))):
+            with self.subTest(name=name):
+                self.lower(recipe(**variant), "aarch64", name=name, status=1)
+        for name in ("input", "stack", "pc", "omission", "mem", "ordinary", "legacy"):
+            with self.subTest(name=name):
+                data = recipe(include_za=False)
+                caller, callee = data["bodies"]
+                exit_ = caller["interface"]["exits"][0]
+                if name == "input":
+                    exit_["outputs"].pop()
+                elif name == "stack":
+                    exit_["preserved"].pop(0)
+                elif name == "pc":
+                    exit_["outputs"].append(word("aarch64_pc"))
+                elif name == "omission":
+                    callee["record_ids"].remove(18)
+                elif name == "mem":
+                    callee["interface"]["entry"]["memory"] = "none"
+                elif name == "ordinary":
+                    exit_["kind"] = "ordinary_return"
+                else:
+                    data["sections"] = "gnu-elf-text"
+                self.assertIsNotNone(self.lower(data, "aarch64", name="reject-" + name, status=1))
