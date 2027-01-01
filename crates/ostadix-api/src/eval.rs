@@ -235,6 +235,9 @@ impl ImmediateExecutor {
 
 impl Executor for ImmediateExecutor {
     fn execute(&mut self, req: &OValue) -> Result<OValue> {
+        if crate::scheduler::contains_local_activation(req) {
+            bail!("ImmediateExecutor cannot perform real or guarded activation");
+        }
         let mut nix_lease = None;
         self.execute_with_nix_lease(req, &mut nix_lease)
     }
@@ -1458,8 +1461,8 @@ impl Evaluator {
     ///
     /// - Eager executes the request immediately and returns its result.
     /// - Lazy passes it through unchanged so the user must call `now()`.
-    /// - Autonomous keeps Eval and real Activate on the evaluator thread because
-    ///   they need live local state. Instantiate, Realise, and dry Activate are
+    /// - Autonomous handles Eval and real or guarded Activate locally.
+    ///   Instantiate, Realise, and unguarded dry Activate are
     ///   buffered and dispatched by the scheduler at the next force point.
     fn auto_resolve(&mut self, v: OValue) -> Result<OValue> {
         match (self.policy, &v) {
@@ -1469,9 +1472,11 @@ impl Evaluator {
                 match kind {
                     // Eval needs the ProcessRegistry. Real activation needs the
                     // evaluator's live authority table. Keep both on this thread.
-                    RequestKind::Eval { .. } | RequestKind::Activate { dry_run: false, .. } => {
-                        self.force_request(&v)
-                    }
+                    RequestKind::Eval { .. }
+                    | RequestKind::Activate { dry_run: false, .. }
+                    | RequestKind::Activate {
+                        authority: Some(_), ..
+                    } => self.force_request(&v),
                     // Pure Nix requests and dry activation can be scheduled.
                     _ => {
                         self.autonomous_buffer.push(v.clone());
@@ -1507,6 +1512,9 @@ impl Evaluator {
         match kind {
             RequestKind::Eval { .. } => self.exec_eval(req, CacheMode::Fresh),
             RequestKind::Activate { dry_run: false, .. } => self.exec_activate(req),
+            _ if crate::scheduler::contains_local_activation(req) => {
+                bail!("real or guarded activation cannot be delegated to a Nix executor")
+            }
             _ if self.policy == Policy::Autonomous => self.scheduler.execute(req),
             _ => self.executor.execute(req),
         }
@@ -1553,6 +1561,9 @@ impl Evaluator {
             }
         }
 
+        if crate::scheduler::contains_local_activation(&source) {
+            bail!("activation cannot provide a StorePath for another activation");
+        }
         let resolved_source = match source {
             OValue::Request { .. } => self.force_request(&source)?,
             concrete => concrete,
@@ -1647,6 +1658,9 @@ impl Evaluator {
                 other.type_name()
             ),
         };
+        if crate::scheduler::contains_local_activation(&source) {
+            bail!("activation cannot provide a Nix worker input");
+        }
         let resolved_source = match source {
             OValue::Request { .. } => self.force_request(&source)?,
             concrete => concrete,
@@ -1668,8 +1682,10 @@ impl Evaluator {
             OValue::Request { fingerprint, .. } => match mode {
                 CacheMode::Fresh => self.force_request(m),
                 CacheMode::Strict => {
-                    // No generic Nix cache entry proves a nested Eval.
-                    if !crate::scheduler::contains_eval(m) {
+                    // A Nix cache entry cannot discharge evaluator-only work.
+                    if !crate::scheduler::contains_eval(m)
+                        && !crate::scheduler::contains_local_activation(m)
+                    {
                         if let Some(hit) = self.scheduler.cache_get(fingerprint) {
                             return Ok(hit);
                         }
@@ -9109,6 +9125,47 @@ mod tests {
             assert_eq!(profile_path, "/nix/var/nix/profiles/system");
         } else {
             panic!("expected System");
+        }
+    }
+
+    #[test]
+    fn strict_and_immediate_activation_cannot_be_satisfied_by_parent_ids() {
+        let mut e = Evaluator::new("/tmp".into());
+        let mut exec = ImmediateExecutor::new();
+        for (dry_run, authority) in [(false, None), (false, Some("guard")), (true, Some("guard"))] {
+            let req = OValue::request(
+                RequestKind::Activate {
+                    profile: "/unused".into(),
+                    dry_run,
+                    authority: authority.map(String::from),
+                },
+                OValue::Null,
+            );
+            let parent = OValue::request(RequestKind::Realise, req.clone());
+            for request in [&req, &parent] {
+                exec.seed_cache(request.content_identity(), OValue::int(8));
+                e.scheduler
+                    .mem_cache
+                    .insert(request.content_identity(), OValue::int(8));
+                let err = exec.execute(request).unwrap_err();
+                assert!(err.to_string().contains("activation"));
+                let miss = e.resolve_member(request, CacheMode::Strict).unwrap_err();
+                assert!(miss.is::<crate::eval_core::StrictCacheMiss>());
+            }
+            assert!(e
+                .pre_resolve_nix_request(&parent)
+                .unwrap_err()
+                .to_string()
+                .contains("activation"));
+            if dry_run {
+                e.policy = Policy::Autonomous;
+                assert!(e
+                    .auto_resolve(req)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("activation"));
+                assert!(e.autonomous_buffer.is_empty());
+            }
         }
     }
 

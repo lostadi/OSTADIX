@@ -6,16 +6,23 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
-<li>The Rust evaluator could reuse the first lazy result when a shim returned
+<li><p>Rust schedulers now reject real activation and activation requests
+carrying authority before checking cached results or invoking an Eval
+callback. This also applies when another request depends on the
+activation. Unguarded dry runs still work on Nix workers.</p>
+</li>
+<li><p>The Rust evaluator could reuse the first lazy result when a shim returned
 two requests with the same fingerprint but different contents. It now
 checks each request before reading the cache. Deferred requests always
 bypass it. The batch scheduler rejects conflicting Eval requests that
-would share a result slot and keeps callback results separate from Nix.</li>
-<li>C17 rejects evaluation requests returned by a shim for <code>nix_expr</code>, <code>quote</code>,
+would share a result slot and keeps callback results separate from Nix.</p>
+</li>
+<li><p>C17 rejects evaluation requests returned by a shim for <code>nix_expr</code>, <code>quote</code>,
 <code>O</code> and <code>o</code>. Forcing one with <code>now()</code> or splicing a lazy request could
 previously start another shim. Inline text and HTML blocks now report an
-allocation failure without trying to run a shim.</li>
-<li>C17 <code>{lazy}</code> and <code>{defer}</code> blocks now run. A captured block kept only its own
+allocation failure without trying to run a shim.</p>
+</li>
+<li><p>C17 <code>{lazy}</code> and <code>{defer}</code> blocks now run. A captured block kept only its own
 text: nested blocks and <code>$values</code> were dropped, <code>now()</code> handed the unrun
 request back and saved it in the disk cache as its own result, and the
 program still exited 0. With <code>x = 41</code>, forcing
@@ -23,27 +30,32 @@ program still exited 0. With <code>x = 41</code>, forcing
 nested values are now evaluated at capture and count toward the fingerprint,
 <code>now()</code> runs the block every time, and splicing runs a <code>{lazy}</code> block but
 refuses a <code>{defer}</code> one. As in the Rust runtime, <code>{lazy}</code> is now an error on
-a language that can have effects, where C17 used to accept it.</li>
-<li>C17 content identities now cover a value&#39;s type. They hashed the text the
+a language that can have effects, where C17 used to accept it.</p>
+</li>
+<li><p>C17 content identities now cover a value&#39;s type. They hashed the text the
 value renders to, so <code>1</code> and <code>&quot;1&quot;</code>, <code>true</code> and <code>&quot;true&quot;</code>, or HTML and plain
 text with the same characters shared one identity. They now hash the
 canonical bytes for the types covered by the C17 tests. Old cache entries
-whose identities changed are no longer reused.</li>
-<li>C17 now uses Rust&#39;s request tags for evaluation and activation, including
+whose identities changed are no longer reused.</p>
+</li>
+<li><p>C17 now uses Rust&#39;s request tags for evaluation and activation, including
 requests nested in lists. For example, both editions give
 <code>html{lazy}^(hello)_html{lazy}</code> an identity starting with <code>213fa017</code>.
 This comparison covers requests without a live authority or explicit
 permissions. C17 does not represent those fields. C17 also rejects malformed
-or repeated block attributes and attributes on <code>quote</code> and <code>O</code> before capture.</li>
-<li><code>ocorec --emit asm</code> and <code>--emit obj</code> put quotes around a symbol that an
+or repeated block attributes and attributes on <code>quote</code> and <code>O</code> before capture.</p>
+</li>
+<li><p><code>ocorec --emit asm</code> and <code>--emit obj</code> put quotes around a symbol that an
 assembler would take for a register or a keyword, in small letters or in
 capitals. On x86-64, a program with a function called <code>rcx</code> or <code>byte</code> did not
 assemble, and one called <code>RCX</code> was called through the register. On AArch64,
-LLVM refused to call a function called <code>x0</code> or <code>lsl</code>.</li>
-<li><code>@align(N)</code> on an O-core static no longer lowers the alignment that its type
+LLVM refused to call a function called <code>x0</code> or <code>lsl</code>.</p>
+</li>
+<li><p><code>@align(N)</code> on an O-core static no longer lowers the alignment that its type
 asks for. A static of an <code>@align(64)</code> structure with <code>@align(32)</code> was placed
-on a 32-byte boundary.</li>
-<li>A JSON object that a hosted block prints is now always data. The lifting of
+on a 32-byte boundary.</p>
+</li>
+<li><p>A JSON object that a hosted block prints is now always data. The lifting of
 guest stdout read any object with a string member <code>&quot;t&quot;</code> as a tagged OValue,
 so the output chose its own type. A JavaScript block that printed
 <code>{&quot;t&quot;:&quot;html&quot;,&quot;v&quot;:&quot;&lt;b&gt;x&lt;/b&gt;&quot;}</code>, for example by passing fetched JSON through,
@@ -59,8 +71,9 @@ A native capsule that a block received and hands back unaltered keeps its
 variant: it must match the capsule the runtime wrote member for member, and
 its owner still checks the handle before use. Both copies of
 <code>o_shim_common.py</code> follow the same rule. A program that printed tagged JSON
-on purpose to return a typed value now gets a map.</li>
-<li>A value hole that writes an integer its receiver cannot hold exactly is no
+on purpose to return a typed value now gets a map.</p>
+</li>
+<li><p>A value hole that writes an integer its receiver cannot hold exactly is no
 longer silent. <code>javascript^( const x = $big; ... )_javascript</code> with
 <code>big = 9007199254740993</code> ran with exit status 0 and an empty stderr while
 the block computed on 9007199254740992; the runtime already knew the
@@ -75,8 +88,9 @@ established: JavaScript, at every depth of a list, map, object, sequence
 or set, and SQL for a top-level number. An integer beyond ±2^53 that
 binary64 represents exactly, such as 2^60, is not reported. Silence from
 any other renderer is not a finding of exactness.
-<code>O_CROSSING_WARNINGS=off</code> silences the notice.</li>
-<li><code>O --repl</code> prints each text or HTML result on its own line as soon as it is
+<code>O_CROSSING_WARNINGS=off</code> silences the notice.</p>
+</li>
+<li><p><code>O --repl</code> prints each text or HTML result on its own line as soon as it is
 evaluated. Those results render without a final newline so that script
 output stays byte-exact, and the REPL left them in stdout&#39;s buffer until a
 later result printed a newline. A JavaScript or HTML result therefore
@@ -85,17 +99,20 @@ and looked as if no value had come back. An empty result now prints a dim
 <code>&quot;&quot;</code> on a terminal and an empty line elsewhere, instead of nothing. A closed
 stdout ends the session and saves its history instead of panicking. A
 script run also flushes its result before printing the elapsed time, with
-unchanged bytes.</li>
-<li>A JavaScript block that mentions <code>O.native_</code> only inside a string, for
+unchanged bytes.</p>
+</li>
+<li><p>A JavaScript block that mentions <code>O.native_</code> only inside a string, for
 example in a spliced value, no longer goes to the native-handle bridge
-unless one of its bindings holds a native handle.</li>
-<li>The MCP updater no longer leaves a candidate checkout behind for every
+unless one of its bindings holds a native handle.</p>
+</li>
+<li><p>The MCP updater no longer leaves a candidate checkout behind for every
 update that is stopped from outside. Its cleanup only ran when the build
 itself failed, so a systemd stop, a timeout or a reboot during a build left
 the worktree in <code>state/staging</code>; one host had collected twelve. Each update
 now removes them first, under the update lock, and rebuilds a release that
-was left unverified instead of refusing it.</li>
-<li><code>O</code> no longer reads every byte of a launcher on every run to fingerprint it.
+was left unverified instead of refusing it.</p>
+</li>
+<li><p><code>O</code> no longer reads every byte of a launcher on every run to fingerprint it.
 Admission hashes each selected launcher with SHA-256 for the executable
 manifest, and every new process hashed it again. A static single-file
 Node.js build is 112 MiB; on an Orange Pi RV2 (Ky X1, RISC-V) hashing it
@@ -112,15 +129,17 @@ preserved cannot leave root-owned directories in a user&#39;s home. Manifests,
 their digests and the <code>direct-launcher-path-and-open-file-identity</code>
 guarantee are unchanged; its documented blind spot, a byte rewrite that
 keeps the identity, now also spans runs. <code>O_EXECUTABLE_DIGEST_CACHE=off</code>
-hashes every time, and <code>O_EXECUTABLE_DIGEST_CACHE_DIR</code> moves the cache.</li>
-<li>The O wire writers now refuse a frame larger than the 128 MiB cap the
+hashes every time, and <code>O_EXECUTABLE_DIGEST_CACHE_DIR</code> moves the cache.</p>
+</li>
+<li><p>The O wire writers now refuse a frame larger than the 128 MiB cap the
 readers already enforce. Rust <code>write_frame</code> and the Python shim&#39;s
 <code>write_wire_message</code> used to send it anyway, so the peer rejected the length
 and the backend died; now the sender reports the error and writes nothing.
 C17 already checked on write. A parity test fails if the Rust, C17 and both
 Python copies of the cap disagree, or if the two <code>o_shim_common.py</code> copies
-diverge.</li>
-<li>Parsing an O source no longer takes time that grows with the square of its
+diverge.</p>
+</li>
+<li><p>Parsing an O source no longer takes time that grows with the square of its
 length. One long word, or a line that repeats a tag followed by <code>{</code>, used to
 be read again from each of its bytes. An optimised build needed 0.89 s to
 parse a 40,000-byte word and now needs 7 ms; it needed about 10 minutes for
@@ -133,23 +152,28 @@ again from each of its bytes any more. No difference was found in the trees,
 source positions and errors the parser returns on the sources compared:
 577,096 by the author and 66,344,762 by a reviewer with the code as it
 stands, and about 63 million by another reviewer with its first version
-(<a href="evidence/parser-linear-scans-20261202/README.md">evidence</a>).</li>
-<li>A source that nests typed expressions or calls several hundred to about
+(<a href="evidence/parser-linear-scans-20261202/README.md">evidence</a>).</p>
+</li>
+<li><p>A source that nests typed expressions or calls several hundred to about
 ten thousand levels deep, depending on the build, the thread and the shape,
 no longer aborts the process with a stack overflow. This affected
 <code>O --check</code>, every other command that parses O source, and a hosted node
 parsing a peer&#39;s source inside its 1 MiB limit. Such a source is now
-refused with a parse error; see the nesting bound under Changed.</li>
-<li>A hosted frame from a peer that nests arrays or maps very deeply no longer
+refused with a parse error; see the nesting bound under Changed.</p>
+</li>
+<li><p>A hosted frame from a peer that nests arrays or maps very deeply no longer
 aborts the reading process with a stack overflow. Frames nested more than
-64 levels are refused as invalid frames.</li>
-<li>A hosted node no longer overflows the stack while sizing a returned value.
+64 levels are refused as invalid frames.</p>
+</li>
+<li><p>A hosted node no longer overflows the stack while sizing a returned value.
 In an unoptimised build this aborted the node from about 105 lists inside
-one another.</li>
-<li>The V1, V2 and mesh servers answer a response that cannot be framed with
+one another.</p>
+</li>
+<li><p>The V1, V2 and mesh servers answer a response that cannot be framed with
 the error <code>response-unframeable</code>. They used to close the connection
-without an answer.</li>
-<li>Not fixed: a program that a hosted node runs can still abort the node.
+without an answer.</p>
+</li>
+<li><p>Not fixed: a program that a hosted node runs can still abort the node.
 Measured afterwards with real processes on x86-64 Linux, with programs
 that raise Python&#39;s recursion limit
 (<a href="evidence/hosted-node-depth-20261202/README.md">measurements</a>): an
@@ -163,19 +187,24 @@ operation fails. An optimised node refuses recursive re-entry at its
 default limit of 32 open sessions for a backend; no abort was found within
 that limit, and with it raised to 128 the node aborted at 89 levels.
 <code>ocorec</code> still aborts on an O-core source of about a hundred thousand
-nested parentheses or unary operators.</li>
-<li>Binaries built before this change keep these defects until they are
-rebuilt.</li>
-<li>Setup on Debian-family systems no longer requests the distribution <code>npm</code>
+nested parentheses or unary operators.</p>
+</li>
+<li><p>Binaries built before this change keep these defects until they are
+rebuilt.</p>
+</li>
+<li><p>Setup on Debian-family systems no longer requests the distribution <code>npm</code>
 package when Node.js comes from NodeSource, whose package bundles npm and
-conflicts with it. Setup checks <code>node</code> and <code>npm</code> after installing.</li>
-<li><code>.oc</code> type checking resolves struct and enum definitions in declaration
+conflicts with it. Setup checks <code>node</code> and <code>npm</code> after installing.</p>
+</li>
+<li><p><code>.oc</code> type checking resolves struct and enum definitions in declaration
 order. Previously the order followed hash-map iteration, so the <code>TypeId</code>s
 printed in MIR text, and which definition error was reported first, could
-differ between runs on the same inputs.</li>
-<li>Raw ELF CIE decoding rejects unresolved relocations over an FDE&#39;s length or
+differ between runs on the same inputs.</p>
+</li>
+<li><p>Raw ELF CIE decoding rejects unresolved relocations over an FDE&#39;s length or
 CIE backreference before adapting its initial rules. Raw bytes and relocation
-diagnostics are retained; initial-PC relocations remain a separate concern.</li>
+diagnostics are retained; initial-PC relocations remain a separate concern.</p>
+</li>
 </ul>
 <h3>Changed</h3>
 <ul>

@@ -9,6 +9,11 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- Rust schedulers now reject real activation and activation requests
+  carrying authority before checking cached results or invoking an Eval
+  callback. This also applies when another request depends on the
+  activation. Unguarded dry runs still work on Nix workers.
+
 - The Rust evaluator could reuse the first lazy result when a shim returned
   two requests with the same fingerprint but different contents. It now
   checks each request before reading the cache. Deferred requests always

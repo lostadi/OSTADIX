@@ -4000,6 +4000,14 @@ result map has one slot per fingerprint. The scheduler rejects that batch.
 It keeps reusable callback results in memory and checks the full request.
 `cache_get` looks up Nix results only.
 
+Keep real activation on the evaluator that owns the live authority table.
+The autonomous scheduler and `ImmediateExecutor` accept only an unguarded
+dry activation. They reject real activation and any activation carrying
+an authority handle, including a request used as the direct input to
+another request. They check this before consulting the cache or combining
+requests with the same fingerprint. An Eval callback cannot perform an
+activation on the evaluator's behalf.
+
 ### Backend authority is ambient by default
 
 Hosted source runs as normal Ostadix-lang execution, so hosted backends receive every

@@ -184,14 +184,40 @@ pub fn collect_transitive_requests(req: &OValue, out: &mut HashMap<String, OValu
 }
 
 /// Follows only direct request dependencies, never values stored in a thunk.
-pub(crate) fn contains_eval(mut value: &OValue) -> bool {
+fn request_chain_contains(mut value: &OValue, predicate: fn(&RequestKind) -> bool) -> bool {
     while let OValue::Request { kind, source, .. } = value {
-        if matches!(kind, RequestKind::Eval { .. }) {
+        if predicate(kind) {
             return true;
         }
         value = source;
     }
     false
+}
+
+pub(crate) fn contains_eval(value: &OValue) -> bool {
+    request_chain_contains(value, |kind| matches!(kind, RequestKind::Eval { .. }))
+}
+
+/// Only an unguarded dry run is eligible for a Nix worker. The evaluator
+/// owns live activation authority, and Eval callbacks cannot stand in for it.
+pub(crate) fn contains_local_activation(value: &OValue) -> bool {
+    request_chain_contains(value, |kind| {
+        matches!(
+            kind,
+            RequestKind::Activate { dry_run: false, .. }
+                | RequestKind::Activate {
+                    authority: Some(_),
+                    ..
+                }
+        )
+    })
+}
+
+fn check_activation(value: &OValue) -> Result<()> {
+    if contains_local_activation(value) {
+        bail!("autonomous scheduler cannot perform real or guarded activation");
+    }
+    Ok(())
 }
 
 // collect unique requests in deterministic post-order (dependencies before
@@ -424,6 +450,8 @@ impl AutonomousScheduler {
         let mut all: HashMap<String, OValue> = HashMap::new();
         let mut canonical_order: Vec<String> = Vec::new();
         for root in roots {
+            // Check every original chain before conflating repeated IDs.
+            check_activation(root)?;
             if let Some(fp) =
                 collect_transitive_requests_ordered(root, &mut all, &mut canonical_order)
             {
@@ -530,7 +558,10 @@ impl AutonomousScheduler {
                             authority: None,
                             ..
                         } => threadable.push(fp.clone()),
-                        _ => serial.push(fp.clone()),
+                        RequestKind::Eval { .. } => serial.push(fp.clone()),
+                        RequestKind::Activate { .. } => {
+                            bail!("activation cannot be dispatched to an Eval callback")
+                        }
                     }
                 }
             }
@@ -665,8 +696,6 @@ impl AutonomousScheduler {
                     if result.is_cache_safe() {
                         self.eval_results.insert(*key, result.clone());
                     }
-                } else if !contains_eval(&req) {
-                    self.mem_cache.insert(fp.clone(), result.clone());
                 }
                 resolved.insert(fp.clone(), result);
                 pending.remove(&fp);
@@ -692,6 +721,7 @@ impl AutonomousScheduler {
             ),
         };
 
+        check_activation(req)?;
         // Generic hits cannot satisfy Eval or any of its dependents.
         if !contains_eval(req) {
             if let Some(v) = self.cache_get(&fp) {
@@ -1100,6 +1130,81 @@ mod tests {
         let mut sched = AutonomousScheduler::no_disk();
         let err = sched.execute(&OValue::int(42)).unwrap_err();
         assert!(err.to_string().contains("Request"));
+    }
+
+    #[test]
+    fn real_and_guarded_activation_never_hit_scheduler_caches_or_callbacks() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sched = AutonomousScheduler::with_cache_dir(dir.path().to_owned()).unwrap();
+        let mut callback = |_: &OValue| -> Result<OValue> { panic!("unexpected dispatch") };
+        let ordinary = OValue::request(RequestKind::Instantiate, OValue::nix_expr("1", vec![]));
+        let fp = ordinary.content_identity();
+        sched.cache_put(&fp, OValue::int(7));
+        sched.mem_cache.clear();
+
+        for (dry_run, authority) in [(false, None), (false, Some("guard")), (true, Some("guard"))] {
+            let mut req = OValue::Request {
+                kind: RequestKind::Activate {
+                    profile: "/unused".into(),
+                    dry_run,
+                    authority: authority.map(String::from),
+                },
+                source: Box::new(OValue::Null),
+                fingerprint: fp.clone(),
+            };
+            assert!(sched
+                .execute(&req)
+                .unwrap_err()
+                .to_string()
+                .contains("activation"));
+            assert!(
+                sched.mem_cache.is_empty(),
+                "disk result must not be promoted"
+            );
+            for roots in [vec![req.clone()], vec![ordinary.clone(), req.clone()]] {
+                let err = sched
+                    .execute_batch(&roots, Some(&mut callback))
+                    .unwrap_err();
+                assert!(err.to_string().contains("activation"));
+            }
+            let parent = OValue::request(RequestKind::Realise, req.clone());
+            sched
+                .mem_cache
+                .insert(parent.content_identity(), OValue::int(8));
+            assert!(sched
+                .execute(&parent)
+                .unwrap_err()
+                .to_string()
+                .contains("activation"));
+            sched.mem_cache.clear();
+            if let OValue::Request { fingerprint, .. } = &mut req {
+                *fingerprint = "uncached".into();
+            }
+            let err = sched
+                .execute_batch(&[req], Some(&mut callback))
+                .unwrap_err();
+            assert!(err.to_string().contains("activation"));
+        }
+        assert_eq!(sched.execute(&ordinary).unwrap(), OValue::int(7));
+        assert!(sched.eval_results.is_empty());
+    }
+
+    #[test]
+    fn ordinary_dry_activation_still_reaches_the_nix_worker() {
+        let mut sched = AutonomousScheduler::no_disk();
+        let req = OValue::request(
+            RequestKind::Activate {
+                profile: "/unused".into(),
+                dry_run: true,
+                authority: None,
+            },
+            OValue::Null,
+        );
+        let mut callback = |_: &OValue| -> Result<OValue> { panic!("unexpected dispatch") };
+        let err = sched
+            .execute_batch(&[req], Some(&mut callback))
+            .unwrap_err();
+        assert!(format!("{err:#}").contains("activate() expected a StorePath"));
     }
 
     fn callback_request(body: &str) -> OValue {
