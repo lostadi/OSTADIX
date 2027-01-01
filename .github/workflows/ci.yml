@@ -122,7 +122,7 @@ jobs:
                    "test_gcc_pipe_inputs", "test_probe_gcc_pipe", "test_check_gcc_spelling", "test_lock_bindings", "test_probe_lowlevellock",
                    "test_probe_glibc_jumps", "test_check_glibc_jumps", "test_check_glibc_errno", "test_check_glibc_unwind", "test_check_glibc_cleanup",
                    "test_probe_glibc_jump_asm", "test_check_glibc_jump_syntax", "test_rv64_longjmp_recipe", "test_aarch64_sme_oracle",
-                   "test_rv64_setjmp_recipe", "test_rv64_setjmp_oracle", "test_rv64_sigjmp_compare", "test_rv64_jump_pair", "test_rv64_save_edge", "test_aarch64_sigjmp_compare",
+                   "test_rv64_setjmp_recipe", "test_rv64_setjmp_oracle", "test_rv64_save_compare", "test_rv64_sigjmp_compare", "test_rv64_jump_pair", "test_rv64_save_edge", "test_aarch64_sigjmp_compare",
                    "test_aarch64_setjmp_recipe", "test_rv64_restore_edge", "test_rv64_longjmp_compare",
                    "test_aarch64_longjmp_recipe", "test_rv64_jmp_roundtrip",
                    "test_check_tls_storage", "test_glibc_cross_errno", "test_check_glibc_cross_errno", "test_check_glibc_cross_unwind", "test_check_glibc_cross_cleanup", "test_probe_glibc_pthread_sigmask", "test_check_glibc_pthread_sigmask", "test_glibc_pthread_sigmask_system", "test_probe_glibc_sighold", "test_check_glibc_sighold",
@@ -130,9 +130,9 @@ jobs:
                    "test_select_integer_leaves", "test_check_integer_leaves", "test_check_local_labels"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 480 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 485 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 480 hosted compiler controls must execute without skips")
+              raise SystemExit("all 485 hosted compiler controls must execute without skips")
           PYCROSS
       - name: Verify original Lua inventory and cross-toolchain controls
         run: |

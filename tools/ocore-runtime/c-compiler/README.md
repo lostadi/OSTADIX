@@ -1310,6 +1310,44 @@ caught both direct and transitive examples. A path through a reassigned
 name now stops at `reassigned_alias`. No final binding is inferred from
 the last assignment.
 
+### Compare the selected RV64 save against the original
+
+Use the GNU save unit and guest reference from the preceding steps.
+Keep both directories intact on the same x86-64 Linux host. Supply the
+digests recorded when those inputs were created and choose a fresh output
+directory. The comparison uses the recorded assembler, BFD, LLD and QEMU
+user tools. Run `o guide compiler` or request `o_guide` with
+`{"topic":"compiler"}` for the corresponding MCP calls.
+
+```sh
+o tool glibc-jump-rv64-save-check \
+  --selection SAVE_UNIT/selection.json --selection-sha256 SELECTION_SHA256 \
+  --reference SAVE_GUEST/reference.json --reference-sha256 REFERENCE_SHA256 \
+  --ocorec BIN/ocorec --output SAVE_CHECK
+```
+
+For MCP, call `o_cli` with `command` set to `glibc-jump-rv64-save-check`
+and pass each option and value as separate entries in `args`. With
+`background` enabled, retain the job ID and check the final exit code.
+Require exit 0 and keep the digest printed for `SAVE_CHECK/report.json`.
+Check for schema `ostadix.rv64-context-save-comparison/v1`, status `MATCH`
+and an empty `failures` list.
+
+The driver checks the earlier machine unit against a fresh replay before
+comparing the diagnostic `ocorec --emit rv64-save` output. In the
+[recorded comparison](../validation/rv64-save-selection-20270101.json),
+the selected save matched the original 112 code bytes, 80 frame bytes,
+81 architecture attribute bytes and 14 relocations after symbol resolution.
+The first assembly attempt used a different default ISA revision. Passing
+`-misa-spec=20191213` reproduced the captured attributes.
+
+BFD and LLD each linked the original and selected objects separately.
+Under QEMU user, all four images produced the same 35 records of 640 bytes
+for three functions and two aliases. The recorder stands in for
+`__sigjmp_save`. The live C handler remains unverified by this comparison.
+The three transfers remain open in the machine unit. This result leaves
+signal handling, unwind, native execution and runtime qualification open.
+
 ### Check where the RV64 save entries pass control to C
 
 Use this check to trace a pending jump from the original assembly to the

@@ -258,7 +258,14 @@ pub fn construct_configured_assembly(
     target: Target,
     output: &Path,
 ) -> Result<(), Diagnostic> {
-    write_construction(configured, descriptor, sha, target, output, false)
+    write_construction(
+        configured,
+        descriptor,
+        sha,
+        target,
+        output,
+        DiagnosticText::None,
+    )
 }
 
 /// Emit a reconstruction report including diagnostic RV64 selected text.
@@ -271,7 +278,40 @@ pub fn diagnose_rv64_restore(
     target: Target,
     output: &Path,
 ) -> Result<(), Diagnostic> {
-    write_construction(configured, descriptor, sha, target, output, true)
+    write_construction(
+        configured,
+        descriptor,
+        sha,
+        target,
+        output,
+        DiagnosticText::Restore,
+    )
+}
+
+/// Select a complete LP64D context save for a pinned diagnostic.
+/// Neither the provider nor the pending transfers are admitted.
+pub fn diagnose_rv64_save(
+    configured: &Path,
+    descriptor: &Path,
+    sha: &str,
+    target: Target,
+    output: &Path,
+) -> Result<(), Diagnostic> {
+    write_construction(
+        configured,
+        descriptor,
+        sha,
+        target,
+        output,
+        DiagnosticText::Save,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum DiagnosticText {
+    None,
+    Restore,
+    Save,
 }
 
 fn write_construction(
@@ -280,13 +320,13 @@ fn write_construction(
     sha: &str,
     target: Target,
     output: &Path,
-    restore: bool,
+    text: DiagnosticText,
 ) -> Result<(), Diagnostic> {
     #[cfg(unix)]
-    let result = native::run(configured, descriptor, sha, target, output, restore);
+    let result = native::run(configured, descriptor, sha, target, output, text);
     #[cfg(not(unix))]
     let result: Result<(), String> = {
-        let _ = (configured, descriptor, sha, target, output, restore);
+        let _ = (configured, descriptor, sha, target, output, text);
         Err(
             "configured source file custody requires the implemented Unix openat/nofollow boundary"
                 .into(),
@@ -751,7 +791,7 @@ mod native {
         sha: &str,
         target: Target,
         output: &Path,
-        restore: bool,
+        text: DiagnosticText,
     ) -> Result<(), String> {
         with_constructed(configured, descriptor, sha, target, |held, checked| {
             let ConstructedAssembly {
@@ -764,12 +804,26 @@ mod native {
             } = checked;
             let consumed:Vec<_>=held.inputs.iter().map(|r|serde_json::json!({"path":r.path,"native":r.before,"identity":identity(&r.raw)})).collect();
             let mut value = serde_json::json!({"format":OUTPUT_FORMAT,"qualification":false,"original_inventory_authenticated":false,"source_or_native_admission":false,"complete_runtime_or_provider":false,"target":target.name(),"selection":selected,"consumed_files":consumed,"configured_assembly_bytes":held.inputs[ci].raw,"syntax_inventory_bytes":syntax_floor.inventory_json(),"syntax_inventory_origin":syntax_floor.origin(),"unit_inventory_bytes":held.inputs[ui].raw,"inputs":constructed.inputs,"unit":constructed.unit,"verification":constructed.report,"records":constructed.records,"bodies":constructed.bodies});
-            if restore {
+            if matches!(text, DiagnosticText::Restore) {
                 let selected =
                     crate::ocore::native_machine_emit_rv64_restore::select(&constructed, target)
                         .map_err(err)?;
                 value["format"] = "ocore-configured-rv64-restore-diagnostic-v1".into();
                 value["restore"] = serde_json::json!({
+                    "assembly_identity":identity(selected.assembly.as_bytes()),
+                    "assembly":selected.assembly,
+                    "instruction_records":selected.records,
+                    "live_handler_proved":false,
+                    "control_closure_complete":false,
+                    "provider_qualified":false,
+                    "unwind_qualified":false,
+                });
+            } else if matches!(text, DiagnosticText::Save) {
+                let selected =
+                    crate::ocore::native_machine_emit_rv64_save::select(&constructed, target)
+                        .map_err(err)?;
+                value["format"] = "ocore-configured-rv64-save-diagnostic-v1".into();
+                value["save"] = serde_json::json!({
                     "assembly_identity":identity(selected.assembly.as_bytes()),
                     "assembly":selected.assembly,
                     "instruction_records":selected.records,

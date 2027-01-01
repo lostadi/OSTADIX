@@ -221,6 +221,10 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
         include_str!("../ocore/native_machine_emit_rv64_restore.rs"),
     ),
     (
+        "native_machine_emit_rv64_save.rs",
+        include_str!("../ocore/native_machine_emit_rv64_save.rs"),
+    ),
+    (
         "native_machine_emit_x86_64.rs",
         include_str!("../ocore/native_machine_emit_x86_64.rs"),
     ),

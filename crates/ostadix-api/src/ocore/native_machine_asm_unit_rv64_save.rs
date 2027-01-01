@@ -62,7 +62,18 @@ fn interface(body: u64) -> MachineInterface {
     }
 }
 
-fn build(config: &[u8], driver: &[u8], source: &[u8], control: &str) -> ConstructedUnit {
+fn construct_save(
+    config: &[u8],
+    driver: &[u8],
+    source: &[u8],
+    control: &str,
+    selections: &[SourceBodySelection],
+) -> (
+    ConstructedUnit,
+    Vec<SelectedInstructionInventory>,
+    unit::UnitSelection,
+    Vec<u8>,
+) {
     let target = Target::Riscv64UnknownNone;
     let profile = MachineProfile {
         architecture: Architecture::Rv64,
@@ -96,15 +107,7 @@ fn build(config: &[u8], driver: &[u8], source: &[u8], control: &str) -> Construc
     )
     .unwrap();
     let p = syntax.read(target).unwrap();
-    assert_eq!(p.records.len(), 165);
-    assert!(p.syntax_supported && !p.machine_body_admitted && !p.instruction_semantics_lifted);
-    let selections =
-        [(0, 112..117), (1, 121..125), (2, 129..160)].map(|(id, span)| SourceBodySelection {
-            id,
-            symbol: ENTRIES[id as usize].into(),
-            record_ids: span.filter(|i| *i != 157).collect(),
-        });
-    let observed = observe_gnu_elf_source_declarations(&p, &selections);
+    let observed = observe_gnu_elf_source_declarations(&p, selections);
     assert!(observed.issues.is_empty());
     let mut inventories = vec![];
     let mut required = vec![];
@@ -162,6 +165,22 @@ fn build(config: &[u8], driver: &[u8], source: &[u8], control: &str) -> Construc
         target,
     })
     .unwrap_or_else(|issue| panic!("{control}: {:?}", issue.issues));
+    (built, inventories, selection, bytes)
+}
+
+fn build(config: &[u8], driver: &[u8], source: &[u8], control: &str) -> ConstructedUnit {
+    let target = Target::Riscv64UnknownNone;
+    let selections =
+        [(0, 112..117), (1, 121..125), (2, 129..160)].map(|(id, span)| SourceBodySelection {
+            id,
+            symbol: ENTRIES[id as usize].into(),
+            record_ids: span.filter(|i| *i != 157).collect(),
+        });
+    let (built, inventories, selection, bytes) =
+        construct_save(config, driver, source, control, &selections);
+    let p = &built.parsed;
+    assert_eq!(p.records.len(), 165);
+    assert!(p.syntax_supported && !p.machine_body_admitted && !p.instruction_semantics_lifted);
     let r = &built.report;
     assert_eq!(
         (
@@ -853,6 +872,24 @@ fn inspect_rv64_glibc_setjmp() {
             changed
         };
         let built = build(&config, &driver, &source, ctl);
+        let selected =
+            crate::ocore::native_machine_emit_rv64_save::select(&built, Target::Riscv64UnknownNone);
+        // The tail substitution is a different unresolved external obligation,
+        // not an instruction-selection error. Preserve it by its own name.
+        match ctl {
+            "original" | "tail" => {
+                let target = if ctl == "original" {
+                    "__sigjmp_save"
+                } else {
+                    "changed_target"
+                };
+                let diagnostic = selected.unwrap();
+                assert!(diagnostic.assembly.contains(&format!("j {target}\n")));
+                assert_eq!(diagnostic.records.len(), 30);
+                assert!(!diagnostic.records.contains(&157));
+            }
+            _ => assert!(selected.is_err(), "accepted changed {ctl}"),
+        }
         let row = &report["observations"][ctl];
         let object = object(&row["object"], &original, &held(&format!("{ctl}.o")), ctl);
         assert_eq!(row["runs"].as_object().unwrap().len(), 2);
@@ -912,4 +949,115 @@ fn inspect_rv64_glibc_setjmp() {
     let summary = json!({"reference":artifact(&bytes),"primitive_replays":490,"results":results,
         "ordinary_native_admission":false,"provider_qualified":false,"runtime_qualified":false});
     println!("{summary}");
+}
+
+// Authored controls exercise the same LP64D contract with different names
+// and no pinned preprocessor records. The held GNU test stays independent.
+fn save_example() -> String {
+    let mut s = String::new();
+    for (name, mask) in [("plain", Some(0)), ("masked", Some(1)), ("both", None)] {
+        s.push_str(&format!(
+            ".globl {name}\n.align 2\n.type {name},@function\n{name}:\n.cfi_startproc\n"
+        ));
+        if let Some(n) = mask {
+            s.push_str(&format!("li x11,{n}\n"));
+            if n == 0 {
+                s.push_str("j shared_entry\n");
+            }
+        } else {
+            s.push_str("sd x1,0(x10)\n");
+            for (i, reg) in SAVED.iter().enumerate() {
+                s.push_str(&format!("sd x{reg},{}(x10)\n", 8 * (i + 1)));
+            }
+            s.push_str("sd x2,104(x10)\n");
+            for (i, reg) in SAVED.iter().enumerate() {
+                s.push_str(&format!("fsd f{reg},{}(x10)\n", 8 * (i + 14)));
+            }
+            s.push_str("j provider\n");
+        }
+        s.push_str(&format!(".cfi_endproc\n.size {name},.-{name}\n"));
+    }
+    s.push_str(".globl shared_entry\n.set shared_entry,both\n.weak alt\n.set alt,plain\n");
+    s
+}
+
+fn authored(input: &str) -> ConstructedUnit {
+    let selected = [
+        (0, "plain", 3..8),
+        (1, "masked", 12..16),
+        (2, "both", 20..50),
+    ]
+    .map(|(id, name, span)| SourceBodySelection {
+        id,
+        symbol: name.into(),
+        record_ids: span.collect(),
+    });
+    construct_save(
+        b"test settings",
+        b"test event",
+        input.as_bytes(),
+        "authored",
+        &selected,
+    )
+    .0
+}
+
+#[test]
+fn save_diagnostic_consumes_every_operation_and_keeps_all_transfers_pending() {
+    use crate::ocore::native_machine_emit_rv64_save::select;
+    let target = Target::Riscv64UnknownNone;
+    let example = save_example();
+    let mut built = authored(&example);
+    let diagnostic = select(&built, target).unwrap();
+    assert_eq!(
+        diagnostic.records,
+        [vec![5, 6, 14], (22..49).collect()].concat()
+    );
+    assert!(diagnostic.assembly.contains(&example));
+    assert_eq!(built.report.unresolved_rv64_transfers.len(), 3);
+    assert!(!built.report.ordinary_native_admission && !built.report.provider_qualified);
+    assert!(select(&built, Target::Aarch64UnknownNone).is_err());
+    for b in 0..3 {
+        let block = built.unit.bodies[b].contract.blocks[0].clone();
+        for (i, original) in block.instructions.iter().enumerate() {
+            built.unit.bodies[b].contract.blocks[0].instructions[i].operation =
+                MachineOperation::Constant {
+                    little_endian: vec![0xee; 8],
+                };
+            assert!(
+                select(&built, target).is_err(),
+                "changed instruction {b}:{i}"
+            );
+            built.unit.bodies[b].contract.blocks[0].instructions[i] = original.clone();
+        }
+        built.unit.bodies[b].contract.blocks[0].terminator.state += 1;
+        assert!(select(&built, target).is_err());
+        built.unit.bodies[b].contract.blocks[0] = block;
+        built.report.rv64_entry_checks[b].symbol_path.push(2);
+        assert!(select(&built, target).is_err());
+        built.report.rv64_entry_checks[b].symbol_path.pop();
+    }
+    built.report.unresolved_rv64_transfers.pop();
+    assert!(select(&built, target).is_err());
+}
+
+#[test]
+fn save_diagnostic_rejects_different_verified_layouts() {
+    use crate::ocore::native_machine_emit_rv64_save::select;
+    let example = save_example();
+    for (from, to) in [
+        ("li x11,0", "li x11,1"),
+        ("li x11,1", "li x11,0"),
+        ("j shared_entry", "j masked"),
+        ("sd x1,0(x10)", "sd x2,0(x10)"),
+        ("sd x2,104(x10)", "sd x2,112(x10)"),
+        ("fsd f27,200(x10)", "fsd f26,200(x10)"),
+        (".set alt,plain", ".set alt,masked"),
+    ] {
+        let changed = authored(&example.replace(from, to));
+        assert!(
+            select(&changed, Target::Riscv64UnknownNone).is_err(),
+            "accepted {to}"
+        );
+    }
 }

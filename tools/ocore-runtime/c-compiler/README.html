@@ -1095,6 +1095,37 @@ already used the first value. The <a href="../validation/rv64-save-entry-review-
 caught both direct and transitive examples. A path through a reassigned
 name now stops at <code>reassigned_alias</code>. No final binding is inferred from
 the last assignment.</p>
+<h3>Compare the selected RV64 save against the original</h3>
+<p>Use the GNU save unit and guest reference from the preceding steps.
+Keep both directories intact on the same x86-64 Linux host. Supply the
+digests recorded when those inputs were created and choose a fresh output
+directory. The comparison uses the recorded assembler, BFD, LLD and QEMU
+user tools. Run <code>o guide compiler</code> or request <code>o_guide</code> with
+<code>{&quot;topic&quot;:&quot;compiler&quot;}</code> for the corresponding MCP calls.</p>
+<pre><code class="language-sh">o tool glibc-jump-rv64-save-check \
+  --selection SAVE_UNIT/selection.json --selection-sha256 SELECTION_SHA256 \
+  --reference SAVE_GUEST/reference.json --reference-sha256 REFERENCE_SHA256 \
+  --ocorec BIN/ocorec --output SAVE_CHECK
+</code></pre>
+<p>For MCP, call <code>o_cli</code> with <code>command</code> set to <code>glibc-jump-rv64-save-check</code>
+and pass each option and value as separate entries in <code>args</code>. With
+<code>background</code> enabled, retain the job ID and check the final exit code.
+Require exit 0 and keep the digest printed for <code>SAVE_CHECK/report.json</code>.
+Check for schema <code>ostadix.rv64-context-save-comparison/v1</code>, status <code>MATCH</code>
+and an empty <code>failures</code> list.</p>
+<p>The driver checks the earlier machine unit against a fresh replay before
+comparing the diagnostic <code>ocorec --emit rv64-save</code> output. In the
+<a href="../validation/rv64-save-selection-20270101.json">recorded comparison</a>,
+the selected save matched the original 112 code bytes, 80 frame bytes,
+81 architecture attribute bytes and 14 relocations after symbol resolution.
+The first assembly attempt used a different default ISA revision. Passing
+<code>-misa-spec=20191213</code> reproduced the captured attributes.</p>
+<p>BFD and LLD each linked the original and selected objects separately.
+Under QEMU user, all four images produced the same 35 records of 640 bytes
+for three functions and two aliases. The recorder stands in for
+<code>__sigjmp_save</code>. The live C handler remains unverified by this comparison.
+The three transfers remain open in the machine unit. This result leaves
+signal handling, unwind, native execution and runtime qualification open.</p>
 <h3>Check where the RV64 save entries pass control to C</h3>
 <p>Use this check to trace a pending jump from the original assembly to the
 definition of <code>__sigjmp_save</code> in glibc&#39;s <code>sigjmp.c</code>. It needs the

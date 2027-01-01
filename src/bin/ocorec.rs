@@ -42,6 +42,8 @@ enum Emit {
     MachineUnit,
     /// JSON with diagnostic RV64GC context-restore text and its unresolved continuation.
     Rv64Restore,
+    /// JSON with diagnostic RV64GC context-save text and its three unresolved transfers.
+    Rv64Save,
     /// Report configured assembly syntax and all unsupported records. No machine lowering.
     AssemblySyntax,
 }
@@ -119,7 +121,7 @@ struct Cli {
     #[arg(long, requires = "verify_native")]
     receipt: Option<PathBuf>,
 
-    /// Output kind. Configured assembly supports assembly-syntax, machine-unit, rv64-restore and asm.
+    /// Output kind. Configured assembly supports assembly-syntax, machine-unit, rv64-restore, rv64-save and asm.
     /// This output does not establish assembler, provider or native admission.
     #[arg(long, value_enum, default_value_t = Emit::Obj)]
     emit: Emit,
@@ -270,24 +272,28 @@ fn configured_arguments(cli: &Cli) -> Result<(), &'static str> {
             || cli.assembly_selection_sha256.is_some()
             || matches!(
                 cli.emit,
-                Emit::MachineUnit | Emit::Rv64Restore | Emit::AssemblySyntax
+                Emit::MachineUnit | Emit::Rv64Restore | Emit::Rv64Save | Emit::AssemblySyntax
             )
         {
-            return Err("machine-unit, rv64-restore or assembly-syntax emission and assembly selection require --input-kind configured-assembly");
+            return Err("machine-unit, rv64-restore, rv64-save or assembly-syntax emission and assembly selection require --input-kind configured-assembly");
         }
         return Ok(());
     }
     if cli.inputs.len() != 1
         || !matches!(
             cli.emit,
-            Emit::MachineUnit | Emit::Rv64Restore | Emit::AssemblySyntax | Emit::Asm
+            Emit::MachineUnit
+                | Emit::Rv64Restore
+                | Emit::Rv64Save
+                | Emit::AssemblySyntax
+                | Emit::Asm
         )
         || cli.output.is_none()
         || cli.output.as_deref() == Some(std::path::Path::new("-"))
         || cli.assembly_selection.is_none()
         || cli.assembly_selection_sha256.is_none()
     {
-        return Err("configured assembly requires one text input, both selection pins, --emit machine-unit, --emit rv64-restore, --emit assembly-syntax or --emit asm and a new explicit output file");
+        return Err("configured assembly requires one text input, both selection pins, --emit machine-unit, --emit rv64-restore, --emit rv64-save, --emit assembly-syntax or --emit asm and a new explicit output file");
     }
     if cli.llvm_library.is_some()
         || cli.llvm_sha256.is_some()
@@ -371,6 +377,14 @@ fn main() {
         }
         let result = if matches!(cli.emit, Emit::Rv64Restore) {
             o_lang::ocore::driver::configured_assembly::diagnose_rv64_restore(
+                &cli.inputs[0],
+                cli.assembly_selection.as_deref().unwrap(),
+                cli.assembly_selection_sha256.as_deref().unwrap(),
+                target,
+                cli.output.as_deref().unwrap(),
+            )
+        } else if matches!(cli.emit, Emit::Rv64Save) {
+            o_lang::ocore::driver::configured_assembly::diagnose_rv64_save(
                 &cli.inputs[0],
                 cli.assembly_selection.as_deref().unwrap(),
                 cli.assembly_selection_sha256.as_deref().unwrap(),
@@ -577,7 +591,7 @@ fn main() {
         Emit::Asm => EmitKind::Assembly,
         Emit::Obj => EmitKind::Object,
         Emit::Exe => EmitKind::Executable,
-        Emit::MachineUnit | Emit::Rv64Restore | Emit::AssemblySyntax => {
+        Emit::MachineUnit | Emit::Rv64Restore | Emit::Rv64Save | Emit::AssemblySyntax => {
             unreachable!("configured argument validation precedes ordinary compilation")
         }
     };
@@ -1389,6 +1403,20 @@ mod configured_assembly_cli_tests {
         cli.assembly_selection = None;
         assert!(configured_arguments(&cli).is_err());
         let ordinary = Cli::try_parse_from(["ocorec", "x.oc", "--emit", "rv64-restore"]).unwrap();
+        assert!(configured_arguments(&ordinary).is_err());
+    }
+
+    #[test]
+    fn save_diagnostic_requires_pins_and_excludes_native_options() {
+        let mut cli = selected(&[]);
+        cli.emit = Emit::Rv64Save;
+        assert!(configured_arguments(&cli).is_ok());
+        cli.verify_native = true;
+        assert!(configured_arguments(&cli).is_err());
+        cli.verify_native = false;
+        cli.assembly_selection_sha256 = None;
+        assert!(configured_arguments(&cli).is_err());
+        let ordinary = Cli::try_parse_from(["ocorec", "x.oc", "--emit", "rv64-save"]).unwrap();
         assert!(configured_arguments(&ordinary).is_err());
     }
 
