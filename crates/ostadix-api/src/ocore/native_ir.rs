@@ -604,6 +604,15 @@ pub enum TlsProfile {
     LinuxElfStaticNonpreemptiveV1,
 }
 
+/// A single architectural read, with the source intrinsic's result type.
+/// Neither case grants general register access or provides a TLS image.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadPointerSource {
+    Aarch64LlvmThreadPointer,
+    Riscv64LlvmReadRegisterTp,
+}
+
 /// Original LLVM access model. Local-exec machine addressing is a realization
 /// under the explicit static-image profile; it does not rewrite this metadata.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -1429,6 +1438,10 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_layout: Option<AllocaLayout>,
     },
+    /// Read the calling thread's Linux ABI register at this instruction.
+    ThreadPointer {
+        source: ThreadPointerSource,
+    },
     /// Address of the named TLS storage instance in the calling thread. It is
     /// neither a process-wide symbol address nor a constant initializer value.
     ThreadLocalAddress {
@@ -1741,6 +1754,12 @@ impl NativeModule {
                     matches!(item.operation, Operation::X86FsLoad64 { .. } | Operation::X86FsLoadPtr { .. })
                 })
             })
+    }
+
+    pub fn has_thread_pointer_read(&self) -> bool {
+        self.functions.iter().flat_map(|f| &f.blocks).any(|block| {
+            block.instructions.iter().any(|item| matches!(item.operation, Operation::ThreadPointer { .. }))
+        })
     }
 
     pub fn has_x86_fs_access(&self) -> bool {

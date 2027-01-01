@@ -450,7 +450,8 @@ impl<'a> Prepared<'a> {
                                 prepared.scalar_operand(function_id, arg)?;
                             }
                         }
-                        Operation::FrameAddress { .. }
+                        Operation::ThreadPointer { .. }
+                        | Operation::FrameAddress { .. }
                         | Operation::X86FrameStackPointer { .. }
                         | Operation::LinuxSyscall { .. }
                         | Operation::X86FsLoadPtr { .. }

@@ -32,6 +32,16 @@ class LinuxPlatformCustodyTests(unittest.TestCase):
             with self.subTest(record=record),self.assertRaisesRegex(ValueError,'platform|inspected'):
                 codec.require_kernel_platform_record(record)
 
+    def test_thread_register_remains_a_user_dependency_with_no_undefined_symbol(self):
+        for item in ({"schema": "ocore.linux-thread-pointer/v1"},
+                     {"op": "thread_pointer", "source": "aarch64_llvm_thread_pointer"},
+                     {"op": "thread_pointer", "source": "riscv64_llvm_read_register_tp"}):
+            module = {"format": "ocore-native-module-v1",
+                      "functions": [{"blocks": [{"instructions": [{"operation": item}]}]}]}
+            for record in (item, module, {"native_ir": json.dumps(module)}):
+                with self.subTest(item=item), self.assertRaisesRegex(ValueError, "platform"):
+                    codec.require_kernel_platform_record(record)
+
     def test_raw_and_embedded_fs_access_requires_a_linux_thread_provider(self):
         for op, field, version in (("load64", "x86_fs_reads", 1), ("load_ptr", "x86_fs_reads", 2),
                                    ("store_ptr", "x86_fs_stores", 2)):

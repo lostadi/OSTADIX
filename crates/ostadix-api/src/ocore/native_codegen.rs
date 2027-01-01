@@ -2960,6 +2960,15 @@ impl<'a> Emitter<'a> {
                 }
                 writeln!(out, "  mov rax, qword ptr fs:[{offset}]").unwrap();
             }
+            Operation::ThreadPointer { source } => {
+                match (self.target, source) {
+                    (Target::Aarch64UnknownNone, ThreadPointerSource::Aarch64LlvmThreadPointer) =>
+                        writeln!(out, "  mrs x9, tpidr_el0").unwrap(),
+                    (Target::Riscv64UnknownNone, ThreadPointerSource::Riscv64LlvmReadRegisterTp) =>
+                        writeln!(out, "  mv t0, tp").unwrap(),
+                    _ => return Err(error_diagnostic("thread pointer requires its original Linux target")),
+                }
+            }
             Operation::ThreadLocalAddress { global } => {
                 // All original access models are retained in IR. This direct
                 // realization requires the explicitly selected static Linux

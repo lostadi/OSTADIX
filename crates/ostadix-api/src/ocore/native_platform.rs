@@ -89,6 +89,21 @@ pub struct LinuxProviderSite {
 #[serde(untagged)]
 pub enum PlatformRequirement<'a> {
     Syscall(LinuxProviderRequirement),
+    ThreadPointer {
+        schema: &'static str,
+        architecture: &'static str,
+        execution_environment: LinuxProviderExecution,
+        privilege: LinuxProviderPrivilege,
+        tls_profile: TlsProfile,
+        function: &'a str,
+        block: BlockId,
+        instruction: usize,
+        result: ValueId,
+        source: ThreadPointerSource,
+        intrinsic: &'static str,
+        register: &'static str,
+        provider_qualified: bool,
+    },
     X86RecordCallback {
         schema: &'static str,
         architecture: &'static str,
@@ -128,6 +143,9 @@ pub enum PlatformRequirement<'a> {
 }
 
 pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
+    if let Some(read) = thread_pointer_requirement(module)? {
+        return Ok(Some(read));
+    }
     let context = linux_context(module)?;
     if module.provenance.x86_record_callbacks.is_empty() {
         return Ok(context);
@@ -147,6 +165,83 @@ pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequ
         provider_qualified: false,
         thread_context: context.map(Box::new),
     }))
+}
+
+/// Derive the platform obligation from the instruction and its declaration.
+/// An object containing only a register read can have zero relocations.
+fn thread_pointer_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
+    use super::Target;
+    let invalid = || error_diagnostic("invalid Linux thread pointer profile, source declaration or entry read");
+    let mut declarations = module.functions.iter().filter(|f| matches!(
+        f.name.as_str(), "llvm.thread.pointer.p0" | "llvm.read_register.i64"
+    ));
+    let declaration = declarations.next();
+    if declarations.next().is_some() {
+        return Err(invalid());
+    }
+    let mut requirement = None;
+    for (f, function) in module.functions.iter().enumerate() {
+        for (b, block) in function.blocks.iter().enumerate() {
+            for (instruction, item) in block.instructions.iter().enumerate() {
+                let Operation::ThreadPointer { source } = item.operation else { continue };
+                let (target, architecture, intrinsic, register) = match source {
+                    ThreadPointerSource::Aarch64LlvmThreadPointer =>
+                        (Target::Aarch64UnknownNone, "aarch64", "llvm.thread.pointer.p0", "tpidr_el0"),
+                    ThreadPointerSource::Riscv64LlvmReadRegisterTp =>
+                        (Target::Riscv64UnknownNone, "riscv64", "llvm.read_register.i64", "tp"),
+                };
+                let abi = function.source_abi.as_ref().ok_or_else(invalid)?;
+                let result = item.result.ok_or_else(invalid)?;
+                let decl = declaration.ok_or_else(invalid)?;
+                let t = &module.target;
+                let tls_profile = TlsProfile::LinuxElfStaticNonpreemptiveV1;
+                if requirement.is_some() || (b, block.id, instruction) != (0, 0, 0) || function.entry != Some(0)
+                    || function.signature.abi != "c" || function.signature.variadic
+                    || function.exception_handling.is_some() || !function.control_effects.is_empty()
+                    || function.managed_method.is_some() || function.comdat.is_some()
+                    || result.id != function.params.len() || decl.source_abi.is_some()
+                    || decl.managed_method.is_some() || decl.exception_handling.is_some()
+                    || !decl.call_target_constraints.is_empty()
+                    || decl.params.iter().enumerate().any(|(i, v)| v.id != i)
+                    || decl.signature.param_attributes.len() != decl.params.len()
+                    || decl.name != intrinsic || decl.intrinsic.as_deref() != Some(intrinsic)
+                    || decl.entry.is_some() || decl.alignment != 0 || decl.comdat.is_some()
+                    || !decl.control_effects.is_empty() || decl.signature.result != result.ty
+                    || t.tls_profile != Some(tls_profile) || t.pointer_bits != 64 || !t.little_endian
+                    || !matches!(t.strict_fp_profile, None | Some(StrictFpProfile::IntegerOnlyV1))
+                    || t.atomic_profile.is_some() || t.wide_volatile_profile.is_some()
+                    || t.linux_syscall_profile.is_some() || module.has_x86_fs_access()
+                    || !module.provenance.x86_record_callbacks.is_empty()
+                    || module.aarch64_branch_protection.is_some() || module.x86_branch_protection.is_some()
+                    || super::native_branch_protection::linux_register_target(module, abi) != Some(target)
+                {
+                    return Err(invalid());
+                }
+                if let Some(debug) = &module.provenance.debug_metadata_source {
+                    let location = debug.functions.get(f)
+                        .and_then(|owner| owner.blocks.first())
+                        .and_then(|entry| entry.instructions.first());
+                    if !matches!(location, Some(row) if row.instruction == 0 && row.instruction_count == 1
+                        && row.opcode == 45 && row.intrinsic.as_deref() == Some(intrinsic))
+                    {
+                        return Err(error_diagnostic("Linux thread pointer source instruction span changed"));
+                    }
+                }
+                requirement = Some(PlatformRequirement::ThreadPointer {
+                    schema: "ocore.linux-thread-pointer/v1",
+                    architecture, tls_profile, source, intrinsic, register, instruction,
+                    function: &function.name, block: block.id, result: result.id,
+                    execution_environment: LinuxProviderExecution::LinuxCompatibleUserProcessV1,
+                    privilege: LinuxProviderPrivilege::UserModeOnly,
+                    provider_qualified: false,
+                });
+            }
+        }
+    }
+    if declaration.is_some() != requirement.is_some() {
+        return Err(invalid());
+    }
+    Ok(requirement)
 }
 
 fn linux_context(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
@@ -368,6 +463,9 @@ pub fn requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirem
     if module.has_x86_fs_access() {
         return Err(error_diagnostic("x86 FS accesses require the full platform requirement query"));
     }
+    if module.has_thread_pointer_read() {
+        return Err(error_diagnostic("thread pointer reads require the full platform requirement query"));
+    }
     syscall_requirement(module)
 }
 
@@ -414,6 +512,7 @@ pub(super) fn x86_futex(module: &NativeModule, op: &Operation) -> bool {
 }
 
 pub fn verify(module: &NativeModule) -> Result<()> {
+    thread_pointer_requirement(module)?;
     if module.has_x86_fs_access() {
         verify_fs_access(module)?;
     }

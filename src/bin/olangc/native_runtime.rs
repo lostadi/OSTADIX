@@ -943,6 +943,9 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
     if !module.provenance.x86_record_callbacks.is_empty() {
         bail!("symbol closure requires resolved and verified dynamic x86 record callback targets");
     }
+    if module.has_thread_pointer_read() {
+        bail!("symbol closure requires a verified Linux thread pointer provider");
+    }
     if module.has_x86_fs_access() {
         bail!("symbol closure requires a verified Linux FS thread context provider");
     }
@@ -1246,6 +1249,7 @@ fn function_uses(
                     operand(on_false);
                 }
                 Operation::Trap {}
+                | Operation::ThreadPointer { .. }
                 | Operation::FrameAddress { .. }
                 | Operation::X86FrameStackPointer { .. }
                 | Operation::X86FsLoad64 { .. }
@@ -2087,6 +2091,7 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 fn needs_object_reproduction(module: &NativeModule) -> bool {
     module.has_nonlocal_control_effects()
         || !module.initial_exec_tls_aliases.is_empty()
+        || module.has_thread_pointer_read()
         || module.has_x86_fs_access()
         || module.has_declaration_sections()
         || module.elf_module_symbols.is_some()

@@ -604,7 +604,7 @@ class Importer:
         "atomic_load", "atomic_store", "atomic_fence", "atomic_compare_exchange", "atomic_rmw",
         "landing_pad", "eh_type_id", "invoke", "resume", "return", "jump", "branch",
         "switch", "unreachable", "integer_count_leading_zeros", "integer_abs",
-        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr", "x86_frame_stack_pointer", "frame_address",
+        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr", "x86_frame_stack_pointer", "frame_address", "thread_pointer",
     }
     WIDE_VOLATILE_PROFILE = "ordinary-ram-split-v1"
     ATOMIC_ORDERINGS = {1: "unordered", 2: "monotonic", 4: "acquire", 5: "release",
@@ -645,7 +645,11 @@ class Importer:
     POINTER_MASK_INTRINSIC = "llvm.ptrmask.p0.i64"
     VARIADIC_INTRINSICS = {"llvm.va_start.p0", "llvm.va_end.p0", "llvm.va_copy.p0"}
     NOALIAS_INTRINSIC = "llvm.experimental.noalias.scope.decl"
-    INTRINSICS = {"llvm.frameaddress.p0", "llvm.assume", "llvm.trap", "llvm.eh.typeid.for.p0", "llvm.threadlocal.address.p0", NOALIAS_INTRINSIC} | LIFETIME_INTRINSICS | MEMORY_INTRINSICS | OVERFLOW_INTRINSICS | RELATIVE_INTRINSICS | VARIADIC_INTRINSICS | set(MINMAX_INTRINSICS) | set(FLOAT_ABS_INTRINSICS) | set(CONSTRAINED_MUL_INTRINSICS) | {POINTER_MASK_INTRINSIC} | set(INTEGER_UNARY_INTRINSICS) | set(INTEGER_POPULATION_COUNT_INTRINSICS) | set(INTEGER_BYTE_SWAP_INTRINSICS) | set(INTEGER_FUNNEL_INTRINSICS) | set(FUNNEL_INTRINSICS) | set(FLOAT_INTEGRAL_INTRINSICS) | set(INTEGER_SATURATING_SUB_INTRINSICS)
+    THREAD_POINTERS = {
+        "llvm.thread.pointer.p0": "aarch64_llvm_thread_pointer",
+        "llvm.read_register.i64": "riscv64_llvm_read_register_tp",
+    }
+    INTRINSICS = set(THREAD_POINTERS) | {"llvm.frameaddress.p0", "llvm.assume", "llvm.trap", "llvm.eh.typeid.for.p0", "llvm.threadlocal.address.p0", NOALIAS_INTRINSIC} | LIFETIME_INTRINSICS | MEMORY_INTRINSICS | OVERFLOW_INTRINSICS | RELATIVE_INTRINSICS | VARIADIC_INTRINSICS | set(MINMAX_INTRINSICS) | set(FLOAT_ABS_INTRINSICS) | set(CONSTRAINED_MUL_INTRINSICS) | {POINTER_MASK_INTRINSIC} | set(INTEGER_UNARY_INTRINSICS) | set(INTEGER_POPULATION_COUNT_INTRINSICS) | set(INTEGER_BYTE_SWAP_INTRINSICS) | set(INTEGER_FUNNEL_INTRINSICS) | set(FUNNEL_INTRINSICS) | set(FLOAT_INTEGRAL_INTRINSICS) | set(INTEGER_SATURATING_SUB_INTRINSICS)
     BIN = {8: "add", 10: "sub", 12: "mul", 14: "u_div", 15: "s_div", 17: "u_rem", 18: "s_rem",
            20: "shl", 21: "l_shr", 22: "a_shr", 23: "and", 24: "or", 25: "xor"}
     FLOAT_BIN = {9: "add", 11: "sub", 13: "mul", 16: "div", 19: "rem"}
@@ -693,6 +697,7 @@ class Importer:
         self.x86_module_protection = {}
         self.frame_reads = {}
         self.frame_address_site = None
+        self.thread_register = self.thread_pointer_site = None
         self.frame_pointer_all = False
         self.frame_abi_flag = False
         self.aarch64_module_protection = {}
@@ -1127,6 +1132,10 @@ class Importer:
                         name = a.name(callee)
                         if name in self.MINMAX_INTRINSICS:
                             self.minmax_identity(callee, name)
+                        elif name in self.THREAD_POINTERS:
+                            # No call frame or addressable stack slot.
+                            self.thread_pointer_contract(inst, callee, name)
+                            continue
                         elif name == "llvm.frameaddress.p0":
                             self.frame_address(value, inst, callee)
                         elif name == "llvm.threadlocal.address.p0" and self.tls_profile == self.TLS_PROFILE:
@@ -1566,8 +1575,10 @@ class Importer:
                 self.type_ids[metadata_type] = len(self.types)
                 self.types.append({"kind": "metadata"})
             param_types = [result, result, self.type_ids[metadata_type], self.type_ids[metadata_type]]
-        elif intrinsic == self.NOALIAS_INTRINSIC:
-            if count != 1 or a.GetTypeKind(params[0]) != 14 or a.GetTypeKind(result_type) != 0:
+        elif intrinsic in {self.NOALIAS_INTRINSIC, "llvm.read_register.i64"}:
+            if count != 1 or a.GetTypeKind(params[0]) != 14:
+                self.reject(f"{intrinsic} requires a single metadata parameter")
+            if intrinsic == self.NOALIAS_INTRINSIC and a.GetTypeKind(result_type) != 0:
                 self.reject("llvm.experimental.noalias.scope.decl requires exact void(metadata) signature")
             metadata_type = params[0]
             if metadata_type not in self.type_ids:
@@ -1836,6 +1847,14 @@ class Importer:
                     or signature["result_attributes"] or any(signature["param_attributes"])
                     or signature.get("return_storage") is not None):
                 self.reject("llvm.experimental.noalias.scope.decl requires exact void(metadata) signature without ABI extension attributes")
+            return
+        if name in self.THREAD_POINTERS:
+            rv = name == "llvm.read_register.i64"
+            if (signature["abi"] != "c" or signature["variadic"] or signature.get("return_storage") is not None
+                    or signature["result_attributes"] or any(signature["param_attributes"])
+                    or self.types[signature["result"]] != (integer(64) if rv else pointer)
+                    or [self.types[i] for i in signature["params"]] != ([dict(kind="metadata")] if rv else [])):
+                self.reject("invalid Linux thread-pointer intrinsic signature")
             return
         if name == "llvm.frameaddress.p0":
             if (signature["abi"] != "c" or signature["variadic"] or len(signature["params"]) != 1
@@ -2144,6 +2163,74 @@ class Importer:
             self.fp_locations[metadata] = len(self.fp_locations)
         return {"node": self.fp_locations[metadata], "storage": storage, "operands": integers}
 
+    def lp64_linux_register_profile(self, function):
+        a = self.a
+        triple = a.GetTarget(self.module)
+        layout = a.GetDataLayoutStr(self.module)
+        abi = self.source_abi_witness(function)
+        rv = triple == b"riscv64-unknown-linux-gnu"
+        if rv:
+            profile = (layout == b"e-m:e-p:64:64-i64:64-i128:128-n32:64-S128" and self.target_abi == "lp64d"
+                       and self.frame_abi_flag
+                       and abi and abi.get("target_cpu") == "generic-rv64"
+                       and hashlib.sha256((abi.get("target_features") or "").encode()).hexdigest()
+                       == "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc")
+        else:
+            profile = (triple == b"aarch64-unknown-linux-gnu" and self.target_abi is None
+                       and layout == b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+                       and abi == dict(target_cpu="generic", target_features="+fp-armv8,+neon,+outline-atomics,+v8a,-fmv"))
+        return profile
+
+    def thread_pointer_contract(self, inst, callee, intrinsic):
+        """A single observation of the current thread register, never its provider."""
+        a = self.a
+        function = a.GetBasicBlockParent(a.GetInstructionParent(inst))
+        rv = intrinsic == "llvm.read_register.i64"
+        family = b"llvm.read_register" if rv else b"llvm.thread.pointer"
+        expected = b"riscv64-unknown-linux-gnu" if rv else b"aarch64-unknown-linux-gnu"
+        use = a.GetFirstUse(callee)
+        if (a.GetTarget(self.module) != expected or not self.lp64_linux_register_profile(function)
+                or self.tls_profile != self.TLS_PROFILE or self.aarch64_module_protection or self.x86_module_protection
+                or self.linux_syscall_profile or self.atomic_profile or self.wide_volatile_profile
+                or self.thread_pointer_site is not None or inst != a.GetFirstInstruction(a.GetFirstBasicBlock(function))
+                or a.GetFunctionCallConv(function) or a.IsFunctionVarArg(a.GlobalGetValueType(function))
+                or a.HasPersonalityFn(function) or a.GetGC(function) or a.GetComdat(function)
+                or a.GetFunctionCallConv(callee) or a.GetInstructionCallConv(inst)
+                or a.GetGC(callee) or a.HasPersonalityFn(callee) or self.source_abi_witness(callee)
+                or not use or a.GetNextUse(use) or a.GetUser(use) != inst
+                or a.GetIntrinsicID(callee) != a.LookupIntrinsicID(family, len(family))
+                or a.GetLinkage(callee) or a.GetVisibility(callee) or a.GetFirstBasicBlock(callee)
+                or a.GetPointerAddressSpace(a.TypeOf(callee)) or a.GetAlignment(callee) or a.GetComdat(callee)
+                or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee) or a.GetNumOperandBundles(inst)
+                or a.GetTailCallKind(inst) not in (0, 1) or a.GetNumArgOperands(inst) != int(rv)
+                or self.control_effects(inst, call=True) or self.control_effects(callee)):
+            self.reject("unsupported Linux thread-pointer profile, declaration or site")
+        for value in (inst, callee):
+            if any(self.attribute_records(value, i, value == inst) for i in range(1 + int(rv))):
+                self.reject("thread-pointer result and metadata slots require no attributes")
+        for attr in self.attribute_records(inst, 0xffffffff, True):
+            if (not a.IsEnumAttribute(attr) or a.GetEnumAttributeValue(attr)
+                    or self.attribute_names.get(a.GetEnumAttributeKind(attr)) not in ("strictfp", "nounwind")):
+                self.reject("unsupported thread-pointer call attribute")
+        count = S()
+        entries = a.InstructionGetAllMetadataOtherThanDebugLoc(inst, C.byref(count))
+        debug = a.GetMDKindIDInContext(self.context, b"dbg", 3)
+        try:
+            if any(a.ValueMetadataEntriesGetKind(entries, i) != debug for i in range(count.value)):
+                self.reject("thread-pointer read permits only debug metadata")
+        finally:
+            if entries:
+                a.DisposeValueMetadataEntries(entries)
+        if rv and (not self.thread_register or a.GetOperand(inst, 0) != self.thread_register):
+            self.reject("read_register requires the module's unique tp metadata")
+
+    def thread_pointer(self, inst, callee, intrinsic):
+        self.thread_pointer_contract(inst, callee, intrinsic)
+        self.thread_pointer_site = inst
+        self.refinements.add("Linux thread-pointer read requires an initialized platform thread register. "
+                             "No TLS image, thread lifecycle or pointer validity is inferred.")
+        return dict(op="thread_pointer", source=self.THREAD_POINTERS[intrinsic])
+
     def frame_address(self, function, inst, intrinsic):
         """Only the exact frame-address sibling forwarder observed on LP64 Linux."""
         a = self.a
@@ -2171,20 +2258,9 @@ class Importer:
             if (a.GetInstructionCallConv(site) or a.GetNumOperandBundles(site) or a.GetTailCallKind(site) != 1
                     or a.GetCalledFunctionType(site) != a.GlobalGetValueType(target)):
                 self.reject("frameaddress requires fixed ordinary C tail calls")
-        triple = a.GetTarget(self.module)
-        layout = a.GetDataLayoutStr(self.module)
         abi = self.source_abi_witness(function)
-        rv = triple == b"riscv64-unknown-linux-gnu"
-        if rv:
-            profile = (layout == b"e-m:e-p:64:64-i64:64-i128:128-n32:64-S128" and self.target_abi == "lp64d"
-                       and self.frame_abi_flag
-                       and abi and abi.get("target_cpu") == "generic-rv64"
-                       and hashlib.sha256((abi.get("target_features") or "").encode()).hexdigest()
-                       == "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc")
-        else:
-            profile = (triple == b"aarch64-unknown-linux-gnu" and self.target_abi is None
-                       and layout == b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
-                       and abi == dict(target_cpu="generic", target_features="+fp-armv8,+neon,+outline-atomics,+v8a,-fmv"))
+        rv = a.GetTarget(self.module) == b"riscv64-unknown-linux-gnu"
+        profile = self.lp64_linux_register_profile(function)
         if (not profile or self.aarch64_module_protection or self.x86_module_protection
                 or self.linux_syscall_profile or self.atomic_profile or self.wide_volatile_profile
                 or not self.frame_pointer_all or self.frame_address_site is not None):
@@ -3954,11 +4030,13 @@ class Importer:
             # A TLS GlobalVariable is the descriptor of current-thread storage,
             # not an ordinary constant Symbol address. Only this owned call
             # reads its literal global argument without materializing a Symbol.
-            args = ([] if intrinsic in {"llvm.threadlocal.address.p0", self.NOALIAS_INTRINSIC} else
+            args = ([] if intrinsic in {"llvm.threadlocal.address.p0", self.NOALIAS_INTRINSIC, "llvm.read_register.i64"} else
                     [self.operand(a.GetOperand(value, i)) for i in range(2 if intrinsic in self.CONSTRAINED_MUL_INTRINSICS else a.GetNumArgOperands(value))])
             if intrinsic:
                 self.intrinsic_signature(intrinsic, signature)
-            if intrinsic == "llvm.frameaddress.p0":
+            if intrinsic in self.THREAD_POINTERS:
+                operation = self.thread_pointer(value, callee, intrinsic)
+            elif intrinsic == "llvm.frameaddress.p0":
                 if value != self.frame_address_site:
                     self.reject("frameaddress requires a protected sibling forwarder")
                 operation = {"op": "frame_address", "depth": 0}
@@ -4392,6 +4470,25 @@ class Importer:
         unwind_table_seen = False
         for node in a.sequence(a.GetFirstNamedMetadata, a.GetNextNamedMetadata, self.module):
             name = a.string(a.GetNamedMetadataName, node)
+            if name == "llvm.named.register.tp":
+                # A uniqued MDTuple containing one literal MDString. Require
+                # identity with the operand, never a textual name search.
+                if (not riscv64 or self.thread_register or self.tls_profile != self.TLS_PROFILE
+                        or a.GetNamedMetadataNumOperands(self.module, name.encode()) != 1):
+                    self.reject("unexpected tp named metadata")
+                nodes, members = (P * 1)(), (P * 1)()
+                a.GetNamedMetadataOperands(self.module, name.encode(), nodes)
+                node = nodes[0]
+                if not node or not a.IsAMDNode(node) or a.GetMDNodeNumOperands(node) != 1:
+                    self.reject("tp metadata requires a singleton tuple")
+                a.GetMDNodeOperands(node, members)
+                if not members[0] or not a.IsAMDString(members[0]) or a.string(a.GetMDString, members[0], U) != "tp":
+                    self.reject("invalid tp register name")
+                item = (P * 1)(a.ValueAsMetadata(members[0]))
+                if a.MDNodeInContext2(self.context, item, 1) != a.ValueAsMetadata(node):
+                    self.reject("tp metadata must be an ordinary uniqued tuple")
+                self.thread_register = node
+                continue
             if name == "llvm.errno.tbaa":
                 # LLVMVerifyModule validates the TBAA nodes. They only constrain
                 # alias analysis (LangRef: llvm.errno.tbaa); emission performs no
@@ -4643,6 +4740,10 @@ class Importer:
                 globals_.append(global_)
             self.capture_noalias_source_roots(source_functions)
             functions = [self.function(value) for value in source_functions]
+            register_decls = [f["intrinsic"] for f in functions if f["intrinsic"] in self.THREAD_POINTERS]
+            if (len(register_decls) != int(self.thread_pointer_site is not None)
+                    or bool(self.thread_register) != ("llvm.read_register.i64" in register_decls)):
+                self.reject("thread-pointer declaration, read and register metadata must agree")
             if any(f["intrinsic"] == "llvm.frameaddress.p0" for f in functions):
                 if self.frame_address_site is None or len(functions) != 3 or globals_ or source_aliases:
                     self.reject("frameaddress requires a single complete protected sibling forwarder")
@@ -4682,6 +4783,8 @@ class Importer:
                 target["strict_fp_profile"] = "scalar_dynamic_mul_register_barrier_v1"
             elif self.strict_fp_sites:
                 target["strict_fp_profile"] = ("scalar_dynamic_mul_v1" if self.constrained_mul_seen else "integer_linux_syscall_v1" if self.linux_syscall_profile else "integer_only_v1")
+            if self.thread_pointer_site is not None and target.get("strict_fp_profile") not in (None, "integer_only_v1"):
+                self.reject("unsupported thread-pointer strict FP profile")
             if self.linux_syscall_profile is not None:
                 target["linux_syscall_profile"] = "linux_user_raw_v1"
             if self.target_abi is not None:

@@ -1036,6 +1036,48 @@ write offset of 760 and when the write moves to 752. The change alters
 the observed bytes as expected. Live thread state, glibc cleanup and
 cross-ISA behavior remain unverified by this test.
 
+### Check the Linux thread pointer on AArch64 and RV64GC
+
+A cleanup routine can read the current thread register without naming
+a TLS symbol. Under `--tls-profile linux-elf-static-nonpreemptive-v1`,
+O-core accepts one such read as the first instruction of the entry
+block. On AArch64, `llvm.thread.pointer.p0()` produces a pointer in
+address space zero from `TPIDR_EL0`. On RV64GC the LLVM intrinsic
+`llvm.read_register.i64` must name `tp` through the module's register
+metadata. The read produces an integer and preserves the original
+conversion to a pointer. Both checks use the original Linux target,
+data layout, CPU and features.
+
+The verification receipt and the ELF note in `.note.ocore.platform`
+record the register, intrinsic, result and location under
+`ocore.linux-thread-pointer/v1`. A matching user process must initialize
+the register and the storage it addresses. A file with no undefined
+symbols can still need that provider.
+
+At the [thread-pointer checkpoint](../validation/glibc-thread-pointer-review-20261231.json),
+ten of twelve original glibc units reproduced their objects. Both
+`pthread_cleanup_upto.c` imports reached the protected indirect call
+and stopped there.
+
+To repeat the [guest tests](../validation/thread-pointer-guests-20261231.json),
+build `ocorec`, use the LLVM 22 test environment and make Clang, LLD,
+`qemu-aarch64` and `qemu-riscv64` available. Set
+`OCORE_TEST_THREAD_POINTER_DIR` to keep the inputs, images and output.
+
+```sh
+python3 -B -m unittest -v tests.test_ocore_llvm_thread_pointer \
+  tests.test_ocore_thread_pointer_contract tests.test_ocore_native_thread_pointer
+```
+
+Each guest switches among four copies of a static TLS image. The checks
+predict all 128 bytes per call, including the 16-byte AArch64 bias for
+the local-exec addresses. Clang, assembly and O-core agreed on 120
+observations in QEMU user mode. Five altered implementations produced
+200 expected differences. The test does not start a libc thread, run
+cleanup handlers or qualify a runtime. The [original Lua and chibicc
+inventory](../validation/thread-pointer-inventory-20261231.json) tracks
+the separate source checks.
+
 ### Inspect a protected x86-64 cleanup callback
 
 The [six-action glibc 2.43 replay](../validation/record-callback-20261231.json)

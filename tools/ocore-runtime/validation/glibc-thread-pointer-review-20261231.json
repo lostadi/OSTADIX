@@ -1,0 +1,89 @@
+{
+  "schema": "ostadix.glibc-thread-pointer-review/v1",
+  "date": "2026-12-31",
+  "status": "BLOCKED",
+  "outcome": "Ten of twelve retained original LLVM units passed fresh body comparison and byte-identical object reproduction. Both protected cleanup callbacks still failed during import.",
+  "scope": "Cross-target diagnostics on an x86-64 host. No thread lifecycle, callback-target closure, hosted execution, native qualification, ISA parity or runtime acceptance.",
+  "inputs": "Previously captured glibc 2.39 shared GCC actions with Clang 22.1.6 LLVM capture. The cross-errno supplemental strtod declarations were applied to errno, sigprocmask, jmp-unwind and pthread_cleanup_upto for Clang only.",
+  "tools": {
+    "tree": "7f3ad186224c3a2e9d6bcb9ca53915330cdef76e",
+    "retained_capture_tools": "58d1ea71e19ef8230d11359cb546a3701711b77d4ec5503ea9d624bcbe54d4c4",
+    "clang22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "reader_sha256": "40d99d235559b5897211f3c90c0b4bd76aa8dfc90cd919e34837ec81ed528051",
+    "importer_sha256": "a9bb9f00cb042dd24c61452a4bdcb424fd3a4aae81640e761b3e98f483eec4af",
+    "ocorec": "6e23a64c317f8b31c09d65f6681673d9bd3b1aebecbfef759d2dc7dc33c3addd",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+  },
+  "checks": [
+    "o runtime-check readmit-unit REQUEST --tools TOOLS --output NEW --json on each of the ten previously imported units, requiring the same target, full typed body and raw object bytes.",
+    "The two cleanup units had no claimed MIR. Replayed their captured ocorec import arguments with the new compiler and fresh output destinations only. Both retained import failures and emitted no module."
+  ],
+  "profile": "linux-elf-static-nonpreemptive-v1",
+  "targets": {
+    "aarch64-aapcs64": {
+      "original_llvm_sha256": {
+        "sigprocmask": "66ea1242e4d622d293795e67e5e43ebeea53a3f84e6ddbc972ba3d2af9f3434d",
+        "longjmp": "f74daf53e03cf8ee5b799c36b9853b877886ed2ed8d531dba714880d3cc964ff",
+        "sigjmp": "69f1b2050f548709045db5dab892e4eed67c45b7d2271f640c37c2480f75cb5b",
+        "pthread_cleanup_upto": "36773765897fa42571c862ee619583ed414bea73dc095b0db90bac9b33075ee1",
+        "jmp-unwind": "ba29d4fc5e029869ec0e492db2777fa7e2757dd96de83ea932ad5ff4672d1b63",
+        "errno": "430a7f1f7ee3f195be16c53280300f577f5ab32831f7be8d4ba207dd0b5d571a"
+      },
+      "cleanup_gcc_action_sha256": "ffc6a42e957d643cc703c8c8c986f7c6ea6f05120b389ef2d725d451a28602a4",
+      "cleanup_gcc_object_sha256": "90ab0881aee10972debc3c54c2436d3ba62ebaca2a770a09d6b65ce9fe485dad",
+      "readmitted_and_byte_identical": [
+        "sigprocmask",
+        "longjmp",
+        "sigjmp",
+        "jmp-unwind",
+        "errno"
+      ],
+      "failed": [
+        "pthread_cleanup_upto"
+      ],
+      "metadata_diagnostics_sha256": "04201d241abaf636bea9588ba44c065a9195342583865ae3944acf2fb72e26a4"
+    },
+    "riscv64-lp64d": {
+      "original_llvm_sha256": {
+        "sigjmp": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8",
+        "sigprocmask": "6909558e2f18df27c3851255b01bc4ecf8e1f531c13f3f26a4b98c8319392b93",
+        "errno": "15680519ea12c8d3981be7dbcb2f67c01a9bbbe8db94717fd3d23a7701dbb371",
+        "pthread_cleanup_upto": "783e1d6a57de42b7750c11500100319d1622b21e9304559def99d227bce188ad",
+        "jmp-unwind": "d2d115ccce53f8afccc61fc2bf8b2fc3008332e4e3730f2a87af78fd9dadf47e",
+        "longjmp": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995"
+      },
+      "cleanup_gcc_action_sha256": "5a2e16c3b6865d1c59a376aee67bebaba4727b20fb36865e6a62f4ae4dab3563",
+      "cleanup_gcc_object_sha256": "dfcff6c2f8fee1128081e7ad6734488ee6a500160c998424d98a67352bf8ce39",
+      "readmitted_and_byte_identical": [
+        "sigjmp",
+        "sigprocmask",
+        "errno",
+        "jmp-unwind",
+        "longjmp"
+      ],
+      "failed": [
+        "pthread_cleanup_upto"
+      ],
+      "metadata_diagnostics_sha256": "084f8902518a1aee90c1858b8834c6297db97ccdb879ce59cabfb9b8830abd30"
+    }
+  },
+  "tests": {
+    "checked_tree_python_tests_passed": 47,
+    "skips": 0,
+    "llvm_source_mutations_rejected_by_importer_and_reader": 28,
+    "profile_refusals": 4,
+    "source_or_mir_mutations_rejected_by_reader": 50,
+    "suite": "tests.test_ocore_llvm_thread_pointer, test_ocore_llvm_protection_inventory, test_ocore_llvm_futex_inventory, provider-group and AOT source closure, six focused metadata and TLS regressions. Mutation counts are from the three thread-pointer tests only."
+  },
+  "review": "Independent review caught stale frame-address locals and missing declaration, attribute and result checks. After fixes both original frame profiles passed. Additional controls bind optional debug instruction maps and reject changed register metadata.",
+  "runtime_accepted": false,
+  "provider_closure_complete": false,
+  "native_execution_qualified": false,
+  "cleanup_c_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+  "clang_supplement_sha256": "a1b17f892bb4ff2310676e6935b244913bf45999b08a6182bb517414d63d47e6",
+  "import_error": {
+    "stage": "import",
+    "symbol": "__GI___pthread_cleanup_upto",
+    "message": "sspstrong requires ordinary fixed direct calls or a protected record callback"
+  }
+}

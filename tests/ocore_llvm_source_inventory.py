@@ -28,6 +28,12 @@ X86_LINUX_DATA_LAYOUT = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-
 X86_BASELINE_ABI = {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}
 
 
+THREAD_POINTERS = {
+    "llvm.thread.pointer.p0": ("aarch64_llvm_thread_pointer", "tpidr_el0"),
+    "llvm.read_register.i64": ("riscv64_llvm_read_register_tp", "tp"),
+}
+
+
 class Reader:
     def __init__(self, library, expected_sha256):
         self.library = artifact(library)
@@ -84,6 +90,9 @@ class Reader:
             "GetCalledFunctionType": (P, [P]), "GetInstructionCallConv": (U, [P]),
             "GetMDKindIDInContext": (U, [P, c.c_char_p, U]),
             "GetMetadata": (P, [P, U]), "IsAMDNode": (P, [P]),
+            "GetFirstUse": (P, [P]), "GetNextUse": (P, [P]), "GetUser": (P, [P]),
+            "GetFirstNamedMetadata": (P, [P]), "GetNextNamedMetadata": (P, [P]),
+            "GetNamedMetadataName": (P, [P, c.POINTER(Z)]),
             "GetNamedMetadataNumOperands": (U, [P, c.c_char_p]),
             "GetNamedMetadataOperands": (None, [P, c.c_char_p, c.POINTER(P)]),
             "IsAMDString": (P, [P]), "IsAAllocaInst": (P, [P]),
@@ -1179,12 +1188,7 @@ class Reader:
                 "site": {"function": self.name(function), **position},
                 "instruction": position["source_instruction"] + drift, "offset": offset, "alignment": alignment}
 
-    def frame_address_source(self, module, function, positions, params, values):
-        """Independently recover a fixed frame observation and its only transfer."""
-        def require(ok):
-            if not ok:
-                raise InventoryMismatch("unsupported source frameaddress sibling transfer")
-
+    def linux_register_profile(self, function, require):
         rv = self.source_target == "riscv64-unknown-linux-gnu"
         abi = self.source_abi_witness(function)
         if rv:
@@ -1196,6 +1200,114 @@ class Reader:
             require(self.source_target == "aarch64-unknown-linux-gnu"
                     and self.source_data_layout == "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
                     and abi == dict(target_cpu="generic", target_features="+fp-armv8,+neon,+outline-atomics,+v8a,-fmv"))
+        return rv
+
+    def tp_metadata(self, module):
+        """Bind the sole named RV64 register to an ordinary singleton MDString tuple."""
+        key = b"llvm.named.register.tp"
+        names = []
+        for node in self.sequence(self.GetFirstNamedMetadata, self.GetNextNamedMetadata, module):
+            n = c.c_size_t()
+            name = c.string_at(self.GetNamedMetadataName(node, c.byref(n)), n.value)
+            if name.startswith(b"llvm.named.register"):
+                names.append(name)
+        if not names:
+            return None
+        if (names != [key] or self.source_target != "riscv64-unknown-linux-gnu"
+                or self.GetNamedMetadataNumOperands(module, key) != 1):
+            raise InventoryMismatch("unsupported named register metadata")
+        nodes = (c.c_void_p * 1)()
+        self.GetNamedMetadataOperands(module, key, nodes)
+        node = nodes[0]
+        if not node or not self.IsAMDNode(node) or self.GetMDNodeNumOperands(node) != 1:
+            raise InventoryMismatch("invalid tp metadata tuple")
+        part = (c.c_void_p * 1)()
+        self.GetMDNodeOperands(node, part)
+        if not part[0] or not self.IsAMDString(part[0]):
+            raise InventoryMismatch("tp metadata requires an MDString")
+        n = c.c_uint()
+        text = self.GetMDString(part[0], c.byref(n))
+        members = (c.c_void_p * 1)(self.ValueAsMetadata(part[0]))
+        if (not text or n.value != 2 or c.string_at(text, n.value) != b"tp"
+                or self.MDNodeInContext2(self.context, members, 1) != self.ValueAsMetadata(node)):
+            raise InventoryMismatch("changed tp register or tuple identity")
+        return node
+
+    def thread_pointer_source(self, module, function, inst, position, values, register):
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported thread-pointer source")
+
+        rv = self.linux_register_profile(function, require)
+        name = "llvm.read_register.i64" if rv else "llvm.thread.pointer.p0"
+        family = b"llvm.read_register" if rv else b"llvm.thread.pointer"
+        callee = self.GetCalledValue(inst)
+        result = dict(kind="int", bits=64) if rv else dict(kind="pointer", address_space=0)
+        args = [dict(kind="metadata")] if rv else []
+        use = self.GetFirstUse(callee)
+        require(self.name(callee) == name and self.GetIntrinsicID(callee)
+                and self.GetIntrinsicID(callee) == self.LookupIntrinsicID(family, len(family))
+                and position == dict(block=0, source_instruction=0)
+                and use and not self.GetNextUse(use) and self.GetUser(use) == inst
+                and not self.GetFirstBasicBlock(callee) and not self.GetVisibility(callee)
+                and not self.GetLinkage(callee) and not self.GetPointerAddressSpace(self.TypeOf(callee))
+                and not self.GetComdat(callee) and not self.GetAlignment(callee)
+                and not self.GetFunctionCallConv(function) and not self.HasPersonalityFn(function)
+                and not self.GetGC(function) and not self.GetComdat(function)
+                and not self.GetGC(callee) and not self.HasPersonalityFn(callee) and not self.source_abi_witness(callee)
+                and not self.IsFunctionVarArg(self.GlobalGetValueType(function))
+                and not self.GetInstructionCallConv(inst) and not self.GetFunctionCallConv(callee)
+                and self.GetTailCallKind(inst) in (0, 1) and not self.GetNumOperandBundles(inst)
+                and self.GetCalledFunctionType(inst) == self.GlobalGetValueType(callee)
+                and self.shape(self.GetCalledFunctionType(inst)) == dict(kind="function", result=result, params=args, variadic=False)
+                and self.GetNumArgOperands(inst) == int(rv)
+                and (not rv or register and self.GetOperand(inst, 0) == register))
+        for value, call in ((inst, True), (callee, False)):
+            require(self.control_effects(value, call) == dict(returns_twice=False)
+                    and all(not self.slot_attributes(value, i, call) for i in range(1 + len(args))))
+        allowed = {self.GetEnumAttributeKindForName(k, len(k)) for k in (b"strictfp", b"nounwind")}
+        for attr in self.slot_attributes(inst, 0xffffffff, True):
+            require(self.IsEnumAttribute(attr) and not self.GetEnumAttributeValue(attr)
+                    and self.GetEnumAttributeKind(attr) in allowed)
+        count = c.c_size_t()
+        entries = self.InstructionGetAllMetadataOtherThanDebugLoc(inst, c.byref(count))
+        debug = self.GetMDKindIDInContext(self.context, b"dbg", 3)
+        try:
+            require(all(self.ValueMetadataEntriesGetKind(entries, i) == debug for i in range(count.value)))
+        finally:
+            if entries:
+                self.DisposeValueMetadataEntries(entries)
+
+        def text(item):
+            length = c.c_uint()
+            ptr = self.GetMDString(item, c.byref(length))
+            return c.string_at(ptr, length.value) if ptr else b""
+
+        key = b"llvm.module.flags"
+        flags = (c.c_void_p * self.GetNamedMetadataNumOperands(module, key))()
+        self.GetNamedMetadataOperands(module, key, flags)
+        abi = []
+        for node in flags:
+            require(self.GetMDNodeNumOperands(node) == 3)
+            items = (c.c_void_p * 3)()
+            self.GetMDNodeOperands(node, items)
+            require(self.IsAMDString(items[1]))
+            if text(items[1]) == b"target-abi":
+                require(self.IsAConstantInt(items[0]) and self.GetIntTypeWidth(self.TypeOf(items[0])) == 32
+                        and self.integer(items[0]) == 1 and self.IsAMDString(items[2]))
+                abi.append(text(items[2]))
+        require(abi == ([b"lp64d"] if rv else []))
+        source, key = THREAD_POINTERS[name]
+        return dict(function=self.name(function), **position, instruction=0, result=values[inst],
+                    source=source, intrinsic=name, register=key)
+
+    def frame_address_source(self, module, function, positions, params, values):
+        """Independently recover a fixed frame observation and its only transfer."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported source frameaddress sibling transfer")
+
+        rv = self.linux_register_profile(function, require)
         require(list(positions.values()) == [dict(block=0, source_instruction=i) for i in range(3)]
                 and [self.GetInstructionOpcode(i) for i in positions] == [45, 45, 1])
         read, transfer, ret = positions
@@ -1253,6 +1365,7 @@ class Reader:
                         and sorted(enums) == sorted((self.GetEnumAttributeKindForName(k.encode(), len(k)), n)
                                                      for k, n in expected.items()))
 
+        abi = self.source_abi_witness(function)
         options = {"frame-pointer": "all", "stack-protector-buffer-size": "8", "no-trapping-math": "true",
                    "target-cpu": abi["target_cpu"], "target-features": abi["target_features"]}
         defined = dict(noundef=0)
@@ -1551,6 +1664,7 @@ class Reader:
             output = {"source": source, "llvm_library": self.library, "data_layout": self.GetDataLayoutStr(module).decode(),
                       "target_triple": (self.GetTarget(module) or b"").decode(),
                       "functions": {}, "globals": {}, "aliases": {}, "strict_fp_required": False}
+            tp_register = self.tp_metadata(module)
             cet = self.x86_protection(module)
             if cet:
                 output["x86_branch_protection"] = cet
@@ -1572,9 +1686,18 @@ class Reader:
                         positions[instruction] = {"block": block_id, "source_instruction": ordinal}
                         if self.GetTypeKind(self.TypeOf(instruction)) != 0:
                             values[instruction] = len(values)
-                rotates, frames = {}, {}
+                rotates, frames, tp_read = {}, {}, None
                 for inst, position in positions.items():
-                    if self.GetInstructionOpcode(inst) != 45 or not self.IsAInlineAsm(self.GetCalledValue(inst)):
+                    if self.GetInstructionOpcode(inst) != 45:
+                        continue
+                    callee = self.GetCalledValue(inst)
+                    if self.IsAFunction(callee) and self.name(callee) in THREAD_POINTERS:
+                        if "thread_pointer_reads" in output:
+                            raise InventoryMismatch("multiple thread-pointer reads")
+                        site = self.thread_pointer_source(module, function, inst, position, values, tp_register)
+                        output["thread_pointer_reads"] = [site]
+                        tp_read = inst
+                    if not self.IsAInlineAsm(callee):
                         continue
                     kind = self.GetTypeKind(self.TypeOf(inst))
                     if kind == 8:
@@ -1594,6 +1717,8 @@ class Reader:
                     for link in self.fs_rotate_inputs(positions, rotates, params, values):
                         output.setdefault("x86_fs_rotate_inputs", []).append(link)
                 registers = rotates.keys() | frames.keys()
+                if tp_read is not None:
+                    registers.add(tp_read)
                 policy = self.stack_policy(function, positions, registers=registers,
                                            record_context=(output, values, blocks, cet))
                 if any(self.GetInstructionOpcode(i) == 45 and self.IsAFunction(self.GetCalledValue(i))
@@ -1799,6 +1924,9 @@ class Reader:
                                     "args": [self.operand(self.GetOperand(instruction, index), values)
                                              for index in range(self.GetNumArgOperands(instruction))],
                                     "fast_math": self.GetFastMathFlags(instruction) if intrinsic_name.startswith(("llvm.fabs.", "llvm.floor.", "llvm.ceil.", "llvm.trunc.", "llvm.experimental.constrained.fmul.")) else 0})
+                                if instruction == tp_read and intrinsic_name == "llvm.read_register.i64":
+                                    # Serialized metadata node numbers are context-local. Record the checked raw bytes.
+                                    sites[-1]["args"] = [dict(kind="compiler_metadata", register="tp")]
                                 if intrinsic_name in {"llvm.experimental.constrained.fmul.f32", "llvm.experimental.constrained.fmul.f64"}:
                                     base = b"llvm.experimental.constrained.fmul"
                                     sites[-1]["constrained_fp_source"] = {
@@ -1895,6 +2023,10 @@ class Reader:
                             or storage["tls_model"] != "initial_exec"):
                         raise InventoryMismatch("expected hidden initial-exec TLS alias")
                     output.setdefault("initial_exec_tls_aliases", []).append(self.name(alias))
+            tp_names = THREAD_POINTERS.keys() & output["functions"].keys()
+            if (tp_names != {s["intrinsic"] for s in output.get("thread_pointer_reads", [])}
+                    or bool(tp_register) != ("llvm.read_register.i64" in tp_names)):
+                raise InventoryMismatch("thread-pointer source declaration or observation changed")
             if "llvm.frameaddress.p0" in output["functions"]:
                 if ("frame_address" not in output or len(output["functions"]) != 3
                         or output["globals"] or output["aliases"]):
@@ -2432,6 +2564,12 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
                     and result is not None and native_shape(types, result["ty"]) == scalar
                     and same("lhs", 0) and same("rhs", 1)
                     and operand_type(operation["lhs"]) == operand_type(operation["rhs"]) == scalar)
+        if name in THREAD_POINTERS:
+            rv = name == "llvm.read_register.i64"
+            ty = dict(kind="int", bits=64) if rv else dict(kind="pointer", address_space=0)
+            return (operation == dict(op="thread_pointer", source=THREAD_POINTERS[name][0])
+                    and site["arg_types"] == ([dict(kind="metadata")] if rv else [])
+                    and site["result_type"] == ty and result is not None and native_shape(types, result["ty"]) == ty)
         if name == "llvm.frameaddress.p0":
             word, ptr = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
             return (operation == dict(op="frame_address", depth=0) and site["arg_types"] == [word]
@@ -2927,6 +3065,77 @@ def check_fs_reads(source, module):
             raise InventoryMismatch("changed x86 FS instruction")
 
 
+def check_thread_pointers(source, module):
+    """A read from a platform register is never an ordinary TLS symbol or a constant."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed thread-pointer source, binding or site")
+
+    def same(a, b):
+        return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+    sites = [(name, site) for name, row in source["functions"].items()
+             for site in row["intrinsic_sites"] if site["name"] in THREAD_POINTERS]
+    declarations = [f for f in module["functions"] if f.get("intrinsic") in THREAD_POINTERS or f["name"] in THREAD_POINTERS]
+    actual = [(f, block["id"], i, ins) for f in module["functions"] for block in f["blocks"]
+              for i, ins in enumerate(block["instructions"]) if ins["operation"]["op"] == "thread_pointer"]
+    if "thread_pointer_reads" not in source:
+        require(not actual and not sites and not declarations and not (THREAD_POINTERS.keys() & source["functions"].keys()))
+        return
+    witness, = source["thread_pointer_reads"]
+    (name, site), = sites
+    decl, = declarations
+    (fn, block, index, read), = actual
+    rv = source["target_triple"] == "riscv64-unknown-linux-gnu"
+    intrinsic = "llvm.read_register.i64" if rv else "llvm.thread.pointer.p0"
+    kind, register = THREAD_POINTERS[intrinsic]
+    result = site["result_id"]
+    shape = dict(kind="int", bits=64) if rv else dict(kind="pointer", address_space=0)
+    target = module["target"]
+    types = module["types"]
+    ty, args = decl["signature"]["result"], decl["signature"]["params"]
+    metadata = [dict(kind="metadata")] if rv else []
+    require(type(result) is int and result == len(fn["params"]) and fn["name"] == name
+            and type(args) is list and len(args) == int(rv)
+            and all(type(t) is int and 0 <= t < len(types) for t in [ty, *args])
+            and same(types[ty], shape) and same([types[t] for t in args], metadata)
+            and same({"return_storage": None, **decl["signature"]},
+                     dict(params=args, result=ty, abi="c", variadic=False, param_attributes=[[] for _ in args],
+                          result_attributes=[], return_storage=None))
+            and same(decl["params"], [dict(id=i, ty=t) for i, t in enumerate(args)])
+            and same(decl["alignment"], 0) and decl.get("call_target_constraints", []) == []
+            and all(decl.get(k) is None for k in ("managed_method", "exception_handling", "control_effects", "source_abi"))
+            and fn.get("comdat") is None and fn.get("source_abi") == source["functions"][name]["source_abi"]
+            and same(site, dict(name=intrinsic, block=0, source_instruction=0, result_id=result,
+                                result_type=shape, arg_types=metadata, fast_math=0,
+                                args=[dict(kind="compiler_metadata", register="tp")] if rv else []))
+            and same([fn["entry"], block, index, site["block"], site["source_instruction"]], [0] * 5)
+            and same(witness, dict(function=name, block=0, instruction=0, source_instruction=0,
+                                   source=kind, intrinsic=intrinsic, register=register, result=result))
+            and site["name"] == decl["name"] == decl["intrinsic"] == intrinsic
+            and decl["entry"] is None and not decl["blocks"] and decl["linkage"] == "external"
+            and decl["visibility"] == "default" and decl.get("comdat") is None
+            and same(read, dict(result=dict(id=result, ty=ty), operation=dict(op="thread_pointer", source=kind)))
+            and target["triple"] == source["target_triple"] == ("riscv64" if rv else "aarch64") + "-unknown-linux-gnu"
+            and target.get("strict_fp_profile") in (None, "integer_only_v1")
+            and target.get("tls_profile") == "linux_elf_static_nonpreemptive_v1"
+            and same(target["pointer_bits"], 64) and target["little_endian"] is True
+            and target.get("abi") == ("lp64d" if rv else None)
+            and module.get("aarch64_branch_protection") is None and module.get("x86_branch_protection") is None
+            and all(target.get(k) is None for k in ("wide_volatile_profile", "linux_syscall_profile", "atomic_profile")))
+
+    debug = module["provenance"].get("debug_metadata_source")
+    if debug is not None:
+        require(debug["schema"] == "ocore.llvm-debug-source/v1"
+                and [f["function"] for f in debug["functions"]] == [f["name"] for f in module["functions"]])
+        owner, = (f for f in debug["functions"] if f["function"] == name)
+        require(same([b["block"] for b in owner["blocks"]], source["functions"][name]["block_ids"])
+                and same(owner["blocks"][0]["instructions"][0],
+                         dict(instruction=0, instruction_count=1, opcode=45, intrinsic=intrinsic)))
+        require(sum(row.get("intrinsic") in THREAD_POINTERS for f in debug["functions"]
+                    for b in f["blocks"] for row in b["instructions"]) == 1)
+
+
 def check_frame_address(source, module):
     """Conserve both SSA operands, the hidden C transfer and the depth-zero read."""
     name = "llvm.frameaddress.p0"
@@ -3294,10 +3503,11 @@ def check_inventory(source, module):
         raise InventoryMismatch("malformed x86 FS access inventory") from exc
     check_rotate_graphs(source, module)
     try:
+        check_thread_pointers(source, module)
         check_frame_stack_pointers(source, module)
         check_frame_address(source, module)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
-        raise InventoryMismatch('malformed x86 frame stack pointer or frameaddress transfer') from exc
+        raise InventoryMismatch('malformed thread-pointer, x86 frame stack pointer or frameaddress transfer') from exc
     for key in ("x86_branch_protection", "stack_protection"):
         require((key in source) == (key in module)
                 and json.dumps(source.get(key), sort_keys=True) == json.dumps(module.get(key), sort_keys=True),
@@ -3541,7 +3751,7 @@ def check_inventory(source, module):
                 for block in translated["blocks"]:
                     for index, instruction in enumerate(block["instructions"]):
                         if instruction["operation"]["op"] in {
-                                "thread_local_address", "integer_min_max", "ptr_mask", "integer_count_leading_zeros", "integer_abs",
+                                "thread_local_address", "thread_pointer", "integer_min_max", "ptr_mask", "integer_count_leading_zeros", "integer_abs",
                                 "integer_population_count", "vector_reduce_add", "constrained_float_binary"}:
                             require((block["id"], index) in consumed,
                                     f"unaccounted scalar intrinsic operation: {name}")

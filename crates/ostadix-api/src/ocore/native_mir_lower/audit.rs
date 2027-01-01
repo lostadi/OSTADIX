@@ -757,6 +757,11 @@ fn audit_operation(
                 _ => out.at(place, "indirect-call", "the callee is not a direct symbol"),
             }
         }
+        Operation::ThreadPointer { .. } => out.at(
+            place,
+            "thread-pointer",
+            "requires an initialized Linux userspace thread register",
+        ),
         Operation::FrameAddress { .. } => out.at(
             place,
             "frame-address",

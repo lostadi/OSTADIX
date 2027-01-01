@@ -835,6 +835,40 @@ covers six inputs per image. Clang and O-core agree both at the original
 write offset of 760 and when the write moves to 752. The change alters
 the observed bytes as expected. Live thread state, glibc cleanup and
 cross-ISA behavior remain unverified by this test.</p>
+<h3>Check the Linux thread pointer on AArch64 and RV64GC</h3>
+<p>A cleanup routine can read the current thread register without naming
+a TLS symbol. Under <code>--tls-profile linux-elf-static-nonpreemptive-v1</code>,
+O-core accepts one such read as the first instruction of the entry
+block. On AArch64, <code>llvm.thread.pointer.p0()</code> produces a pointer in
+address space zero from <code>TPIDR_EL0</code>. On RV64GC the LLVM intrinsic
+<code>llvm.read_register.i64</code> must name <code>tp</code> through the module&#39;s register
+metadata. The read produces an integer and preserves the original
+conversion to a pointer. Both checks use the original Linux target,
+data layout, CPU and features.</p>
+<p>The verification receipt and the ELF note in <code>.note.ocore.platform</code>
+record the register, intrinsic, result and location under
+<code>ocore.linux-thread-pointer/v1</code>. A matching user process must initialize
+the register and the storage it addresses. A file with no undefined
+symbols can still need that provider.</p>
+<p>At the <a href="../validation/glibc-thread-pointer-review-20261231.json">thread-pointer checkpoint</a>,
+ten of twelve original glibc units reproduced their objects. Both
+<code>pthread_cleanup_upto.c</code> imports reached the protected indirect call
+and stopped there.</p>
+<p>To repeat the <a href="../validation/thread-pointer-guests-20261231.json">guest tests</a>,
+build <code>ocorec</code>, use the LLVM 22 test environment and make Clang, LLD,
+<code>qemu-aarch64</code> and <code>qemu-riscv64</code> available. Set
+<code>OCORE_TEST_THREAD_POINTER_DIR</code> to keep the inputs, images and output.</p>
+<pre><code class="language-sh">python3 -B -m unittest -v tests.test_ocore_llvm_thread_pointer \
+  tests.test_ocore_thread_pointer_contract tests.test_ocore_native_thread_pointer
+</code></pre>
+<p>Each guest switches among four copies of a static TLS image. The checks
+predict all 128 bytes per call, including the 16-byte AArch64 bias for
+the local-exec addresses. Clang, assembly and O-core agreed on 120
+observations in QEMU user mode. Five altered implementations produced
+200 expected differences. The test does not start a libc thread, run
+cleanup handlers or qualify a runtime. The <a href="../validation/thread-pointer-inventory-20261231.json">original Lua and chibicc
+inventory</a> tracks
+the separate source checks.</p>
 <h3>Inspect a protected x86-64 cleanup callback</h3>
 <p>The <a href="../validation/record-callback-20261231.json">six-action glibc 2.43 replay</a>
 produced six verified modules and reproduced all six object files.

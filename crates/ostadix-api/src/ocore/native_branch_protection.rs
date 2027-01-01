@@ -565,6 +565,12 @@ fn frame_address_target(module: &NativeModule, abi: &SourceAbiWitness) -> Option
     {
         return None;
     }
+    linux_register_target(module, abi)
+}
+
+/// The source ABI and feature list bind both fixed frame and thread registers.
+pub(super) fn linux_register_target(module: &NativeModule, abi: &SourceAbiWitness) -> Option<Target> {
+    let t = &module.target;
     let features = abi.target_features.as_deref()?;
     match (t.triple.as_str(), t.abi.as_deref(), abi.target_cpu.as_deref()) {
         ("aarch64-unknown-linux-gnu", None, Some("generic"))

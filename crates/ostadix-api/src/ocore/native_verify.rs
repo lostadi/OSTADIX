@@ -1627,6 +1627,8 @@ fn builtin_signature(name: &str) -> Option<&'static [IntrinsicArgument]> {
         "llvm.trap" => Some(&[]),
         "llvm.eh.typeid.for" | "llvm.eh.typeid.for.p0" => Some(&[Pointer]),
         "llvm.threadlocal.address.p0" => Some(&[Pointer]),
+        "llvm.thread.pointer.p0" => Some(&[]),
+        "llvm.read_register.i64" => Some(&[Metadata]),
         "llvm.frameaddress.p0" => Some(&[Integer(32)]),
         "llvm.va_start.p0" | "llvm.va_end.p0" => Some(&[Pointer]),
         "llvm.va_copy.p0" => Some(&[Pointer, Pointer]),
@@ -1693,7 +1695,7 @@ pub fn funnel_shift_intrinsic(name: &str) -> Option<u16> {
 /// Compiler-only declarations have no ordinary native ABI or executable
 /// parameter values. This classifier is used only after whole-module verify.
 pub fn is_metadata_builtin_intrinsic(name: &str) -> bool {
-    name == NOALIAS_SCOPE_DECL || constrained_mul_intrinsic(name).is_some()
+    matches!(name, NOALIAS_SCOPE_DECL | "llvm.read_register.i64") || constrained_mul_intrinsic(name).is_some()
 }
 
 pub fn constrained_mul_intrinsic(name: &str) -> Option<u16> {
@@ -1963,7 +1965,7 @@ impl<'a> Verifier<'a> {
         }
         if sig.abi != "c"
             || sig.variadic
-            || !matches!(self.ty(sig.result, context)?, Type::Void)
+            || !matches!(self.ty(sig.result, context)?, Type::Void | Type::Int { bits: 64 })
             || sig.params.len() != 1
             || !matches!(self.ty(sig.params[0], context)?, Type::Metadata {})
             || (!sig.param_attributes.is_empty() && sig.param_attributes.len() != 1)
@@ -3269,6 +3271,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::InsertValue { .. }
                     | Operation::Alloca { .. }
                     | Operation::FrameAddress { .. }
+                    | Operation::ThreadPointer { .. }
                     | Operation::X86FrameStackPointer { .. }
                     | Operation::X86FsLoad64 { .. }
                     | Operation::X86FsLoadPtr { .. }
@@ -3880,9 +3883,11 @@ impl<'a> Verifier<'a> {
                         "llvm.eh.typeid.for" | "llvm.eh.typeid.for.p0" => {
                             matches!(self.ty(sig.result, &context)?, Type::Int { bits: 32 })
                         }
+                        "llvm.read_register.i64" => matches!(self.ty(sig.result, &context)?, Type::Int { bits: 64 }),
                         "llvm.load.relative.i32"
                         | "llvm.load.relative.i64"
                         | "llvm.frameaddress.p0"
+                        | "llvm.thread.pointer.p0"
                         | "llvm.threadlocal.address.p0"
                         | POINTER_MASK_INTRINSIC => matches!(
                             self.ty(sig.result, &context)?,
@@ -4511,6 +4516,13 @@ impl<'a> Verifier<'a> {
                 .ok_or_else(|| fail(context, "instruction requires an SSA result"))
         };
         match &instruction.operation {
+            Operation::ThreadPointer { source } => {
+                if !matches!((source, self.ty(result()?, context)?),
+                    (ThreadPointerSource::Aarch64LlvmThreadPointer, Type::Pointer { address_space: 0 })
+                    | (ThreadPointerSource::Riscv64LlvmReadRegisterTp, Type::Int { bits: 64 })) {
+                    return Err(fail(context, "thread pointer result differs from the source intrinsic"));
+                }
+            }
             Operation::FrameAddress { .. } | Operation::X86FrameStackPointer { .. } => {
                 if !matches!(
                     self.ty(result()?, context)?,
@@ -5716,6 +5728,7 @@ pub(crate) fn instruction_operands(operation: &Operation) -> Vec<&Operand> {
         | Operation::NoAliasScopeDecl { .. }
         | Operation::AtomicFence { .. }
         | Operation::Alloca { .. }
+        | Operation::ThreadPointer { .. }
         | Operation::FrameAddress { .. }
         | Operation::X86FrameStackPointer { .. }
         | Operation::X86FsLoad64 { .. }
