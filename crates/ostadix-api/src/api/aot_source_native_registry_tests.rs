@@ -323,7 +323,7 @@ fn check_configured_artifact_siblings(
     for (owner, declaration, child) in [
         (
             "native_machine_asm_unit.rs",
-            "#[path = \"native_machine_x86_moves.rs\"]\nmod x86_moves;",
+            "mod x86_moves {\n    include!(\"native_machine_x86_moves.rs\");\n}",
             "native_machine_x86_moves.rs",
         ),
         (
@@ -373,7 +373,7 @@ fn removing_each_configured_artifact_sibling_reaches_its_missing_path() {
             "native_machine_x86_moves.rs",
             "x86_moves",
             "native_machine_asm_unit.rs",
-            "#[path = \"native_machine_x86_moves.rs\"]\nmod x86_moves;",
+            "mod x86_moves {\n    include!(\"native_machine_x86_moves.rs\");\n}",
         ),
         (
             "native_machine_asm_reader_inventory.rs",

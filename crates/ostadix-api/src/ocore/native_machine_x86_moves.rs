@@ -1,6 +1,6 @@
-//! Whole-source conditions for a frameless, forward x86 string transfer.
-//! Called after exact source re-lifting and before any report is returned.
-use super::*;
+// Whole-source conditions for a frameless, forward x86 string transfer.
+// Called after exact source re-lifting and before any report is returned.
+use super::{asm, require, string_move, unit, Check, PhysicalRegister, X86Gpr};
 use asm::{Label, Opcode, Syntax, X86Opcode};
 use unit::{SymbolBinding, SymbolDefinition, SymbolKind, SymbolSize, SymbolVisibility};
 

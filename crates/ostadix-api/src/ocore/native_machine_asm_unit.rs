@@ -2620,8 +2620,9 @@ fn mentions_string_move(text: &str) -> bool {
         && !asm::extending_move_alias(text)
 }
 
-#[path = "native_machine_x86_moves.rs"]
-mod x86_moves;
+mod x86_moves {
+    include!("native_machine_x86_moves.rs");
+}
 
 /// Recheck the complete V6 through V14 lift, even for deserialized MachineUnit inputs.
 /// The consumed unit floor supplies every selector, including nonmonotonic

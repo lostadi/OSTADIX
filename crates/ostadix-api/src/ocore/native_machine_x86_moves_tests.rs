@@ -1,6 +1,8 @@
 //! Independent controls for the configured-source lift. Only the existing
 //! test-only primitive model runs. Nothing in a report is dispatched.
-use super::*;
+use super::{
+    expected_arithmetic, instruction_stream, mask, negate_inputs, profile, syntax, Model, CF, FLAGS,
+};
 use crate::ocore::{
     common::Target,
     native_machine_asm_unit::{
