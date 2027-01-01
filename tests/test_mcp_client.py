@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import base64
+import errno
 import fcntl
 import hashlib
 import importlib.util
@@ -27,6 +29,8 @@ assert SPEC is not None and SPEC.loader is not None
 client = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = client
 SPEC.loader.exec_module(client)
+
+LINUX_PROC_FD = sys.platform == "linux" and Path("/proc/self/fd").is_dir()
 
 FAKE_SERVER = r'''
 import json, os, pathlib, sys, threading, time
@@ -571,6 +575,85 @@ class PersistentBridgeTests(unittest.TestCase):
             self.assertTrue(result["isError"], result)
             self.assertIn("timed out after 0.05s", result["error"])
             self.wait_file("cancelled")
+
+    def test_socket_address_limit_counts_encoded_path_and_filename(self):
+        extra = 103 - len(os.fsencode(self.config.socket_path))
+        config = replace(self.config, directory=self.root / ("bridge" + "x" * extra))
+        self.assertEqual(len(os.fsencode(config.socket_path)), 103)
+        with config.socket_address() as address:
+            self.assertEqual(address, str(config.socket_path))
+        config = replace(config, directory=Path(str(config.directory) + "x"))
+        self.assertEqual(len(os.fsencode(config.socket_path)), 104)
+        config.private_directory()
+        with patch.object(sys, "platform", "darwin"):
+            with self.assertRaisesRegex(client.BridgeError, "shorter private directory"):
+                client._connect(config)
+
+    @unittest.skipUnless(LINUX_PROC_FD, "requires Linux /proc/self/fd")
+    def test_long_unicode_path_reuses_jobs_and_reports_real_socket(self):
+        self.config = replace(self.config, directory=self.root / ("λ" * 36))
+        self.assertLess(len(str(self.config.socket_path)), 104)
+        self.assertGreater(len(os.fsencode(self.config.socket_path)), 108)
+        first = self.invoke_client("background", '{"job_id":"retained"}')
+        self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+        status = json.loads(self.invoke_client("--status").stdout)
+        self.assertEqual(status["socket"], str(self.config.socket_path))
+        self.assertTrue(self.config.socket_path.is_socket())
+        self.assertTrue((self.config.directory / f"{self.config.key}.lock").is_file())
+        self.assertTrue((self.config.directory / f"{self.config.key}.bridge.log").is_file())
+        second = self.invoke_client("--cli", "o", "--help", cwd=self.backends)
+        self.assertEqual(second.returncode, 0, second.stderr + second.stdout)
+        value = json.loads(second.stdout)["structuredContent"]
+        self.assertEqual(value["pid"], json.loads(first.stdout)["structuredContent"]["pid"])
+        self.assertEqual(value["args"]["cwd"], str(self.backends))
+        self.assertEqual(value["jobs"], ["retained"])
+        self.assertEqual((self.root / "launches").read_text().count("\n"), 1)
+        self.assertTrue(json.loads(self.invoke_client("--stop").stdout)["stopped"])
+        self.assertFalse(self.config.socket_path.exists())
+
+    @unittest.skipUnless(LINUX_PROC_FD, "requires Linux /proc/self/fd")
+    def test_long_address_holds_descriptor_only_during_operation(self):
+        config = replace(self.config, directory=self.root / ("nested " * 16))
+        config.private_directory()
+        with self.assertRaisesRegex(RuntimeError, "operation failed"):
+            with config.socket_address() as address:
+                self.assertEqual(Path(address).name, config.socket_path.name)
+                self.assertEqual(Path(address).parent.parent, Path("/proc/self/fd"))
+                fd = int(Path(address).parent.name)
+                self.assertTrue(os.path.samestat(os.fstat(fd), config.directory.stat()))
+                raise RuntimeError("operation failed")
+        with self.assertRaises(OSError) as closed:
+            os.fstat(fd)
+        self.assertEqual(closed.exception.errno, errno.EBADF)
+
+    @unittest.skipUnless(LINUX_PROC_FD, "requires Linux /proc/self/fd")
+    def test_long_address_validates_open_directory_and_refuses_symlink(self):
+        config = replace(self.config, directory=self.root / ("x" * 100))
+        config.private_directory()
+        config.directory.chmod(0o750)
+        with self.assertRaisesRegex(client.BridgeError, "mode 0700"):
+            client._connect(config)
+        config.directory.chmod(0o700)
+        foreign = SimpleNamespace(st_mode=config.directory.stat().st_mode, st_uid=os.getuid() + 1)
+        with patch.object(os, "fstat", return_value=foreign):
+            with self.assertRaisesRegex(client.BridgeError, "owned"):
+                client._connect(config)
+        config.directory.rmdir()
+        config.directory.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(client.BridgeError, "non-symlink"):
+            config.private_directory()
+        with self.assertRaises(OSError):
+            client._connect(config)
+
+    @unittest.skipUnless(LINUX_PROC_FD, "requires Linux /proc/self/fd")
+    def test_missing_or_mismatched_proc_alias_preserves_shorter_path_error(self):
+        config = replace(self.config, directory=self.root / ("x" * 100))
+        config.private_directory()
+        with patch.object(Path, "stat", side_effect=[FileNotFoundError(), self.root.stat()]):
+            for _ in range(2):
+                with self.assertRaisesRegex(client.BridgeError, "OSTADIX_MCP_CLIENT_DIR.*shorter private"):
+                    client._connect(config)
+        self.assertEqual(list(config.directory.iterdir()), [])
 
     def test_private_paths_and_instance_identity(self) -> None:
         self.call("echo")

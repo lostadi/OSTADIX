@@ -601,12 +601,22 @@ The bridge uses `OSTADIX_MCP` for the server executable and honors explicit
 `O_LANG_ROOT` and `O_BACKENDS_DIR`. Without those overrides it reads adjacent
 `ostadix-install.json`, then uses the checkout discovery described below.
 Installed backend defaults apply only when the metadata names the selected
-root. Optional `OSTADIX_MCP_CLIENT_DIR` selects its private directory. The default directory is
-`/tmp/ostadix-mcp-client-<uid>`, mode 0700, with mode 0600 lock and log files.
-Binary path, root, and backends determine session identity. Startup is locked;
-concurrent calls share one MCP child and route replies by JSON-RPC request ID.
-Child stderr goes directly to a log, and a nonblocking writer keeps stalled
-MCP stdin from blocking unrelated bridge requests or shutdown.
+root. Set `OSTADIX_MCP_CLIENT_DIR` to a private directory you own with mode
+0700. The default is `/tmp/ostadix-mcp-client-<uid>`. The directory itself
+must not be a symlink. Lock and log files use mode 0600.
+
+Use the same directory, binary, root and backends to reconnect to a job.
+On Linux, socket paths of 104 bytes or more work when the process can
+access `/proc/self/fd`. The socket stays in your directory and `--status`
+shows its full path. On systems without this support, choose a shorter
+private directory before starting the session. Changing
+`OSTADIX_MCP_CLIENT_DIR` selects a separate session and leaves existing
+jobs with the original bridge.
+
+Startup is locked. Concurrent calls share one MCP child and route replies
+by JSON-RPC request ID. Child stderr goes directly to a log, and a
+nonblocking writer keeps stalled MCP stdin from blocking unrelated bridge
+requests or shutdown.
 
 `--list-tools` exports the MCP's actual tool schemas for function-registration
 generation. `--status` inspects an existing bridge without starting one.

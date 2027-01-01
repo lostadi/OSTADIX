@@ -607,12 +607,20 @@ command again. If a connection fails before the receipt arrives, check
 <code>O_LANG_ROOT</code> and <code>O_BACKENDS_DIR</code>. Without those overrides it reads adjacent
 <code>ostadix-install.json</code>, then uses the checkout discovery described below.
 Installed backend defaults apply only when the metadata names the selected
-root. Optional <code>OSTADIX_MCP_CLIENT_DIR</code> selects its private directory. The default directory is
-<code>/tmp/ostadix-mcp-client-&lt;uid&gt;</code>, mode 0700, with mode 0600 lock and log files.
-Binary path, root, and backends determine session identity. Startup is locked;
-concurrent calls share one MCP child and route replies by JSON-RPC request ID.
-Child stderr goes directly to a log, and a nonblocking writer keeps stalled
-MCP stdin from blocking unrelated bridge requests or shutdown.</p>
+root. Set <code>OSTADIX_MCP_CLIENT_DIR</code> to a private directory you own with mode
+0700. The default is <code>/tmp/ostadix-mcp-client-&lt;uid&gt;</code>. The directory itself
+must not be a symlink. Lock and log files use mode 0600.</p>
+<p>Use the same directory, binary, root and backends to reconnect to a job.
+On Linux, socket paths of 104 bytes or more work when the process can
+access <code>/proc/self/fd</code>. The socket stays in your directory and <code>--status</code>
+shows its full path. On systems without this support, choose a shorter
+private directory before starting the session. Changing
+<code>OSTADIX_MCP_CLIENT_DIR</code> selects a separate session and leaves existing
+jobs with the original bridge.</p>
+<p>Startup is locked. Concurrent calls share one MCP child and route replies
+by JSON-RPC request ID. Child stderr goes directly to a log, and a
+nonblocking writer keeps stalled MCP stdin from blocking unrelated bridge
+requests or shutdown.</p>
 <p><code>--list-tools</code> exports the MCP&#39;s actual tool schemas for function-registration
 generation. <code>--status</code> inspects an existing bridge without starting one.
 <code>--stop</code> closes the MCP transport and waits for that bridge&#39;s processes to

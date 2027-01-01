@@ -29,7 +29,8 @@ from __future__ import annotations
 
 import argparse
 import base64
-from contextlib import ExitStack
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 import errno
 import fcntl
@@ -53,6 +54,7 @@ from typing import Any
 
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 STARTUP_TIMEOUT = 20.0
+SOCKET_PATH_ERROR = "bridge socket path is too long; set OSTADIX_MCP_CLIENT_DIR to a shorter private directory"
 PROTOCOL_VERSION = "2025-03-26"
 DEFAULT_TRANSPORT_TIMEOUT = 600.0
 UNBOUNDED_EXECUTION_TOOLS = frozenset({
@@ -164,11 +166,37 @@ class Configuration:
 
     def private_directory(self) -> None:
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        metadata = self.directory.lstat()
+        self._check_directory(self.directory.lstat())
+
+    def _check_directory(self, metadata: os.stat_result) -> None:
         if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid() or stat.S_IMODE(metadata.st_mode) != 0o700:
             raise BridgeError(f"bridge directory must be an owned, non-symlink directory with mode 0700: {self.directory}")
-        if len(os.fsencode(self.socket_path)) >= 104:
-            raise BridgeError("bridge socket path is too long; set OSTADIX_MCP_CLIENT_DIR to a shorter private directory")
+
+    @contextmanager
+    def socket_address(self) -> Iterator[str]:
+        """Shorten only the address passed to bind/connect, keeping the socket in place."""
+        path = self.socket_path
+        if len(os.fsencode(path)) < 104:
+            yield str(path)
+            return
+        if sys.platform != "linux":
+            raise BridgeError(SOCKET_PATH_ERROR)
+
+        # A relative path would require changing cwd in a multithreaded process.
+        # Hold the checked directory open until the socket operation returns.
+        fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            metadata = os.fstat(fd)
+            self._check_directory(metadata)
+            alias = Path(f"/proc/self/fd/{fd}")
+            try:
+                if not os.path.samestat(metadata, alias.stat()):
+                    raise BridgeError(SOCKET_PATH_ERROR)
+            except OSError as error:
+                raise BridgeError(SOCKET_PATH_ERROR) from error
+            yield str(alias / path.name)
+        finally:
+            os.close(fd)
 
     def environment(self) -> dict[str, str]:
         environment = os.environ.copy()
@@ -195,16 +223,17 @@ def _private_file(path: Path) -> Any:
 
 
 def _connect(config: Configuration) -> socket.socket | None:
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    connection.settimeout(1.0)
-    try:
-        connection.connect(str(config.socket_path))
-        return connection
-    except OSError as error:
-        connection.close()
-        if error.errno in (errno.ENOENT, errno.ECONNREFUSED):
-            return None
-        raise BridgeError(f"cannot connect to local MCP bridge: {error}") from error
+    with config.socket_address() as address:
+        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        connection.settimeout(1.0)
+        try:
+            connection.connect(address)
+            return connection
+        except OSError as error:
+            connection.close()
+            if error.errno in (errno.ENOENT, errno.ECONNREFUSED):
+                return None
+            raise BridgeError(f"cannot connect to local MCP bridge: {error}") from error
 
 
 def _remove_stale_socket(config: Configuration) -> None:
@@ -514,7 +543,8 @@ class StdioBridge:
                 if "error" in response or not isinstance(response.get("result"), dict):
                     raise BridgeError(f"MCP initialize failed: {response}")
                 self.send({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
-                listener.bind(str(self.config.socket_path))
+                with self.config.socket_address() as address:
+                    listener.bind(address)
                 metadata = self.config.socket_path.lstat()
                 bound_identity = (metadata.st_dev, metadata.st_ino)
                 listener.listen(128)
