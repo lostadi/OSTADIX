@@ -1,4 +1,81 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Rerun after x87 return support</h2>
+<p>The <a href="../../validation/musl-reimport-x87-20270101.json">second measurement</a>
+reused every production input, its original IR and its ABI record. It used
+the default import profile. The compiler verified and emitted two more
+x86-64 objects, <a href="../../validation/musl-x87-projections-20270101.json"><code>creall</code> and <code>cimagl</code></a>.
+All 2,031 previously verified modules, receipts and objects matched byte for byte.</p>
+<table>
+<thead>
+<tr>
+<th>Frontend</th>
+<th align="right">C inputs</th>
+<th align="right">Import refused</th>
+<th align="right">Matched and emitted</th>
+<th align="right">Unsupported assembly</th>
+<th align="right">Reader errors</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x86-64</td>
+<td align="right">1,318</td>
+<td align="right">648</td>
+<td align="right">670</td>
+<td align="right">32</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>AArch64</td>
+<td align="right">1,334</td>
+<td align="right">680</td>
+<td align="right">654</td>
+<td align="right">16</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>RV64</td>
+<td align="right">1,339</td>
+<td align="right">630</td>
+<td align="right">709</td>
+<td align="right">12</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>i686</td>
+<td align="right">1,343</td>
+<td align="right">1,343</td>
+<td align="right">0</td>
+<td align="right">72</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>ARMv7</td>
+<td align="right">1,402</td>
+<td align="right">1,402</td>
+<td align="right">0</td>
+<td align="right">19</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>All</td>
+<td align="right">6,736</td>
+<td align="right">4,703</td>
+<td align="right">2,033</td>
+<td align="right">151</td>
+<td align="right">0</td>
+</tr>
+</tbody></table>
+<p>The independent Reader recorded 5,954 inventories and explicitly refused
+782 inputs, including the 97 that previously raised exceptions. Two other
+refusals changed diagnostic wording. The complete run exited 1 with <code>RED</code>.
+It checked object emission only. No program was linked or run in this
+inventory. All 2,745 i686 and ARMv7 C inputs still lack a registered target.</p>
+<p>The record identifies the compiler build tree separately from the Python
+tools used for replay. The checked Reader copies and replay scripts match
+<a href="https://github.com/lostadi/OSTADIX/tree/44894c6796869b7259b7621cf24093b6e698a8f2">the published sources at 44894c67</a>.
+To reproduce the comparison, <a href="#recheck-the-historical-pins">recheck the historical pins</a>
+and compare the per-input results before counting any new objects.</p>
+<h2>First measurement</h2>
 <p>The <a href="../../validation/musl-reimport-20270101.json">January 2027 measurement</a>
 started with the five <a href="../README.md#recheck-original-function-signatures">original Clang captures</a>.
 It kept all 6,887 production entries and all failures. The separate role

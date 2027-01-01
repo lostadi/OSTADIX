@@ -368,6 +368,7 @@ NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
         "tools/ocore-runtime/libc/reimport/reimport.py",
         "tools/ocore-runtime/libc/reimport/trust.py",
         "tools/ocore-runtime/validation/musl-reimport-20270101.json",
+        "tools/ocore-runtime/validation/musl-reimport-x87-20270101.json",
         "tools/ocore-runtime/libc/check_function_abi.py",
         "tools/ocore-runtime/libc/test_check_function_abi.py",
         "tools/ocore-runtime/validation/musl-function-abi-20270101.json",

@@ -1,5 +1,36 @@
 # Recheck every production input in a static musl build
 
+## Rerun after x87 return support
+
+The [second measurement](../../validation/musl-reimport-x87-20270101.json)
+reused every production input, its original IR and its ABI record. It used
+the default import profile. The compiler verified and emitted two more
+x86-64 objects, [`creall` and `cimagl`](../../validation/musl-x87-projections-20270101.json).
+All 2,031 previously verified modules, receipts and objects matched byte for byte.
+
+| Frontend | C inputs | Import refused | Matched and emitted | Unsupported assembly | Reader errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| x86-64 | 1,318 | 648 | 670 | 32 | 0 |
+| AArch64 | 1,334 | 680 | 654 | 16 | 0 |
+| RV64 | 1,339 | 630 | 709 | 12 | 0 |
+| i686 | 1,343 | 1,343 | 0 | 72 | 0 |
+| ARMv7 | 1,402 | 1,402 | 0 | 19 | 0 |
+| All | 6,736 | 4,703 | 2,033 | 151 | 0 |
+
+The independent Reader recorded 5,954 inventories and explicitly refused
+782 inputs, including the 97 that previously raised exceptions. Two other
+refusals changed diagnostic wording. The complete run exited 1 with `RED`.
+It checked object emission only. No program was linked or run in this
+inventory. All 2,745 i686 and ARMv7 C inputs still lack a registered target.
+
+The record identifies the compiler build tree separately from the Python
+tools used for replay. The checked Reader copies and replay scripts match
+[the published sources at 44894c67](https://github.com/lostadi/OSTADIX/tree/44894c6796869b7259b7621cf24093b6e698a8f2).
+To reproduce the comparison, [recheck the historical pins](#recheck-the-historical-pins)
+and compare the per-input results before counting any new objects.
+
+## First measurement
+
 The [January 2027 measurement](../../validation/musl-reimport-20270101.json)
 started with the five [original Clang captures](../README.md#recheck-original-function-signatures).
 It kept all 6,887 production entries and all failures. The separate role
