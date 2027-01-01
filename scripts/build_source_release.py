@@ -381,6 +381,8 @@ NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
         "tools/ocore-runtime/libc/reimport/README.md",
         "tools/ocore-runtime/libc/reimport/assembly.py",
         "tools/ocore-runtime/libc/test_replay_assembly.py",
+        "tools/ocore-runtime/libc/reimport/atomic_controls.py",
+        "tools/ocore-runtime/validation/musl-reimport-atomic-20270101.json",
         "tools/ocore-runtime/libc/reimport/check.py",
         "tools/ocore-runtime/libc/reimport/controls.py",
         "tools/ocore-runtime/libc/reimport/portable.py",

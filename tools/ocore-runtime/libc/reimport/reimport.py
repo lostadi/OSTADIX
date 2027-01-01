@@ -182,6 +182,37 @@ def reader_stage(args, path, base, result):
         return None
 
 
+class AtomicSites(abi.typed.Reader):
+    """Count LLVM instructions independently of whether O-core accepts the unit."""
+
+    def record(self, context, module, isa, source):
+        a = self.api
+        require(a.GetTarget(module).decode() == PROFILES[isa]["triple"]
+                and a.GetDataLayoutStr(module).decode() == abi.LAYOUTS[isa], "wrong atomic scan target")
+        calls = Counter()
+        sites = []
+        for fn in a.sequence(a.GetFirstFunction, a.GetNextFunction, module):
+            for bi, block in enumerate(a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, fn)):
+                for ii, ins in enumerate(a.sequence(a.GetFirstInstruction, a.GetNextInstruction, block)):
+                    opcode = a.GetInstructionOpcode(ins)
+                    if opcode in (27, 28, 55, 56, 57) and a.IsAtomic(ins):
+                        sites.append(dict(function=a.name(fn), block=bi, instruction=ii, opcode=opcode))
+                    if opcode not in abi.CALLS:
+                        continue
+                    callee = a.GetCalledValue(ins)
+                    if a.IsAInlineAsm(callee):
+                        calls["inline_assembly"] += 1
+                    elif not a.IsAFunction(callee):
+                        calls["indirect"] += 1
+                    elif a.GetIntrinsicID(callee):
+                        calls["intrinsic_call"] += 1
+                    elif not a.GetFirstBasicBlock(callee):
+                        calls["declaration"] += 1
+                    else:
+                        calls["definition"] += 1
+        return dict(llvm_atomic_instructions=sites, calls=dict(calls))
+
+
 def attempt(args, item):
     isa = item["isa"]
     base = args.output / isa / item["entry"]
@@ -195,6 +226,12 @@ def attempt(args, item):
         path = Path(ir["path"])
         require(all(ir[k] == v for k, v in info(path).items()), "IR changed")
         target = isa + "-unknown-none"
+        if args.atomic_profile:
+            if not hasattr(local, "atomic_reader"):
+                local.atomic_reader = AtomicSites(args.llvm_library, args.llvm_sha256)
+            # Inspect ILP32 inputs too. Only the registered LP64 targets
+            # below receive a realization option at import.
+            result["atomic_scan"], _ = local.atomic_reader.parse(path.read_bytes(), isa, item["source"], False)
         original = reader_stage(args, path, base, result)
         mir = base / "module.mir"
         if isa in audit_ilp32.LAYOUTS:
@@ -211,6 +248,9 @@ def attempt(args, item):
             elif args.tls_profile:
                 result["tls_profile"] = args.tls_profile
                 options = ["--tls-profile", args.tls_profile]
+            elif args.atomic_profile:
+                result["atomic_profile"] = args.atomic_profile
+                options = ["--atomic-profile", args.atomic_profile]
             result["import"] = run(
                 [
                     str(args.ocorec),
@@ -258,7 +298,10 @@ def attempt(args, item):
             and data["target"].get("linux_syscall_profile")
             == ("linux_user_raw_v1" if "linux_syscall_profile" in result else None)
             and data["target"].get("tls_profile")
-            == ("linux_elf_static_nonpreemptive_v1" if "tls_profile" in result else None),
+            == ("linux_elf_static_nonpreemptive_v1" if "tls_profile" in result else None)
+            and data["target"].get("atomic_profile")
+            == ("coherent_ram_v1" if "atomic_profile" in result else None)
+            and data["target"].get("wide_volatile_profile") is None,
             "native module identity changed",
         )
         if original is not None:
@@ -356,7 +399,17 @@ def main():
         action="append",
         help="Import every registered Linux target with the raw syscall profile. Never run target code.",
     )
+    profiles.add_argument(
+        "--atomic-profile",
+        choices=["coherent-ram-v1"],
+        action="append",
+        help="Select coherent RAM on registered targets and count LLVM atomic instructions in all C inputs.",
+    )
     args = parser.parse_args()
+    if args.atomic_profile:
+        if len(args.atomic_profile) != 1:
+            parser.error("choose the atomic profile once")
+        args.atomic_profile = args.atomic_profile[0]
     if args.linux_syscall_profile:
         if len(args.linux_syscall_profile) != 1:
             parser.error("choose the syscall profile once")
@@ -391,6 +444,8 @@ def main():
         meta["linux_syscall_profile"] = args.linux_syscall_profile
     if args.tls_profile:
         meta["tls_profile"] = args.tls_profile
+    if args.atomic_profile:
+        meta["atomic_profile"] = args.atomic_profile
     write(args.output / "inputs.json", meta)
     all_results = []
     for isa in PROFILES:
@@ -407,6 +462,8 @@ def main():
                 subset.append(next(r for r in rows if r["source"] == "src/stat/umask.c"))
             if args.tls_profile:
                 subset.append(next(r for r in rows if r["source"] == "src/errno/__errno_location.c"))
+            if args.atomic_profile:
+                subset.append(next(r for r in rows if r["source"] == "src/thread/pthread_spin_trylock.c"))
             subset.append(next(r for r in rows if r["kind"] == "assembly"))
             rows = subset
         meta["lanes"][isa] = dict(receipts, required=len(rows))

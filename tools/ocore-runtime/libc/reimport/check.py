@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import ctypes
 from functools import lru_cache
 import json
 from hashlib import sha256
@@ -15,7 +16,7 @@ sys.path.insert(0, str(ROOT / "src/bin/olangc/native_runtime"))
 import source_inventory as independent
 import check_runtime
 from build_inventory import PROFILES, info, MUSL_COMMIT
-from check_function_abi import canonical
+from check_function_abi import LAYOUTS, canonical
 from check_configure_probes import require
 
 
@@ -80,7 +81,8 @@ def identity_check(row, site, isa):
 
 SYSCALL = "linux-user-raw-v1"
 TLS = "linux-elf-static-nonpreemptive-v1"
-PROFILE_FIELDS = {SYSCALL: "linux_syscall_profile", TLS: "tls_profile"}
+ATOMIC = "coherent-ram-v1"
+PROFILE_FIELDS = {SYSCALL: "linux_syscall_profile", TLS: "tls_profile", ATOMIC: "atomic_profile"}
 LOCATIONS = {"x86_64": "fs:0", "aarch64": "tpidr_el0", "riscv64": "tp"}
 
 
@@ -89,7 +91,7 @@ def option(profile):
 
 
 def check_profile_fields(record, selected):
-    present = {key: record[key] for key in PROFILE_FIELDS.values() if key in record}
+    present = {key: value for key, value in record.items() if key.endswith("_profile")}
     expected = {} if selected is None else {PROFILE_FIELDS[selected]: selected}
     require(present == expected, "missing or unexpected import profile")
 
@@ -98,6 +100,8 @@ def run_profile(meta):
     """Require an explicit, single policy on the original command line."""
     argv = meta["argv"]
     selected = None
+    require(all(not a.split("=", 1)[0].endswith("-profile") or a.split("=", 1)[0] in
+                {option(p) for p in PROFILE_FIELDS} for a in argv if a.startswith("--")), "unknown profile")
     for profile in PROFILE_FIELDS:
         flag = option(profile)
         for i, arg in enumerate(argv):
@@ -115,20 +119,117 @@ def run_profile(meta):
 
 
 def unit_profile(row, isa, selected):
-    # Keep assembly and the two unsupported-target probes outside both opt-ins.
+    # Assembly and unsupported-target probes never opt into realization profiles.
     require(isa in PROFILES and (isa in LOCATIONS or isa in ("i686", "armv7")), "unknown target")
     require(selected is None or selected in PROFILE_FIELDS, "unknown profile")
     applied = selected if row["kind"] == "c" and isa in LOCATIONS else None
     check_profile_fields(row, applied)
+    require(("atomic_scan" in row) == (selected == ATOMIC and row["kind"] == "c"),
+            "unexpected or missing LLVM atomic scan")
     return applied
 
 
 def check_target(target, profile):
+    require(profile is None or profile in PROFILE_FIELDS, "unregistered profile")
     require(
         target.get("linux_syscall_profile") == ("linux_user_raw_v1" if profile == SYSCALL else None)
-        and target.get("tls_profile") == ("linux_elf_static_nonpreemptive_v1" if profile == TLS else None),
+        and target.get("tls_profile") == ("linux_elf_static_nonpreemptive_v1" if profile == TLS else None)
+        and target.get("atomic_profile") == ("coherent_ram_v1" if profile == ATOMIC else None)
+        and target.get("wide_volatile_profile") is None,
         "unexpected MIR import profile",
     )
+
+
+def llvm_atomic_sites(api, path, triple, layout):
+    """Use typed ordering on loads/stores and the three dedicated opcodes.
+
+    The replay driver instead tests LLVMIsAtomic. Inspect even the modules
+    rejected by the independent Reader or the O-core importer.
+    """
+    raw = path.read_bytes()
+    context = api.ContextCreate()
+    module, error = ctypes.c_void_p(), ctypes.c_void_p()
+    # ParseIRInContext consumes this buffer even if parsing fails.
+    buffer = api.CreateMemoryBufferWithMemoryRangeCopy(raw, len(raw), b"musl-atomic-sites")
+    try:
+        require(not api.ParseIRInContext(context, buffer, ctypes.byref(module), ctypes.byref(error))
+                and not api.VerifyModule(module, 2, ctypes.byref(error)), "invalid atomic source module")
+        require(api.GetTarget(module).decode() == triple and api.GetDataLayoutStr(module).decode() == layout,
+                "atomic source target mismatch")
+        sites = []
+        for fn in api.sequence(api.GetFirstFunction, api.GetNextFunction, module):
+            for bi, block in enumerate(api.sequence(api.GetFirstBasicBlock, api.GetNextBasicBlock, fn)):
+                for ii, ins in enumerate(api.sequence(api.GetFirstInstruction, api.GetNextInstruction, block)):
+                    op = api.GetInstructionOpcode(ins)
+                    if op in (55, 56, 57) or (op in (27, 28) and api.GetOrdering(ins)):
+                        sites.append(dict(function=api.name(fn), block=bi, instruction=ii, opcode=op))
+        return sites
+    finally:
+        if error:
+            api.DisposeMessage(error)
+        if module:
+            api.DisposeModule(module)
+        api.ContextDispose(context)
+
+
+def check_atomic_scan(row, site, llvm):
+    ir = row["ir"]
+    sites = llvm_atomic_sites(reader(llvm["path"], llvm["sha256"]), Path(ir["path"]),
+                              ir["target_triple"], ir["data_layout"])
+    # Recover call counts from the trusted ABI ledger. No equivalence is
+    # inferred for inline assembly, compiler builtins or external callees.
+    calls = Counter()
+    for call in site["calls"]:
+        kind = call["kind"]
+        if kind == "direct":
+            kind = site["functions"][call["target"]]["kind"]
+        calls[kind] += 1
+    expected = dict(llvm_atomic_instructions=sites, calls=dict(calls))
+    require(canonical(row["atomic_scan"]) == canonical(expected), "LLVM atomic site or call ledger changed")
+    # All five pinned musl captures lack these instructions. A new site
+    # requires its own independent source-to-MIR proof before admission.
+    require(not sites, "unexpected LLVM atomic instruction requires independent preservation evidence")
+
+
+def atomic_summary(items):
+    calls, modules, total = Counter(), 0, 0
+    for item in items:
+        if item["kind"] == "c":
+            scan = item["atomic_scan"]
+            modules += 1
+            total += len(scan["llvm_atomic_instructions"])
+            calls.update(scan["calls"])
+    require(modules and not total, "empty or changed LLVM atomic inventory")
+    return dict(c_modules=modules, llvm_atomic_instructions=total, calls=dict(calls),
+                status="NO_LLVM_ATOMIC_INSTRUCTIONS", source_builtin_expansion_traced=False,
+                inline_assembly_qualified=False, callee_closure_verified=False, concurrency_qualified=False)
+
+
+def check_atomic_target(module):
+    target = module["target"]
+    check_target(target, ATOMIC)
+    arch = target["triple"].split("-", 1)[0]
+    require(arch in LOCATIONS, "unknown atomic target")
+    expected = dict(triple=PROFILES[arch]["triple"], data_layout=LAYOUTS[arch], pointer_bits=64,
+                    little_endian=True, abi="lp64d" if arch == "riscv64" else None, tls_profile=None,
+                    atomic_profile="coherent_ram_v1")
+    operations = {ins["operation"]["op"] for fn in module["functions"]
+                  for block in fn["blocks"] for ins in block["instructions"]}
+    require(module["atomic_sync_scopes"] == [] and not any(op.startswith("atomic_") for op in operations),
+            "new atomic operation or sync scope in the pinned musl module")
+    # Bind the target to the recorded strict FP policy, including modules
+    # without strict FP. Source preservation is checked independently.
+    notes = module["provenance"]["refinements"]
+    require(sum(note.startswith("explicit coherent-ram-v1 ") for note in notes) == 1,
+            "missing atomic realization contract")
+    marks = {note.split(": strictfp-", 1)[1].split()[0] for note in notes if ": strictfp-" in note}
+    strict = {"integer-v1": "integer_only_v1", "x87-byval-projection-v1": "x87_byval_projection_v1",
+              "scalar-dynamic-mul-v1": ("scalar_dynamic_mul_register_barrier_v1"
+                                        if "fp_register_barrier" in operations else "scalar_dynamic_mul_v1")}
+    if marks:
+        require(len(marks) == 1 and marks <= strict.keys(), "unexpected strict FP refinement")
+        expected["strict_fp_profile"] = strict[marks.pop()]
+    require(canonical(target) == canonical(expected), "invalid atomic target")
 
 
 def check_fast_thread_reader(module, fn):
@@ -362,6 +463,8 @@ def row_check(row, site, isa, base, pins, selected=None):
     probe = isa in ("i686", "armv7")
     ir = row["ir"]
     source = Path(ir["path"])
+    if selected == ATOMIC:
+        check_atomic_scan(row, site, llvm)
     module = base / "module.mir"
     options = ["--llvm-library", llvm["path"], "--llvm-sha256", llvm["sha256"]]
     if profile:
@@ -425,6 +528,8 @@ def row_check(row, site, isa, base, pins, selected=None):
         "MIR input, triple or layout changed",
     )
     check_target(m["target"], profile)
+    if profile == ATOMIC:
+        check_atomic_target(m)
     receipt = base / "verification.json"
     verify = [cc, module, "--input-kind", "native-ir", "--verify-native", "--receipt", receipt]
     rejected = attest_stage(row, base, "verification", "verify", verify, ROOT, {0, 1})
@@ -562,6 +667,8 @@ def pilot_set(sites, selected=None):
         planned.add("src/stat/umask.c")
     elif selected == TLS:
         planned.add("src/errno/__errno_location.c")
+    elif selected == ATOMIC:
+        planned.add("src/thread/pthread_spin_trylock.c")
     wanted = {s["entry"] for s in sites.values() if s["source"] in planned and s["kind"] == "c"}
     require(
         len(wanted) == len(planned) and {sites[k]["source"] for k in wanted} == planned, "incomplete pilot scope"
@@ -623,7 +730,7 @@ def inspect(args, isa, meta):
                 {k: item[k] for k in ("entry", "source", "status", "reader", "preservation") if k in item}
             )
     require(not names and dict(stats) == summary["counts"], "count or membership mismatch")
-    return {
+    result = {
         "object_outcomes": dict(outcomes),
         "counts": dict(stats),
         "elf_count": len(objects),
@@ -631,6 +738,9 @@ def inspect(args, isa, meta):
         "reader_errors": errors,
         "summary": info(folder / "summary.json"),
     }
+    if selected == ATOMIC:
+        result["atomic_scan"] = atomic_summary(rows(folder / "results.jsonl"))
+    return result
 
 
 def compare_inputs(before, baseline):

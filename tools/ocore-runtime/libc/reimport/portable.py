@@ -10,6 +10,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check import (
     TLS,
+    ATOMIC,
+    atomic_summary,
+    check_atomic_target,
+    rows,
     PROFILE_FIELDS,
     run_profile,
     check_target,
@@ -25,6 +29,16 @@ from check import (
     canonical,
     PROFILES,
 )
+
+
+def display_argv(stage, argv, python):
+    """Only abbreviate an interpreter alias after checking the pinned target."""
+    if stage != "direct_import":
+        return argv
+    executable = Path(argv[0])
+    require(executable.is_absolute() and executable.resolve(strict=True) == Path(python["path"]),
+            "unexpected direct import interpreter")
+    return ["$PYTHON", *argv[1:]]
 
 
 def main():
@@ -120,6 +134,10 @@ def main():
             )
             if selected == TLS:
                 target["thread_read_modules"] = target["thread_read_sites"] = 0
+            if selected == ATOMIC:
+                scan = atomic_summary(rows(run / isa / "results.jsonl"))
+                require(canonical(stats["atomic_scan"]) == canonical(scan), "changed atomic scan")
+                target["atomic_scan"] = scan
             summary["profiles"][isa] = target
             causes = Counter()
             outcomes = Counter()
@@ -147,13 +165,17 @@ def main():
                     applied = unit_profile(item, isa, selected)
                     if applied:
                         result[PROFILE_FIELDS[applied]] = applied
-                    if applied == TLS and "receipt" in item:
+                    if "atomic_scan" in item:
+                        result["atomic_scan"] = item["atomic_scan"]
+                    if applied in (TLS, ATOMIC) and "receipt" in item:
                         base = run / isa / item["entry"]
                         valid(item["module"], base / "module.mir")
                         valid(item["receipt"], base / "verification.json")
                         module = read(base / "module.mir")
                         receipt = read(base / "verification.json")
                         check_target(module["target"], applied)
+                        if applied == ATOMIC:
+                            check_atomic_target(module)
                         check_verification(receipt, module, item["module"]["sha256"])
                         if "required_platform_interfaces" in receipt:
                             interfaces = receipt["required_platform_interfaces"]
@@ -197,7 +219,8 @@ def main():
                             continue
                         actual = item[stage]
                         argv = actual["argv"]
-                        template = {"cwd": clean(actual["cwd"], repl), "argv": [clean(arg, repl) for arg in argv]}
+                        shown = display_argv(stage, argv, before["tools"][2])
+                        template = {"cwd": clean(actual["cwd"], repl), "argv": [clean(arg, repl) for arg in shown]}
                         require(target["phases"].setdefault(stage, template) == template, "new command variant")
                         record = result[stage] = {
                             "exit": actual["exit_code"],

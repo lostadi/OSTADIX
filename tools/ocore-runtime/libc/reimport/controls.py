@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check
+import portable
 import trust
 
 
@@ -28,6 +29,20 @@ class Checks(unittest.TestCase):
             cls.sites = {
                 s["entry"]: s for s in map(json.loads, stream) if s["entry"] in (cls.asm["entry"], cls.row["entry"])
             }
+
+    def test_direct_import_display_keeps_raw_argv_and_checks_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            alias = Path(tmp) / "python3"
+            alias.symlink_to(sys.executable)
+            raw = [str(alias), "-IB", "import.py"]
+            pin = self.top["tools"][2]
+            self.assertEqual(portable.display_argv("direct_import", raw, pin), ["$PYTHON", "-IB", "import.py"])
+            self.assertEqual(raw[0], str(alias))
+            self.assertEqual(portable.display_argv("import", raw, pin), raw)
+            alias.unlink()
+            alias.symlink_to(Path(__file__).resolve())
+            with self.assertRaisesRegex(ValueError, "unexpected direct import interpreter"):
+                portable.display_argv("direct_import", raw, pin)
 
     def test_meta(self):
         check.check_meta(self.top, self.report, run, True)
@@ -73,6 +88,13 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.run_profile(dict(argv=record["argv"]))
             row = {key: profile, "kind": "c"}
+            if profile == check.ATOMIC:
+                with self.assertRaises(ValueError):
+                    check.unit_profile(row, "x86_64", profile)
+                row["atomic_scan"] = {}
+                for other in (check.SYSCALL, check.TLS):
+                    with self.assertRaises(ValueError):
+                        check.run_profile(dict(record, argv=[flag, profile, check.option(other), other]))
             self.assertEqual(check.unit_profile(row, "x86_64", profile), profile)
             for isa, item, selected in (
                 ("x86_64", row, None),
@@ -216,7 +238,57 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.check_fast_thread_reader({}, dict(owner, **change))
 
+    def check_atomic(self, isa, lane):
+        rows = list(check.rows(lane / "results.jsonl"))
+        summary = check.atomic_summary(rows)
+        self.assertEqual(summary["c_modules"], 5)
+        self.assertEqual(summary["llvm_atomic_instructions"], 0)
+        self.assertIs(summary["concurrency_qualified"], False)
+        spin = next(r for r in rows if r["source"] == "src/thread/pthread_spin_trylock.c")
+        self.assertEqual(spin["status"], "IMPORT_REFUSED")
+        self.assertGreater(spin["atomic_scan"]["calls"]["inline_assembly"], 0)
+        item = next(r for r in rows if r["source"] == "src/stdlib/abs.c")
+        pins = self.top["tools"]
+        sites = Path(check.read(lane / "inputs.json")["receipts"]["sites.jsonl"]["path"])
+        site = next(s for s in check.rows(sites) if s["entry"] == item["entry"])
+        check.check_atomic_scan(item, site, pins[1])
+        for change in [dict(llvm_atomic_instructions=[{"opcode": 55}]), dict(calls={}), dict(qualified=True)]:
+            bad = dict(item, atomic_scan=dict(item["atomic_scan"], **change))
+            with self.assertRaises(ValueError):
+                check.check_atomic_scan(bad, site, pins[1])
+        if isa not in check.LOCATIONS:
+            self.assertNotIn("atomic_profile", item)
+            return
+        module = check.read(item["module"]["path"])
+        receipt = check.read(item["receipt"]["path"])
+        check.check_atomic_target(module)
+        digest = item["module"]["sha256"]
+        check.check_verification(receipt, module, digest)
+        for change in [dict(atomic_profile=None), dict(atomic_profile=check.ATOMIC),
+                       dict(linux_syscall_profile="linux_user_raw_v1"), dict(pointer_bits=32),
+                       dict(pointer_bits=64.0), dict(unknown_profile="rogue"), dict(data_layout="E-i8:8"),
+                       dict(strict_fp_profile="scalar_dynamic_mul_v1"),
+                       dict(wide_volatile_profile="ordinary_ram_split_v1"), dict(abi="ilp32"),
+                       dict(tls_profile="linux_elf_static_nonpreemptive_v1")]:
+            target = dict(module["target"], **change)
+            with self.assertRaises(ValueError):
+                check.check_atomic_target(dict(module, target=target))
+            with self.assertRaises(ValueError):
+                check.check_verification(dict(receipt, target=target), module, digest)
+        with self.assertRaises(ValueError):
+            check.check_atomic_target(dict(module, atomic_sync_scopes=[dict(id=1, name=[])]))
+        with self.assertRaises(ValueError):
+            check.check_verification(dict(receipt, concurrency_qualified=True), module, digest)
+        fn = next(fn for fn in module["functions"] if fn["blocks"])
+        fn["blocks"][0]["instructions"].append({"operation": {"op": "atomic_fence"}})
+        with self.assertRaises(ValueError):
+            check.check_atomic_target(module)
+
     def test_platform_obligations(self):
+        if self.profile == check.ATOMIC:
+            for isa in check.PROFILES:
+                self.check_atomic(isa, run / isa)
+            return
         for isa in ("x86_64", "aarch64", "riscv64"):
             lane = run / isa
             if self.profile == check.TLS:
@@ -287,7 +359,7 @@ class Checks(unittest.TestCase):
             check.pilot_set(sites, self.profile)
 
     def test_preservation_and_receipt(self):
-        if self.profile == check.TLS:
+        if self.profile in (check.TLS, check.ATOMIC):
             lane = run / "x86_64"
             item = next(r for r in check.rows(lane / "results.jsonl") if r["source"] == "src/stdio/fopencookie.c")
             root = lane / item["entry"]

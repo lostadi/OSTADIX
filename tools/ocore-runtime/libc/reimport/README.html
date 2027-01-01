@@ -349,6 +349,95 @@ python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/full&quot; &quot;$RUN/full.chec
 <code>check.py</code> in the original unchanged compiler checkout. Point <code>KIT</code> at
 the current helper directory and pass the retained run and matching trust
 record. Choose a fresh audit output path.</p>
+<h2>Inspect the coherent RAM atomic profile</h2>
+<p>Use the default capture, <code>options</code>, <code>KIT</code>, <code>OCOREC</code>, <code>LLVM_LIBRARY</code> and
+<code>RUN</code> from <a href="#fresh-capture-and-replay">fresh capture</a>. Choose this profile
+alone. Only x86-64, AArch64 and RV64GC receive the realization option.
+The two 32-bit probes retain their original unsupported-target diagnostics.
+The scan reads every C input before import, including refused units.</p>
+<pre><code class="language-bash">atomic=(--atomic-profile coherent-ram-v1)
+python3 -IB &quot;$KIT/reimport.py&quot; &quot;${options[@]}&quot; &quot;${atomic[@]}&quot; \
+  --probe --output &quot;$RUN/atomic-pilot&quot;
+python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/atomic-pilot&quot; &quot;$RUN/atomic-pilot.checked.json&quot; \
+  --trust &quot;$RUN/trusted.json&quot; --probe
+python3 -IB &quot;$KIT/controls.py&quot; &quot;$RUN/atomic-pilot&quot; &quot;$RUN/trusted.json&quot; \
+  &quot;$RUN/x86_64/probe-check/diagnostic.json&quot; -v
+python3 -IB &quot;$KIT/atomic_controls.py&quot; --pilot &quot;$RUN/atomic-pilot&quot; \
+  --ocorec &quot;$OCOREC&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; --output &quot;$RUN/atomic-controls&quot;
+status=0
+python3 -IB &quot;$KIT/reimport.py&quot; &quot;${options[@]}&quot; &quot;${atomic[@]}&quot; \
+  --output &quot;$RUN/atomic&quot; &gt; &quot;$RUN/atomic.log&quot; 2&gt;&amp;1 || status=$?
+echo &quot;$status&quot; &gt; &quot;$RUN/atomic.exit&quot;
+python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/atomic&quot; &quot;$RUN/atomic.checked.json&quot; \
+  --trust &quot;$RUN/trusted.json&quot; --compare-default &quot;$RUN/full&quot;
+python3 -IB &quot;$KIT/portable.py&quot; &quot;$RUN/atomic&quot; &quot;$RUN/atomic.checked.json&quot; \
+  &quot;$RUN/trusted.json&quot; &quot;$RUN/atomic-display&quot;
+</code></pre>
+<p>The synthetic controls exercise atomic load, store, compare-exchange,
+read-modify-write and fence instructions. They require the three supported
+targets to emit objects under the profile and refuse them without it.
+Keep this evidence separate from the original-source replay.</p>
+<h3>Measured atomic results</h3>
+<p>The <a href="../../validation/musl-reimport-atomic-20270101.json">January 2027 replay</a>
+finished RED. The independent checker counted zero LLVM atomic instructions
+in 6,736 C inputs. It recorded 5,010 inline assembly calls and 21,263 calls
+to declarations. The atomic profile does not lower inline assembly.
+The scan cannot establish what a called function does, how a source builtin
+expanded or whether executions have equivalent concurrency behavior.</p>
+<table>
+<thead>
+<tr>
+<th>Input set</th>
+<th align="right">Verified</th>
+<th align="right">Import refused</th>
+<th align="right">Inventory refused</th>
+<th align="right">Unsupported assembly</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x86-64</td>
+<td align="right">667</td>
+<td align="right">650</td>
+<td align="right">1</td>
+<td align="right">32</td>
+</tr>
+<tr>
+<td>AArch64</td>
+<td align="right">654</td>
+<td align="right">680</td>
+<td align="right">0</td>
+<td align="right">16</td>
+</tr>
+<tr>
+<td>RV64GC</td>
+<td align="right">709</td>
+<td align="right">630</td>
+<td align="right">0</td>
+<td align="right">12</td>
+</tr>
+<tr>
+<td>i686</td>
+<td align="right">0</td>
+<td align="right">1,343</td>
+<td align="right">0</td>
+<td align="right">72</td>
+</tr>
+<tr>
+<td>ARMv7</td>
+<td align="right">0</td>
+<td align="right">1,402</td>
+<td align="right">0</td>
+<td align="right">19</td>
+</tr>
+</tbody></table>
+<p>The saved default run used a different checkout and job count. A separate
+comparison matched every source, event, ABI row and IR input across both
+runs. All 2,030 objects verified in both runs were byte-identical.
+Three additional x86-64 units verified only with the default profile.
+The atomic run refused the x87 component loads in <code>cimagl.c</code> and <code>creall.c</code>
+and the independent inventory rejected the by-value profile of
+<code>fopencookie.c</code> after object emission. The comparison keeps those failures.
+Neither run linked or executed the whole runtime.</p>
 <h2>Compare the static TLS profile</h2>
 <p>After a <a href="#fresh-capture-and-replay">fresh default replay</a>, reuse the same
 <code>KIT</code>, <code>options</code> and <code>RUN</code>. This separate run requests

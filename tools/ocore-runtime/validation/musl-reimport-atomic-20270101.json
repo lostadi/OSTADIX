@@ -1,0 +1,1496 @@
+{
+  "artifacts": {
+    "atomic": {
+      "artifact_audit_sha256": "3fc856119f875be901128a69ae18b40c116ebcfe43a1200f4f3d17b0cb9e6bdd",
+      "display_sha256": "69376e6b8fb1226012303849540f75fe07d0b57e6f7f109342a758fa3cd15a34",
+      "driver_sha256": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+      "jobs": 3,
+      "raw_report_sha256": "db7937e8da11704d17b79678bc8df39227f5ef23558dcbbba3013bcfe9693f1f",
+      "trusted_partitions_sha256": "89eb1d8ec1db93776f1a31503c75dd1ed6007ad1d83155aaf269d224b954d195",
+      "units_sha256": "39b101cc45f04a697b465e6dca238989f6d5a91495831a2f77276f2d5ca9f61c"
+    },
+    "default": {
+      "artifact_audit_sha256": "7e14343bb58891be41804fd4bdcd3158c7b8df82ad32b392b3475043ed4ff200",
+      "display_sha256": "05d81b387f7cbf9fce4faee30f97c0cb8d5e1134538b3dff03d673d6b811c416",
+      "driver_sha256": "3574cd746107effa4233ae1649973bee45650aa20a27b7621991ee4013ccc2af",
+      "jobs": 1,
+      "raw_report_sha256": "80adc92327a8be0ae5ff2ebeadc5901de1f28f5cd61956c479cddba38dc4ceb1",
+      "trusted_partitions_sha256": "e18441d074dc56cdb1e90774da5233c496524da92004dbf735ab3c7a6973ca34",
+      "units_sha256": "2c29b1993f892204147810dd70bf0909f2116d1de789fef3f990db46bf90949d"
+    }
+  },
+  "assembly_lowered": false,
+  "atomic_profile": "coherent-ram-v1",
+  "c_modules": 6736,
+  "calls": {
+    "declaration": 21263,
+    "definition": 2363,
+    "indirect": 740,
+    "inline_assembly": 5010,
+    "intrinsic_call": 31549
+  },
+  "changes": [
+    {
+      "atomic": "IMPORT_REFUSED",
+      "default": "VERIFIED",
+      "entry": "native-source-0045",
+      "isa": "x86_64",
+      "reason": "x87_byval_projection_v1: expected one strict x86-64 SysV component load and return",
+      "source": "src/complex/cimagl.c"
+    },
+    {
+      "atomic": "IMPORT_REFUSED",
+      "default": "VERIFIED",
+      "entry": "native-source-0060",
+      "isa": "x86_64",
+      "reason": "x87_byval_projection_v1: expected one strict x86-64 SysV component load and return",
+      "source": "src/complex/creall.c"
+    },
+    {
+      "atomic": "INVENTORY_REFUSED",
+      "default": "VERIFIED",
+      "entry": "native-source-0905",
+      "isa": "x86_64",
+      "reason": "unexpected byval target profile",
+      "source": "src/stdio/fopencookie.c"
+    }
+  ],
+  "checks_sha256": {
+    "assembly.py": "b51c0fcb4f78f2746a6abd1ed972e928c5e36d1022998b1e9885caf1f5c9aac3",
+    "atomic_controls.py": "71bcf9d3bbabda7b7bcd275a7135d6995fbdab759312f969af81223faf43293c",
+    "check.py": "79c292181353776de859a83c771526759ddded16130ef7e461773490498e33d8",
+    "controls.py": "83d1f0ce014e27e43a5cc7d5a919ba7185e43b59d5e44f1a1a13a6c4189cbc19",
+    "portable.py": "b848de604c34c09c87f0aeb123d1715fc76a79d3c9ed64bfd2740ae38afc75bc",
+    "reimport.py": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+    "trust.py": "93e90bf2c4b08870c020f6472c11e9aeaa571df4ad33af9db5d3ee90d156b5f3"
+  },
+  "comparison_scope": "Compare saved outcomes and bytes per input. The runs used different checkout paths, drivers and job counts. The trusted profile partitions and validation file hashes agree. This was a separate comparison, outside --compare-default.",
+  "complete_import": false,
+  "concurrency_qualified": false,
+  "counts": {
+    "IMPORT_REFUSED": 4705,
+    "INVENTORY_REFUSED": 1,
+    "UNSUPPORTED_ASSEMBLY": 151,
+    "VERIFIED": 2030,
+    "direct_import_exit_1": 2745,
+    "import_exit_0": 2031,
+    "import_exit_1": 1960,
+    "import_exit_2": 2745,
+    "object_exit_0": 2031,
+    "preservation_MATCH": 2030,
+    "preservation_REFUSED": 1,
+    "reader_RECORDED": 6044,
+    "reader_REFUSED": 692,
+    "unsupported module flag NumRegisterParameters": 1343,
+    "unsupported module flag min_enum_size": 1402,
+    "verification_exit_0": 2031
+  },
+  "date": "2027-01-01",
+  "default_counts": {
+    "IMPORT_REFUSED": 4703,
+    "UNSUPPORTED_ASSEMBLY": 151,
+    "VERIFIED": 2033,
+    "direct_import_exit_1": 2745,
+    "import_exit_0": 2033,
+    "import_exit_1": 1958,
+    "import_exit_2": 2745,
+    "object_exit_0": 2033,
+    "preservation_MATCH": 2033,
+    "reader_RECORDED": 6044,
+    "reader_REFUSED": 692,
+    "unsupported module flag NumRegisterParameters": 1343,
+    "unsupported module flag min_enum_size": 1402,
+    "verification_exit_0": 2033
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4"
+  },
+  "independent_review": {
+    "controls": {
+      "compiler_control_function": 72,
+      "compiler_control_metadata": 60,
+      "compiler_control_missing_operation": 30,
+      "compiler_control_operation": 204,
+      "compiler_control_signature": 42,
+      "missing_or_extra_llvm_scan": 30,
+      "missing_or_extra_profile": 30,
+      "receipt_field_missing": 40,
+      "receipt_field_replaced": 40,
+      "target_field_replaced": 50
+    },
+    "pilot_record_sha256": "853a53cacdbd4ed9ca7cd36f486ef6a8af2c0a9f0e9b267c842ea9d7c1993183",
+    "scope": "Independent review of the diagnostic, instruction scan and compiler controls. Full run audited separately with the reviewed checker."
+  },
+  "linked": false,
+  "pilot_counts": {
+    "IMPORT_REFUSED": 20,
+    "INVENTORY_REFUSED": 1,
+    "UNSUPPORTED_ASSEMBLY": 5,
+    "VERIFIED": 4,
+    "direct_import_exit_1": 10,
+    "import_exit_0": 5,
+    "import_exit_1": 10,
+    "import_exit_2": 10,
+    "object_exit_0": 5,
+    "preservation_MATCH": 4,
+    "preservation_REFUSED": 1,
+    "reader_RECORDED": 19,
+    "reader_REFUSED": 6,
+    "unsupported module flag NumRegisterParameters": 5,
+    "unsupported module flag min_enum_size": 5,
+    "verification_exit_0": 5
+  },
+  "profiles": {
+    "aarch64": {
+      "atomic_scan": {
+        "c_modules": 1334,
+        "callee_closure_verified": false,
+        "calls": {
+          "declaration": 4207,
+          "definition": 466,
+          "indirect": 149,
+          "inline_assembly": 1033,
+          "intrinsic_call": 6585
+        },
+        "concurrency_qualified": false,
+        "inline_assembly_qualified": false,
+        "llvm_atomic_instructions": 0,
+        "source_builtin_expansion_traced": false,
+        "status": "NO_LLVM_ATOMIC_INSTRUCTIONS"
+      },
+      "configure_units": 53,
+      "counts": {
+        "IMPORT_REFUSED": 680,
+        "UNSUPPORTED_ASSEMBLY": 16,
+        "VERIFIED": 654,
+        "import_exit_0": 654,
+        "import_exit_1": 680,
+        "object_exit_0": 654,
+        "preservation_MATCH": 654,
+        "reader_RECORDED": 1237,
+        "reader_REFUSED": 97,
+        "verification_exit_0": 654
+      },
+      "default_results_sha256": "ac9b00a53c49de85198f546cf909c2fba7a2ef4562af0aa13cd3bdd9fe4b3f0c",
+      "failed_requirements": 16,
+      "frontend_triple": "aarch64-unknown-linux-musl",
+      "matching_verified_objects": 654,
+      "object_outcomes": {
+        "ELF_CHECKED": 654,
+        "NOT_ATTEMPTED": 696
+      },
+      "original_capture_sha256": "7a01ced94f4395863d86614ace9fbc2dd2929ade4a7f78d4e96ec41dddd8c631",
+      "original_inventory_sha256": "a6fd6d86026180640738baf5b999393b17e52240d267919463bd4b129cded762",
+      "phases": {
+        "import": {
+          "argv": [
+            "$OCOREC",
+            "$INPUT",
+            "--input-kind",
+            "llvm-ir",
+            "--emit",
+            "mir",
+            "--target",
+            "aarch64-unknown-none",
+            "--llvm-library",
+            "$LLVM_LIBRARY",
+            "--llvm-sha256",
+            "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+            "--atomic-profile",
+            "coherent-ram-v1",
+            "-o",
+            "$CASE/module.mir"
+          ],
+          "cwd": "$ROOT"
+        },
+        "object": {
+          "argv": [
+            "$OCOREC",
+            "$CASE/module.mir",
+            "--input-kind",
+            "native-ir",
+            "--target",
+            "aarch64-unknown-none",
+            "--emit",
+            "obj",
+            "-o",
+            "$CASE/module.o"
+          ],
+          "cwd": "$ROOT"
+        },
+        "verification": {
+          "argv": [
+            "$OCOREC",
+            "$CASE/module.mir",
+            "--input-kind",
+            "native-ir",
+            "--verify-native",
+            "--receipt",
+            "$CASE/verification.json"
+          ],
+          "cwd": "$ROOT"
+        }
+      },
+      "raw_results_sha256": "3fa09da3948511d98a63b0a1b2985876c51720d78d74ee4e95bbd2b159163470",
+      "raw_summary_sha256": "21064cebafd6109fed014574d62a723e0470dd1c3bd3b5979bd9a476f885a407",
+      "receipts": {
+        "canonical_roles_sha256": "4c217450b4aae4ef5f4237e2b51cb17172de73878d860cefca8985b63a1e8cc4",
+        "diagnostic_sha256": "bd04e0a8cea601050a3ef892fa0afab19d55b4085fc997688502c3f4172516b9",
+        "isa": "aarch64",
+        "proposed_inventory_sha256": "c940f9e4628efa9c15f2308e249565b3db06e34eed1e1345e9002a64a710cc43",
+        "report_sha256": "0f2508bde4675a3265e60b24d04a001dca6b5337815a87b34a6b0ba4781e9f78",
+        "roles_sha256": "11640124112f3fa2fd154cf8340f7067fb241f3c520b9057403bc04bfa45bfff",
+        "sites_sha256": "f861ddf04a8323af28023f2da2db1822523f35c5a0656ded1e65347cddd6f24a"
+      },
+      "refusals": [
+        {
+          "count": 345,
+          "reason": "unsupported metadata kind 47",
+          "stage": "import"
+        },
+        {
+          "count": 75,
+          "reason": "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types",
+          "stage": "import"
+        },
+        {
+          "count": 68,
+          "reason": "unsupported attribute kind 97 at index 1",
+          "stage": "import"
+        },
+        {
+          "count": 15,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 15,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 15,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f64.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 13,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 9,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f128.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 9,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 7,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.is.fpclass.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.is.fpclass.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.experimental.constrained.fmul.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f128.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f32.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.stacksave.p0 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fmuladd.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "unsupported module assembly; assignment requires two ordinary symbols",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f128.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "alias and target require the exact same value type, not merely the same opaque pointer type",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.copysign.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f128.i64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptosi.i64.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.bswap.v4i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.vector.reduce.or.v4i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.vector.reduce.or.v16i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.cttz.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.copysign.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "fixed vectors require lane-wise integer casts or exact floating bit transport",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.bswap.v2i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "vector div/rem requires nontrapping poison-lane realization",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "dynamic alloca is unsupported",
+          "stage": "import"
+        }
+      ],
+      "required": 1350,
+      "status_pairs": [
+        {
+          "atomic": "IMPORT_REFUSED",
+          "count": 680,
+          "default": "IMPORT_REFUSED"
+        },
+        {
+          "atomic": "UNSUPPORTED_ASSEMBLY",
+          "count": 16,
+          "default": "UNSUPPORTED_ASSEMBLY"
+        },
+        {
+          "atomic": "VERIFIED",
+          "count": 654,
+          "default": "VERIFIED"
+        }
+      ]
+    },
+    "armv7": {
+      "atomic_scan": {
+        "c_modules": 1402,
+        "callee_closure_verified": false,
+        "calls": {
+          "declaration": 4271,
+          "definition": 470,
+          "indirect": 150,
+          "inline_assembly": 1342,
+          "intrinsic_call": 3186
+        },
+        "concurrency_qualified": false,
+        "inline_assembly_qualified": false,
+        "llvm_atomic_instructions": 0,
+        "source_builtin_expansion_traced": false,
+        "status": "NO_LLVM_ATOMIC_INSTRUCTIONS"
+      },
+      "configure_units": 55,
+      "counts": {
+        "IMPORT_REFUSED": 1402,
+        "UNSUPPORTED_ASSEMBLY": 19,
+        "direct_import_exit_1": 1402,
+        "import_exit_2": 1402,
+        "reader_RECORDED": 1250,
+        "reader_REFUSED": 152,
+        "unsupported module flag min_enum_size": 1402
+      },
+      "default_results_sha256": "a0afcb189eb8fc57d13d9d9c93d6c62f05ea58a87b1d857efbcc3c06d6b87dfd",
+      "failed_requirements": 19,
+      "frontend_triple": "armv7-unknown-linux-musleabihf",
+      "matching_verified_objects": 0,
+      "object_outcomes": {
+        "NOT_ATTEMPTED": 1421
+      },
+      "original_capture_sha256": "7df987971362e43769b1d31ce5463af005da079ec83a70d0f7dec7d546da04e5",
+      "original_inventory_sha256": "c034c36bae589cea917b7636183f31a0489edeb621d22c9755d68d25bf1695da",
+      "phases": {
+        "direct_import": {
+          "argv": [
+            "$PYTHON",
+            "-EsB",
+            "$ROOT/scripts/ocore_llvm_import.py",
+            "$INPUT",
+            "--llvm-library",
+            "$LLVM_LIBRARY",
+            "--llvm-sha256",
+            "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+            "-o",
+            "$CASE/module.json"
+          ],
+          "cwd": "$ROOT/tools/ocore-runtime/libc"
+        },
+        "import": {
+          "argv": [
+            "$OCOREC",
+            "$INPUT",
+            "--input-kind",
+            "llvm-ir",
+            "--emit",
+            "mir",
+            "--target",
+            "armv7-unknown-none",
+            "--llvm-library",
+            "$LLVM_LIBRARY",
+            "--llvm-sha256",
+            "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+            "-o",
+            "$CASE/module.mir"
+          ],
+          "cwd": "$ROOT/tools/ocore-runtime/libc"
+        }
+      },
+      "raw_results_sha256": "6e57af94c74f2b26e54cba8ba39bbffdc60af855f15baaa8e4f222dad04cf53c",
+      "raw_summary_sha256": "8d38e0bdf59cbec90589156b0deab2da4f45188a493324a2be3549550c918e12",
+      "receipts": {
+        "canonical_roles_sha256": "7770c92c8b1f9cd241a0efc69b6707aeb76b49cd9fcb8b1bae5dcf5392ea5ad5",
+        "diagnostic_sha256": "c74bda53b784833ad493faafcb7335b5bc7fc4df16f5a2b1e3226936a279db08",
+        "isa": "armv7",
+        "proposed_inventory_sha256": "50e2bfc58d7591d212a89e8794149e6fa44ec77d7b74561cfab630083fed84cb",
+        "report_sha256": "9102ce5608d44b7d8bc10a864026da82645c4e55d92238668b33f3fae4f3c106",
+        "roles_sha256": "0e1d3fe68dfd1d277b9a06fcd9af6fb21b4be1ee80455c5edf85ac4194249c13",
+        "sites_sha256": "95e9acefae3f4f9ecd57d75be69b1e2b4a06d0fa3b6c1a107cf7f973c06e6781"
+      },
+      "refusals": [
+        {
+          "count": 1402,
+          "reason": "ocorec: unsupported target `armv7-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none",
+          "stage": "import"
+        },
+        {
+          "count": 1402,
+          "reason": "unsupported module flag min_enum_size",
+          "stage": "direct_import"
+        }
+      ],
+      "required": 1421,
+      "status_pairs": [
+        {
+          "atomic": "IMPORT_REFUSED",
+          "count": 1402,
+          "default": "IMPORT_REFUSED"
+        },
+        {
+          "atomic": "UNSUPPORTED_ASSEMBLY",
+          "count": 19,
+          "default": "UNSUPPORTED_ASSEMBLY"
+        }
+      ]
+    },
+    "i686": {
+      "atomic_scan": {
+        "c_modules": 1343,
+        "callee_closure_verified": false,
+        "calls": {
+          "declaration": 4332,
+          "definition": 476,
+          "indirect": 147,
+          "inline_assembly": 944,
+          "intrinsic_call": 7840
+        },
+        "concurrency_qualified": false,
+        "inline_assembly_qualified": false,
+        "llvm_atomic_instructions": 0,
+        "source_builtin_expansion_traced": false,
+        "status": "NO_LLVM_ATOMIC_INSTRUCTIONS"
+      },
+      "configure_units": 54,
+      "counts": {
+        "IMPORT_REFUSED": 1343,
+        "UNSUPPORTED_ASSEMBLY": 72,
+        "direct_import_exit_1": 1343,
+        "import_exit_2": 1343,
+        "reader_RECORDED": 1102,
+        "reader_REFUSED": 241,
+        "unsupported module flag NumRegisterParameters": 1343
+      },
+      "default_results_sha256": "1c446098ff827285afac63f56262afc70982a9c99dd0154883f41d921161481d",
+      "failed_requirements": 73,
+      "frontend_triple": "i686-unknown-linux-musl",
+      "matching_verified_objects": 0,
+      "object_outcomes": {
+        "NOT_ATTEMPTED": 1415
+      },
+      "original_capture_sha256": "73de7a3cdb69c3569738b3691bb3567e7d86b91ba8bf91e682e63d20ad436132",
+      "original_inventory_sha256": "d72840567dabbe60bf5a60de98359439d47731ff0a024799a5cbf83c68167196",
+      "phases": {
+        "direct_import": {
+          "argv": [
+            "$PYTHON",
+            "-EsB",
+            "$ROOT/scripts/ocore_llvm_import.py",
+            "$INPUT",
+            "--llvm-library",
+            "$LLVM_LIBRARY",
+            "--llvm-sha256",
+            "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+            "-o",
+            "$CASE/module.json"
+          ],
+          "cwd": "$ROOT/tools/ocore-runtime/libc"
+        },
+        "import": {
+          "argv": [
+            "$OCOREC",
+            "$INPUT",
+            "--input-kind",
+            "llvm-ir",
+            "--emit",
+            "mir",
+            "--target",
+            "i686-unknown-none",
+            "--llvm-library",
+            "$LLVM_LIBRARY",
+            "--llvm-sha256",
+            "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+            "-o",
+            "$CASE/module.mir"
+          ],
+          "cwd": "$ROOT/tools/ocore-runtime/libc"
+        }
+      },
+      "raw_results_sha256": "934cd91d793c5f9d77805794a6839a2e24c1242acfdb16ebbe2be776c4e986b7",
+      "raw_summary_sha256": "b6c49e34ab0ace87381a4c7dd9dcef64a037d8632d658576f93cc5fde75a6d42",
+      "receipts": {
+        "canonical_roles_sha256": "5ff5b4558ff869e705117c954232a0d8f6ee504e5d740b7dfcce2a744f6adcef",
+        "diagnostic_sha256": "d4ec5d371325b7a65ddcc5e3ab9a56e73f9913ef4548d748419c5b643e0bb747",
+        "isa": "i686",
+        "proposed_inventory_sha256": "a6d5a5a2a51574fcab003a8b5858f54e76a9f9f582934f5c3fcf62b9cdbc2c95",
+        "report_sha256": "8625c417c71506ad12bde5afe1dcefa5f58fb58d236d6df9d3e3e7d9fa9e7225",
+        "roles_sha256": "42eaa60237a83244b94320937057b001b0ebe5e3e1971041a0c5ad670c09b5e3",
+        "sites_sha256": "d3f69e0eb253d8b0128d94da4704d17c186fd461665352615ea74a976936a290"
+      },
+      "refusals": [
+        {
+          "count": 1343,
+          "reason": "ocorec: unsupported target `i686-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none",
+          "stage": "import"
+        },
+        {
+          "count": 1343,
+          "reason": "unsupported module flag NumRegisterParameters",
+          "stage": "direct_import"
+        }
+      ],
+      "required": 1415,
+      "status_pairs": [
+        {
+          "atomic": "IMPORT_REFUSED",
+          "count": 1343,
+          "default": "IMPORT_REFUSED"
+        },
+        {
+          "atomic": "UNSUPPORTED_ASSEMBLY",
+          "count": 72,
+          "default": "UNSUPPORTED_ASSEMBLY"
+        }
+      ]
+    },
+    "riscv64": {
+      "atomic_scan": {
+        "c_modules": 1339,
+        "callee_closure_verified": false,
+        "calls": {
+          "declaration": 4207,
+          "definition": 480,
+          "indirect": 146,
+          "inline_assembly": 787,
+          "intrinsic_call": 6671
+        },
+        "concurrency_qualified": false,
+        "inline_assembly_qualified": false,
+        "llvm_atomic_instructions": 0,
+        "source_builtin_expansion_traced": false,
+        "status": "NO_LLVM_ATOMIC_INSTRUCTIONS"
+      },
+      "configure_units": 54,
+      "counts": {
+        "IMPORT_REFUSED": 630,
+        "UNSUPPORTED_ASSEMBLY": 12,
+        "VERIFIED": 709,
+        "import_exit_0": 709,
+        "import_exit_1": 630,
+        "object_exit_0": 709,
+        "preservation_MATCH": 709,
+        "reader_RECORDED": 1275,
+        "reader_REFUSED": 64,
+        "verification_exit_0": 709
+      },
+      "default_results_sha256": "bc5ce34bef048beecc1c59962d6028cc6d5dbede9ef6f3a48bf6046527d2bcce",
+      "failed_requirements": 12,
+      "frontend_triple": "riscv64-unknown-linux-musl",
+      "matching_verified_objects": 709,
+      "object_outcomes": {
+        "ELF_CHECKED": 709,
+        "NOT_ATTEMPTED": 642
+      },
+      "original_capture_sha256": "8bb66cf280768bb11edb53ba2b0fe78af0b424c6d7ce8b38b36d462634008430",
+      "original_inventory_sha256": "795f4a2ebb040615189a7583558be75b0bcedc40a7b79a59301daa92ca902a98",
+      "phases": {
+        "import": {
+          "argv": [
+            "$OCOREC",
+            "$INPUT",
+            "--input-kind",
+            "llvm-ir",
+            "--emit",
+            "mir",
+            "--target",
+            "riscv64-unknown-none",
+            "--llvm-library",
+            "$LLVM_LIBRARY",
+            "--llvm-sha256",
+            "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+            "--atomic-profile",
+            "coherent-ram-v1",
+            "-o",
+            "$CASE/module.mir"
+          ],
+          "cwd": "$ROOT"
+        },
+        "object": {
+          "argv": [
+            "$OCOREC",
+            "$CASE/module.mir",
+            "--input-kind",
+            "native-ir",
+            "--target",
+            "riscv64-unknown-none",
+            "--emit",
+            "obj",
+            "-o",
+            "$CASE/module.o"
+          ],
+          "cwd": "$ROOT"
+        },
+        "verification": {
+          "argv": [
+            "$OCOREC",
+            "$CASE/module.mir",
+            "--input-kind",
+            "native-ir",
+            "--verify-native",
+            "--receipt",
+            "$CASE/verification.json"
+          ],
+          "cwd": "$ROOT"
+        }
+      },
+      "raw_results_sha256": "bd77ddf53bd61603ecc0d84e36814d49942598068cca75aeaa3ccb919ee0f54c",
+      "raw_summary_sha256": "5bf3fe4fdc6a35be4765c459ce163731190a7b4c40191a6b6f4d10e53343ac91",
+      "receipts": {
+        "canonical_roles_sha256": "9233a68df9fca9578b9fdcec95cf17708b764377686fc8e1d63105258a88e170",
+        "diagnostic_sha256": "12aad94349958349e733fec36e03513dce4bfda0beb4ed0b03377b115b4a69ab",
+        "isa": "riscv64",
+        "proposed_inventory_sha256": "72ff7d84c664a91d4da3dc8b042568c011d83553a8ee3bf7fd547adb398922bf",
+        "report_sha256": "d06576388a307ecb269c1f6bc53ff6c1df736f8e2ea29847ac03d17c7a7943a4",
+        "roles_sha256": "d11d2e643544e1996896cc43eb1c448aeb66da8a7072d43bd0997255dbca4cc6",
+        "sites_sha256": "2b36dd883727490ee4cc258facb017c20a770ef8576b7c13550ed09372f71383"
+      },
+      "refusals": [
+        {
+          "count": 324,
+          "reason": "unsupported metadata kind 47",
+          "stage": "import"
+        },
+        {
+          "count": 65,
+          "reason": "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types",
+          "stage": "import"
+        },
+        {
+          "count": 20,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f64.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 19,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 19,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 16,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 13,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 13,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 10,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 9,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f128.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 8,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 7,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 7,
+          "reason": "intrinsic llvm.experimental.constrained.fmul.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 7,
+          "reason": "intrinsic llvm.is.fpclass.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 7,
+          "reason": "intrinsic llvm.is.fpclass.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f128.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f32.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.stacksave.p0 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "returned requires a supported scalar fixed parameter/call argument with enum payload zero",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f128.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fmuladd.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fptosi.i64.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fptosi.i64.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "unsupported module assembly; assignment requires two ordinary symbols",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.cttz.i64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "alias and target require the exact same value type, not merely the same opaque pointer type",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.cttz.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f128.i64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptosi.i64.f128 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.copysign.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.scmp.i32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "dynamic alloca is unsupported",
+          "stage": "import"
+        }
+      ],
+      "required": 1351,
+      "status_pairs": [
+        {
+          "atomic": "IMPORT_REFUSED",
+          "count": 630,
+          "default": "IMPORT_REFUSED"
+        },
+        {
+          "atomic": "UNSUPPORTED_ASSEMBLY",
+          "count": 12,
+          "default": "UNSUPPORTED_ASSEMBLY"
+        },
+        {
+          "atomic": "VERIFIED",
+          "count": 709,
+          "default": "VERIFIED"
+        }
+      ]
+    },
+    "x86_64": {
+      "atomic_scan": {
+        "c_modules": 1318,
+        "callee_closure_verified": false,
+        "calls": {
+          "declaration": 4246,
+          "definition": 471,
+          "indirect": 148,
+          "inline_assembly": 904,
+          "intrinsic_call": 7267
+        },
+        "concurrency_qualified": false,
+        "inline_assembly_qualified": false,
+        "llvm_atomic_instructions": 0,
+        "source_builtin_expansion_traced": false,
+        "status": "NO_LLVM_ATOMIC_INSTRUCTIONS"
+      },
+      "configure_units": 56,
+      "counts": {
+        "IMPORT_REFUSED": 650,
+        "INVENTORY_REFUSED": 1,
+        "UNSUPPORTED_ASSEMBLY": 32,
+        "VERIFIED": 667,
+        "import_exit_0": 668,
+        "import_exit_1": 650,
+        "object_exit_0": 668,
+        "preservation_MATCH": 667,
+        "preservation_REFUSED": 1,
+        "reader_RECORDED": 1180,
+        "reader_REFUSED": 138,
+        "verification_exit_0": 668
+      },
+      "default_results_sha256": "f3cf593556347d87c8316707fa2eea674d7d220c1ffb1074586bc0a7232ed464",
+      "failed_requirements": 33,
+      "frontend_triple": "x86_64-unknown-linux-musl",
+      "matching_verified_objects": 667,
+      "object_outcomes": {
+        "ELF_CHECKED": 668,
+        "NOT_ATTEMPTED": 682
+      },
+      "original_capture_sha256": "c38444bfb50da7cbf2fbd2c909deac4295c4f332e81e311f36263a7b43ed460a",
+      "original_inventory_sha256": "21dff327ef9b61f32c9f5ffc890de1cc8b8b2819681ab4020626191105243ecf",
+      "phases": {
+        "import": {
+          "argv": [
+            "$OCOREC",
+            "$INPUT",
+            "--input-kind",
+            "llvm-ir",
+            "--emit",
+            "mir",
+            "--target",
+            "x86_64-unknown-none",
+            "--llvm-library",
+            "$LLVM_LIBRARY",
+            "--llvm-sha256",
+            "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+            "--atomic-profile",
+            "coherent-ram-v1",
+            "-o",
+            "$CASE/module.mir"
+          ],
+          "cwd": "$ROOT"
+        },
+        "object": {
+          "argv": [
+            "$OCOREC",
+            "$CASE/module.mir",
+            "--input-kind",
+            "native-ir",
+            "--target",
+            "x86_64-unknown-none",
+            "--emit",
+            "obj",
+            "-o",
+            "$CASE/module.o"
+          ],
+          "cwd": "$ROOT"
+        },
+        "verification": {
+          "argv": [
+            "$OCOREC",
+            "$CASE/module.mir",
+            "--input-kind",
+            "native-ir",
+            "--verify-native",
+            "--receipt",
+            "$CASE/verification.json"
+          ],
+          "cwd": "$ROOT"
+        }
+      },
+      "raw_results_sha256": "7f3bcbf2f4f0efc6f065a49b98a9730b212d4ead7aec0a7b06402f7865aef0d8",
+      "raw_summary_sha256": "8b94db0bce4e6fa519516789609e158d66e34978d30c7d56fb3036f42beaa7c2",
+      "receipts": {
+        "canonical_roles_sha256": "84db9cc9d7d16d01d9fbc7362784e2ac5888e0cbca50519bd0756f5e5cd9f384",
+        "diagnostic_sha256": "320e0853b45eecca20395097f647c597bf437d500f84baeedd8770122e2f2f38",
+        "isa": "x86_64",
+        "proposed_inventory_sha256": "05f0ddfd80010842711eb3ef575a723142f17df21086f9532be67039f0a8356e",
+        "report_sha256": "0c626bd69b70da2e7e31e339274d3c5b1bf7ceb1e314f8417fed820f20ec242c",
+        "roles_sha256": "76e84d39c108c38d76c37ad18a933add153b154c749e5e103181da4a249e328f",
+        "sites_sha256": "21bf364c219b0ac88ada4ed70073ccda3929ad53427667aeda9c3162efe1003b"
+      },
+      "refusals": [
+        {
+          "count": 339,
+          "reason": "unsupported metadata kind 47",
+          "stage": "import"
+        },
+        {
+          "count": 62,
+          "reason": "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types",
+          "stage": "import"
+        },
+        {
+          "count": 27,
+          "reason": "fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64",
+          "stage": "import"
+        },
+        {
+          "count": 26,
+          "reason": "unsupported integer width i80",
+          "stage": "import"
+        },
+        {
+          "count": 18,
+          "reason": "byval requires x86-64 Linux SysV C, scalar or void result and no sret or intrinsic",
+          "stage": "import"
+        },
+        {
+          "count": 18,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 17,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 15,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 13,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 12,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 8,
+          "reason": "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 7,
+          "reason": "intrinsic llvm.is.fpclass.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 7,
+          "reason": "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 6,
+          "reason": "intrinsic llvm.is.fpclass.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 5,
+          "reason": "intrinsic llvm.stacksave.p0 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 4,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "unsupported module assembly; assignment requires two ordinary symbols",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fmul.f80 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f80.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fcmps.f80 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fpext.f80.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 3,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f32.f80 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "returned requires a supported scalar fixed parameter/call argument with enum payload zero",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "x87_byval_projection_v1: expected one strict x86-64 SysV component load and return",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.bswap.v4i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "alias and target require the exact same value type, not merely the same opaque pointer type",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f80.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fmuladd.f80 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.copysign.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptosi.i64.f64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptosi.i64.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 2,
+          "reason": "intrinsic llvm.experimental.constrained.fptosi.i64.f80 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.vector.reduce.or.v4i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.fsub.f80 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.copysign.f32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "fixed vectors require lane-wise integer casts or exact floating bit transport",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.fcmp.f80 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.scmp.i32.i32 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering",
+          "stage": "import"
+        },
+        {
+          "count": 1,
+          "reason": "dynamic alloca is unsupported",
+          "stage": "import"
+        }
+      ],
+      "required": 1350,
+      "status_pairs": [
+        {
+          "atomic": "IMPORT_REFUSED",
+          "count": 648,
+          "default": "IMPORT_REFUSED"
+        },
+        {
+          "atomic": "UNSUPPORTED_ASSEMBLY",
+          "count": 32,
+          "default": "UNSUPPORTED_ASSEMBLY"
+        },
+        {
+          "atomic": "IMPORT_REFUSED",
+          "count": 2,
+          "default": "VERIFIED"
+        },
+        {
+          "atomic": "INVENTORY_REFUSED",
+          "count": 1,
+          "default": "VERIFIED"
+        },
+        {
+          "atomic": "VERIFIED",
+          "count": 667,
+          "default": "VERIFIED"
+        }
+      ]
+    }
+  },
+  "provider_resolution_complete": false,
+  "runtime_accepted": false,
+  "schema": "ostadix.musl.reimport.atomic.v1",
+  "scope": "Original static musl production inputs. Per-unit import, artifact and independent inventory checks only.",
+  "separate_compiler_controls": {
+    "report_sha256": "12fa4d62697010eed1bb411ebfd4502d8606506faf0fc79b84176ee521eaaae6",
+    "scope": "Synthetic LLVM controls only. No original source coverage inferred.",
+    "status": "COMPILER_CONTROLS_MATCH",
+    "targets": [
+      "aarch64",
+      "riscv64",
+      "x86_64"
+    ]
+  },
+  "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "target_program_executed": false,
+  "tools_sha256": {
+    "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+    "build_inventory.py": "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
+    "check_configure_probes.py": "697aa0d5a7337514479d3e317cbdcab7eebf18c335c86c5d60f668e01729b294",
+    "check_function_abi.py": "c71a75808938d731ceda97470fca32f8d001ade22910d4133faeb985356482d8",
+    "check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+    "clang-22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "ilp32_layout.py": "ee838e4b66a4a99410844ca581748aff849a2251b44f3a3cde78b442d68c25e0",
+    "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109",
+    "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+    "ocore_llvm_import.py": "fc1c155fd5860bd256af56b00a78a26059a8be79892cf9327c5c80c375c5448c",
+    "ocore_llvm_source_inventory.py": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+    "ocore_producer_registry.json": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+    "ocore_runtime_capture.py": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "ocorec": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "reimport.py": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+    "source_inventory.py": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+    "trusted.json": "89eb1d8ec1db93776f1a31503c75dd1ed6007ad1d83155aaf269d224b954d195"
+  },
+  "total": 6887,
+  "validations": {
+    "musl-configure-probes-20270101.json": "53c48f6e36f49f5923f551bf35e8dfe5de09399f918568893ea00b60dbb00989",
+    "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109"
+  }
+}
