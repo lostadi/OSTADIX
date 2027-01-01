@@ -854,6 +854,37 @@ fn local_label_number(s: &str) -> Result<u64, String> {
     s.parse::<u64>()
         .map_err(|_| "numeric local label identifier exceeds supported u64 range".into())
 }
+/// A single product or left shift of two absolute GNU integer literals.
+/// The expression parser still owns addition and subtraction. Do not fold
+/// symbol references, local labels, operator chains or wrapping arithmetic.
+fn scaled_literal(text: &str) -> Result<i128, String> {
+    let inner = text
+        .strip_prefix('(')
+        .and_then(|s| s.strip_suffix(')'))
+        .unwrap_or(text);
+    let literal = |token: &str| -> Result<i64, String> {
+        let token = token.trim();
+        if !token.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            return Err("scaled operand requires unsigned integer literals".into());
+        }
+        i64::try_from(integer(token)?).map_err(|_| "scaled operand exceeds signed 64 bits".into())
+    };
+    let value = if let Some((lhs, rhs)) = inner.split_once('*') {
+        i128::from(literal(lhs)?) * i128::from(literal(rhs)?)
+    } else if let Some((lhs, rhs)) = inner.split_once("<<") {
+        let count = literal(rhs)?;
+        if count >= 64 {
+            return Err("scaled operand shift exceeds the 64-bit word".into());
+        }
+        i128::from(literal(lhs)?) << count
+    } else {
+        return Err("unsupported literal scale".into());
+    };
+    i64::try_from(value)
+        .map(i128::from)
+        .map_err(|_| "scaled operand arithmetic overflows signed 64 bits".into())
+}
+
 fn atom(s: &str) -> Result<ExprAtom, String> {
     let s = s.trim();
     if s == "." {
@@ -876,6 +907,9 @@ fn atom(s: &str) -> Result<ExprAtom, String> {
     }
     if let Ok(v) = integer(s) {
         return Ok(ExprAtom::Integer(v));
+    }
+    if s.contains('*') || s.contains("<<") {
+        return scaled_literal(s).map(ExprAtom::Integer);
     }
     if let Some((name, modifier)) = s.rsplit_once('@') {
         let kind = match modifier.to_ascii_uppercase().as_str() {
@@ -1333,7 +1367,9 @@ fn operand(s: &str, a: Architecture) -> Result<Operand, String> {
         && !tail.starts_with("%hi(")
         && !tail.starts_with("%lo(")
     {
-        if let Some((disp, args)) = tail.split_once('(') {
+        // The final group carries the address registers. The displacement
+        // before it may itself be a parenthesized literal product.
+        if let Some((disp, args)) = tail.rsplit_once('(') {
             let args = &args[..args.len() - 1];
             if a == Architecture::X86_64 {
                 let p: Vec<_> = args.split(',').map(str::trim).collect();

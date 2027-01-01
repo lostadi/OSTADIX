@@ -595,6 +595,12 @@ covered 64,257 bytes in 1,680 records and retained 208 problems.
 Remaining work includes arithmetic in addresses, unwind rules, symbol
 aliases and target instructions. Recognizing syntax leaves instruction
 semantics, provider closure and execution unverified.</p>
+<p>The <a href="../validation/glibc-jump-scales-20270101.json">scaled operand check</a>
+repeats this inspection with checked multiplication and left shifts of two
+integer literals. It removes 96 operand problems and four alignment problems,
+leaving 108. GNU assembly of the independently computed decimal values
+reproduced every original object byte. The RV64GC <code>__longjmp</code> file has no
+syntax problems in this run. Its machine body still needs verification.</p>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

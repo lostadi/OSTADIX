@@ -754,3 +754,90 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
         assert_eq!(target.first, ExprAtom::Symbol(".L33".into()));
     }
 }
+
+    #[test]
+    fn configured_constant_offsets_keep_gnu_base_and_additive_terms() {
+        use super::super::native_machine_lift::integer_expression;
+        for (arch, source, expected) in [
+            (Architecture::X86_64, "(6*8)(%rdi)", 48),
+            (Architecture::X86_64, "(010*0x8)(%rsi)", 64),
+            (Architecture::Aarch64, "[x0, #20<<3]", 160),
+            (Architecture::Aarch64, "[x0, #0xD << 03]", 104),
+            (Architecture::Rv64, "0*8(a0)", 0),
+            (Architecture::Rv64, "14*8 +11*8(a0)", 200),
+            (Architecture::Rv64, "14*8 - 0b110*8(a0)", 64),
+        ] {
+            let expr = match operand(source, arch).unwrap() {
+                Operand::Address(Address::X86 { displacement, .. })
+                | Operand::Address(Address::Riscv { displacement, .. })
+                | Operand::Address(Address::Aarch64 { offset:Some(displacement), .. }) => displacement,
+                other => panic!("unexpected operand {other:?}"),
+            };
+            assert_eq!(integer_expression(&expr).unwrap(), expected, "{source}");
+        }
+        assert_eq!(integer_expression(&expression("2*8 +1").unwrap()).unwrap(), 17);
+        assert!(integer_expression(&expression("external+2*8").unwrap()).is_err());
+    }
+
+    #[test]
+    fn scaled_operands_preserve_unsupported_terms() {
+        for source in [
+            "0b*8", "1f*8", "symbol*8", "2*symbol", ".<<1", "1<<64", "1<<63", "2<<62",
+            "1U<<1", "1<<-1", "1<<", "2*08", "0x*2", "3**4", "2*8*9", "8<<3*1", "(8*1",
+            "0x8000000000000000*0", "0x4000000000000000*2", "((1*2))", "1<<3<<2",
+        ] {
+            assert!(expression(source).is_err(), "unexpected scale {source}");
+        }
+        assert!(operand("(1*8)(%rsi,,4)",Architecture::X86_64).is_err());
+        assert!(operand("(%rsi,%rcx,2*4)",Architecture::X86_64).is_err());
+    }
+
+    #[test]
+    fn literal_scales_leave_symbol_and_label_binding_to_the_lifter() {
+        use super::super::native_machine_lift::integer_expression;
+        // GNU as uses the scaled term as a relocation addend, never as
+        // a replacement for the required external symbol.
+        let Operand::Address(Address::X86 { displacement: d, .. }) =
+            operand("external@GOTPCREL+2*8(%rip)", Architecture::X86_64).unwrap()
+        else { panic!() };
+        assert_eq!(d.first, ExprAtom::Relocation {
+            kind: Relocation::GotPcRel, symbol: "external".into(),
+        });
+        assert_eq!(d.rest, [(AddSub::Add, ExprAtom::Integer(16))]);
+        assert!(integer_expression(&d).is_err());
+        for source in ["1f+2*8", "0b-2*8", ".+1<<3", "%lo(external)+2*8"] {
+            assert!(integer_expression(&expression(source).unwrap()).is_err(), "{source}");
+        }
+
+        let parsed = read("1: j 1b+2*8\n", Architecture::Rv64, &[
+            ("1:", SyntaxKind::Label), ("j 1b+2*8", SyntaxKind::Instruction),
+        ]);
+        assert_eq!(parsed.label_uses, [LabelUse {
+            record: 1, number: 1, direction: Direction::Backward, definition: Some(0),
+        }]);
+        assert!(!parsed.instruction_semantics_lifted && !parsed.machine_body_admitted);
+    }
+
+    #[test]
+    fn literal_scale_does_not_widen_other_operand_kinds() {
+        use super::super::native_machine_lift::integer_expression;
+        // An outer additive expression keeps GNU precedence and signs.
+        for (source, expected) in [
+            ("1+2<<3", 17), ("5<<3-2<<2", 32), ("4*4 - 0b1000*4", -16),
+            ("0<<63", 0), ("0x7fffffffffffffff*1", i64::MAX as i128),
+        ] {
+            assert_eq!(integer_expression(&expression(source).unwrap()).unwrap(), expected, "{source}");
+        }
+        for source in ["0*external", "4*0b", "4*1f", "0*(symbol)", "0*external@PLT",
+                       "%lo(external*2)", "(%hi(symbol)*4)", "1<<2f", "1<<."] {
+            assert!(expression(source).is_err(), "{source}");
+        }
+        for (arch, source) in [
+            (Architecture::Aarch64, "[x0, 20<<3]"),
+            (Architecture::Aarch64, "lsl #2*3"),
+            (Architecture::X86_64, "(1*8)(%rsp,%rsp,1)"),
+            (Architecture::Rv64, "2*8(a0)(a1)"),
+        ] {
+            assert!(operand(source, arch).is_err(), "{source}");
+        }
+    }

@@ -733,6 +733,13 @@ Remaining work includes arithmetic in addresses, unwind rules, symbol
 aliases and target instructions. Recognizing syntax leaves instruction
 semantics, provider closure and execution unverified.
 
+The [scaled operand check](../validation/glibc-jump-scales-20270101.json)
+repeats this inspection with checked multiplication and left shifts of two
+integer literals. It removes 96 operand problems and four alignment problems,
+leaving 108. GNU assembly of the independently computed decimal values
+reproduced every original object byte. The RV64GC `__longjmp` file has no
+syntax problems in this run. Its machine body still needs verification.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with
