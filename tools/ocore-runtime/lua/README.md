@@ -600,6 +600,62 @@ signal and stack failure observers must stay unused. This experiment
 leaves real cleanup, complete assembly lowering, provider closure and
 runtime admission open.
 
+### Test O-core selection of the RV64 restore routine
+
+Use this diagnostic to check the restore half of a Lua error transfer. It
+requires the original RV64GC LP64D GNU save and restore objects, the
+five-unit C capture above and the Lua report with the compiler that will
+select the restore. On a fresh checkout or extracted source release, build
+the sibling `olangc` and `ocorec` binaries and repeat the captures from
+that same directory. Keep the helper paths and file hashes unchanged.
+Use the [GNU jump assembly capture](../c-compiler/README.md) and
+`o guide compiler` to run `glibc-jump-rv64-pair --gnu-objects`.
+Require `REPLAYED` in `PAIR/pair.json` and retain the selection SHA-256
+separately when creating that pair.
+
+To inspect just the selected text, use the trusted pair directory and
+the retained lowercase digest. Choose a new destination.
+
+```sh
+UNIT=PAIR/__longjmp/unit
+ocorec "$UNIT/configured.s" --input-kind configured-assembly \
+  --assembly-selection "$UNIT/selection.json" --assembly-selection-sha256 "$RESTORE_SHA256" \
+  --target riscv64-unknown-none --emit rv64-restore -o "$RUN/restore.json"
+```
+
+The JSON retains the complete configured unit and unresolved continuation.
+`restore.assembly` is generated from 29 instruction groups. Selection
+requires all 26 ordered eight-byte slots, the saved stack pointer at byte
+104, the zero-to-one return adjustment and the restored return address
+with bit zero cleared. Ordinary `--emit asm` still refuses this unit.
+
+For the hosted comparison, use an x86-64 Linux host, the pinned LLVM 22
+tools, matching cross sysroot and QEMU user runner described above.
+
+```sh
+o tool lua-handlers --report "$REPORT" --require-rewind \
+  --rv64-jumps CROSS_UNWIND/jumps.json --jump-asm CAPTURE/jump-asm.json \
+  --rv64-restore-selection "$UNIT/selection.json" --rv64-restore-sha256 "$RESTORE_SHA256" \
+  --output "$RUN/selected"
+```
+
+For MCP, substitute the actual paths and digest, then check the completed
+job and its exit code.
+
+```json
+{"command":"lua-handlers","args":["--report","RUN/acceptance/report.json","--require-rewind","--rv64-jumps","CROSS_UNWIND/jumps.json","--jump-asm","CAPTURE/jump-asm.json","--rv64-restore-selection","PAIR/__longjmp/unit/selection.json","--rv64-restore-sha256","RESTORE_SHA256","--output","SELECTED"],"background":true}
+```
+
+Require exit 0 and `HOSTED_MATCH` in `handlers.json`, `rv64_jumps` and
+`rv64_jumps.restore`. The check repeats the ordinary reconstruction, binds
+the selected instructions to the original GNU comparison, assembles them
+and checks the ELF function, frame extent and relocation before executing
+any selected image. The [recorded comparison](../validation/lua-rv64-restore-20270101.json)
+replaced only `__longjmp` in nine links. Every program still relies on
+GNU `setjmp.S`, hosted libraries and the test cleanup observer. The result
+leaves live frame lifetime, real cleanup, signal handling, unwind behavior,
+cross-module control and complete provider admission open.
+
 ### Follow a child error to the main thread
 
 Use `--main-thread` with the same report to compare child errors with and

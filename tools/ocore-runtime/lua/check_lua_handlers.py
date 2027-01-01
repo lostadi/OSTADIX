@@ -7,7 +7,9 @@ readelf and the recorded QEMU user tools and sysroots. Recheck all 34 units,
 then link a test caller with the 33 library members and observe 160 cases
 per image or 96 with --main-thread. For RV64 GNU jump comparisons also pass
 --rv64-jumps and --jump-asm from the same trusted checkout. This comparison
-grants no runtime or jump-provider admission.
+grants no runtime or jump-provider admission. For a diagnostic RV64 restore
+also use --require-rewind with --rv64-restore-selection and --rv64-restore-sha256
+from a trusted glibc-jump-rv64-pair --gnu-objects run.
 """
 import argparse
 import importlib.util
@@ -358,6 +360,11 @@ def main(argv=None):
                              "requires --require-resume-flow or --require-rewind, excludes --main-thread")
     parser.add_argument("--jump-asm", type=Path, metavar="ASSEMBLY",
                         help="trusted glibc-jump-asm jump-asm.json for use with --rv64-jumps")
+    parser.add_argument("--rv64-restore-selection", type=Path, metavar="SELECTION",
+                        help="also compare O-core RV64 restore text, using __longjmp/unit/selection.json "
+                             "from glibc-jump-rv64-pair --gnu-objects with --require-rewind and --rv64-jumps")
+    parser.add_argument("--rv64-restore-sha256", metavar="SHA256",
+                        help="independently retained lowercase SHA-256 of the restore selection")
     args = parser.parse_args(argv)
     if args.require_rewind:
         args.require_resume_flow = True
@@ -365,6 +372,13 @@ def main(argv=None):
         parser.error("supply both --rv64-jumps and --jump-asm")
     if args.rv64_jumps and (args.main_thread or not args.require_resume_flow):
         parser.error("--rv64-jumps requires --require-resume-flow and the default nested observer")
+    if (args.rv64_restore_selection is None) != (args.rv64_restore_sha256 is None):
+        parser.error("supply both --rv64-restore-selection and --rv64-restore-sha256")
+    if args.rv64_restore_selection is not None:
+        if not args.rv64_jumps or not args.require_rewind:
+            parser.error("--rv64-restore-selection requires --rv64-jumps, --jump-asm and --require-rewind")
+        if not re.fullmatch("[0-9a-f]{64}", args.rv64_restore_sha256):
+            parser.error("--rv64-restore-sha256 requires 64 lowercase hex digits")
     try:
         report = pin(args.report)
     except OSError as exc:
@@ -386,7 +400,9 @@ def main(argv=None):
     try:
         compare(result, out)
         if not result["failures"] and args.rv64_jumps:
-            helper("rv64_handler_jumps").observe(sys.modules[__name__], result, out, args.jump_asm, args.rv64_jumps)
+            helper("rv64_handler_jumps").observe(sys.modules[__name__], result, out, args.jump_asm,
+                                                args.rv64_jumps, args.rv64_restore_selection,
+                                                args.rv64_restore_sha256)
         if not result["failures"]:
             result["status"] = "HOSTED_MATCH"
     except Exception as error:

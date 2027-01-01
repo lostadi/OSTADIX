@@ -40,6 +40,8 @@ enum Emit {
     /// Standalone static ELF executable, encoded and linked in-process.
     Exe,
     MachineUnit,
+    /// JSON with diagnostic RV64GC context-restore text and its unresolved continuation.
+    Rv64Restore,
     /// Report configured assembly syntax and all unsupported records. No machine lowering.
     AssemblySyntax,
 }
@@ -117,7 +119,7 @@ struct Cli {
     #[arg(long, requires = "verify_native")]
     receipt: Option<PathBuf>,
 
-    /// Output kind. Configured assembly supports assembly-syntax, machine-unit and asm.
+    /// Output kind. Configured assembly supports assembly-syntax, machine-unit, rv64-restore and asm.
     /// This output does not establish assembler, provider or native admission.
     #[arg(long, value_enum, default_value_t = Emit::Obj)]
     emit: Emit,
@@ -266,23 +268,26 @@ fn configured_arguments(cli: &Cli) -> Result<(), &'static str> {
     if cli.input_kind != InputKind::ConfiguredAssembly {
         if cli.assembly_selection.is_some()
             || cli.assembly_selection_sha256.is_some()
-            || matches!(cli.emit, Emit::MachineUnit | Emit::AssemblySyntax)
+            || matches!(
+                cli.emit,
+                Emit::MachineUnit | Emit::Rv64Restore | Emit::AssemblySyntax
+            )
         {
-            return Err("machine-unit or assembly-syntax emission and assembly selection require --input-kind configured-assembly");
+            return Err("machine-unit, rv64-restore or assembly-syntax emission and assembly selection require --input-kind configured-assembly");
         }
         return Ok(());
     }
     if cli.inputs.len() != 1
         || !matches!(
             cli.emit,
-            Emit::MachineUnit | Emit::AssemblySyntax | Emit::Asm
+            Emit::MachineUnit | Emit::Rv64Restore | Emit::AssemblySyntax | Emit::Asm
         )
         || cli.output.is_none()
         || cli.output.as_deref() == Some(std::path::Path::new("-"))
         || cli.assembly_selection.is_none()
         || cli.assembly_selection_sha256.is_none()
     {
-        return Err("configured assembly requires one text input, both selection pins, --emit machine-unit, --emit assembly-syntax or --emit asm and a new explicit output file");
+        return Err("configured assembly requires one text input, both selection pins, --emit machine-unit, --emit rv64-restore, --emit assembly-syntax or --emit asm and a new explicit output file");
     }
     if cli.llvm_library.is_some()
         || cli.llvm_sha256.is_some()
@@ -364,7 +369,15 @@ fn main() {
             }
             return;
         }
-        let result = if matches!(cli.emit, Emit::Asm) {
+        let result = if matches!(cli.emit, Emit::Rv64Restore) {
+            o_lang::ocore::driver::configured_assembly::diagnose_rv64_restore(
+                &cli.inputs[0],
+                cli.assembly_selection.as_deref().unwrap(),
+                cli.assembly_selection_sha256.as_deref().unwrap(),
+                target,
+                cli.output.as_deref().unwrap(),
+            )
+        } else if matches!(cli.emit, Emit::Asm) {
             o_lang::ocore::driver::configured_assembly::emit_configured_assembly(
                 &cli.inputs[0],
                 cli.assembly_selection.as_deref().unwrap(),
@@ -564,7 +577,7 @@ fn main() {
         Emit::Asm => EmitKind::Assembly,
         Emit::Obj => EmitKind::Object,
         Emit::Exe => EmitKind::Executable,
-        Emit::MachineUnit | Emit::AssemblySyntax => {
+        Emit::MachineUnit | Emit::Rv64Restore | Emit::AssemblySyntax => {
             unreachable!("configured argument validation precedes ordinary compilation")
         }
     };
@@ -1365,6 +1378,20 @@ mod configured_assembly_cli_tests {
         assert!(matches!(cli.emit, Emit::MachineUnit));
         assert!(configured_arguments(&cli).is_ok());
     }
+    #[test]
+    fn rv64_restore_requires_configured_selection_and_excludes_native_options() {
+        let mut cli = selected(&[]);
+        cli.emit = Emit::Rv64Restore;
+        assert!(configured_arguments(&cli).is_ok());
+        cli.verify_native = true;
+        assert!(configured_arguments(&cli).is_err());
+        cli.verify_native = false;
+        cli.assembly_selection = None;
+        assert!(configured_arguments(&cli).is_err());
+        let ordinary = Cli::try_parse_from(["ocorec", "x.oc", "--emit", "rv64-restore"]).unwrap();
+        assert!(configured_arguments(&ordinary).is_err());
+    }
+
     #[test]
     fn syntax_inspection_requires_configured_assembly_and_independent_selection() {
         let mut cli = selected(&[]);

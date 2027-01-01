@@ -71,3 +71,44 @@ class JumpComparison(unittest.TestCase):
                 jumps.same_sdk(config, changed, config)
             with self.assertRaises(ValueError):
                 jumps.same_sdk(config, config, changed)
+
+    def test_restore_options_require_complete_bootstrap_and_checked_rewind(self):
+        base = ["--output", "unused", "--report", "unused"]
+        jumps_args = ["--jump-asm", "asm", "--rv64-jumps", "c"]
+        restore = ["--rv64-restore-selection", "unit/selection.json", "--rv64-restore-sha256", "a" * 64]
+        options = (restore[:2], restore[2:], restore + ["--require-rewind"],
+                   restore + jumps_args + ["--require-resume-flow"],
+                   restore[:-1] + ["A" * 64, "--require-rewind"] + jumps_args)
+        for flags in options:
+            with self.subTest(flags=flags), redirect_stderr(io.StringIO()) as log, self.assertRaises(SystemExit):
+                handlers.main(base + flags)
+            self.assertIn("--rv64-restore-", log.getvalue().splitlines()[-1])
+        for changed in ("require_rewind", "rewind_checked"):
+            info = dict(require_rewind=True, rewind_checked=True)
+            info[changed] = False
+            with self.assertRaisesRegex(ValueError, "handler rewind"):
+                jumps.observe(None, info, None, None, None, "selection.json", "a"*64)
+
+    def test_restore_text_and_unresolved_obligations_are_bound_to_the_replay(self):
+        tool = handlers.helper("rv64_handler_restore")
+        entry = dict(body=0, stack_load=127, transfer=142)
+        ver = dict(ordinary_native_admission=False, provider_qualified=False, native_realization_verified=False,
+                   unresolved_rv64_continuations=[entry])
+        replay = dict(format="ocore-configured-machine-unit-construction-v1", verification=ver, unit={"body": 1})
+        extra = dict(assembly="ret\n", assembly_identity=tool.pair.identity(b"ret\n"),
+                     instruction_records=list(range(114, 143)), control_closure_complete=False,
+                     provider_qualified=False, live_handler_proved=False, unwind_qualified=False)
+        diagnostic = dict(replay, format=tool.FORMAT, restore=extra)
+        self.assertEqual(tool.check_diagnostic(replay, diagnostic), b"ret\n")
+        changes = [dict(diagnostic, unit={"body": True}), dict(diagnostic, format=replay["format"]),
+                   dict(diagnostic, verification=dict(ver, unresolved_rv64_continuations=[]))]
+        for field, v in (("assembly", "nop\n"), ("instruction_records", list(range(115, 143))),
+                         ("control_closure_complete", True), ("provider_qualified", 0),
+                         ("live_handler_proved", True), ("unwind_qualified", True)):
+            changes.append(dict(diagnostic, restore={**extra, field: v}))
+        for changed in changes:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                tool.check_diagnostic(replay, changed)
+        admitted = dict(ver, ordinary_native_admission=True)
+        with self.assertRaisesRegex(ValueError, "improperly admitted"):
+            tool.check_diagnostic(dict(replay, verification=admitted), dict(diagnostic, verification=admitted))

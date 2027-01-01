@@ -258,11 +258,35 @@ pub fn construct_configured_assembly(
     target: Target,
     output: &Path,
 ) -> Result<(), Diagnostic> {
+    write_construction(configured, descriptor, sha, target, output, false)
+}
+
+/// Emit a reconstruction report including diagnostic RV64 selected text.
+/// The normal assembly planner still requires a resolved stack and control
+/// transfer. No text is returned before the held inputs pass their postguards.
+pub fn diagnose_rv64_restore(
+    configured: &Path,
+    descriptor: &Path,
+    sha: &str,
+    target: Target,
+    output: &Path,
+) -> Result<(), Diagnostic> {
+    write_construction(configured, descriptor, sha, target, output, true)
+}
+
+fn write_construction(
+    configured: &Path,
+    descriptor: &Path,
+    sha: &str,
+    target: Target,
+    output: &Path,
+    restore: bool,
+) -> Result<(), Diagnostic> {
     #[cfg(unix)]
-    let result = native::run(configured, descriptor, sha, target, output);
+    let result = native::run(configured, descriptor, sha, target, output, restore);
     #[cfg(not(unix))]
     let result: Result<(), String> = {
-        let _ = (configured, descriptor, sha, target, output);
+        let _ = (configured, descriptor, sha, target, output, restore);
         Err(
             "configured source file custody requires the implemented Unix openat/nofollow boundary"
                 .into(),
@@ -727,6 +751,7 @@ mod native {
         sha: &str,
         target: Target,
         output: &Path,
+        restore: bool,
     ) -> Result<(), String> {
         with_constructed(configured, descriptor, sha, target, |held, checked| {
             let ConstructedAssembly {
@@ -738,7 +763,22 @@ mod native {
                 ..
             } = checked;
             let consumed:Vec<_>=held.inputs.iter().map(|r|serde_json::json!({"path":r.path,"native":r.before,"identity":identity(&r.raw)})).collect();
-            let value = serde_json::json!({"format":OUTPUT_FORMAT,"qualification":false,"original_inventory_authenticated":false,"source_or_native_admission":false,"complete_runtime_or_provider":false,"target":target.name(),"selection":selected,"consumed_files":consumed,"configured_assembly_bytes":held.inputs[ci].raw,"syntax_inventory_bytes":syntax_floor.inventory_json(),"syntax_inventory_origin":syntax_floor.origin(),"unit_inventory_bytes":held.inputs[ui].raw,"inputs":constructed.inputs,"unit":constructed.unit,"verification":constructed.report,"records":constructed.records,"bodies":constructed.bodies});
+            let mut value = serde_json::json!({"format":OUTPUT_FORMAT,"qualification":false,"original_inventory_authenticated":false,"source_or_native_admission":false,"complete_runtime_or_provider":false,"target":target.name(),"selection":selected,"consumed_files":consumed,"configured_assembly_bytes":held.inputs[ci].raw,"syntax_inventory_bytes":syntax_floor.inventory_json(),"syntax_inventory_origin":syntax_floor.origin(),"unit_inventory_bytes":held.inputs[ui].raw,"inputs":constructed.inputs,"unit":constructed.unit,"verification":constructed.report,"records":constructed.records,"bodies":constructed.bodies});
+            if restore {
+                let selected =
+                    crate::ocore::native_machine_emit_rv64_restore::select(&constructed, target)
+                        .map_err(err)?;
+                value["format"] = "ocore-configured-rv64-restore-diagnostic-v1".into();
+                value["restore"] = serde_json::json!({
+                    "assembly_identity":identity(selected.assembly.as_bytes()),
+                    "assembly":selected.assembly,
+                    "instruction_records":selected.records,
+                    "live_handler_proved":false,
+                    "control_closure_complete":false,
+                    "provider_qualified":false,
+                    "unwind_qualified":false,
+                });
+            }
             let mut raw = serde_json::to_vec_pretty(&value).map_err(err)?;
             raw.push(b'\n');
             let errors = held.guards();

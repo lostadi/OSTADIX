@@ -74,7 +74,11 @@ def refused(status, stderr, path, symbol):
         "unexpected omission result for " + symbol)
 
 
-def observe(h, result, out, asm_path, c_path):
+def observe(h, result, out, asm_path, c_path, selection=None, digest=None):
+    require((selection is None) == (digest is None), "incomplete restore selection")
+    if selection is not None:
+        require(result["require_rewind"] is True and result["rewind_checked"] is True,
+                "restore comparison requires verified handler rewind")
     require(result["schema"] == h.SCHEMA and result["require_resume_flow"] is True
             and result["resume_flow_checked"] is True and not result["failures"], "require all nested handler checks")
     links = h.helper("rv64_handler_links")
@@ -114,10 +118,14 @@ def observe(h, result, out, asm_path, c_path):
         require(reference["match"] is True and h.frames.data(reference["stdout"]) == oracle,
                 "missing or different hosted baseline")
 
-    def trial(name, origin, route, omit=None):
+    def trial(name, origin, route, omit=None, restore=None):
         binary = folder / name
         inputs = h.objects(lane["inputs"], route)
-        units = [checked(obj) for key, obj in zip(PROVIDERS, [*slots[origin], record["observer"]], strict=True)
+        providers = [*slots[origin], record["observer"]]
+        if restore is not None:
+            require(omit is None and PROVIDERS[1] == "__longjmp", "expected a complete restore comparison")
+            providers[1] = restore
+        units = [checked(obj) for key, obj in zip(PROVIDERS, providers, strict=True)
                  if key != omit]
         command_line = [cc, *flags, "-pie", "-Wl,-z,text", "-Wl,--no-relax", "-Wl,--version-script=" + str(scope),
                         checked(lane["build"]["object"]), *inputs, *units, "-lm", "-ldl", "-o", binary]
@@ -161,6 +169,20 @@ def observe(h, result, out, asm_path, c_path):
         record["runs"][name] = trial(name, origin, route)
     for key in PROVIDERS:
         record["omissions"][key] = trial("omit-" + key, "owned", "diagnostic", key)
+    if selection is not None:
+        selected = h.helper("rv64_handler_restore").build(
+            h, command, env, flags, config, record, folder, selection, digest)
+        restore = record["restore"]
+        for origin, route in itertools.product(ORIGINS, ROUTES):
+            name = origin + "_" + route
+            run = trial("selected_" + name, origin, route, restore=selected)
+            original = record["runs"][name]
+            require(all(h.frames.data(run[k]) == h.frames.data(original[k]) for k in ("stdout", "cleanup")),
+                    "selected restore differs from original " + name)
+            restore["runs"][name] = run
+        for item in [selected, restore["selection"], restore["machine-unit"], restore["rv64-restore"],
+                     restore["source"], *restore["helpers"]]:
+            checked(item)
     for item in [record["assembly"], record["jumps"], record["observer"], record["version_script"],
                  *record["helpers"], lane["build"]["object"], result["readelf"], *config["tools"].values(),
                  *(item for group in slots.values() for item in group)]:
@@ -168,4 +190,6 @@ def observe(h, result, out, asm_path, c_path):
     for route in ROUTES:
         h.objects(lane["inputs"], route)
     h.linux.linux.verify_sysroot(config)
+    if selection is not None:
+        record["restore"]["status"] = "HOSTED_MATCH"
     record["status"] = "HOSTED_MATCH"

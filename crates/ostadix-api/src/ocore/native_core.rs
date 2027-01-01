@@ -54,6 +54,8 @@ pub mod native_verify;
 pub mod native_machine_emit;
 #[path = "native_machine_emit_rv64.rs"]
 mod native_machine_emit_rv64;
+#[path = "native_machine_emit_rv64_restore.rs"]
+mod native_machine_emit_rv64_restore;
 #[path = "native_machine_emit_x86_64.rs"]
 pub mod native_machine_emit_x86_64;
 

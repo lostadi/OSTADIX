@@ -1094,3 +1094,84 @@ fn restored_profile_refuses_reselected_invalid_dependencies() {
         );
     }
 }
+
+// Register aliases and the symbol differ from the GNU source. The selector
+// must use the typed state operations and the selected declaration.
+fn ordered_restore() -> String {
+    let mut s = String::from(
+        ".globl resume\n.align 2\n.type resume,@function\nresume:\n.cfi_startproc\nld ra,0(a0)\n",
+    );
+    for (i, r) in SAVED.iter().enumerate() {
+        s.push_str(&format!("ld x{r},{}(a0)\n", (i + 1) * 8));
+    }
+    s.push_str("ld sp,104(a0)\n");
+    for (i, r) in SAVED.iter().enumerate() {
+        s.push_str(&format!("fld f{r},{}(a0)\n", (i + 14) * 8));
+    }
+    s.push_str("seqz a0,a1\nadd a0,a0,a1\nret\n.cfi_endproc\n.size resume,.-resume\n");
+    s
+}
+
+#[test]
+fn restore_diagnostic_covers_each_operation_without_admitting_an_ordinary_plan() {
+    use crate::ocore::native_machine_emit_rv64_restore::select;
+    let target = Target::Riscv64UnknownNone;
+    let f = selected(&ordered_restore(), ExitKind::RestoredContinuation);
+    let mut built = f.construct().unwrap();
+    let text = select(&built, target).unwrap();
+    assert_eq!(text.records, (5..34).collect::<Vec<_>>());
+    assert!(text
+        .assembly
+        .contains("resume:\n.cfi_startproc\nld x1,0(x10)\n"));
+    assert!(text.assembly.contains("ld x2,104(x10)\nfld f8,112(x10)\n"));
+    assert!(text.assembly.contains("fld f27,200(x10)\nsltiu x10,x11,1\nadd x10,x10,x11\njalr x0,0(x1)\n.cfi_endproc\n.size resume,.-resume\n"));
+    assert!(select(&built, Target::Aarch64UnknownNone).is_err());
+    assert!(crate::ocore::native_machine_emit::plan_unit(
+        &built.unit,
+        &f.whole,
+        &f.unit_raw,
+        &f.raw,
+        target
+    )
+    .is_err());
+    assert!(!built.report.ordinary_native_admission);
+    let original = built.unit.bodies[0].contract.blocks[0].clone();
+    assert_eq!(original.instructions.len(), 144);
+    for (i, op) in original.instructions.iter().enumerate() {
+        built.unit.bodies[0].contract.blocks[0].instructions[i].operation =
+            MachineOperation::Constant {
+                little_endian: vec![0xab; 8],
+            };
+        assert!(
+            select(&built, target).is_err(),
+            "accepted changed operation {i}"
+        );
+        built.unit.bodies[0].contract.blocks[0].instructions[i] = op.clone();
+    }
+    built.report.unresolved_rv64_continuations[0].program_counter += 1;
+    assert!(select(&built, target).is_err());
+    built.report.unresolved_rv64_continuations.clear();
+    assert!(select(&built, target).is_err());
+}
+
+#[test]
+fn restore_diagnostic_rejects_other_structurally_valid_continuations() {
+    use crate::ocore::native_machine_emit_rv64_restore::select;
+    let input = ordered_restore();
+    for text in [
+        example(),
+        input.replace("ld ra,0(a0)", "ld ra,208(a0)"),
+        input.replace("ld x8,8(a0)\nld x9,16(a0)", "ld x9,8(a0)\nld x8,16(a0)"),
+        input.replace("add a0,a0,a1", "sub a0,a0,a1"),
+        input.replace("seqz a0,a1", "addi a0,a1,0"),
+        input.replace("ret\n", "addi a0,a0,0\nret\n"),
+    ] {
+        let built = selected(&text, ExitKind::RestoredContinuation)
+            .construct()
+            .unwrap();
+        assert!(
+            select(&built, Target::Riscv64UnknownNone).is_err(),
+            "accepted {text}"
+        );
+    }
+}
