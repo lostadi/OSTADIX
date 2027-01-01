@@ -353,7 +353,17 @@ chain through `lua_State.errorJmp`. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.
 
-Use `--require-buffer-layout` for current builds. It requires a frame
+For a fresh build, add `--require-resume-flow` to `o lua-frames`. This
+also requires the typed buffer layout. The checker independently follows
+the save result in the verified MIR. A zero return enters the callback.
+The resumed path skips it. Both paths must reach the same cleanup with
+the five expected values, restore the prior handler and call counter,
+and return the volatile status. Each lane must agree with the
+`nonlocal_resume_candidates` entry in its unit record. A missing entry
+on any lane fails the requested check. The candidate records structure.
+It gives no permission to call a jump provider.
+
+For a capture predating those entries, `--require-buffer-layout` requires a frame
 receipt, fixed argument origins, a matching pair of call sites and the
 original LLVM allocation types on every target. For older reports,
 `--require-buffer-candidates` checks the pair and its origins.
@@ -488,6 +498,41 @@ probe checks the actual buffer layout, zero and signed return values and
 signal-mask behavior. A loader observation leaves provider source lowering,
 recursive dependencies, unwind safety and Rust or OValue crossings open.
 See the [caller and provider results](../validation/lua-jump-linux-20261231.json).
+
+### Exercise nested Lua error handlers
+
+Use the trusted report from the same checkout, with the recorded Clang,
+LLVM tools, sysroots, hosted libc, GNU readelf and QEMU user available.
+This runs a C observer on x86-64 Linux and in AArch64 and RV64GC Linux
+user emulation. Choose one route and give it a fresh output directory.
+
+```sh
+o tool lua-handlers --report "$REPORT" --require-resume-flow --output "$RUN/handlers"
+ostadix-mcp-client --background --cli lua-handlers --report "$REPORT" --require-resume-flow --output "$RUN/agent-handlers"
+```
+
+For MCP, supply the actual paths to `o_cli`.
+
+```json
+{"command":"lua-handlers","args":["--report","RUN/acceptance/report.json","--require-resume-flow","--output","RUN/handlers"],"background":true}
+```
+
+Keep the job ID and wait for exit 0. Look for `HOSTED_MATCH` in
+`handlers.json`. Keep that report together with the raw records and
+command logs. If the report refers to a different checkout, run from
+the recorded checkout or produce a new inventory there.
+
+The observer uses all 33 original Lua library members. It compares a
+Clang build, one with only `ldo.o` replaced and one with every member
+emitted by O-core. It checks 160 cases per image at depths one through
+eight, including normal returns, nearest and oldest handlers, and
+rethrows. A separate control must stop at the first jump after four
+normal records. These runs use hosted jump functions. They leave general
+handler lifetime, unwinding, provider closure and runtime acceptance open.
+
+See the [compiler inventory](../validation/continuation-flow-inventory-20270101.json),
+[hosted results](../validation/lua-nested-handlers-20270101.json) and
+[independent review](../validation/lua-handler-review-20270101.json).
 
 ### Locate the observed glibc implementations
 

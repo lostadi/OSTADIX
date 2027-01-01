@@ -31,7 +31,7 @@ pub(super) fn collect(
     row: &Value,
     target: Target,
     reproduction: &NativeObjectReproduction,
-) -> Result<(Value, Vec<Value>)> {
+) -> Result<(Value, Vec<Value>, Vec<Value>)> {
     let module_path = directory.join("module.native-ir.json");
     let object_path = directory.join("module.o");
     let bytes = read_owned(&module_path)?;
@@ -99,14 +99,14 @@ pub(super) fn collect(
             && verified.input_sha256 == module.provenance.input_sha256,
         "nonlocal frame differs from reproduced assembly map"
     );
-    let candidates = buffer::candidates(&module, target, &verified);
+    let (candidates, resumes) = buffer::candidates(&module, target, &verified);
     let evidence = json!({
         "schema":SCHEMA,"unit_id":unit,"module_file_sha256":module_hash,
         "object_sha256":object_hash,"object_bytes":object.len(),"report":verified,
         "provider_qualified":false,"library_exposure_admitted":false,
         "rust_ovalue_boundary_qualified":false,"control_closure_complete":false,"runtime_accepted":false
     });
-    Ok((evidence, candidates))
+    Ok((evidence, candidates, resumes))
 }
 
 #[cfg(test)]
@@ -174,8 +174,10 @@ mod tests {
     fn affected_objects_retain_exact_frame_but_no_admission() -> Result<()> {
         for &target in Target::ALL {
             let (temp, row, proof) = fixture(target)?;
-            let (result, candidates) = collect(&temp.path().canonicalize()?, &row, target, &proof)?;
+            let (result, candidates, resumes) =
+                collect(&temp.path().canonicalize()?, &row, target, &proof)?;
             assert!(candidates.is_empty());
+            assert!(resumes.is_empty());
             assert_eq!(result["schema"], "ocore-native-nonlocal-frame-evidence-v2");
             assert_eq!(result["report"]["format"], "ocore-native-nonlocal-frame-v2");
             assert_eq!(result["module_file_sha256"], row["module"]["sha256"]);

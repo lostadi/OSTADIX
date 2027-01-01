@@ -16,14 +16,16 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
     current = "nonlocal_frame_evidence_schema" in coverage
     buffer = "buffer_candidate_sha256" in expected
     typed = "buffer_layout" in expected
+    resume = "resume_flow_sha256" in expected
     jump.fields({"result": check(*args, required=current, require_buffer=buffer,
-                                require_layout=typed)}, result=expected)
+                                require_layout=typed, require_resume=resume)}, result=expected)
     count = 0
 
-    def refused(why, *, strict=False, require_buffer=buffer, require_layout=False):
+    def refused(why, *, strict=False, require_buffer=buffer, require_layout=False, require_resume=False):
         nonlocal count
         try:
-            check(*args, required=strict, require_buffer=require_buffer, require_layout=require_layout)
+            check(*args, required=strict, require_buffer=require_buffer, require_layout=require_layout,
+                  require_resume=require_resume)
         except jump.check.Unmet as exc:
             jump.require(why in str(exc), f"wrong frame receipt refusal: {exc}")
             count += 1
@@ -118,6 +120,25 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
             reject(row, field, bad, "unexpected nonlocal_buffer_candidates")
     else:
         refused("missing or crossed buffer candidates", require_buffer=True)
+
+    if resume:
+        key = "nonlocal_resume_candidates"
+        flow, = unit[key]
+        crossed = unit.pop(key)
+        refused("missing or crossed resume flow", require_resume=True)
+        other[key] = crossed
+        refused("missing or crossed resume flow")
+        unit[key] = other.pop(key)
+        for field in list(flow):
+            reject(flow, field, missing, "unexpected nonlocal_resume_candidates")
+        for row in flow["join_inputs"]:
+            for field in list(row):
+                reject(row, field, False, "unexpected nonlocal_resume_candidates")
+        reject(flow, "join_inputs", flow["join_inputs"][::-1], "unexpected nonlocal_resume_candidates")
+        reject(flow, "save_block", False, "unexpected nonlocal_resume_candidates")
+        reject(flow, "provider_qualified", True, "unexpected nonlocal_resume_candidates")
+    elif typed:
+        refused("missing or crossed resume flow", require_resume=True)
 
     folder = Path(receipt["evidence_directory"])
     reject(receipt, "evidence_directory", str(folder.parent.parent / folder.name), "crossed object reproduction")
@@ -529,6 +550,11 @@ def main():
     layouts = {"buffer_layout" in lane["frame_evidence"] for lane in lanes.values()}
     layout_required = result.get("require_buffer_layout", False)
     jump.require(type(layout_required) is bool and len(layouts) == 1, "invalid or mixed buffer layouts")
+    flows = {"resume_flow_sha256" in lane["frame_evidence"] for lane in lanes.values()}
+    resume = result.get("require_resume_flow", False)
+    jump.require(type(resume) is bool and len(flows) == 1, "invalid or mixed resume flow evidence")
+    jump.require(flows == {False} or layouts == {True}, "resume flow lacks typed layout")
+    jump.require(not resume or (layout_required and flows == {True}), "missing required resume flow")
     if layout_required:
         jump.require(required and layouts == {True}, "missing required buffer layout or candidates")
     if required:

@@ -73,7 +73,7 @@ fn checked(raw: &Value, target: Target) -> Vec<Value> {
     let (asm, _, report) = native_codegen::emit_with_map_and_nonlocal_report(&m, target).unwrap();
     let frames =
         native_nonlocal::verify_report_json(&report.to_json().unwrap(), &m, target, &asm).unwrap();
-    candidates(&m, target, &frames)
+    candidates(&m, target, &frames).0
 }
 
 #[test]
@@ -262,6 +262,157 @@ fn source_record_binds_the_full_buffer_and_status_boundaries() {
                 [field] = json!(bad);
             let module: NativeModule = serde_json::from_value(altered).unwrap();
             assert!(o_lang::ocore::native_verify::verify(&module).is_err());
+        }
+    }
+}
+
+// A preexisting linked-record fixture with different block IDs, result IDs,
+// saved state offsets and parameter order than the original source profile.
+fn landing_fixture(target: Target) -> Value {
+    let mut m = fixture(target);
+    m["types"].as_array_mut().unwrap().extend([
+        json!({"kind":"array","element":1,"len":9}),
+        json!({"kind":"struct","fields":[6],"packed":false}),
+        json!({"kind":"array","element":7,"len":1}),
+        json!({"kind":"struct","fields":[0,8,4],"packed":false}),
+    ]);
+    m["functions"][3]["blocks"][2]["instructions"][2]["operation"]["offset"]["bits"] = json!("8");
+    let f = &mut m["functions"][2];
+    let attrs = if target == Target::Aarch64UnknownNone {
+        json!([])
+    } else {
+        json!(["zeroext"])
+    };
+    f["params"] = json!([{"id":1,"ty":0},{"id":0,"ty":0},{"id":3,"ty":0}]);
+    f["signature"] = json!({"params":[0,0,0],"result":4,"abi":"c","variadic":false,
+        "param_attributes":[[],[],[]],"result_attributes":attrs});
+    let value = |id: u32| json!({"kind":"value","id":id});
+    let ins = |id, ty, op: Value| json!({"result":{"id":id,"ty":ty},"operation":op});
+    let write = |address, id| {
+        json!({"result":null,"operation":{"op":"store","pointer":value(address),
+        "value":value(id),"volatile":false,"alignment":8}})
+    };
+    let lifetime = |end: bool| json!({"result":null,"operation":{"op":"lifetime","pointer":value(2),"end":end}});
+    let mut code = f["blocks"][0]["instructions"]
+        .take()
+        .as_array()
+        .unwrap()
+        .clone();
+    code[0]["operation"] =
+        json!({"op":"alloca","size":88,"alignment":8,"source_layout":{"element":9,"count":1}});
+    code[5]["operation"]["offset"]["bits"] = json!("8");
+    code.splice(1..1,[
+        ins(8,0,json!({"op":"gep","base":value(0),"offset":{"kind":"int","ty":1,"bits":"40"},"inbounds":true})),
+        ins(9,2,json!({"op":"load","pointer":value(8),"alignment":8,"volatile":false})),
+        lifetime(false),
+        ins(10,0,json!({"op":"gep","base":value(2),"offset":{"kind":"int","ty":1,"bits":"80"},"inbounds":true})),
+        json!({"result":null,"operation":{"op":"store","pointer":value(10),"value":{"kind":"int","ty":4,"bits":"0"},
+            "alignment":8,"volatile":true}}),
+    ]);
+    code.push(ins(11,3,json!({"op":"i_cmp","predicate":"ne","lhs":value(7),"rhs":{"kind":"int","ty":2,"bits":"0"}})));
+    f["blocks"] = json!([
+      {"id":11,"instructions":code,"terminator":{"op":"branch","condition":value(11),"on_true":30,"on_false":24}},
+      {"id":30,"instructions":[
+         ins(12,0,json!({"op":"load","pointer":value(2),"alignment":8,"volatile":false})),
+         write(4,12),write(8,9),
+         ins(13,4,json!({"op":"load","pointer":value(10),"alignment":8,"volatile":true})),lifetime(true)],
+         "terminator":{"op":"return","value":value(13)}},
+      {"id":24,"instructions":[{"result":null,"operation":{"op":"call","callee":value(3),
+         "signature":{"params":[0,0],"result":5,"abi":"c","variadic":false,"param_attributes":[[],[]]},
+         "args":[value(0),value(1)]}}],"terminator":{"op":"jump","target":30}}
+    ]);
+    m
+}
+
+fn landings(raw: &Value, target: Target) -> Vec<Value> {
+    let m = NativeModule::from_json(&serde_json::to_vec(raw).unwrap()).unwrap();
+    let (asm, _, report) = native_codegen::emit_with_map_and_nonlocal_report(&m, target).unwrap();
+    let frames =
+        native_nonlocal::verify_report_json(&report.to_json().unwrap(), &m, target, &asm).unwrap();
+    candidates(&m, target, &frames).1
+}
+
+#[test]
+fn resume_checks_real_branch_outcomes_and_the_cleanup_spills() {
+    for &target in Target::ALL {
+        let mut m = landing_fixture(target);
+        let held = landings(&m, target);
+        let [flow] = held.as_slice() else {
+            panic!("missing resume on {target:?}")
+        };
+        assert_eq!(flow["state_parameter"], 1);
+        assert_eq!(flow["callback_parameter"], 2);
+        assert_eq!(flow["context_parameter"], 0);
+        assert_eq!(flow["snapshot_offset"], 40);
+        assert_eq!(flow["volatile_status_offset"], 80);
+        assert_eq!(flow["zero_callback_block"], 24);
+        assert_eq!(flow["nonzero_join_block"], 30);
+        let inputs = flow["join_inputs"].as_array().unwrap();
+        assert_eq!(
+            inputs
+                .iter()
+                .map(|v| v["value"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            [2, 4, 8, 9, 10]
+        );
+        assert!(inputs
+            .iter()
+            .all(|v| v["offset_from_fp"].as_i64().unwrap() < 0 && v["bytes"] == 8));
+        for key in [
+            "live_handler_proved",
+            "provider_qualified",
+            "control_closure_complete",
+        ] {
+            assert_eq!(flow[key], false);
+        }
+        let first = &mut m["functions"][2]["blocks"][0];
+        first["instructions"][12]["operation"]["predicate"] = json!("eq");
+        first["terminator"]["on_true"] = json!(24);
+        first["terminator"]["on_false"] = json!(30);
+        assert_eq!(landings(&m, target), held);
+        assert!(landings(&fixture(target), target).is_empty());
+    }
+}
+
+#[test]
+fn resume_rejects_reverified_but_different_state_or_control() {
+    for &target in Target::ALL {
+        let m = landing_fixture(target);
+        // The typed status byte can be inside the same padded record while
+        // contradicting the claimed alignment on its volatile accesses.
+        let mut shifted = m.clone();
+        shifted["types"][6] = json!({"kind":"array","element":4,"len":73});
+        shifted["functions"][2]["blocks"][0]["instructions"][4]["operation"]["offset"]["bits"] =
+            json!("81");
+        assert!(landings(&shifted, target).is_empty());
+        for (path, replacement) in [
+            ("/0/instructions/1/operation/base/id", json!(1)),
+            ("/0/instructions/1/operation/offset/bits", json!("24")),
+            ("/0/instructions/2/operation/volatile", json!(true)),
+            ("/0/instructions/3/operation/end", json!(true)),
+            ("/0/instructions/4/operation/offset/bits", json!("72")),
+            ("/0/instructions/5/operation/value/bits", json!("1")),
+            ("/0/instructions/5/operation/volatile", json!(false)),
+            ("/0/instructions/12/operation/lhs/id", json!(9)),
+            ("/0/instructions/12/operation/predicate", json!("eq")),
+            ("/0/instructions/12/operation/rhs/bits", json!("1")),
+            ("/1/instructions/0/operation/pointer/id", json!(4)),
+            ("/1/instructions/1/operation/value/id", json!(5)),
+            ("/1/instructions/2/operation/value/id", json!(7)),
+            ("/1/instructions/3/operation/volatile", json!(false)),
+            ("/1/instructions/3/operation/pointer/id", json!(2)),
+            ("/1/instructions/4/operation/end", json!(false)),
+            (
+                "/1/terminator/value",
+                json!({"kind":"int","ty":4,"bits":"0"}),
+            ),
+            ("/2/instructions/0/operation/args/0/id", json!(1)),
+            ("/2/instructions/0/operation/args/1/id", json!(0)),
+            ("/2/instructions/0/operation/callee/id", json!(1)),
+        ] {
+            let mut altered = m.clone();
+            *altered["functions"][2]["blocks"].pointer_mut(path).unwrap() = replacement;
+            assert!(landings(&altered, target).is_empty(), "{target:?} {path}");
         }
     }
 }

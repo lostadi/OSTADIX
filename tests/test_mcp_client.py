@@ -361,6 +361,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("report directory", "runtime-report", ["saved copy", "--trace", "λ", "--json"]),
             ("second directory", "o", ["--check", "--timeout", "0", "", "$x", "a | b", "--", "--stop"]),
             ("third directory", "olangc", []),
+            ("nested Lua handlers", "lua-handlers", ["--help"]),
             ("lua frame help", "lua-frames", ["--help"]),
             ("lua provider help", "lua-provider-stage", ["--help"]),
             ("jump assembly help", "glibc-jump-asm", ["--help"]),
@@ -426,6 +427,10 @@ class PersistentBridgeTests(unittest.TestCase):
         calls = [
             (["--background", "--cli", "lua-provider-stage", *lua], "o_cli",
              dict(command="lua-provider-stage", args=lua, cwd=str(origin), background=True)),
+            (["--background", "--cli", "lua-handlers", "--report", "Lua run/report.json",
+              "--require-resume-flow", "--output", "new λ"], "o_cli",
+             dict(command="lua-handlers", args=["--report", "Lua run/report.json", "--require-resume-flow",
+                                               "--output", "new λ"], cwd=str(origin), background=True)),
             (["--background", "--cli", "lua-frames", "a Lua run", "--output", "new λ"], "o_cli",
              dict(command="lua-frames", args=["a Lua run", "--output", "new λ"], cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-sighold-trace", "--sighold", "saved path/sighold.json", *trace[2:]], "o_cli",

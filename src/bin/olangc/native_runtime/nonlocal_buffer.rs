@@ -23,6 +23,9 @@ use o_lang::ocore::{
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+#[path = "nonlocal_resume.rs"]
+mod resume;
+
 struct Context<'a> {
     module: &'a NativeModule,
     target: Target,
@@ -429,12 +432,12 @@ pub(super) fn candidates(
     module: &NativeModule,
     target: Target,
     report: &NativeNonlocalReport,
-) -> Vec<Value> {
+) -> (Vec<Value>, Vec<Value>) {
     if report.functions.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let Ok(layouts) = o_lang::ocore::native_verify::type_layouts(module) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let cx = Context {
         module,
@@ -447,10 +450,14 @@ pub(super) fn candidates(
             .map(|(i, f)| (f.name.as_str(), i))
             .collect(),
     };
+    let mut resumes = Vec::new();
     let mut stores = BTreeMap::<_, Vec<_>>::new();
     for frame in &report.functions {
         for site in &frame.call_sites {
             if let Some(p) = publication(&cx, frame.function_index, site) {
+                if let Some(flow) = resume::inspect(&cx, frame, site, &p) {
+                    resumes.push(flow);
+                }
                 stores.entry((p.slot, p.offset)).or_default().push(p);
             }
         }
@@ -482,7 +489,7 @@ pub(super) fn candidates(
             }
         }
     }
-    out
+    (out, resumes)
 }
 
 #[cfg(test)]

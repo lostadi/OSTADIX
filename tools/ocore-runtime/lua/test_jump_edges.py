@@ -83,12 +83,25 @@ class StaticEdges(unittest.TestCase):
         frames = dict(require_frame_origins=True, require_buffer_candidates=True, require_buffer_layout=True,
                       lanes={k: dict(frame_evidence=sample.copy()) for k in edge.ISA})
         edge.check_frame_versions(frames)
-        for key in ("require_frame_origins", "require_buffer_candidates", "require_buffer_layout"):
+        for key in ("require_frame_origins", "require_buffer_candidates", "require_buffer_layout", "require_resume_flow"):
             for bad in (1, None):
                 with self.assertRaises(ValueError):
                     edge.check_frame_versions(dict(frames, **{key: bad}))
         with self.assertRaises(ValueError):
             edge.check_frame_versions(dict(frames, require_buffer_candidates=False))
+        with self.assertRaises(ValueError):
+            edge.check_frame_versions(dict(frames, require_resume_flow=True))
+        for lane in frames["lanes"].values():
+            lane["frame_evidence"]["resume_flow_sha256"] = "1" * 64
+        edge.check_frame_versions(dict(frames, require_resume_flow=True))
+        with self.assertRaises(ValueError):
+            edge.check_frame_versions(dict(frames, require_resume_flow=True, require_buffer_layout=False))
+        first, *others = frames["lanes"].values()
+        del first["frame_evidence"]["resume_flow_sha256"]
+        with self.assertRaises(ValueError):
+            edge.check_frame_versions(frames)
+        for lane in others:
+            del lane["frame_evidence"]["resume_flow_sha256"]
         for key in edge.ISA:
             del frames["lanes"][key]["frame_evidence"]["buffer_layout"]
             with self.assertRaises(ValueError):

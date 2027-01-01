@@ -73,6 +73,7 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("lua-provider-stage", "compiler", "Use a trusted Lua runtime-check report to rebuild and independently inventory 34 original units on three Linux targets. Check the ldo.c returns_twice blocker before provider group publication.", "tools/ocore-runtime/lua/test_provider_stage.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
+    script!("lua-handlers", "compiler", "Compare nested Lua error handlers in the original library and with O-core objects. Executes trusted guest images with hosted libc on x86-64 Linux and under AArch64 and RV64 QEMU user.", "tools/ocore-runtime/lua/check_lua_handlers.py", "python3", "compiler", "tools/ocore-runtime/lua/check_lua_handlers.py"),
     script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-asm", "compiler", "Capture configured glibc jump assembly for setjmp.S and __longjmp.S on x86-64, AArch64 and RV64GC. Reassemble nine GNU objects and save jump-asm.json.", "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -436,6 +437,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o lua-provider-stage --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"lua-provider-stage","args":["--help"]}},
             "effect":"lists the required inputs without rebuilding Lua or starting a compiler job"
+        }),
+        json!({
+            "id":"lua-handlers", "summary":"Inspect the requirements to compare nested Lua handlers with hosted libc.",
+            "guide_topic":"compiler", "human":"o tool lua-handlers --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"lua-handlers","args":["--help"]}},
+            "effect":"lists the trusted inputs needed for the hosted comparison"
         }),
         json!({
             "id":"lua-frames", "summary":"Inspect prerequisites to replay Lua ldo.c jump frames and check the typed setjmp buffer layout from a trusted runtime-check report.",
@@ -928,6 +935,19 @@ To reproduce the Lua jump frames from a trusted local runtime-check directory or
   ostadix-mcp-client --background --cli lua-frames RUN --output NEW_DIR
   o_cli {"command":"lua-frames","args":["RUN","--output","NEW_DIR"],"background":true}
 Keep the job ID. Check the exit code and NEW_DIR/frames.json. FRAMES_MATCH covers object bytes, stack locations and buffer layouts. Live handler lifetime and provider closure remain open. For historical evidence selection, read o lua-frames --help.
+To check the two returns from the save call, use a fresh capture with recorded continuation flow. The checker compares both branches, the shared cleanup and the five saved values it consumes.
+  o lua-frames RUN --require-resume-flow --output RESUME_FRAMES
+  o_cli {"command":"lua-frames","args":["RUN","--require-resume-flow","--output","RESUME_FRAMES"],"background":true}
+
+Exercise nested Lua error handlers
+Use the same trusted Lua runtime-check report with the original source, build trees and toolchain in place. This runs binaries on x86-64 Linux and under AArch64 and RV64 QEMU user. It needs GNU readelf, the recorded sysroots and their hosted libc. Select one route and a fresh destination.
+  o tool lua-handlers --help
+  o_cli {"command":"lua-handlers","args":["--help"]}
+  o tool lua-handlers --report RUN/report.json --require-resume-flow --output HANDLERS
+  ostadix-mcp-client --background --cli lua-handlers --report RUN/report.json --require-resume-flow --output HANDLERS
+  o_cli {"command":"lua-handlers","args":["--report","RUN/report.json","--require-resume-flow","--output","HANDLERS"],"background":true}
+Wait for exit 0 and HOSTED_MATCH in HANDLERS/handlers.json (ostadix.lua-nested-handlers/v1). Keep the command logs and raw observations. The result compares nested callbacks with hosted jump providers. Original provider closure and runtime qualification remain open.
+
 To find the source profiles in this checkout, run
   o runtime-check --list-profiles
   o_cli {"command":"runtime-check","args":["--list-profiles","--json"]}
@@ -1720,6 +1740,19 @@ mod tests {
         let capture = "CAPTURE/jump-asm.json";
         for (command, query, script, args, schema) in [
             (
+                "lua-handlers",
+                "nested Lua handlers",
+                "check_lua_handlers.py",
+                vec![
+                    "--report",
+                    "RUN/report.json",
+                    "--require-resume-flow",
+                    "--output",
+                    "HANDLERS",
+                ],
+                "ostadix.lua-nested-handlers/v1",
+            ),
+            (
                 "glibc-jump-aarch64-save-recipe",
                 "AArch64 setjmp save recipe",
                 "aarch64_setjmp_recipe.py",
@@ -1938,7 +1971,14 @@ mod tests {
             assert_eq!(row("commands")["guide_topic"], "compiler");
             assert_eq!(
                 row("commands")["program"],
-                format!("tools/ocore-runtime/c-compiler/{script}")
+                format!(
+                    "tools/ocore-runtime/{}/{script}",
+                    if command == "lua-handlers" {
+                        "lua"
+                    } else {
+                        "c-compiler"
+                    }
+                )
             );
             assert_eq!(row("commands")["help_args"], json!(["--help"]));
             assert_eq!(row("recipes")["human"], format!("o tool {command} --help"));

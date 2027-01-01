@@ -750,8 +750,32 @@ def buffer_candidate(rows, lane, module, arch, *, required):
     return dict(buffer_candidate_sha256=digest(check.exact_json(wanted)))
 
 
+def resume_candidate(rows, lane, arch, *, required):
+    """Replay the split and join against the independently checked Lua blocks and spill layout."""
+    key = "nonlocal_resume_candidates"
+    owners = [u for u in rows if key in u]
+    if not owners and not required:
+        return {}  # Historic reports retain the earlier publication check.
+    require(len(owners) == 1 and owners[0]["id"] == lane["id"], "missing or crossed resume flow")
+    frame = lane["frame"]
+    # handler() checks the exact compare, branch, callback, five cleanup
+    # operations and return. validate() checks all spill offsets and widths.
+    inputs = [dict(role=name, value=i, offset_from_fp=-8 * (i + 1), bytes=8)
+              for name, i in (("allocation_pointer", 3), ("link_slot", 7), ("state_field", 4),
+                              ("state_snapshot", 5), ("status_pointer", 6))]
+    wanted = dict(schema="ocore-nonlocal-resume-flow-v1", function_index=frame["save"]["caller_function_index"],
+                  save_block=0, save_instruction=11, result=10, resume_label=frame["resume_label"],
+                  continuation_sp_from_fp=frame["continuation_sp_from_fp"], zero_callback_block=1,
+                  nonzero_join_block=2, state_parameter=0, callback_parameter=1, context_parameter=2,
+                  allocation=3, link_offset=88, snapshot_offset=176, volatile_status_offset=LAYOUT[arch][0] - 8,
+                  status_result=13, join_inputs=inputs, live_handler_proved=False, provider_qualified=False,
+                  control_closure_complete=False)
+    fields(owners[0], nonlocal_resume_candidates=[wanted])
+    return dict(resume_flow_sha256=digest(check.exact_json(wanted)))
+
+
 def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *,
-                         required, require_buffer=False, require_layout=False):
+                         required, require_buffer=False, require_layout=False, require_resume=False):
     """Join the recorded olangc result with the independent ocorec remap.
 
     The verified Lua profile has just one affected object (ldo.c). Reproduce
@@ -766,10 +790,11 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     unit, = [u for u in rows if u["id"] == lane["id"]]
     fields(unit, verified=True, lowered=False, object=lane["object"])
     schema = frame_schema(witness["nonlocal_control"])
+    require_layout = require_layout or require_resume
     require_buffer = require_buffer or require_layout
     if "nonlocal_frame_evidence_schema" not in coverage:
         require(schema == EVIDENCE_V1 and not required and not owners and not require_buffer
-                and not any("nonlocal_buffer_candidates" in u for u in rows)
+                and not any("nonlocal_buffer_candidates" in u or "nonlocal_resume_candidates" in u for u in rows)
                 and "independent_object_reproduction" not in unit,
                 "missing nonlocal frame evidence schema")
         return dict(status="LEGACY_DIAGNOSTIC_ONLY", schema=None, **GATES)
@@ -806,6 +831,9 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
                            read_json(lane["source_inventory"])["functions"][SAVE], required=require_layout)
     require(not layout or candidate, "missing candidate for typed buffer layout")
     candidate.update(layout)
+    resume = resume_candidate(rows, lane, arch, required=require_resume)
+    require(not resume or layout, "resume flow requires typed buffer layout")
+    candidate.update(resume)
 
     receipt = unit["independent_object_reproduction"]
     folder = Path(receipt["evidence_directory"])
@@ -923,7 +951,8 @@ def run_lane(result, out, report, config, target):
     lane["frame_evidence"] = verify_frame_receipt(coverage, lane, witness, assembly, artifact, target, config,
                                                    required=result["require_frame_receipt"],
                                                    require_buffer=result["require_buffer_candidates"],
-                                                   require_layout=result["require_buffer_layout"])
+                                                   require_layout=result["require_buffer_layout"],
+                                                   require_resume=result.get("require_resume_flow", False))
     witness["nonlocal_control"]["functions"][0]["call_sites"][0]["result_capture_after_resume"] = False
     (directory / "bad.json").write_text(json.dumps(witness))
     lane["bad.json"] = pin(directory / "bad.json")
@@ -982,7 +1011,11 @@ def main():
                         help="require the verified frame, fixed address and matching SSA candidate on every target")
     parser.add_argument("--require-buffer-layout", action="store_true",
                         help="require the matching LLVM and MIR nested buffer layout on every target")
+    parser.add_argument("--require-resume-flow", action="store_true",
+                        help="require both return paths, the cleanup and all live join inputs on every target")
     args = parser.parse_args()
+    if args.require_resume_flow:
+        args.require_buffer_layout = True
     if args.run is not None:
         args.report = args.run / "report.json" if args.run.is_dir() else args.run
         args.require_buffer_layout = True
@@ -1001,7 +1034,7 @@ def main():
         parser.error(f"cannot create a new output directory at {str(args.output)!r}: {exc.strerror}")
     result = dict(require_frame_receipt=args.require_frame_receipt or origins_required,
                   require_frame_origins=origins_required, require_buffer_candidates=candidates_required,
-                  require_buffer_layout=args.require_buffer_layout,
+                  require_buffer_layout=args.require_buffer_layout, require_resume_flow=args.require_resume_flow,
                   schema=SCHEMA, status="FAILED",
                   report=report, commands=[], lanes={}, failures=[],
                   runtime_accepted=False, native_execution_qualified=False, all_isa_identity_qualified=False,
@@ -1018,6 +1051,8 @@ def main():
             require(len(candidates) == 1, "mixed buffer candidates")
             layouts = {"buffer_layout" in lane["frame_evidence"] for lane in result["lanes"].values()}
             require(len(layouts) == 1, "mixed buffer layouts")
+            flows = {"resume_flow_sha256" in lane["frame_evidence"] for lane in result["lanes"].values()}
+            require(len(flows) == 1, "mixed resume flow evidence")
             result["frame_evidence_status"] = states.pop()
             result["status"] = "FRAMES_MATCH"
     except Exception as error:

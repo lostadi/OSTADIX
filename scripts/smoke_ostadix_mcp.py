@@ -421,6 +421,7 @@ def _run_agent_surface_smoke(
     }), encoding="utf-8")
     catalog_help = {
         "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
+        "lua-handlers": ("nested Lua", "hosted libc", "--require-resume-flow", "--report", "handlers.json"),
         "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
         "glibc-jump-aarch64-save-recipe": ("AArch64", "--syntax-sha256", "--output"),
         "glibc-jump-aarch64-restore-recipe": ("AArch64", "__longjmp.s", "No target code runs", "--syntax-sha256", "--output"),
@@ -472,7 +473,7 @@ def _run_agent_surface_smoke(
                 raise SmokeError("missing Lua provider stage prerequisites")
             continue
         if key == "lua-frames":
-            if not all(word in results[0] for word in ("--require-buffer-layout", "--report", "RUN", "frames.json")):
+            if not all(word in results[0] for word in ("--require-buffer-layout", "--require-resume-flow", "--report", "RUN", "frames.json")):
                 raise SmokeError("missing Lua frame replay requirements")
             continue
         if key == "glibc-jumps":

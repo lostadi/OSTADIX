@@ -1,0 +1,55 @@
+{
+  "schema": "ostadix.lua-handlers-interfaces/v1",
+  "scope": "Recheck nested Lua handler reports using the public CLI and the MCP client with hosted providers.",
+  "system": "Linux",
+  "host": "x86_64",
+  "release": "7.0.14-38-ostadix-native",
+  "guide_arguments": {
+    "command": "lua-handlers",
+    "args": [
+      "--report",
+      "RUN/report.json",
+      "--require-resume-flow",
+      "--output",
+      "HANDLERS"
+    ],
+    "background": true
+  },
+  "report": {
+    "bytes": 2576670,
+    "sha256": "e443a3f35806bbbc8924aa7d2a8b35a7d2f2458c3066794d5f4e92ccd00c83a6"
+  },
+  "executables": {
+    "o-cli": {
+      "bytes": 79742056,
+      "sha256": "2b41b94b7cea5b98fb528019b51a06953fb8b3f1301f7872dd292af607c31dde"
+    },
+    "ostadix-mcp": {
+      "bytes": 38601568,
+      "sha256": "7c000c412996e31b3f530421b5914e6cd5bf3ae4f49112aa19bd891822a9693f"
+    }
+  },
+  "guide_sha256": "596bc511f75ebbf639d8344831e89d063e107d0b7168ce7606fc2556f17182d0",
+  "results": {
+    "cli": {
+      "report": {
+        "bytes": 428784,
+        "sha256": "0523b31fdd5e7af96462b6f8d36c38f4377bf4af5808609d9c8a315fd4be14b4"
+      },
+      "commands": 54,
+      "help_sha256": "737def01b1fddfdff69cde6f086a0850588fd461503246250af4c6c5273446d5"
+    },
+    "mcp": {
+      "report": {
+        "bytes": 428784,
+        "sha256": "d60096f650887635672f4a5d03ec800d09b522bbe9ef846f74a9a68931f5fb6a"
+      },
+      "commands": 54,
+      "help_sha256": "737def01b1fddfdff69cde6f086a0850588fd461503246250af4c6c5273446d5"
+    }
+  },
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false
+}

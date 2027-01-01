@@ -270,6 +270,11 @@ def check_frame_versions(frames):
     require(type(typed) is bool and len(layouts) == 1, "invalid or mixed buffer layouts")
     require(layouts == {False} or candidates == {True}, "buffer layout requires candidates")
     require(not typed or (required and layouts == {True}), "missing required typed buffer layout")
+    resume = frames.get("require_resume_flow", False)
+    flows = {"resume_flow_sha256" in lane["frame_evidence"] for lane in frames["lanes"].values()}
+    require(type(resume) is bool and len(flows) == 1, "invalid or mixed resume flow evidence")
+    require(flows == {False} or layouts == {True}, "resume flow requires typed buffer layout")
+    require(not resume or (typed and flows == {True}), "missing required resume flow")
 
 
 def check_catalog(catalog, coverage, targets):
@@ -367,7 +372,8 @@ def lane(out, key, directory, inv, frames, native, cross, report, targets):
     actual = replay.verify_frame_receipt(coverage, frame, mapping, assembly, obj, targets[key],
                                          read(inv["toolchain"]), required=True,
                                          require_buffer=frames.get("require_buffer_candidates", False),
-                                         require_layout=frames.get("require_buffer_layout", False))
+                                         require_layout=frames.get("require_buffer_layout", False),
+                                         require_resume=frames.get("require_resume_flow", False))
     require(jump.check.exact_json([detail, actual]) == jump.check.exact_json([frame["frame"], evidence]),
             "wrong caller receipt")
     for role, symbol in (("save", "_setjmp"), ("restore", "_longjmp")):
