@@ -1,0 +1,225 @@
+{
+  "schema": "ostadix.rv64-lua-jumps-independent-review/v1",
+  "date": "2027-01-01",
+  "base_tree": "54e48b66631529b872873346e20120b8272349ce",
+  "scope": "Independent replay plus review of CLI and MCP records for the hosted nested observer. RV64GC guest programs use QEMU user mode, a dynamic target loader and an inert pthread cleanup observer.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "execution": {
+    "isa": "RV64GC",
+    "abi": "lp64d",
+    "runner": "qemu-riscv64 -cpu rv64 -L GUEST_ROOT",
+    "mode": "qemu-user",
+    "guest": {
+      "libc.so.6": {
+        "bytes": 1523848,
+        "sha256": "73f29732eec28317dbae63349c0a52f183fd8c1a5ff863cb8a947f6bebe8a88f"
+      },
+      "libm.so.6": {
+        "bytes": 514440,
+        "sha256": "75508d0ae51d3c4690e5ce1ceb21c2f8325527fbb8ab0a26e9a89ee754bb0bce"
+      },
+      "ld-linux-riscv64-lp64d.so.1": {
+        "bytes": 149352,
+        "sha256": "f5671b28c10dc386bfbcfc95582264fc6cba04258774c2d6a2288b7d059ed470"
+      }
+    }
+  },
+  "tools": {
+    "cc": {
+      "bytes": 271541664,
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+    },
+    "lld": {
+      "bytes": 200250304,
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+    },
+    "qemu_riscv64": {
+      "bytes": 4669656,
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "sysroot_manifest": {
+      "bytes": 548307,
+      "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+    },
+    "producer": {
+      "bytes": 2506824,
+      "sha256": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b"
+    },
+    "frontend": {
+      "bytes": 27926056,
+      "sha256": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf"
+    },
+    "assembler": {
+      "bytes": 556664,
+      "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+    },
+    "readelf": {
+      "bytes": 818312,
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+    }
+  },
+  "assembly_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+  "cross_unwind_sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b",
+  "glibc_compiler": {
+    "bytes": 44570352,
+    "sha256": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f"
+  },
+  "lua_report": {
+    "bytes": 2576670,
+    "sha256": "e443a3f35806bbbc8924aa7d2a8b35a7d2f2458c3066794d5f4e92ccd00c83a6"
+  },
+  "helpers": {
+    "rv64_handler_jumps.py": {
+      "bytes": 9502,
+      "sha256": "fb05c5fb540a31e323adb666dd120238df0519863ccb19e2aff6583faf4ff095"
+    },
+    "rv64_handler_links.py": {
+      "bytes": 12948,
+      "sha256": "d71889c35432c2dce819436c8e0c94ac60d9c3b33656f4eb3bc02c8bf6afec7b"
+    },
+    "check_atexit_handle.py": {
+      "bytes": 17793,
+      "sha256": "b8c5a1d3dfdde64885dcf7fc97ad27ba6210ce4c99acea7b77fcf2f866386e54"
+    },
+    "rv64_handler_observer.c": {
+      "bytes": 500,
+      "sha256": "5e97d40fca08c68245b98b17a3cca6701814493be55da3c93986debfa742f665"
+    },
+    "check_lua_handlers.py": {
+      "bytes": 22922,
+      "sha256": "44a0f94a815a239d04003d1fb1e9556167a3fa928e9f38244fab4fe9bfd4f552"
+    },
+    "jump_frames.py": {
+      "bytes": 65872,
+      "sha256": "9560f2dd350f7a2004af717bd0f8e1d29713b61aadae8cf210d67b574e3d270e"
+    },
+    "jump_providers.py": {
+      "bytes": 20012,
+      "sha256": "fa69dc17aecb006f241f0fb75ae4f9ec6f7322fc4399ab4e1e92949f2bcbe757"
+    }
+  },
+  "captures": {
+    "independent": {
+      "bytes": 663264,
+      "sha256": "77194c1a9ac2a2b303a3eeec2be90569575c94e781f24da8f3da4d3b18ad5d26"
+    },
+    "cli": {
+      "bytes": 663903,
+      "sha256": "978440055955834705c9a995d2d51fbe04446063169b32c8cdf994c40c431582"
+    },
+    "mcp": {
+      "bytes": 663903,
+      "sha256": "1e22d997782cc0f1d62bdc7de7237f4fb629508d7638b94a5fd9282d56e18741"
+    }
+  },
+  "images": {
+    "gcc_reference": {
+      "bytes": 296072,
+      "sha256": "539b9390fdafae7f4c9a153975b2932292b59f1bf98d5c74ff1773aedda621b3"
+    },
+    "gcc_ldo_only": {
+      "bytes": 332264,
+      "sha256": "bf36b2bf44c62aba839f03d911c793aa1094624b79a8a9055e87173165ae1e6d"
+    },
+    "gcc_diagnostic": {
+      "bytes": 1491208,
+      "sha256": "21c04fc4132cff9d75e6c3bc3bbe01822c79ea730b1ab4b24e6e1be1fb55cd9c"
+    },
+    "clang_reference": {
+      "bytes": 295768,
+      "sha256": "47ba8846c14d8612f5e54e0113e85f991a5bb5ae4f418bef742795c185672f6d"
+    },
+    "clang_ldo_only": {
+      "bytes": 331960,
+      "sha256": "c5160ed677296af24fdd46d1e2bde531b112835db7f7ad08f1c9762db13f2f0b"
+    },
+    "clang_diagnostic": {
+      "bytes": 1490880,
+      "sha256": "43f0fa20909c3a09568227a8783ff022493f90e69c94d83981ad23c21e814342"
+    },
+    "owned_reference": {
+      "bytes": 291528,
+      "sha256": "88d7c96c6be233c8b11c36a660c1de7ee0de92f7ba6cc627b4ce51dc19331c76"
+    },
+    "owned_ldo_only": {
+      "bytes": 327720,
+      "sha256": "1d0b75d29479a26bc01e318721b243f6399f35a084ef03f670e7aae908321359"
+    },
+    "owned_diagnostic": {
+      "bytes": 1486656,
+      "sha256": "ae29eb0783d63a72af2a9a5c840cb1c5403e3f598eaa343a6e5a1ab66e54ad5a"
+    },
+    "omit-setjmp": {
+      "bytes": 1485752,
+      "sha256": "9fc0e2f45d76d9e5d30274510b20bdf851f0edf5b130feec0431c7ac9c80ab18"
+    },
+    "omit-longjmp": {
+      "bytes": 1486128,
+      "sha256": "1eb468608c3b704737e9fc8d41373253e0207088ba212775f5017597d452f236"
+    }
+  },
+  "checks_per_run": {
+    "file_pins_read": 831,
+    "commands": 115,
+    "original_lua_units": 102,
+    "original_archive_members": 99,
+    "baseline_images": 12,
+    "baseline_rows_including_intercepts": 1452,
+    "baseline_loader_jump_bindings": 18,
+    "rv64_commands": 49,
+    "rv64_positive_images": 9,
+    "rv64_local_sites": 72,
+    "rv64_positive_rows": 1440,
+    "rv64_inert_cleanup_markers": 2412,
+    "rv64_omissions": 6,
+    "rv64_link_refusals": 4,
+    "rv64_dynamic_fallbacks": 2,
+    "rv64_loader_traces": 11,
+    "rv64_reference_output": {
+      "bytes": 14080,
+      "sha256": "fc822892bc8f4468aa748fd230e91faa98d0e1b82d0d5cee4b9019b6ff65e878"
+    }
+  },
+  "offline_tests": {
+    "nested_and_main": 12,
+    "rv64": 11,
+    "normal": 23,
+    "optimized": 23
+  },
+  "negative_controls": {
+    "caller_site": 216,
+    "changed_header": 72,
+    "changed_readelf": 36,
+    "crossed_origin": 18,
+    "fallback": 4,
+    "mapping": 108,
+    "provider_byte": 4830,
+    "relocation": 72,
+    "symbol": 972
+  },
+  "negative_count": 6328,
+  "ownership_checks": {
+    "bytes": 25784,
+    "sha256": "6265e503161ba57f9acbda008ee727ba6e7c326589c1fdb93f0a9064dca24c74"
+  },
+  "corrections": [
+    "The original pilot used a historical Lua capture without strict resume checks. This review required current resume evidence on every baseline target.",
+    "A missing setjmp.S linked and matched every row and cleanup marker via _setjmp@GLIBC_2.27. A missing longjmp.c also matched stdout while removing all cleanup markers. The final reader rejected both substitutions. The other four omissions failed linking with the expected symbols.",
+    "The pilot edge.c and final rv64_handler_observer.c have identical contents. Renaming changed ELF symbol metadata. Each of the nine images changed inside PT_LOAD only at ELF header e_shoff (byte 40 or bytes 40 and 41). The executable segments matched the pilot exactly. All eleven runnable images matched byte-for-byte across the final three runs.",
+    "Original captures bind absolute checkout paths. The independent run verified and reused the byte-identical original compare_linux.py and probe_glibc_jump_asm.py at the captured paths. Fresh runs should capture in a single checkout."
+  ],
+  "caveats": [
+    "The cleanup stub checks pointer presence, alignment and the total call count. No pthread cleanup chain, signal changes, handler lifetime or unwind equivalence is established.",
+    "The two signal and failure entries trap if reached. The images still need libm and libc. Three unreferenced undefined declarations remain for __GI_memcpy, __GI_memset and __GI_memmove.",
+    "Original assembly and selected C units are linked externally. Cross-module returns_twice admission, provider closure, runtime acceptance and all-ISA qualification remain open."
+  ],
+  "provider_qualified": false,
+  "provider_closure": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

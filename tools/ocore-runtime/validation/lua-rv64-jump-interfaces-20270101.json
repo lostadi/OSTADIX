@@ -1,0 +1,59 @@
+{
+  "schema": "ostadix.rv64-handler-interfaces/v1",
+  "scope": "Recheck nested Lua handler reports using the public CLI and the MCP client with local GNU jump objects and inert cleanup.",
+  "system": "Linux",
+  "host": "x86_64",
+  "release": "7.0.14-38-ostadix-native",
+  "guide_arguments": {
+    "command": "lua-handlers",
+    "args": [
+      "--rv64-jumps",
+      "CROSS_UNWIND/jumps.json",
+      "--jump-asm",
+      "CAPTURE/jump-asm.json",
+      "--report",
+      "RUN/report.json",
+      "--require-resume-flow",
+      "--output",
+      "RV64"
+    ],
+    "background": true
+  },
+  "report": {
+    "bytes": 2576670,
+    "sha256": "e443a3f35806bbbc8924aa7d2a8b35a7d2f2458c3066794d5f4e92ccd00c83a6"
+  },
+  "executables": {
+    "o-cli": {
+      "bytes": 79748432,
+      "sha256": "d02d2d094c38b2de0052d71dcaed72745604c92fe2e78c192e0a8a22af07acc7"
+    },
+    "ostadix-mcp": {
+      "bytes": 38609448,
+      "sha256": "d3324503d83678a60dce6b01a7e42f3ef6241fe68821bea6a0daa39dc4a3be04"
+    }
+  },
+  "guide_sha256": "54d3a057078061e05ed0716bcb7e56bbbd452dda02dfd366856effd09e5474db",
+  "results": {
+    "cli": {
+      "report": {
+        "bytes": 663903,
+        "sha256": "978440055955834705c9a995d2d51fbe04446063169b32c8cdf994c40c431582"
+      },
+      "commands": 103,
+      "help_sha256": "8af28c8fbc956a6060629d240e8a02d7cc6144b52e77558578e44db2b393726e"
+    },
+    "mcp": {
+      "report": {
+        "bytes": 663903,
+        "sha256": "1e22d997782cc0f1d62bdc7de7237f4fb629508d7638b94a5fd9282d56e18741"
+      },
+      "commands": 103,
+      "help_sha256": "8af28c8fbc956a6060629d240e8a02d7cc6144b52e77558578e44db2b393726e"
+    }
+  },
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false
+}

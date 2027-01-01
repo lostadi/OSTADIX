@@ -61,7 +61,7 @@ def c_inputs(source, assembly, config, lane_id=LANE, *, name="sigjmp"):
     """Reconcile one selected setjmp C action against recorded and retained bytes."""
     arch, target_abi = {"riscv64-lp64d": ("riscv64", "lp64d"),
                         "aarch64-aapcs64": ("aarch64", None)}[lane_id]
-    require(name == "sigjmp" or (lane_id == LANE and name == "longjmp"), "unsupported jump action")
+    require(name == "sigjmp" or (lane_id == LANE and name in ("longjmp", jump.UNWIND)), "unsupported jump action")
     holds = asm.read(pin(source))
     expect(holds, schema="ostadix.glibc-jump-cross-unwind-probe/v1", status="BLOCKED", failures=[],
            provider=assembly["provider"], selected_units_readmitted=True, tls_profile=jump.TLS, **jump.LIMITS)
@@ -75,7 +75,15 @@ def c_inputs(source, assembly, config, lane_id=LANE, *, name="sigjmp"):
     prod, mirror = root / "product", root / "configured"
     tree = prod / "capture/source-origin/source"
     u, gcc = lane["units"][name], lane["gcc"][name]
-    lock = asm.read(pin(jump.MANIFEST))["targets"][lane_id][name]
+    if name == jump.UNWIND:
+        for key, frozen in (("unwind_manifest", jump.UNWIND_MANIFEST),
+                            ("cross_unwind_manifest", jump.CROSS_UNWIND_MANIFEST)):
+            require(checked(holds[key]).read_bytes() == frozen.read_bytes(), "changed " + key)
+        lock = {**asm.read(holds["unwind_manifest"])["targets"][lane_id],
+                **asm.read(holds["cross_unwind_manifest"])["targets"][lane_id]}
+        expect(u["source"], sha256=lock["source_sha256"])
+    else:
+        lock = asm.read(pin(jump.MANIFEST))["targets"][lane_id][name]
     rebuild = asm.read(holds["provider"])["objects"]
     old = asm.read(rebuild)["lanes"][lane_id]["compile"]
     build = Path(old["object"]["path"]).parents[1]
@@ -97,7 +105,7 @@ def c_inputs(source, assembly, config, lane_id=LANE, *, name="sigjmp"):
     require(len(coverage["units"]) == len(journal["units"]) == 5, "wrong action count")
     (i, row), = [(i, r) for i, r in enumerate(coverage["units"]) if r["id"] == u["id"]]
     d = prod / "lowered" / f"unit-{i:06}"
-    expect(u, status="UNIT_READMITTED", source=pin(tree / f"setjmp/{name}.c"),
+    expect(u, status="UNIT_READMITTED", source=pin(tree / lock["gcc"]["source"]),
            consumed_llvm=pin(d / "original-input.ll"), reference_object=pin(prod / f"build/setjmp/{name}.os"),
            object=pin(d / "module.o"), claimed_module=pin(d / "module.native-ir.json"),
            verification=pin(d / "verification.json"), metadata=pin(d / "llvm-metadata-diagnostics.json"))
@@ -148,7 +156,7 @@ def c_inputs(source, assembly, config, lane_id=LANE, *, name="sigjmp"):
     expect(u, **jump.check_module(module, name, False, arch=arch))
     if name == "sigjmp":
         abi(module, arch)
-    else:
+    elif name == "longjmp":
         trace.check_abi(module, arch)
         jump.cross_profile(module, arch)
     return dict(gcc=gcc["object"], clang=u["reference_object"], owned=u["object"]), u, compiler

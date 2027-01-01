@@ -421,7 +421,7 @@ def _run_agent_surface_smoke(
     }), encoding="utf-8")
     catalog_help = {
         "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
-        "lua-handlers": ("nested Lua", "hosted libc", "--main-thread", "--require-resume-flow", "--report", "handlers.json"),
+        "lua-handlers": ("nested Lua", "hosted libc", "--main-thread", "--rv64-jumps", "--jump-asm", "--require-resume-flow", "--report", "handlers.json"),
         "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
         "glibc-jump-aarch64-save-recipe": ("AArch64", "--syntax-sha256", "--output"),
         "glibc-jump-aarch64-restore-recipe": ("AArch64", "__longjmp.s", "No target code runs", "--syntax-sha256", "--output"),

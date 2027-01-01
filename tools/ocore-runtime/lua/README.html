@@ -468,6 +468,36 @@ handler lifetime, unwinding, provider closure and runtime acceptance open.</p>
 <p>See the <a href="../validation/continuation-flow-inventory-20270101.json">compiler inventory</a>,
 <a href="../validation/lua-nested-handlers-20270101.json">hosted results</a> and
 <a href="../validation/lua-handler-review-20270101.json">independent review</a>.</p>
+<h3>Check which RV64 jump functions Lua calls</h3>
+<p>A missing jump object can still give the expected Lua result. The loader
+can supply a function from libc. To check the actual calls, use the
+nested observer with the original GNU assembly capture and the five-unit
+<code>glibc-jumps --with-cross-unwind</code> report. Keep the trusted checkout and
+captured inputs in place. The captures must agree on the recorded RV64
+target, sysroot, compiler, LLD and QEMU. Use <code>--require-resume-flow</code>
+and leave <code>--main-thread</code> for a separate run.</p>
+<pre><code class="language-sh">o tool lua-handlers --rv64-jumps CROSS_UNWIND/jumps.json \
+  --jump-asm CAPTURE/jump-asm.json --report &quot;$REPORT&quot; \
+  --require-resume-flow --output &quot;$RUN/rv64&quot;
+</code></pre>
+<p>For MCP, give <code>o_cli</code> the actual paths and a new output directory.</p>
+<pre><code class="language-json">{&quot;command&quot;:&quot;lua-handlers&quot;,&quot;args&quot;:[&quot;--rv64-jumps&quot;,&quot;CROSS_UNWIND/jumps.json&quot;,&quot;--jump-asm&quot;,&quot;CAPTURE/jump-asm.json&quot;,&quot;--report&quot;,&quot;RUN/acceptance/report.json&quot;,&quot;--require-resume-flow&quot;,&quot;--output&quot;,&quot;RV64&quot;],&quot;background&quot;:true}
+</code></pre>
+<p>After the usual hosted checks, inspect <code>rv64_jumps</code> in <code>handlers.json</code>.
+Require exit 0 and <code>HOSTED_MATCH</code> at both levels. Each of three Lua builds
+runs with three sets of <code>sigjmp.c</code>, <code>longjmp.c</code> and <code>jmp-unwind.c</code>
+objects from GCC, Clang and diagnostic O-core lowering. All nine links
+use the original GNU <code>setjmp.S</code> and <code>__longjmp.S</code> objects. The check
+follows eight linked calls or jumps per image, compares 160 observations
+and 268 cleanup notifications, and inspects the guest loader trace.
+The six omissions must include four specific link failures and two
+hosted fallbacks. Keep all the command logs and raw results.</p>
+<p>The <a href="../validation/lua-rv64-jumps-20270101.json">independent replay</a>
+uses RV64GC Linux user emulation. It still uses hosted libc and libm.
+The cleanup observer only checks its inputs and writes a marker. The
+signal and stack failure observers must stay unused. This experiment
+leaves real cleanup, complete assembly lowering, provider closure and
+runtime admission open.</p>
 <h3>Follow a child error to the main thread</h3>
 <p>Use <code>--main-thread</code> with the same report to compare child errors with and
 without a local handler. Choose a new output directory for each run.</p>

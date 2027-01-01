@@ -534,6 +534,45 @@ See the [compiler inventory](../validation/continuation-flow-inventory-20270101.
 [hosted results](../validation/lua-nested-handlers-20270101.json) and
 [independent review](../validation/lua-handler-review-20270101.json).
 
+### Check which RV64 jump functions Lua calls
+
+A missing jump object can still give the expected Lua result. The loader
+can supply a function from libc. To check the actual calls, use the
+nested observer with the original GNU assembly capture and the five-unit
+`glibc-jumps --with-cross-unwind` report. Keep the trusted checkout and
+captured inputs in place. The captures must agree on the recorded RV64
+target, sysroot, compiler, LLD and QEMU. Use `--require-resume-flow`
+and leave `--main-thread` for a separate run.
+
+```sh
+o tool lua-handlers --rv64-jumps CROSS_UNWIND/jumps.json \
+  --jump-asm CAPTURE/jump-asm.json --report "$REPORT" \
+  --require-resume-flow --output "$RUN/rv64"
+```
+
+For MCP, give `o_cli` the actual paths and a new output directory.
+
+```json
+{"command":"lua-handlers","args":["--rv64-jumps","CROSS_UNWIND/jumps.json","--jump-asm","CAPTURE/jump-asm.json","--report","RUN/acceptance/report.json","--require-resume-flow","--output","RV64"],"background":true}
+```
+
+After the usual hosted checks, inspect `rv64_jumps` in `handlers.json`.
+Require exit 0 and `HOSTED_MATCH` at both levels. Each of three Lua builds
+runs with three sets of `sigjmp.c`, `longjmp.c` and `jmp-unwind.c`
+objects from GCC, Clang and diagnostic O-core lowering. All nine links
+use the original GNU `setjmp.S` and `__longjmp.S` objects. The check
+follows eight linked calls or jumps per image, compares 160 observations
+and 268 cleanup notifications, and inspects the guest loader trace.
+The six omissions must include four specific link failures and two
+hosted fallbacks. Keep all the command logs and raw results.
+
+The [independent replay](../validation/lua-rv64-jumps-20270101.json)
+uses RV64GC Linux user emulation. It still uses hosted libc and libm.
+The cleanup observer only checks its inputs and writes a marker. The
+signal and stack failure observers must stay unused. This experiment
+leaves real cleanup, complete assembly lowering, provider closure and
+runtime admission open.
+
 ### Follow a child error to the main thread
 
 Use `--main-thread` with the same report to compare child errors with and

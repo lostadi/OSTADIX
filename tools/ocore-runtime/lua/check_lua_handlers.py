@@ -5,7 +5,9 @@ Use a trusted Lua runtime-check report from this checkout, including the
 original source, tools and full build trees. Requires x86-64 Linux, GNU
 readelf and the recorded QEMU user tools and sysroots. Recheck all 34 units,
 then link a test caller with the 33 library members and observe 160 cases
-per image or 96 with --main-thread. This comparison grants no runtime or jump-provider admission.
+per image or 96 with --main-thread. For RV64 GNU jump comparisons also pass
+--rv64-jumps and --jump-asm from the same trusted checkout. This comparison
+grants no runtime or jump-provider admission.
 """
 import argparse
 import importlib.util
@@ -347,7 +349,15 @@ def main(argv=None):
                         help="also require verified continuation and join records on every target")
     parser.add_argument("--main-thread", action="store_true",
                         help="exercise child errors, local catches, cleanup and fallback to a main handler")
+    parser.add_argument("--rv64-jumps", type=Path, metavar="JUMPS",
+                        help="also compare original glibc-jumps --with-cross-unwind units under RV64 QEMU user")
+    parser.add_argument("--jump-asm", type=Path, metavar="ASSEMBLY",
+                        help="trusted glibc-jump-asm jump-asm.json for use with --rv64-jumps")
     args = parser.parse_args(argv)
+    if (args.rv64_jumps is None) != (args.jump_asm is None):
+        parser.error("supply both --rv64-jumps and --jump-asm")
+    if args.rv64_jumps and (args.main_thread or not args.require_resume_flow):
+        parser.error("--rv64-jumps requires --require-resume-flow and the default nested observer")
     try:
         report = pin(args.report)
     except OSError as exc:
@@ -367,6 +377,8 @@ def main(argv=None):
                   unmet=frames.UNMET, **frames.GATES)
     try:
         compare(result, out)
+        if not result["failures"] and args.rv64_jumps:
+            helper("rv64_handler_jumps").observe(sys.modules[__name__], result, out, args.jump_asm, args.rv64_jumps)
         if not result["failures"]:
             result["status"] = "HOSTED_MATCH"
     except Exception as error:
