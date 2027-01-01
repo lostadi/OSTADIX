@@ -1,6 +1,9 @@
 //! Exact nonlocal frame and object correspondence for verified source units.
 //! The caller still rejects ordinary symbol closure and artifact admission.
-use super::digest;
+#[path = "nonlocal_buffer.rs"]
+mod buffer;
+
+use super::{control_inventory, digest};
 use anyhow::{ensure, Context, Result};
 use o_lang::ocore::{
     driver::NativeObjectReproduction, native_codegen, native_ir::NativeModule, native_nonlocal,
@@ -28,7 +31,7 @@ pub(super) fn collect(
     row: &Value,
     target: Target,
     reproduction: &NativeObjectReproduction,
-) -> Result<Value> {
+) -> Result<(Value, Vec<Value>)> {
     let module_path = directory.join("module.native-ir.json");
     let object_path = directory.join("module.o");
     let bytes = read_owned(&module_path)?;
@@ -56,6 +59,12 @@ pub(super) fn collect(
             && control["rust_ovalue_boundary_qualified"] == false
             && control["frame_or_assembly_proof_included"] == false,
         "nonlocal frame differs from verified source unit"
+    );
+    // Reconstruct every raw declaration, call operand, site and ABI plan.
+    // The enclosing hashes and booleans do not bind individual call facts.
+    ensure!(
+        *control == serde_json::to_value(control_inventory::collect(unit, &bytes)?)?,
+        "nonlocal call requirements differ from verified module"
     );
     let receipt = reproduction.receipt();
     ensure!(
@@ -90,12 +99,14 @@ pub(super) fn collect(
             && verified.input_sha256 == module.provenance.input_sha256,
         "nonlocal frame differs from reproduced assembly map"
     );
-    Ok(json!({
+    let candidates = buffer::candidates(&module, target, &verified);
+    let evidence = json!({
         "schema":SCHEMA,"unit_id":unit,"module_file_sha256":module_hash,
         "object_sha256":object_hash,"object_bytes":object.len(),"report":verified,
         "provider_qualified":false,"library_exposure_admitted":false,
         "rust_ovalue_boundary_qualified":false,"control_closure_complete":false,"runtime_accepted":false
-    }))
+    });
+    Ok((evidence, candidates))
 }
 
 #[cfg(test)]
@@ -153,10 +164,7 @@ mod tests {
             "id":"unit","verified":true,"input":{"sha256":module.provenance.input_sha256},
             "module":{"sha256":digest(&raw),"path":module_path,"target":module.target},
             "object":{"sha256":digest(&object),"path":object_path,"bytes":object.len()},
-            "nonlocal_control_requirements":{"unit_id":"unit","module_file_sha256":digest(&raw),
-                "input_sha256":module.provenance.input_sha256,"source_target":module.target,
-                "has_nonlocal_effects":true,"provider_qualified":false,"library_exposure_admitted":false,
-                "rust_ovalue_boundary_qualified":false,"frame_or_assembly_proof_included":false},
+            "nonlocal_control_requirements":control_inventory::collect("unit", &raw)?,
             "independent_object_reproduction":proof.receipt()
         });
         Ok((temp, row, proof))
@@ -166,7 +174,8 @@ mod tests {
     fn affected_objects_retain_exact_frame_but_no_admission() -> Result<()> {
         for &target in Target::ALL {
             let (temp, row, proof) = fixture(target)?;
-            let result = collect(&temp.path().canonicalize()?, &row, target, &proof)?;
+            let (result, candidates) = collect(&temp.path().canonicalize()?, &row, target, &proof)?;
+            assert!(candidates.is_empty());
             assert_eq!(result["schema"], "ocore-native-nonlocal-frame-evidence-v2");
             assert_eq!(result["report"]["format"], "ocore-native-nonlocal-frame-v2");
             assert_eq!(result["module_file_sha256"], row["module"]["sha256"]);
@@ -214,6 +223,10 @@ mod tests {
             "/object/path",
             "/object/bytes",
             "/object/sha256",
+            "/nonlocal_control_requirements/functions/1/call_sites/0/original_arguments",
+            "/nonlocal_control_requirements/functions/1/call_sites/0/nonlocal_call_abi_plan",
+            "/nonlocal_control_requirements/functions/1/call_sites/0/site/block",
+            "/nonlocal_control_requirements/functions/0/raw_declaration_effects/returns_twice",
             "/nonlocal_control_requirements/has_nonlocal_effects",
             "/nonlocal_control_requirements/provider_qualified",
             "/nonlocal_control_requirements/frame_or_assembly_proof_included",

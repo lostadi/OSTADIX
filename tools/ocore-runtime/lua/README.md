@@ -270,7 +270,7 @@ readelf, the matching glibc development headers and QEMU user mode for the
 two cross targets. Use new output directories for each attempt.
 
 ```sh
-python3 -IB "$D/lua/jump_frames.py" --require-frame-origins \
+python3 -IB "$D/lua/jump_frames.py" --require-buffer-candidates \
   --report "$REPORT" --output "$RUN/frames"
 python3 -IB "$D/lua/test_jump_frames.py" --frames "$RUN/frames/frames.json"
 python3 -IB "$D/lua/jump_providers.py" --comparison "$RUN/hosted/comparison.json" \
@@ -283,6 +283,31 @@ locations, fixed stack layout, continuation, volatile status and the handler
 chain through `lua_State.errorJmp`. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.
+
+Use `--require-buffer-candidates` for current builds. This also requires
+the frame receipt and fixed argument origins on every target. For historical
+reports that predate these candidates, `--require-frame-origins` checks only
+the earlier requirements. A mix of old and new evidence fails.
+
+For each module with nonlocal control, `olangc` checks the saved control
+inventory against the verified body before recording
+`units[].nonlocal_buffer_candidates` in `lowered/coverage.json`.
+The compiler looks for two instruction sequences within the module.
+
+* A function links a fixed allocation to the previous record, stores the
+  allocation in a state field and passes an interior pointer to a function
+  that can return twice.
+* A second function loads the same field offset from its state parameter.
+  On the non-null branch it stores a status byte and passes a pointer at
+  the same interior offset to a function that cannot return normally.
+
+The [pinned Lua run](../validation/nonlocal-buffers-20261231.json) has one
+such pair in `ldo.c` on each target. Both paths use state offset 88 and
+buffer offset 8. The frame checker reconstructs the pair and records its
+digest in `frame_evidence.buffer_candidate_sha256`. A candidate does not
+show that the two state parameters refer to the same object, that the
+allocation is still live, or that the library provides compatible routines.
+An empty list leaves other instruction sequences unresolved.
 
 For this pinned build the checker compares the typed blocks in
 `luaD_rawrunprotected` and `luaD_throw`. It follows publication of the

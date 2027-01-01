@@ -222,7 +222,7 @@ host libraries, sysroot and output directories available. The following
 diagnostics launch the host tools and target programs. They require GNU
 readelf, the matching glibc development headers and QEMU user mode for the
 two cross targets. Use new output directories for each attempt.</p>
-<pre><code class="language-sh">python3 -IB &quot;$D/lua/jump_frames.py&quot; --require-frame-origins \
+<pre><code class="language-sh">python3 -IB &quot;$D/lua/jump_frames.py&quot; --require-buffer-candidates \
   --report &quot;$REPORT&quot; --output &quot;$RUN/frames&quot;
 python3 -IB &quot;$D/lua/test_jump_frames.py&quot; --frames &quot;$RUN/frames/frames.json&quot;
 python3 -IB &quot;$D/lua/jump_providers.py&quot; --comparison &quot;$RUN/hosted/comparison.json&quot; \
@@ -234,6 +234,29 @@ locations, fixed stack layout, continuation, volatile status and the handler
 chain through <code>lua_State.errorJmp</code>. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.</p>
+<p>Use <code>--require-buffer-candidates</code> for current builds. This also requires
+the frame receipt and fixed argument origins on every target. For historical
+reports that predate these candidates, <code>--require-frame-origins</code> checks only
+the earlier requirements. A mix of old and new evidence fails.</p>
+<p>For each module with nonlocal control, <code>olangc</code> checks the saved control
+inventory against the verified body before recording
+<code>units[].nonlocal_buffer_candidates</code> in <code>lowered/coverage.json</code>.
+The compiler looks for two instruction sequences within the module.</p>
+<ul>
+<li>A function links a fixed allocation to the previous record, stores the
+allocation in a state field and passes an interior pointer to a function
+that can return twice.</li>
+<li>A second function loads the same field offset from its state parameter.
+On the non-null branch it stores a status byte and passes a pointer at
+the same interior offset to a function that cannot return normally.</li>
+</ul>
+<p>The <a href="../validation/nonlocal-buffers-20261231.json">pinned Lua run</a> has one
+such pair in <code>ldo.c</code> on each target. Both paths use state offset 88 and
+buffer offset 8. The frame checker reconstructs the pair and records its
+digest in <code>frame_evidence.buffer_candidate_sha256</code>. A candidate does not
+show that the two state parameters refer to the same object, that the
+allocation is still live, or that the library provides compatible routines.
+An empty list leaves other instruction sequences unresolved.</p>
 <p>For this pinned build the checker compares the typed blocks in
 <code>luaD_rawrunprotected</code> and <code>luaD_throw</code>. It follows publication of the
 handler before <code>_setjmp</code>, the callback and both paths to the restore.

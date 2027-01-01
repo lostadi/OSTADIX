@@ -242,12 +242,17 @@ def inputs(out):
 
 
 def check_frame_versions(frames):
-    """A strict save-address request must hold for every replayed target."""
+    """Enforce the same frame and buffer requirements on every replayed target."""
     strict = frames.get("require_frame_origins", False)
     require(type(strict) is bool, "invalid frame origin flag")
     versions = {lane["frame_evidence"]["schema"] for lane in frames["lanes"].values()}
     require(versions == {replay.EVIDENCE_V2} or (not strict and versions == {replay.EVIDENCE_V1}),
             "mixed or incompatible frame receipt versions")
+    required = frames.get("require_buffer_candidates", False)
+    candidates = {"buffer_candidate_sha256" in lane["frame_evidence"] for lane in frames["lanes"].values()}
+    require(type(required) is bool and len(candidates) == 1, "invalid or mixed buffer evidence")
+    require(not required or (strict and candidates == {True}), "missing required buffer candidates or frame origins")
+    require(candidates == {False} or versions == {replay.EVIDENCE_V2}, "buffer candidates require frame origins")
 
 
 def check_catalog(catalog, coverage, targets):
@@ -343,7 +348,8 @@ def lane(out, key, directory, inv, frames, native, cross, report, targets):
                              library=read(inv["toolchain"])["tools"]["llvm_library"],
                              require_origins=frames.get("require_frame_origins", False))
     actual = replay.verify_frame_receipt(coverage, frame, mapping, assembly, obj, targets[key],
-                                         read(inv["toolchain"]), required=True)
+                                         read(inv["toolchain"]), required=True,
+                                         require_buffer=frames.get("require_buffer_candidates", False))
     require(jump.check.exact_json([detail, actual]) == jump.check.exact_json([frame["frame"], evidence]),
             "wrong caller receipt")
     for role, symbol in (("save", "_setjmp"), ("restore", "_longjmp")):

@@ -53,29 +53,6 @@ struct TransferAbi {
     source: String,
 }
 
-// Require identical explicit subtarget evidence across the entire direct
-// edge. The planner checks the module's target C ABI separately. Do not
-// normalize the ordered feature list or infer a CPU from a target triple.
-fn transfer_source(f: &Function) -> Option<String> {
-    let witness = f.source_abi.as_ref()?;
-    let token = |text: &str| {
-        !text.is_empty()
-            && text
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-    };
-    if !token(witness.target_cpu.as_deref()?)
-        || !witness
-            .target_features
-            .as_deref()?
-            .split(',')
-            .all(|feature| feature.strip_prefix(['+', '-']).is_some_and(token))
-    {
-        return None;
-    }
-    Some(digest(&serde_json::to_vec(witness).ok()?))
-}
-
 // Bind both source types and the actual target's physical transport. Local
 // TypeIds are meaningless across translation units. Unsupported ABI planning
 // is an unavailable contract, never a match between two missing values.
@@ -223,7 +200,7 @@ impl Facts {
                 .iter()
                 .any(|p| matches!(module.types[p.ty], Type::Pointer { address_space: 0 }))
         {
-            transfer_source(f)
+            transfer_source(f).and_then(|w| Some(digest(&serde_json::to_vec(w).ok()?)))
         } else {
             None
         };

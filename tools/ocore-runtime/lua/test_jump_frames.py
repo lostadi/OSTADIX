@@ -14,13 +14,14 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
     args = (coverage, lane, witness, assembly, obj, target, config)
     check = jump.verify_frame_receipt
     current = "nonlocal_frame_evidence_schema" in coverage
-    jump.fields({"result": check(*args, required=current)}, result=expected)
+    buffer = "buffer_candidate_sha256" in expected
+    jump.fields({"result": check(*args, required=current, require_buffer=buffer)}, result=expected)
     count = 0
 
-    def refused(why, *, strict=False):
+    def refused(why, *, strict=False, require_buffer=buffer):
         nonlocal count
         try:
-            check(*args, required=strict)
+            check(*args, required=strict, require_buffer=require_buffer)
         except jump.check.Unmet as exc:
             jump.require(why in str(exc), f"wrong frame receipt refusal: {exc}")
             count += 1
@@ -72,6 +73,47 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
             (frame, "object_bytes", len(obj) + 1), (site, "result_capture_after_resume", False),
             (site, "continuation_sp_from_fp", 0), (frame["report"], "functions", [])]:
         reject(row, key, bad, "unexpected nonlocal_frame_evidence")
+
+    if buffer:
+        key = "nonlocal_buffer_candidates"
+        candidate, = unit[key]
+        pub, terminal = candidate["publication"], candidate["terminal"]
+        for attr, bad, why in [
+                ("target_cpu", " ", "malformed buffer source ABI"),
+                ("target_features", "bare", "malformed buffer source ABI"),
+                ("intrinsic", "substitute", "unexpected intrinsic"),
+                ("call_target_constraints", [{}], "unexpected call_target_constraints")]:
+            module = jump.check.unique_json(witness["native_module_json"].encode())
+            for edge in (pub, terminal):
+                for which in ("function_index", "callee_function_index"):
+                    function = module["functions"][edge[which]]
+                    if attr in ("target_cpu", "target_features"):
+                        function["source_abi"][attr] = bad
+                    elif which == "callee_function_index":
+                        function[attr] = bad
+            try:
+                jump.buffer_candidate(coverage["units"], lane, module, jump.linux.ROUTES[target["id"]][1],
+                                      required=True)
+            except jump.check.Unmet as exc:
+                jump.require(why in str(exc), f"wrong buffer refusal: {exc}")
+                count += 1
+            else:
+                raise AssertionError(f"accepted invalid buffer source: {attr}")
+        reject(unit, key, missing, "missing or crossed buffer candidates")
+        reject(other, key, unit[key], "missing or crossed buffer candidates")
+        for row, field, bad in [
+                (unit, key, []), (unit, key, unit[key] * 2),
+                (candidate, "provider_qualified", True), (candidate, "live_handler_proved", True),
+                (candidate, "state_field_offset", 0), (candidate, "buffer_transport", {}),
+                (pub, "function_index", terminal["function_index"]), (pub, "previous", 3),
+                (pub, "slot", 2), (pub, "publish_instruction", 8), (pub, "allocation_bytes", 1),
+                (pub["origin"], "allocation_offset", 0), (terminal, "status_offset", 8),
+                (terminal, "guard_block", False), (terminal, "argument", 3),
+                (terminal, "integer_bits", "0"), (terminal, "loaded", 2),
+                (terminal, "callee_function_index", pub["callee_function_index"])]:
+            reject(row, field, bad, "unexpected nonlocal_buffer_candidates")
+    else:
+        refused("missing or crossed buffer candidates", require_buffer=True)
 
     folder = Path(receipt["evidence_directory"])
     reject(receipt, "evidence_directory", str(folder.parent.parent / folder.name), "crossed object reproduction")
@@ -441,7 +483,9 @@ def main():
     parser.add_argument("--frames", type=Path, required=True)
     result = jump.read_json(jump.pin(parser.parse_args().frames))
     jump.fields(result, schema=jump.SCHEMA, status="FRAMES_MATCH", failures=[], unmet=jump.UNMET,
-                runtime_accepted=False, unwind_qualified=False, provider_closure=False, **jump.GATES)
+                runtime_accepted=False, unwind_qualified=False, provider_closure=False,
+                native_execution_qualified=False, all_isa_identity_qualified=False,
+                cross_module_control_admitted=False, rust_ovalue_boundary_qualified=False, **jump.GATES)
     for path in (jump.__file__, jump.relocations.__file__, sys.executable):
         jump.require(jump.pin(path) in result["helpers"], "frame checker changed")
     report = jump.read_json(result["report"])
@@ -456,6 +500,11 @@ def main():
     jump.require(len(origins) == 1, "mixed frame argument origin evidence")
     strict = result.get("require_frame_origins", False)
     jump.require(type(strict) is bool, "invalid frame origin requirement")
+    candidates = {"buffer_candidate_sha256" in lane["frame_evidence"] for lane in lanes.values()}
+    required = result.get("require_buffer_candidates", False)
+    jump.require(type(required) is bool and len(candidates) == 1, "invalid or mixed buffer evidence")
+    if required:
+        jump.require(strict and candidates == {True}, "missing required buffer candidates or frame origins")
     if strict:
         jump.require(origins == {True} and result["require_frame_receipt"] is True
                      and all(lane["frame_evidence"]["schema"] == jump.EVIDENCE_V2 for lane in lanes.values()),

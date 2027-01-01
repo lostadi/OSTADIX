@@ -43,6 +43,23 @@ class StaticEdges(unittest.TestCase):
             with self.subTest(versions=versions, strict=strict), self.assertRaises(ValueError):
                 edge.check_frame_versions(dict(lanes=versions, require_frame_origins=strict))
 
+        def with_candidates(lanes):
+            return {k: dict(frame_evidence=dict(v["frame_evidence"], buffer_candidate_sha256="0" * 64))
+                    for k, v in lanes.items()}
+
+        all_three = with_candidates(current)
+        edge.check_frame_versions(dict(lanes=all_three))
+        edge.check_frame_versions(dict(lanes=all_three, require_frame_origins=True, require_buffer_candidates=True))
+        first = next(iter(current))
+        mixed = {**all_three, first: current[first]}
+        for lanes, origins, required in ((current, True, True), (all_three, False, True),
+                                         (all_three, True, 1), (current, True, None),
+                                         (mixed, True, False), (mixed, True, True),
+                                         (with_candidates(historical), False, False)):
+            with self.subTest(lanes=lanes, origins=origins, required=required), self.assertRaises(ValueError):
+                edge.check_frame_versions(dict(lanes=lanes, require_frame_origins=origins,
+                                               require_buffer_candidates=required))
+
     def test_file_backed_executable_range(self):
         image = bytearray(256)
         image[:7] = b"\x7fELF\x02\x01\x01"

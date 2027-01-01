@@ -12,6 +12,29 @@ use serde::Serialize;
 #[path = "control_set.rs"]
 pub(super) mod module_set;
 
+// Require identical explicit subtarget evidence across the entire direct
+// edge. The planner checks the module's target C ABI separately. Do not
+// normalize the ordered feature list or infer a CPU from a target triple.
+pub(super) fn transfer_source(f: &Function) -> Option<&SourceAbiWitness> {
+    let witness = f.source_abi.as_ref()?;
+    let token = |text: &str| {
+        !text.is_empty()
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    };
+    if !token(witness.target_cpu.as_deref()?)
+        || !witness
+            .target_features
+            .as_deref()?
+            .split(',')
+            .all(|feature| feature.strip_prefix(['+', '-']).is_some_and(token))
+    {
+        return None;
+    }
+    Some(witness)
+}
+
 #[derive(Debug, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Requirements {

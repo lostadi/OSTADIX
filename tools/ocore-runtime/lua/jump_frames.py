@@ -645,7 +645,43 @@ def validate(target, lane, requirements, original, witness, assembly, obj, *, li
                 required_context=provider["required_context"], unmet=UNMET, **GATES)
 
 
-def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *, required):
+def buffer_candidate(rows, lane, module, arch, *, required):
+    """Check the exact SSA path independently reconstructed in handler() and validate()."""
+    owners = [u for u in rows if "nonlocal_buffer_candidates" in u]
+    if not owners and not required:
+        return {}  # Historical frame receipts predate the data-flow check.
+    require(len(owners) == 1 and owners[0]["id"] == lane["id"], "missing or crossed buffer candidates")
+    save, terminal = lane["frame"]["save"], lane["frame"]["restore"]
+    require("argument_origins" in save and noreturn_fields(module), "missing raw call or origin evidence")
+    origin, = save["argument_origins"]
+    transport, = lane["frame"]["abi_plan"]["args"]
+    size = LAYOUT[arch][0]
+    functions = module["functions"]
+    source = functions[save["caller_function_index"]]["source_abi"]
+    require(re.fullmatch(r"[a-zA-Z0-9_.-]+", source["target_cpu"])
+            and all(re.fullmatch(r"[+-][a-zA-Z0-9_.-]+", token) for token in source["target_features"].split(",")),
+            "malformed buffer source ABI")
+    for call_site in (save, terminal):
+        for key in ("caller_function_index", "callee_function_index"):
+            function = functions[call_site[key]]
+            unconstrained(function)
+            fields(function, source_abi=source, intrinsic=None, managed_method=None, exception_handling=None)
+    # The state formal in each function is a separate SSA value. This does
+    # not pair particular dynamic invocations, including after handler rewind.
+    publication = dict(function_index=save["caller_function_index"], block=0, state_parameter=0,
+                       slot=7, previous=8, publish_instruction=9, call_instruction=11,
+                       callee_function_index=save["callee_function_index"], origin=origin, allocation_bytes=size)
+    guarded = dict(function_index=terminal["caller_function_index"], guard_block=0, state_parameter=0,
+                   slot=2, load_instruction=1, loaded=3, block=1, status_parameter=1, status_offset=size - 8,
+                   call_instruction=3, argument=6, callee_function_index=terminal["callee_function_index"],
+                   integer_bits="1")
+    wanted = dict(state_field_offset=88, publication=publication, terminal=guarded,
+                  buffer_transport=transport, live_handler_proved=False, provider_qualified=False)
+    fields(owners[0], nonlocal_buffer_candidates=[wanted])
+    return dict(buffer_candidate_sha256=digest(check.exact_json(wanted)))
+
+
+def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *, required, require_buffer=False):
     """Join the recorded olangc result with the independent ocorec remap.
 
     The verified Lua profile has just one affected object (ldo.c). Reproduce
@@ -661,7 +697,8 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     fields(unit, verified=True, lowered=False, object=lane["object"])
     schema = frame_schema(witness["nonlocal_control"])
     if "nonlocal_frame_evidence_schema" not in coverage:
-        require(schema == EVIDENCE_V1 and not required and not owners
+        require(schema == EVIDENCE_V1 and not required and not owners and not require_buffer
+                and not any("nonlocal_buffer_candidates" in u for u in rows)
                 and "independent_object_reproduction" not in unit,
                 "missing nonlocal frame evidence schema")
         return dict(status="LEGACY_DIAGNOSTIC_ONLY", schema=None, **GATES)
@@ -691,6 +728,7 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
                  rust_ovalue_boundary_qualified=False, control_closure_complete=False,
                  runtime_accepted=False, **GATES)
     fields(unit, nonlocal_frame_evidence=frame)
+    candidate = buffer_candidate(rows, lane, module, linux.ROUTES[target["id"]][1], required=require_buffer)
 
     receipt = unit["independent_object_reproduction"]
     folder = Path(receipt["evidence_directory"])
@@ -755,7 +793,7 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
             "retained object receipt differs")
     return dict(status="REPRODUCED_FRAME_MATCH", schema=schema,
                 frame_sha256=digest(check.exact_json(frame)), receipt_sha256=digest(payload),
-                verification_observations=len(verifies), **GATES)
+                verification_observations=len(verifies), **candidate, **GATES)
 
 
 def run_lane(result, out, report, config, target):
@@ -806,7 +844,8 @@ def run_lane(result, out, report, config, target):
                              witness, assembly, artifact, library=library,
                              require_origins=result["require_frame_origins"])
     lane["frame_evidence"] = verify_frame_receipt(coverage, lane, witness, assembly, artifact, target, config,
-                                                   required=result["require_frame_receipt"])
+                                                   required=result["require_frame_receipt"],
+                                                   require_buffer=result["require_buffer_candidates"])
     witness["nonlocal_control"]["functions"][0]["call_sites"][0]["result_capture_after_resume"] = False
     (directory / "bad.json").write_text(json.dumps(witness))
     lane["bad.json"] = pin(directory / "bad.json")
@@ -856,11 +895,15 @@ def main():
                         help="require verified olangc object and frame evidence on every target, refusing legacy runs")
     parser.add_argument("--require-frame-origins", action="store_true",
                         help="require reproduced frame receipts and fixed save argument addresses on every target")
+    parser.add_argument("--require-buffer-candidates", action="store_true",
+                        help="require the verified frame, fixed address and matching SSA candidate on every target")
     args = parser.parse_args()
+    origins_required = args.require_frame_origins or args.require_buffer_candidates
     out = args.output.resolve()
     out.mkdir(parents=True)
-    result = dict(require_frame_receipt=args.require_frame_receipt or args.require_frame_origins,
-                  require_frame_origins=args.require_frame_origins, schema=SCHEMA, status="FAILED",
+    result = dict(require_frame_receipt=args.require_frame_receipt or origins_required,
+                  require_frame_origins=origins_required, require_buffer_candidates=args.require_buffer_candidates,
+                  schema=SCHEMA, status="FAILED",
                   report=pin(args.report), commands=[], lanes={}, failures=[],
                   runtime_accepted=False, native_execution_qualified=False, all_isa_identity_qualified=False,
                   provider_closure=False, unwind_qualified=False, cross_module_control_admitted=False,
@@ -872,6 +915,8 @@ def main():
             require(len(states) == 1, "mixed or missing frame evidence versions")
             origins = {"argument_origins" in lane["frame"]["save"] for lane in result["lanes"].values()}
             require(len(origins) == 1, "mixed frame argument origin evidence")
+            candidates = {"buffer_candidate_sha256" in lane["frame_evidence"] for lane in result["lanes"].values()}
+            require(len(candidates) == 1, "mixed buffer candidates")
             result["frame_evidence_status"] = states.pop()
             result["status"] = "FRAMES_MATCH"
     except Exception as error:
