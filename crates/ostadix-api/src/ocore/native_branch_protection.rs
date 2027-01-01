@@ -448,7 +448,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     && f.linkage == "external"
                     && name == &f.name
                     && (super::native_verify::integer_minmax_intrinsic(name).is_some()
-                        || (static_tls && name == "llvm.threadlocal.address.p0"))
+                        || (static_tls && name == "llvm.threadlocal.address.p0")
+                        || (module.has_linux_stack_guard() && matches!(name.as_str(),
+                            "llvm.lifetime.start.p0" | "llvm.lifetime.end.p0")))
             }
         };
         if !valid_name
@@ -508,6 +510,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     ));
                 }
                 let direct = match op {
+                    Operation::Alloca { .. } | Operation::Lifetime { .. } => module.has_linux_stack_guard(),
                     Operation::ThreadLocalAddress { .. }
                     | Operation::X86FsLoadPtr { .. }
                     | Operation::X86FsStorePtr { .. } => static_tls,

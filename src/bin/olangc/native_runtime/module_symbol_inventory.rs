@@ -63,6 +63,25 @@ pub(super) fn inspect(
     let effects = o_lang::ocore::native_module_symbols::verify(module)
         .map_err(|e| anyhow::anyhow!(e.message))?;
     version_exports(&effects.versions, tables)?;
+    let guarded = module.has_linux_stack_guard();
+    let mut guard_relocations = Vec::new();
+    if guarded {
+        o_lang::ocore::native_verify::verify(module)
+            .context("fixed guard requires verified source storage")?;
+        let mut guard_symbols = tables
+            .values()
+            .flatten()
+            .filter(|s| s.name == "__stack_chk_guard");
+        if module.target.triple != "x86_64-unknown-linux-gnu" {
+            let g = guard_symbols.next().context("missing Linux stack guard")?;
+            if (g.section, g.kind, g.binding, g.visibility, g.value, g.size) != (0, 1, 1, 0, 0, 0) {
+                bail!("stack guard must be an undefined global object");
+            }
+        }
+        if guard_symbols.next().is_some() {
+            bail!("unexpected or duplicate stack guard");
+        }
+    }
     let mut seen = BTreeSet::new();
     for symbol in tables.values().flatten() {
         if effects.assignments.contains_key(&symbol.name) {
@@ -117,6 +136,26 @@ pub(super) fn inspect(
             let symbol = table
                 .get(usize::try_from(info >> 32)?)
                 .context("module-symbol relocation index is invalid")?;
+            if guarded
+                && matches!(
+                    symbol.name.as_str(),
+                    "__stack_chk_fail_local" | "__stack_chk_guard"
+                )
+            {
+                let text = sections
+                    .get(section.info)
+                    .context("missing guard relocation target")?;
+                if section.kind != 4 || text.kind != 1 || text.flags != 6 {
+                    bail!("stack guard requires an executable text RELA");
+                }
+                let offset = u64::from_le_bytes(row[..8].try_into()?);
+                let addend = i64::from_le_bytes(row[16..].try_into()?);
+                if offset >= text.size {
+                    bail!("stack guard relocation exceeds text");
+                }
+                guard_relocations.push((offset, symbol.name.as_str(), info as u32, addend));
+                continue;
+            }
             if effects.assignments.contains_key(&symbol.name)
                 || effects.versions.contains_key(&symbol.name)
                 || effects
@@ -131,6 +170,33 @@ pub(super) fn inspect(
             }
         }
     }
+    // Reproduction already checked the complete object. Independently require
+    // both guard reads in order and exactly one hidden noreturn helper call.
+    if guarded {
+        let failure = "__stack_chk_fail_local";
+        let guard = "__stack_chk_guard";
+        let expected: &[_] = match module.target.triple.as_str() {
+            "x86_64-unknown-linux-gnu" => &[(failure, 4, -4)],
+            "aarch64-unknown-linux-gnu" => &[
+                (guard, 311, 0),
+                (guard, 312, 0),
+                (guard, 311, 0),
+                (guard, 312, 0),
+                (failure, 283, 0),
+            ],
+            "riscv64-unknown-linux-gnu" => &[(guard, 20, 0), (guard, 20, 0), (failure, 19, 0)],
+            _ => bail!("unsupported Linux stack guard ABI"),
+        };
+        guard_relocations.sort_unstable();
+        if guard_relocations.windows(2).any(|w| w[0].0 == w[1].0)
+            || !guard_relocations
+                .iter()
+                .map(|&(_, name, kind, addend)| (name, kind, addend))
+                .eq(expected.iter().copied())
+        {
+            bail!("stack guard ELF relocations do not match the verified Linux ABI");
+        }
+    }
     let mut record = json!({
         "profile":program.profile,"raw_assembly_sha256":program.raw_sha256,
         "statement_count":program.statements.len(),"cross_unit_alias_exports":[],
@@ -140,6 +206,9 @@ pub(super) fn inspect(
             "untyped_operational_use_admitted":false})).collect::<Vec<_>>(),
         "owned_object_reproduction_required":true,"provider_qualification":false
     });
+    if guarded {
+        record["stack_guard_relocations"] = json!(guard_relocations);
+    }
     if !effects.versions.is_empty() {
         record["versioned_definitions"] = json!(effects.versions);
         record["versioned_provider_resolution"] = json!(false);

@@ -2530,7 +2530,173 @@ fn opaque_declarations(module: &NativeModule) -> Result<()> {
 /// LLVM 22's strong heuristic examines source alloca instructions. Recheck
 /// the complete imported body, including cold blocks. The non-inlining
 /// emitter's private spills do not create addressable source objects.
-fn verify_stack_protection(module: &NativeModule) -> Result<()> {
+/// A source guard is distinct from the legacy, storage-free strong policy.
+/// Verify the whole frame and its exits, including unreachable blocks. This
+/// check never infers an ABI or helper signature from an arbitrary spelling.
+fn verify_fixed_stack_guard(module: &NativeModule) -> Result<()> {
+    if !module.has_linux_stack_guard() {
+        return Ok(());
+    }
+    let invalid = || {
+        fail(
+            "sspstrong",
+            "invalid fixed Linux stack guard or storage witness",
+        )
+    };
+    let [policy] = module.stack_protection.as_slice() else {
+        return Err(invalid());
+    };
+    let guard = policy.guard.ok_or_else(invalid)?;
+    super::native_module_symbols::verify_linux_layout(module)?;
+    let t = &module.target;
+    if module.provenance.linux_stack_guard_function.as_ref() != Some(&policy.function)
+        || policy.buffer_size != 8
+        || guard.alignment != 8
+        || guard.bytes == 0
+        || !guard.bytes.is_multiple_of(8)
+        || t.tls_profile != Some(TlsProfile::LinuxElfStaticNonpreemptiveV1)
+        || t.atomic_profile.is_some()
+        || t.wide_volatile_profile.is_some()
+        || t.linux_syscall_profile.is_some()
+        || !matches!(
+            t.strict_fp_profile,
+            None | Some(StrictFpProfile::IntegerOnlyV1)
+        )
+        || !module.globals.is_empty()
+        || !module.aliases.is_empty()
+        || !module.comdats.is_empty()
+        || !module.initial_exec_tls_aliases.is_empty()
+        || !module.provenance.x86_record_callbacks.is_empty()
+        || !module.provenance.linux_record_callbacks.is_empty()
+        || module.has_thread_pointer_read()
+        || module.has_x86_fs_access()
+        || !module.provenance.x86_pointer_rotates.is_empty()
+    {
+        return Err(invalid());
+    }
+    const FAILURE: &str = "__stack_chk_fail_local";
+    const GUARD: &str = "__stack_chk_guard";
+    const SOURCE: &str = "__stack_chk_fail";
+    let effects = super::native_module_symbols::verify(module)?;
+    let program = module.elf_module_symbols.as_ref().ok_or_else(invalid)?;
+    let mut binding = 0;
+    let mut hidden = 0;
+    for stmt in &program.statements {
+        match &stmt.operation {
+            ElfModuleSymbolOperation::Assign { alias, target }
+                if alias == SOURCE && target == FAILURE && hidden == 1 =>
+            {
+                binding += 1
+            }
+            ElfModuleSymbolOperation::Hidden { symbol } if symbol == FAILURE => hidden += 1,
+            ElfModuleSymbolOperation::Assign { alias, target }
+                if [SOURCE, FAILURE, GUARD]
+                    .iter()
+                    .any(|name| alias == name || target == name) =>
+            {
+                return Err(invalid())
+            }
+            _ => {}
+        }
+    }
+    if (binding, hidden) != (1, 1)
+        || !effects.versions.is_empty()
+        || !effects
+            .undefined
+            .get(FAILURE)
+            .is_some_and(|e| !e.typed_declaration && e.effective_visibility == Visibility::Hidden)
+    {
+        return Err(invalid());
+    }
+    let mut markers = BTreeSet::new();
+    for f in &module.functions {
+        if f.linkage != "external"
+            || f.comdat.is_some()
+            || f.entry.is_some() != (f.name == policy.function)
+            || !f.control_effects.is_empty()
+            || !f.call_target_constraints.is_empty()
+            || f.managed_method.is_some()
+            || f.exception_handling.is_some()
+            || matches!(f.name.as_str(), FAILURE | GUARD | SOURCE)
+        {
+            return Err(invalid());
+        }
+        if let Some(name) = f.intrinsic.as_deref() {
+            if name != f.name
+                || f.entry.is_some()
+                || !matches!(name, "llvm.lifetime.start.p0" | "llvm.lifetime.end.p0")
+                || !markers.insert(name)
+            {
+                return Err(invalid());
+            }
+        } else if !super::native_module_symbols::ordinary_identifier(&f.name) {
+            return Err(invalid());
+        }
+    }
+    let owner = module
+        .functions
+        .iter()
+        .find(|f| f.name == policy.function)
+        .ok_or_else(invalid)?;
+    let mut counts = [0; 4];
+    let mut passed = false;
+    for block in &owner.blocks {
+        let returns = match block.terminator {
+            Terminator::Return { .. } => {
+                counts[3] += 1;
+                true
+            }
+            Terminator::Jump { .. } | Terminator::Branch { .. } => false,
+            _ => return Err(invalid()),
+        };
+        for (i, inst) in block.instructions.iter().enumerate() {
+            let entry = Some(block.id) == owner.entry;
+            match &inst.operation {
+                Operation::Alloca {
+                    size, alignment, ..
+                } if entry
+                    && i == 0
+                    && *size == guard.bytes
+                    && *alignment == guard.alignment
+                    && inst.result.is_some_and(|v| v.id == guard.allocation) =>
+                {
+                    counts[0] += 1
+                }
+                Operation::Lifetime {
+                    pointer: Operand::Value { id },
+                    end,
+                } if *id == guard.allocation && inst.result.is_none() => {
+                    if *end && returns && i + 1 == block.instructions.len() {
+                        counts[2] += 1;
+                    } else if !end && entry && i == 1 {
+                        counts[1] += 1;
+                    } else {
+                        return Err(invalid());
+                    }
+                }
+                Operation::Call {
+                    callee: Operand::Symbol { name, .. },
+                    args,
+                    control_effects,
+                    ..
+                } if name != &owner.name && control_effects.is_empty() => {
+                    passed |= args
+                        .iter()
+                        .any(|a| matches!(a, Operand::Value { id } if *id == guard.allocation));
+                }
+                Operation::ICmp { .. } | Operation::Phi { .. } => {}
+                _ => return Err(invalid()),
+            }
+        }
+    }
+    if markers.len() != 2 || counts != [1; 4] || !passed {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+pub(super) fn verify_stack_protection(module: &NativeModule) -> Result<()> {
+    verify_fixed_stack_guard(module)?;
     if module.stack_protection.is_empty() {
         return Ok(());
     }
@@ -2570,6 +2736,12 @@ fn verify_stack_protection(module: &NativeModule) -> Result<()> {
                 .chain(&sig.result_attributes)
                 .all(|attr| matches!(attr.as_str(), "signext" | "zeroext"))
     };
+    if module.has_linux_stack_guard() && module.functions.iter().any(|f| !ordinary(&f.signature)) {
+        return Err(fail(
+            "sspstrong",
+            "guarded owners require ordinary fixed C declarations",
+        ));
+    }
     let mut last = None;
     for policy in &module.stack_protection {
         let name = policy.function.as_str();
@@ -2600,6 +2772,7 @@ fn verify_stack_protection(module: &NativeModule) -> Result<()> {
             }
             for (index, inst) in block.instructions.iter().enumerate() {
                 match &inst.operation {
+                    Operation::Alloca { .. } if policy.guard.is_some() => {}
                     Operation::Alloca { .. } => {
                         return Err(fail(
                             name,
@@ -6375,6 +6548,7 @@ mod tests {
             function: "choose".into(),
             kind: StackProtectionKind::Strong,
             buffer_size: 8,
+            guard: None,
         });
         verify(&m).unwrap();
         let mut bad = m.clone();
@@ -6408,6 +6582,7 @@ mod tests {
             function: "choose".into(),
             kind: StackProtectionKind::Strong,
             buffer_size: 8,
+            guard: None,
         });
         let array = m.types.len();
         m.types.push(Type::Array {

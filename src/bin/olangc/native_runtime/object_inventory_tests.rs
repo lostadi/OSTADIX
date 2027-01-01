@@ -41,6 +41,7 @@ fn sspstrong_rechecks_the_protected_object_without_cet() {
             function: "f".into(),
             kind: StackProtectionKind::Strong,
             buffer_size: 8,
+            guard: None,
         });
         assert!(needs_object_reproduction(&source));
         assert!(object_inventory(&[], arch, &source)

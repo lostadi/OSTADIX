@@ -142,6 +142,20 @@ pub struct Effects {
     pub versions: BTreeMap<String, String>,
 }
 
+pub(super) fn verify_linux_layout(module: &NativeModule) -> Result<()> {
+    let t = &module.target;
+    let layout = match (t.triple.as_str(), t.abi.as_deref()) {
+        ("x86_64-unknown-linux-gnu", None) => "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+        ("aarch64-unknown-linux-gnu", None) => "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+        ("riscv64-unknown-linux-gnu", Some("lp64d")) => "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        _ => return Err(error("unsupported Linux LP64 target or ABI")),
+    };
+    if t.pointer_bits != 64 || !t.little_endian || t.data_layout != layout {
+        return Err(error("incompatible Linux LP64 data layout"));
+    }
+    Ok(())
+}
+
 /// The source reader checks alias-chain refinement. Here the two direct
 /// aliases must still point at one strong function in this exact module.
 fn verify_versions(
@@ -158,16 +172,7 @@ fn verify_versions(
         (ElfModuleSymbolProfile::VersionedAliasesV1, Some(first)) => first,
         _ => return Err(error("version profile and statement inventory disagree")),
     };
-    let t = &module.target;
-    let layout = match (t.triple.as_str(), t.abi.as_deref()) {
-        ("x86_64-unknown-linux-gnu", None) => "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
-        ("aarch64-unknown-linux-gnu", None) => "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
-        ("riscv64-unknown-linux-gnu", Some("lp64d")) => "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
-        _ => return Err(error("unsupported symbol version target or ABI")),
-    };
-    if t.pointer_bits != 64 || !t.little_endian || t.data_layout != layout {
-        return Err(error("incompatible symbol version data layout"));
-    }
+    verify_linux_layout(module)?;
     use ElfModuleSymbolOperation::Symver;
     let [current, compat] = &program.statements[first..] else {
         return Err(error("expected one terminal symbol version pair"));
@@ -416,12 +421,34 @@ pub fn guard_owned_assembly(module: &NativeModule, assembly: &str) -> Result<()>
                 .map(|s| s.name.as_str()),
         )
         .collect();
-    for token in
-        assembly.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$')))
-    {
-        if forbidden.contains(token) {
-            return Err(error(format!("owned lowering uses module-only symbol {token}; an independently typed redirection/use contract is required")));
+    // Only a verified guard may synthesize the hidden, untyped noreturn
+    // helper. Author-written calls cannot refer to it. Validate the entire
+    // line here and the precise call relocation in the ELF inventory.
+    let guarded = module.has_linux_stack_guard();
+    if guarded {
+        super::native_verify::verify_stack_protection(module)?;
+    }
+    let failure_call = if module.target.triple.starts_with("aarch64-") {
+        "  bl __stack_chk_fail_local"
+    } else {
+        "  call __stack_chk_fail_local"
+    };
+    let mut emitted = false;
+    for line in assembly.lines() {
+        if guarded && !emitted && line == failure_call {
+            emitted = true;
+            continue;
         }
+        for token in
+            line.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$')))
+        {
+            if forbidden.contains(token) {
+                return Err(error(format!("owned lowering uses module-only symbol {token}; an independently typed redirection/use contract is required")));
+            }
+        }
+    }
+    if guarded != emitted {
+        return Err(error("missing owned Linux stack guard failure call"));
     }
     Ok(())
 }

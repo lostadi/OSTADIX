@@ -39,11 +39,11 @@ def version_identifier(token):
             and token not in ("_GLOBAL_OFFSET_TABLE_", "_GLOBAL_OFFSET_TABLE", "_PROCEDURE_LINKAGE_TABLE_"))
 
 
-def versioned_symbols(assembly):
-    """Independently recover every LF-delimited statement in a versioned program."""
+def symbol_program(assembly, *, fixed_guard=False):
+    """Independently recover every LF-delimited statement in a guarded or versioned program."""
     def require(ok):
         if not ok:
-            raise InventoryMismatch("invalid ELF versioned alias program")
+            raise InventoryMismatch("invalid ELF symbol program")
 
     def name(token):
         require(version_identifier(token))
@@ -82,6 +82,15 @@ def versioned_symbols(assembly):
             op = dict(kind="assign", alias=alias, target=target)
         rows.append(dict(source_start=line.start(), source_end=line.end(), operation=op))
         require(len(rows) <= 65536)
+    if fixed_guard:
+        require(not versions and hidden <= set(assignments.values())
+                and not set(assignments).intersection(assignments.values()))
+        reserved = {"__stack_chk_guard", "__stack_chk_fail", "__stack_chk_fail_local"}
+        helpers = [row["operation"] for row in rows if reserved.intersection(row["operation"].values())]
+        require(helpers == [dict(kind="hidden", symbol="__stack_chk_fail_local"),
+                            dict(kind="assign", alias="__stack_chk_fail", target="__stack_chk_fail_local")])
+        return dict(profile="undefined_symbols_v1", raw_assembly=raw,
+                    raw_sha256=hashlib.sha256(assembly).hexdigest(), statements=rows)
     require(len(versions) == 2)
     first, second = versions
     export = first["alias"]
@@ -470,6 +479,82 @@ class Reader:
                      condition=values[test])
         return site, edges
 
+    def fixed_guard_source(self, module, function, positions, values, blocks):
+        """Read allocation, lifetime, exposed arguments and return edges from LLVM-C."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported fixed stack guard source")
+
+        self.check_linux_lp64(module, fixed_guard=True)
+        length = c.c_size_t()
+        ptr = self.GetModuleInlineAsm(module, c.byref(length))
+        require(length.value and not self.GetFirstGlobal(module) and not self.GetFirstGlobalAlias(module))
+        program = symbol_program(c.string_at(ptr, length.value), fixed_guard=True)
+        lifetimes = ("llvm.lifetime.start.p0", "llvm.lifetime.end.p0")
+        forbidden = {"__stack_chk_guard", "__stack_chk_fail", "__stack_chk_fail_local"}
+        forbidden.update(row["operation"]["alias"] for row in program["statements"]
+                         if row["operation"]["kind"] == "assign")
+        for fn in self.sequence(self.GetFirstFunction, self.GetNextFunction, module):
+            name = self.name(fn)
+            for attr in self.slot_attributes(fn, 0xffffffff, False):
+                if self.IsStringAttribute(attr):
+                    n = c.c_uint()
+                    key = self.GetStringAttributeKind(attr, c.byref(n))
+                    require(not c.string_at(key, n.value).startswith((b"stack-protector-guard", b"stack-guard")))
+            require(not self.GetLinkage(fn) and not self.GetComdat(fn)
+                    and bool(self.GetFirstBasicBlock(fn)) == (fn == function)
+                    and not any(self.control_effects(fn).values()) and name not in forbidden
+                    and ((name in lifetimes and self.GetIntrinsicID(fn))
+                         or (version_identifier(name) and not self.GetIntrinsicID(fn))))
+            self.protected_signature(fn)
+        slot = next(iter(positions))
+        count, allocated = self.GetOperand(slot, 0), self.GetAllocatedType(slot)
+        require(self.IsAConstantInt(count) and self.GetIntTypeWidth(self.TypeOf(count)) <= 64
+                and self.TypeIsSized(allocated) and self.GetAlignment(slot) == 8
+                and not self.GetPointerAddressSpace(self.TypeOf(slot))
+                and not re.search(r"\balloca\s+(inalloca|swifterror)\b", self.printed(slot)))
+        self.shape(allocated)
+        size = self.ABISizeOfType(self.layout, allocated) * self.ConstIntGetZExtValue(count)
+        require(0 < size < 2**64 and not size % 8)
+        flow, markers, returns, exposed = [[] for _ in blocks], [], [], []
+        for inst, site in positions.items():
+            block, ix, op = site["block"], site["source_instruction"], self.GetInstructionOpcode(inst)
+            if inst == slot:
+                event = "alloca"
+            elif op == 1:
+                returns.append((block, ix))
+                event = "return"
+            elif op == 2:
+                event = [blocks.index(self.GetSuccessor(inst, i)) for i in range(self.GetNumSuccessors(inst))]
+            elif op in (42, 44):
+                event = "i_cmp" if op == 42 else "phi"
+            elif op == 45:
+                callee = self.GetCalledValue(inst)
+                require(self.IsAFunction(callee) and not self.GetFirstBasicBlock(callee)
+                        and not self.GetPointerAddressSpace(self.TypeOf(callee))
+                        and self.protected_signature(inst, call=True) == self.GlobalGetValueType(callee)
+                        and not self.GetTailCallKind(inst) and not self.GetNumOperandBundles(inst)
+                        and not self.GetMetadata(inst, self.GetMDKindIDInContext(self.context, b"callees", 7))
+                        and not any(self.control_effects(inst, call=True).values()))
+                args = [self.GetOperand(inst, n) for n in range(self.GetNumArgOperands(inst))]
+                name = self.name(callee)
+                if name in lifetimes:
+                    require(args == [slot] and self.shape(self.GetCalledFunctionType(inst)) == dict(
+                        kind="function", params=[dict(kind="pointer", address_space=0)],
+                        result=dict(kind="void"), variadic=False))
+                    event = "lifetime"
+                    markers.append((block, ix, name))
+                else:
+                    event = "call"
+                    exposed.extend((block, ix, n) for n, arg in enumerate(args) if arg == slot)
+            else:
+                raise InventoryMismatch("unsupported fixed stack guard opcode")
+            flow[block].append(event)
+        require(exposed and len(returns) == 1 and markers == [
+            (0, 1, lifetimes[0]), (returns[0][0], returns[0][1] - 1, lifetimes[1])])
+        guard = dict(profile="linux_glibc_fixed_v1", allocation=values[slot], bytes=size, alignment=8)
+        return guard, dict(program=program, flow=flow, exposed=exposed)
+
     def stack_policy(self, function, instructions, call=False, *, registers=(), record_context=None):
         requirements, sizes = [], []
         for attr in self.slot_attributes(function, 0xffffffff, call):
@@ -498,6 +583,12 @@ class Reader:
                 or self.GetPointerAddressSpace(self.TypeOf(function))):
             raise InventoryMismatch("unsupported original stack protection requirement")
         self.protected_signature(function)
+        if instructions and self.IsAAllocaInst(next(iter(instructions))):
+            if sizes != [b"8"] or not record_context:
+                raise InventoryMismatch("fixed stack guard requires buffer size 8")
+            output, values, blocks, _, _, module = record_context
+            guard, output["fixed_stack_guard"] = self.fixed_guard_source(module, function, instructions, values, blocks)
+            return dict(function=self.name(function), kind="sspstrong", buffer_size=8, guard=guard)
         for inst in instructions:
             opcode = self.GetInstructionOpcode(inst)
             if self.IsAAllocaInst(inst) or opcode in (4, 5, 67):
@@ -507,7 +598,7 @@ class Reader:
                     continue
                 callee = self.GetCalledValue(inst)
                 if self.IsAInstruction(callee) and record_context:
-                    output, values, blocks, cet, tp_read = record_context
+                    output, values, blocks, cet, tp_read, _ = record_context
                     if "x86_record_callbacks" in output or "linux_record_callbacks" in output or sizes != [b"8"]:
                         name = "x86" if self.source_target.startswith("x86_64-") else "Linux"
                         raise InventoryMismatch(f"unexpected protected {name} record callback")
@@ -1352,7 +1443,7 @@ class Reader:
         return dict(function=self.name(function), **position, instruction=0, result=values[inst],
                     source=source, intrinsic=name, register=key)
 
-    def check_linux_abi_flag(self, module, rv):
+    def check_linux_abi_flag(self, module, rv, *, fixed_guard=False):
         def require(ok):
             if not ok:
                 raise InventoryMismatch("invalid target ABI module flag")
@@ -1371,11 +1462,23 @@ class Reader:
             items = (c.c_void_p * 3)()
             self.GetMDNodeOperands(node, items)
             require(self.IsAMDString(items[1]))
+            if fixed_guard:
+                require(not text(items[1]).startswith((b"stack-protector", b"stack-guard")))
             if text(items[1]) == b"target-abi":
                 require(self.IsAConstantInt(items[0]) and self.GetIntTypeWidth(self.TypeOf(items[0])) == 32
                         and self.integer(items[0]) == 1 and self.IsAMDString(items[2]))
                 abi.append(text(items[2]))
         require(abi == ([b"lp64d"] if rv else []))
+
+    def check_linux_lp64(self, module, *, fixed_guard=False):
+        layouts = {
+            "x86_64-unknown-linux-gnu": X86_LINUX_DATA_LAYOUT,
+            "aarch64-unknown-linux-gnu": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+            "riscv64-unknown-linux-gnu": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        }
+        if layouts.get(self.source_target) != self.source_data_layout:
+            raise InventoryMismatch("unsupported original Linux LP64 layout")
+        self.check_linux_abi_flag(module, self.source_target == "riscv64-unknown-linux-gnu", fixed_guard=fixed_guard)
 
     def versioned_alias_source(self, module):
         length = c.c_size_t()
@@ -1385,19 +1488,13 @@ class Reader:
         raw = c.string_at(ptr, length.value)
         if b".symver" not in raw.lower():
             return None
-        program = versioned_symbols(raw)
+        program = symbol_program(raw)
 
         def require(ok):
             if not ok:
                 raise InventoryMismatch("unsupported versioned ELF source binding")
 
-        layouts = {
-            "x86_64-unknown-linux-gnu": X86_LINUX_DATA_LAYOUT,
-            "aarch64-unknown-linux-gnu": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
-            "riscv64-unknown-linux-gnu": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
-        }
-        require(layouts.get(self.source_target) == self.source_data_layout)
-        self.check_linux_abi_flag(module, self.source_target == "riscv64-unknown-linux-gnu")
+        self.check_linux_lp64(module)
         aliases = {self.name(a): a for a in self.sequence(self.GetFirstGlobalAlias, self.GetNextGlobalAlias, module)}
         symbols = set(aliases)
         for first, following in ((self.GetFirstFunction, self.GetNextFunction), (self.GetFirstGlobal, self.GetNextGlobal)):
@@ -1850,7 +1947,7 @@ class Reader:
                 if tp_read is not None:
                     registers.add(tp_read)
                 policy = self.stack_policy(function, positions, registers=registers,
-                                           record_context=(output, values, blocks, cet, tp_read))
+                                           record_context=(output, values, blocks, cet, tp_read, module))
                 if any(self.GetInstructionOpcode(i) == 45 and self.IsAFunction(self.GetCalledValue(i))
                        and self.name(self.GetCalledValue(i)) == "llvm.frameaddress.p0" for i in positions):
                     if not policy or "frame_address" in output:
@@ -3666,7 +3763,7 @@ def check_symbol_versions(source, module):
 
     target = module["target"]
     rv = source["target_triple"] == "riscv64-unknown-linux-gnu"
-    if (not same(original, current) or not same(original, versioned_symbols(original["raw_assembly"].encode()))
+    if (not same(original, current) or not same(original, symbol_program(original["raw_assembly"].encode()))
             or target["triple"] != source["target_triple"] or target["data_layout"] != source["data_layout"]
             or target.get("abi") != ("lp64d" if rv else None)
             or target["little_endian"] is not True or not same(target["pointer_bits"], 64)):
@@ -3686,6 +3783,80 @@ def check_symbol_versions(source, module):
             or any(row["name"] in (name, a, b, owner) or "@" in row["name"] or chr(1) in row["name"]
                    for row in module["comdats"])):
         raise InventoryMismatch("changed versioned ELF alias owner, type or group")
+
+
+def check_fixed_guard(source, module):
+    """Require the same policy owner, stack slot, helper assignment and control flow."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed fixed Linux stack guard")
+
+    def same(left, right):
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+    provenance = module["provenance"]
+    if "fixed_stack_guard" not in source:
+        require("linux_stack_guard_function" not in provenance)
+        return False
+    [policy] = source["stack_protection"]
+    owner, guard, data = policy["function"], policy["guard"], source["fixed_stack_guard"]
+    target = module["target"]
+    require(provenance["linux_stack_guard_function"] == owner and same(module["elf_module_symbols"], data["program"])
+            and target["triple"] == source["target_triple"] and target["data_layout"] == source["data_layout"]
+            and target.get("abi") == ("lp64d" if target["triple"].startswith("riscv64-") else None)
+            and target["little_endian"] is True and same(target["pointer_bits"], 64)
+            and target.get("tls_profile") == "linux_elf_static_nonpreemptive_v1"
+            and target.get("strict_fp_profile") in (None, "integer_only_v1")
+            and all(target.get(k) is None for k in ("atomic_profile", "wide_volatile_profile", "linux_syscall_profile"))
+            and not module["globals"] and not module["aliases"] and not module["comdats"])
+    for fn in module["functions"]:
+        # Bind the formal SSA declarations separately from the function
+        # signature. In particular, both lifetime declarations take AS0 ptr.
+        sig = fn["signature"]
+        require(all(type(ty) is int and 0 <= ty < len(module["types"]) for ty in [*sig["params"], sig["result"]])
+                and same(fn["params"], [dict(id=i, ty=ty) for i, ty in enumerate(sig["params"])])
+                and sig["abi"] == "c" and sig["variadic"] is False and sig.get("return_storage") is None)
+        if fn["name"] in ("llvm.lifetime.start.p0", "llvm.lifetime.end.p0"):
+            require(fn["intrinsic"] == fn["name"] and sig["param_attributes"] == [[]]
+                    and sig["result_attributes"] == [] and len(sig["params"]) == 1
+                    and same(module["types"][sig["params"][0]], dict(kind="pointer", address_space=0))
+                    and same(module["types"][sig["result"]], dict(kind="void")))
+        require(same(fn["entry"], 0 if fn["name"] == owner else None) and fn["linkage"] == "external"
+                and fn.get("call_target_constraints", []) == []
+                and fn.get("control_effects") is None and fn.get("comdat") is None
+                and fn.get("exception_handling") is None and fn.get("managed_method") is None)
+    [body] = [f for f in module["functions"] if f["name"] == owner]
+    allocation = guard["allocation"]
+    pointer = dict(kind="value", id=allocation)
+    flow, exposed = [], []
+    for block, row in enumerate(body["blocks"]):
+        require(same(row["id"], block))
+        operations = []
+        for ix, inst in enumerate(row["instructions"]):
+            op = inst["operation"]
+            operations.append(op["op"])
+            if op["op"] == "alloca":
+                result = inst["result"]
+                require(set(inst) == {"result", "operation"} and set(result) == {"id", "ty"}
+                        and same(result["id"], allocation) and type(result["ty"]) is int and result["ty"] >= 0
+                        and same(module["types"][result["ty"]], dict(kind="pointer", address_space=0))
+                        and same(op, dict(op="alloca", size=guard["bytes"], alignment=guard["alignment"])))
+            if op["op"] == "lifetime":
+                marker = dict(op="lifetime", pointer=pointer, end=(block, ix) != (0, 1))
+                require(same(inst, dict(result=None, operation=marker)))
+            if op["op"] == "call":
+                exposed.extend((block, ix, i) for i, arg in enumerate(op["args"]) if same(pointer, arg))
+        term = row["terminator"]
+        if term["op"] == "jump":
+            operations.append([term["target"]])
+        elif term["op"] == "branch":
+            operations.append([term["on_true"], term["on_false"]])
+        else:
+            require(term["op"] == "return")
+            operations.append("return")
+        flow.append(operations)
+    require(same(flow, data["flow"]) and same(exposed, data["exposed"]))
+    return True
 
 
 def check_inventory(source, module):
@@ -3718,6 +3889,10 @@ def check_inventory(source, module):
                 and json.dumps(source.get(key), sort_keys=True) == json.dumps(module.get(key), sort_keys=True),
                 "original " + key + " changed")
     try:
+        fixed_guard = check_fixed_guard(source, module)
+    except (KeyError, TypeError, AttributeError, IndexError, ValueError) as exc:
+        raise InventoryMismatch("malformed fixed stack guard") from exc
+    try:
         record_call = check_record_callback(source, module)
         if "thread_pointer_reads" in source:
             for fn in module["functions"]:
@@ -3747,7 +3922,7 @@ def check_inventory(source, module):
             for block in function["blocks"]:
                 for instruction in block["instructions"]:
                     op = instruction["operation"]
-                    require(op["op"] != "alloca", "added addressable stack storage under sspstrong")
+                    require(fixed_guard or op["op"] != "alloca", "added addressable stack storage under sspstrong")
                     if op["op"] == "linux_syscall":
                         require(module["target"].get("linux_syscall_profile") == "linux_user_raw_v1"
                                 and no_storage(op["source"]["signature"]),

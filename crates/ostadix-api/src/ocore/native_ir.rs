@@ -64,6 +64,24 @@ pub struct StackProtection {
     pub function: String,
     pub kind: StackProtectionKind,
     pub buffer_size: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<FixedStackGuard>,
+}
+
+/// An addressable source allocation protected by the Linux LP64 stack ABI.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct FixedStackGuard {
+    pub profile: FixedStackGuardProfile,
+    pub allocation: ValueId,
+    pub bytes: u64,
+    pub alignment: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FixedStackGuardProfile {
+    LinuxGlibcFixedV1,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -761,6 +779,8 @@ pub struct Provenance {
     /// The AArch64 and RV64 forms also require an entry thread pointer read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub linux_record_callbacks: Vec<LinuxRecordCallback>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_stack_guard_function: Option<String>,
     pub refinements: Vec<String>,
 }
 
@@ -1780,6 +1800,11 @@ impl NativeModule {
                     matches!(item.operation, Operation::X86FsLoad64 { .. } | Operation::X86FsLoadPtr { .. })
                 })
             })
+    }
+
+    pub fn has_linux_stack_guard(&self) -> bool {
+        self.provenance.linux_stack_guard_function.is_some()
+            || self.stack_protection.iter().any(|p| p.guard.is_some())
     }
 
     pub fn has_thread_pointer_read(&self) -> bool {

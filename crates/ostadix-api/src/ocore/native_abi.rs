@@ -1867,6 +1867,7 @@ mod tests {
                 x86_fs_stores: vec![],
                 x86_record_callbacks: vec![],
                 linux_record_callbacks: vec![],
+                linux_stack_guard_function: None,
                 refinements: vec![],
             },
         }

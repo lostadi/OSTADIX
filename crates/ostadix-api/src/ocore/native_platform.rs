@@ -89,6 +89,21 @@ pub struct LinuxProviderSite {
 #[serde(untagged)]
 pub enum PlatformRequirement<'a> {
     Syscall(LinuxProviderRequirement),
+    StackGuard {
+        schema: &'static str,
+        architecture: &'static str,
+        execution_environment: LinuxProviderExecution,
+        privilege: LinuxProviderPrivilege,
+        profile: FixedStackGuardProfile,
+        tls_profile: TlsProfile,
+        function: &'a str,
+        allocation: ValueId,
+        bytes: u64,
+        alignment: u64,
+        guard_source: &'static str,
+        failure_symbol: &'static str,
+        provider_qualified: bool,
+    },
     ThreadPointer {
         schema: &'static str,
         architecture: &'static str,
@@ -154,6 +169,27 @@ pub enum PlatformRequirement<'a> {
 }
 
 pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>>> {
+    if module.has_linux_stack_guard() {
+        super::native_verify::verify_stack_protection(module)?;
+        let arch = architecture(module)?;
+        let policy = &module.stack_protection[0];
+        let guard = policy.guard.ok_or_else(|| error_diagnostic("missing fixed stack guard"))?;
+        return Ok(Some(PlatformRequirement::StackGuard {
+            schema: "ocore.linux-stack-guard/v1",
+            architecture: arch.name(),
+            execution_environment: LinuxProviderExecution::LinuxCompatibleUserProcessV1,
+            privilege: LinuxProviderPrivilege::UserModeOnly,
+            profile: guard.profile,
+            tls_profile: TlsProfile::LinuxElfStaticNonpreemptiveV1,
+            function: &policy.function,
+            allocation: guard.allocation,
+            bytes: guard.bytes,
+            alignment: guard.alignment,
+            guard_source: if arch == LinuxArchitecture::X86_64 { "fs:40" } else { "__stack_chk_guard" },
+            failure_symbol: "__stack_chk_fail_local",
+            provider_qualified: false,
+        }));
+    }
     let read = thread_pointer_requirement(module)?;
     let sites = &module.provenance.linux_record_callbacks;
     if !sites.is_empty() {
@@ -507,6 +543,9 @@ fn verify_fs_access(module: &NativeModule) -> Result<()> {
 
 /// Legacy syscall-only query. An FS dependency must never look like no provider.
 pub fn requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequirement>> {
+    if module.has_linux_stack_guard() {
+        return Err(error_diagnostic("stack guards require the full platform requirement query"));
+    }
     if !module.provenance.x86_record_callbacks.is_empty() || !module.provenance.linux_record_callbacks.is_empty() {
         return Err(error_diagnostic("record callbacks require the full platform requirement query"));
     }

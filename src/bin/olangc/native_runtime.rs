@@ -948,6 +948,9 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
             "symbol closure requires resolved and verified dynamic Linux record callback targets"
         );
     }
+    if module.has_linux_stack_guard() {
+        bail!("symbol closure requires verified Linux stack guard and failure providers");
+    }
     if module.has_thread_pointer_read() {
         bail!("symbol closure requires a verified Linux thread pointer provider");
     }
@@ -2361,7 +2364,7 @@ fn object_inventory_with_reproduction(
     }
     let mut undefined_symbols = BTreeSet::new();
     let mut weak_undefined_symbols = BTreeSet::new();
-    let strong_import_kinds: BTreeMap<_, _> = module
+    let mut strong_import_kinds: BTreeMap<_, _> = module
         .globals
         .iter()
         .filter(|g| g.linkage == "external" && g.initializer.is_none() && !g.thread_local)
@@ -2374,6 +2377,10 @@ fn object_inventory_with_reproduction(
                 .map(|f| (f.name.as_str(), 2)),
         )
         .collect();
+    if module.has_linux_stack_guard() && matches!(arch, "aarch64" | "riscv64") {
+        known_symbols.insert("__stack_chk_guard", (Visibility::Default, "external"));
+        strong_import_kinds.insert("__stack_chk_guard", 1);
+    }
     let weak_declaration_kinds: BTreeMap<_, _> = module
         .functions
         .iter()

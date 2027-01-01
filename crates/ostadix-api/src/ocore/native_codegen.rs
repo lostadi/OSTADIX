@@ -214,6 +214,9 @@ fn emit_impl(
         // Keep the whole owned module fixed while its ELF inventory is checked.
         out.push_str(".option push\n.option norelax\n");
     }
+    if module.has_linux_stack_guard() && target != Target::X86_64UnknownNone {
+        out.push_str(".type __stack_chk_guard, @object\n");
+    }
     for (index, global) in module.globals.iter().enumerate() {
         elf_visibility(&mut out, &global.name, global.visibility);
         if global.thread_local {
@@ -960,6 +963,7 @@ struct Emitter<'a> {
     leaf_layouts: &'a BTreeMap<TypeId, Vec<(TypeId, u64)>>,
     phi_slots: Vec<i64>,
     frame: i64,
+    guard_slot: Option<i64>,
     label_counter: usize,
     label_prefix: &'a str,
     external_weak: &'a BTreeSet<String>,
@@ -1003,6 +1007,7 @@ impl<'a> Emitter<'a> {
             leaf_layouts,
             phi_slots: Vec::new(),
             frame: 0,
+            guard_slot: None,
             label_counter: 0,
             label_prefix,
             external_weak,
@@ -1106,6 +1111,11 @@ impl<'a> Emitter<'a> {
         }
         for instruction in function.blocks.iter().flat_map(|b| &b.instructions) {
             if let Operation::Alloca { size, alignment, .. } = instruction.operation {
+                // Downward-growing frame. Reserve the word just above the
+                // verified source buffer, below every spill and saved register.
+                if module.has_linux_stack_guard() {
+                    result.guard_slot = Some(reserve_frame_word(&mut result.frame, "stack guard slot overflow")?);
+                }
                 result.frame = align(
                     result
                         .frame
@@ -2005,6 +2015,43 @@ impl<'a> Emitter<'a> {
             }
         }
     }
+    /// Read the current ABI value afresh at entry and exit. The two reads
+    /// bracket every ordinary external call, including early-return paths.
+    fn load_stack_guard(&mut self, out: &mut String) {
+        match self.target {
+            Target::X86_64UnknownNone => out.push_str("  mov rax, qword ptr fs:[40]\n"),
+            Target::Aarch64UnknownNone => out.push_str(
+                "  adrp x9, :got:__stack_chk_guard\n  ldr x9, [x9, :got_lo12:__stack_chk_guard]\n  ldr x9, [x9]\n",
+            ),
+            Target::Riscv64UnknownNone => {
+                let pair = self.label();
+                writeln!(out, "{pair}:\n  auipc t0, %got_pcrel_hi(__stack_chk_guard)\n  ld t0, %pcrel_lo({pair})(t0)\n  ld t0, 0(t0)").unwrap();
+            }
+        }
+    }
+
+    fn check_stack_guard(&mut self, out: &mut String, slot: i64) {
+        self.load_stack_guard(out);
+        self.stack_load(out, 1, slot);
+        let matched = self.label();
+        match self.target {
+            Target::X86_64UnknownNone => writeln!(
+                out,
+                "  cmp rax, rcx\n  je {matched}\n  call __stack_chk_fail_local\n  ud2"
+            ),
+            Target::Aarch64UnknownNone => writeln!(
+                out,
+                "  cmp x9, x10\n  b.eq {matched}\n  bl __stack_chk_fail_local\n  brk #0"
+            ),
+            Target::Riscv64UnknownNone => writeln!(
+                out,
+                "  beq t0, t1, {matched}\n  call __stack_chk_fail_local\n  unimp"
+            ),
+        }
+        .unwrap();
+        writeln!(out, "{matched}:").unwrap();
+    }
+
     fn adjust_stack(&mut self, out: &mut String, size: i64, allocate: bool) {
         if size == 0 {
             return;
@@ -2154,6 +2201,10 @@ impl<'a> Emitter<'a> {
         for part in &self.abi_plan.args {
             let param = self.function.params[part.param.unwrap()];
             self.capture_abi_part(out, part, param)?;
+        }
+        if let Some(slot) = self.guard_slot {
+            self.load_stack_guard(out);
+            self.stack_store(out, 0, slot);
         }
         self.jump(out, &self.block_label(self.function.entry.unwrap()));
         self.map_site(
@@ -2352,6 +2403,10 @@ impl<'a> Emitter<'a> {
                     self.jump(out, &self.block_label(*default));
                 }
                 Terminator::Return { value } => {
+                    // Check before installing result registers (including rax).
+                    if let Some(slot) = self.guard_slot {
+                        self.check_stack_guard(out, slot);
+                    }
                     if let Some(value) = value {
                         // rax is also the x86 value scratch. Install its result
                         // last so later aggregate fields cannot overwrite it.

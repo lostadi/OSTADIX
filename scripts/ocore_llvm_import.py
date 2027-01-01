@@ -144,9 +144,7 @@ def validate_elf_module_symbols(program, module):
         validate_versioned_aliases(module, first["symbol"], second["symbol"])
 
 
-def validate_versioned_aliases(module, default, compatibility):
-    """Two external aliases share the entry of one strong, hidden C definition."""
-    target = module["target"]
+def require_linux_lp64(target, feature):
     layouts = {
         "x86_64-unknown-linux-gnu": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
         "riscv64-unknown-linux-gnu": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
@@ -155,7 +153,13 @@ def validate_versioned_aliases(module, default, compatibility):
     rv = target["triple"] == "riscv64-unknown-linux-gnu"
     if (layouts.get(target["triple"]) != target["data_layout"]
             or target.get("abi") != ("lp64d" if rv else None)):
-        raise ImportFailure("ELF symbol versions require a supported Linux GNU LP64 profile")
+        raise ImportFailure(f"{feature} require a supported Linux GNU LP64 profile")
+
+
+def validate_versioned_aliases(module, default, compatibility):
+    """Two external aliases share the entry of one strong, hidden C definition."""
+    target = module["target"]
+    require_linux_lp64(target, "ELF symbol versions")
     links = [r for r in module["aliases"] if r["name"] in (default, compatibility)]
     if (len(links) != 2 or len({r["aliasee"] for r in links}) != 1
             or any(r["linkage"] != "external" or r["visibility"] != "default" for r in links)):
@@ -1148,8 +1152,93 @@ class Importer:
         self.record_callbacks[call] = dict(record=record, callee=callee, argument_address=address, argument=arg,
                                            next_address=next_address, next=next_value)
 
+    def fixed_stack_protector(self, value, instructions, sizes):
+        """Retain a guard obligation for one address-exposed fixed slot."""
+        a = self.a
+        slot = instructions[0]
+        if (sizes != ["8"] or self.tls_profile != self.TLS_PROFILE
+                or self.atomic_profile or self.wide_volatile_profile or self.linux_syscall_profile
+                or self.control_effects(value) or not a.IsAAllocaInst(slot)
+                or a.GetPointerAddressSpace(a.TypeOf(slot)) or self.instruction_alignment(slot) != 8):
+            self.reject("sspstrong storage requires the fixed Linux stack guard profile")
+        count = a.GetOperand(slot, 0)
+        if not a.IsAConstantInt(count) or a.GetIntTypeWidth(a.TypeOf(count)) > 64:
+            self.reject("fixed stack guard requires a constant allocation count")
+        message = a.PrintValueToString(slot)
+        try:
+            # LLVM-C exposes no accessor for these two storage flags.
+            if not message or re.search(rb"\balloca\s+(?:inalloca|swifterror)\b", C.string_at(message)):
+                self.reject("unsupported ABI-dependent alloca in fixed stack guard")
+        finally:
+            if message:
+                a.DisposeMessage(message)
+        allocated = a.GetAllocatedType(slot)
+        self.ty(allocated)
+        size = a.ABISizeOfType(self.layout, allocated) * self.bounded_integer(count)
+        if not 0 < size < 1 << 64 or size % 8:
+            self.reject("fixed stack guard requires a nonempty whole number of eight-byte words")
+        markers, returns, exposed = [], [], False
+        for ordinal, inst in enumerate(instructions[1:], 1):
+            opcode = a.GetInstructionOpcode(inst)
+            if opcode == 1:
+                returns.append(ordinal)
+            elif opcode == 45:
+                callee = a.GetCalledValue(inst)
+                if (not a.IsAFunction(callee) or a.GetFirstBasicBlock(callee)
+                        or a.GetPointerAddressSpace(a.TypeOf(callee)) or a.GetLinkage(callee)
+                        or a.GetNumOperandBundles(inst) or a.GetTailCallKind(inst)
+                        or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee)
+                        or a.GetFunctionCallConv(callee) or a.GetInstructionCallConv(inst)
+                        or a.IsFunctionVarArg(a.GetCalledFunctionType(inst))
+                        or self.control_effects(inst, call=True) or self.control_effects(callee)):
+                    self.reject("fixed stack guard requires ordinary direct external C calls")
+                self.stack_protector_signature(inst, call=True)
+                self.stack_protector_signature(callee)
+                args = [a.GetOperand(inst, i) for i in range(a.GetNumArgOperands(inst))]
+                if a.GetIntrinsicID(callee):
+                    if a.name(callee) not in self.LIFETIME_INTRINSICS or args != [slot]:
+                        self.reject("fixed stack guard requires direct lifetime markers")
+                    markers.append((ordinal, a.name(callee)))
+                else:
+                    exposed |= slot in args
+            elif opcode not in {2, 42, 44}:  # br, icmp, phi
+                self.reject("unsupported operation under fixed stack guard")
+        if (not exposed or len(returns) != 1 or markers != [
+                (1, "llvm.lifetime.start.p0"), (returns[0] - 1, "llvm.lifetime.end.p0")]):
+            self.reject("fixed stack guard requires an exposed allocation and a direct lifetime pair")
+        # The first instruction follows the formal parameters in SSA numbering.
+        guard = dict(profile="linux_glibc_fixed_v1", allocation=a.CountParams(value), bytes=size, alignment=8)
+        self.stack_protection.append(dict(function=self.symbol, kind="sspstrong", buffer_size=8, guard=guard))
+        self.refinements.add("Fixed stack guard retained. Platform guard storage and failure provider remain unresolved.")
+
+    def fixed_stack_module(self, module, symbol_program, guards):
+        target = module["target"]
+        require_linux_lp64(target, "Fixed stack guards")
+        if (len(self.stack_protection) != 1 or (target.get("abi") == "lp64d" and not self.frame_abi_flag)
+                or target.get("strict_fp_profile") not in (None, "integer_only_v1")
+                or module["globals"] or module["aliases"] or module["comdats"]
+                or not symbol_program or symbol_program["profile"] != "undefined_symbols_v1"):
+            self.reject("unsupported fixed stack guard module")
+        reserved = {"__stack_chk_guard", "__stack_chk_fail", "__stack_chk_fail_local"}
+        for fn in module["functions"]:
+            name = fn["name"]
+            source = self.symbol_values[name]
+            self.stack_protector_signature(source)
+            if (name in reserved or (name not in self.LIFETIME_INTRINSICS and not ordinary_elf_module_symbol(name))
+                    or self.a.GetFunctionCallConv(source) or self.a.IsFunctionVarArg(self.a.GlobalGetValueType(source))
+                    or fn.get("call_target_constraints") or fn.get("managed_method") or fn.get("exception_handling")
+                    or fn["linkage"] != "external" or fn.get("control_effects")
+                    or (fn["entry"] is not None) != (name == guards[0]["function"])):
+                self.reject("unsupported fixed stack guard function or helper collision")
+        related = [row["operation"] for row in symbol_program["statements"]
+                   if reserved.intersection(row["operation"].values())]
+        if related != [dict(kind="hidden", symbol="__stack_chk_fail_local"),
+                       dict(kind="assign", alias="__stack_chk_fail", target="__stack_chk_fail_local")]:
+            self.reject("fixed stack guard requires one hidden failure helper assignment")
+        module["provenance"]["linux_stack_guard_function"] = guards[0]["function"]
+
     def stack_protector(self, value, attributes):
-        """Retain the strong policy when there is no protectable source storage.
+        """Preserve a supported fixed guard or retain the policy on storage-free definitions.
 
         LLVM 22.1.6 SSPLayoutAnalysis::requiresStackProtector walks all
         AllocaInsts for StackProtectStrong. Never apply this rule to a
@@ -1169,6 +1258,11 @@ class Importer:
                 or a.HasPersonalityFn(value) or self.control_effects(value).get("returns_twice")):
             self.reject("sspstrong requires a fixed ordinary C definition")
         self.stack_protector_signature(value)
+        first = a.GetFirstInstruction(a.GetFirstBasicBlock(value))
+        if first and a.IsAAllocaInst(first):
+            instructions = [inst for block in a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, value)
+                            for inst in a.sequence(a.GetFirstInstruction, a.GetNextInstruction, block)]
+            return self.fixed_stack_protector(value, instructions, sizes)
         for block in a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, value):
             for inst in a.sequence(a.GetFirstInstruction, a.GetNextInstruction, block):
                 if a.IsAAllocaInst(inst):
@@ -4946,6 +5040,9 @@ class Importer:
                         "Exact parser-returned module assembly retained as a complete typed undefined-symbol program; source bytes are never forwarded to an assembler. Assignment-only RHS obligations do not invent function signatures, storage or cross-unit alias exports. Effective hidden visibility is derived separately from original declaration visibility. Owned lowering and object admission must reject generated LHS redirection and operational use of untyped RHS symbols; executable assembly, IFUNC resolvers and unsupported symbol programs remain unqualified.")
             if self.stack_protection:
                 result["stack_protection"] = self.stack_protection
+                guards = [row for row in self.stack_protection if "guard" in row]
+                if guards:
+                    self.fixed_stack_module(result, module_symbols, guards)
             if self.frame_reads and (len(self.x86_module_protection) != 2 or target.get("strict_fp_profile") != "integer_only_v1"):
                 self.reject("x86 stack pointer forwarding requires CET and integer-only strict FP")
             if self.x86_module_protection:

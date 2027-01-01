@@ -1252,6 +1252,28 @@ cargo test --locked --bin olangc -- module_symbol_inventory
 The [complete input inventory](../validation/symbol-versions-inventory-20261231.json)
 records the separate Lua and chibicc comparisons.
 
+### Check protected stack storage
+
+The shared glibc build of `signal/sighold.c` allocates a 128-byte signal
+set. O-core can now emit a diagnostic object for a protected function
+with one fixed entry allocation and matching lifetime markers. It saves
+the Linux guard on entry and checks it before returning. On x86-64 it
+reads the guard at `FS:40`. AArch64 and RV64GC load `__stack_chk_guard`
+through the global offset table.
+
+With the LLVM 22 test environment, run
+
+```sh
+python3 -B -m unittest -v tests.test_ocore_llvm_fixed_stack_guard tests.test_ocore_native_fixed_stack_guard
+```
+
+The [independent review](../validation/glibc-stack-guard-review-20261231.json)
+records all three original inputs, object digests and 171 altered inputs
+rejected by each verifier. Both IR and object completion still require
+verified guard and failure providers. The
+[Lua and chibicc inventory](../validation/stack-guard-inventory-20261231.json)
+tracks the separate whole-source checks.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM
