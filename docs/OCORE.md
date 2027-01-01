@@ -2021,6 +2021,32 @@ under OpenSBI, without Linux services. It is a native compiler proof with an
 independent oracle and corruption controls; it does not qualify Rust std,
 rustc, CPython, or OpenJDK as complete native runtimes.
 
+### Offline funnel-shift checks
+
+Use a freshly built `ocorec`, the pinned LLVM 22 parser, the LLVM 22 SDK
+(including `clang` and `llvm-as`), `ld.lld` and the matching Linux runners.
+From the repository root, set `OCOREC` to the compiler path and
+`OCORE_TEST_LLVM22_BIN` to the SDK bin directory. With the tools on PATH,
+run both suites together.
+
+```sh
+OCORE_TEST_REQUIRE_ALL_ISAS=1 python3 -m unittest \
+  tests.test_ocore_llvm_funnel_shift tests.test_ocore_llvm_funnel_shifts
+```
+
+The first suite reads four complete Clang captures of compiler-rt
+`multf3.c` from [the fixture manifest](../tests/fixtures/llvm-funnel/provenance.json).
+It checks the notice and input digests, imports the units, verifies them
+and checks each ELF for a definition of `__multf3`. The manifest records
+the upstream revision, headers and commands for regenerating the captures.
+Compiler invocation alone cannot establish the build's freshness.
+
+The second suite compares separate scalar shift examples with an integer
+oracle on x86-64, AArch64 and RV64GC. Required mode fails when an execution
+tool or target is missing. The [recorded results](../tools/ocore-runtime/validation/funnel-source-controls-20270101.json)
+separate these runs from the four object checks. Executing the compiler-rt
+routine and closing its dependencies remain open.
+
 ### Rejected-source metadata diagnostics
 
 The Python importer worker has a separate opt-in

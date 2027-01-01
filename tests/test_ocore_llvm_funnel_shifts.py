@@ -15,7 +15,7 @@ import tempfile
 import unittest
 
 from scripts import ocore_llvm_import as importer
-from scripts.check_ocore_native_equivalence import TARGETS, execution_prefix
+from scripts.check_ocore_native_equivalence import TARGETS, canonical_target_coverage, execution_prefix
 from tests import test_ocore_llvm_import as baseline
 from tests import test_ocore_native_weak as weak
 
@@ -141,12 +141,19 @@ class FunnelShiftTests(unittest.TestCase):
             with self.subTest(declaration=declaration), self.assertRaises(importer.ImportFailure):
                 importer.import_module(self.source(declaration), library_path=self.library)
 
+    def missing_tool(self, message):
+        if os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS") == "1":
+            self.fail(message)
+        self.skipTest(message)
+
     def test_original_and_native_execution_match_integer_oracle_on_all_isas(self):
         if not self.compiler.is_file() or not (self.sdk / "clang").is_file():
-            self.skipTest("built O-core compiler and LLVM22 SDK required")
+            self.missing_tool("built O-core compiler and LLVM22 SDK required")
         linker = shutil.which(os.environ.get("LD_LLD", "ld.lld"))
         if not linker:
-            self.skipTest("ld.lld required")
+            self.missing_tool("ld.lld required")
+        if os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS") == "1":
+            canonical_target_coverage(TARGETS)
         runners = {}
         for isa in TARGETS:
             try:
@@ -172,6 +179,7 @@ class FunnelShiftTests(unittest.TestCase):
                 self.command([linker, "-static", "--build-id=none", "-e", "_start", host, obj, "-o", executable])
                 result = self.command([*runners[isa], executable])
                 self.assertEqual(result.stdout, b"OCORE-FUNNEL-SHIFT PASS\n")
+                self.assertEqual(result.stderr, b"")
                 records.append({"isa": isa, "kind": kind, "exit_code": result.returncode,
                                 "stdout": result.stdout.decode(), "executable": str(executable)})
         (self.directory / "execution.json").write_text(json.dumps({"ok": True, "records": records,
@@ -179,7 +187,7 @@ class FunnelShiftTests(unittest.TestCase):
 
     def test_native_verifier_rejects_forged_intrinsic_contract(self):
         if not self.compiler.is_file():
-            self.skipTest("built O-core compiler required")
+            self.missing_tool("built O-core compiler required")
         module = importer.import_module(self.source(body()), library_path=self.library)
         # The importer and the independent consumer both enforce declaration
         # shape; an admitted module cannot forge a weaker builtin contract.

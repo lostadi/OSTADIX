@@ -4557,6 +4557,14 @@ class SourceReleaseTests(unittest.TestCase):
 
     def test_native_registry_and_inventory_source_closure_is_required(self) -> None:
         self.assertLessEqual({
+            "tests/test_ocore_llvm_funnel_shift.py",
+            "tests/test_ocore_llvm_funnel_shifts.py",
+            "tests/fixtures/llvm-funnel/LICENSE.TXT",
+            "tests/fixtures/llvm-funnel/aarch64.ll",
+            "tests/fixtures/llvm-funnel/provenance.json",
+            "tests/fixtures/llvm-funnel/riscv64-lp64.ll",
+            "tests/fixtures/llvm-funnel/riscv64-lp64d.ll",
+            "tests/fixtures/llvm-funnel/x86_64.ll",
             "src/bin/olangc/native_runtime/control_set/group.rs",
             "src/bin/olangc/native_runtime/control_set.rs",
             "src/bin/olangc/native_runtime/control_inventory.rs",

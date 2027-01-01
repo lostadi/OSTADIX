@@ -9,6 +9,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- The funnel-shift tests now use the compiler-rt captures shipped in the
+  source archive. Required mode fails if the compiler, linker or a target
+  runner is missing. The original multf3 objects have not been executed.
+
 - Rust schedulers now reject real activation and activation requests
   carrying authority before checking cached results or invoking an Eval
   callback. This also applies when another request depends on the

@@ -1,0 +1,245 @@
+{
+  "schema": "ostadix.funnel-source-controls/v1",
+  "date": "2027-01-01",
+  "scope": "Original compiler-rt multf3 unit import, verifier and ELF checks. Execution covers separate i1 through i64 scalar funnel fixtures only.",
+  "tests": 21,
+  "originals": {
+    "native-original-x86_64.native.o": {
+      "machine": 62,
+      "e_flags": 0,
+      "defined_symbols": "0000000000000000 0000000000003418 T __multf3\n",
+      "sha256": "9a863468ecea066e6010d4a31df730abd46b6261158945a9213fbf5f4c86a923"
+    },
+    "native-original-riscv64-lp64d.native.o": {
+      "machine": 243,
+      "e_flags": 5,
+      "defined_symbols": "0000000000000000 00000000000033d8 T __multf3\n",
+      "sha256": "13caf437e634ff8f8fa8670eb910b8d57b35779ae018d26879d9c3279cfb8d0d"
+    },
+    "native-original-riscv64-lp64.native.o": {
+      "machine": 243,
+      "e_flags": 1,
+      "defined_symbols": "0000000000000000 00000000000033d8 T __multf3\n",
+      "sha256": "3db7a6acf3f232e5b08def8198dcf7e069af0488a69e79a4c5258c5de2b309dc"
+    },
+    "native-original-aarch64.native.o": {
+      "machine": 183,
+      "e_flags": 0,
+      "defined_symbols": "0000000000000000 0000000000003a5c T __multf3\n",
+      "sha256": "184a4deaa227942b1e018f098759f4462b800181d1a17e4b2a6021d8a2bb5f94"
+    }
+  },
+  "reproduction": {
+    "basis": "dcc3606807c989700e0ac1cac18c31741bcd40d9",
+    "license": "compiler-rt/LICENSE.TXT",
+    "license_sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+    "compiler": {
+      "version": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+    },
+    "units": {
+      "aarch64": {
+        "sha256": "1db421d5438c7d1f95fd5b083d418e4e92bf65cf3e8fff7273b0269f055a3acf",
+        "inputs": 15,
+        "arguments": [
+          "--target=aarch64-unknown-linux-gnu",
+          "-ffreestanding",
+          "-nostdlibinc",
+          "-O2",
+          "-fno-builtin",
+          "-S",
+          "-emit-llvm",
+          "multf3.c",
+          "-o",
+          "{output}"
+        ],
+        "triple": "target triple = \"aarch64-unknown-linux-gnu\""
+      },
+      "riscv64-lp64": {
+        "sha256": "af07cf170841106aad950793125c0133701807cfd4e50890b38a54bd8c2813f3",
+        "inputs": 15,
+        "arguments": [
+          "--target=riscv64-unknown-linux-gnu",
+          "-march=rv64gc",
+          "-mabi=lp64",
+          "-ffreestanding",
+          "-nostdlibinc",
+          "-O2",
+          "-fno-builtin",
+          "-S",
+          "-emit-llvm",
+          "multf3.c",
+          "-o",
+          "{output}"
+        ],
+        "triple": "target triple = \"riscv64-unknown-linux-gnu\""
+      },
+      "riscv64-lp64d": {
+        "sha256": "b96794b6a8ce61543dddba874f75c4ab3e856d637b142922c46c06157da4c9d8",
+        "inputs": 15,
+        "arguments": [
+          "--target=riscv64-unknown-linux-gnu",
+          "-march=rv64gc",
+          "-mabi=lp64d",
+          "-ffreestanding",
+          "-nostdlibinc",
+          "-O2",
+          "-fno-builtin",
+          "-S",
+          "-emit-llvm",
+          "multf3.c",
+          "-o",
+          "{output}"
+        ],
+        "triple": "target triple = \"riscv64-unknown-linux-gnu\""
+      },
+      "x86_64": {
+        "sha256": "4fcaff6836c4564df2a3aa5cf9a06d2f99866ef039545e35c1c6e22815497bae",
+        "inputs": 15,
+        "arguments": [
+          "--target=x86_64-unknown-linux-gnu",
+          "-ffreestanding",
+          "-nostdlibinc",
+          "-O2",
+          "-fno-builtin",
+          "-S",
+          "-emit-llvm",
+          "multf3.c",
+          "-o",
+          "{output}"
+        ],
+        "triple": "target triple = \"x86_64-unknown-linux-gnu\""
+      }
+    }
+  },
+  "toolchain": {
+    "OCOREC": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+    "OCORE_TEST_CLANG22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "OCORE_TEST_LLVM_LIBRARY": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "OCORE_TEST_QEMU_AARCH64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+    "OCORE_TEST_QEMU_RISCV64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+    "OCORE_TEST_LLVM_AS": "320392690e320788ea6a47e3fef57ddc87204000f88a54be72ea5070e55e8496"
+  },
+  "host": {
+    "isa": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "kernel": "7.0.14-38-ostadix-native"
+  },
+  "source_sha256": {
+    "tests/test_ocore_llvm_funnel_shifts.py": "99d0befb3aa06775c24c20702c9b834a682cd0056c854db799489e04c7848d94",
+    "tests/test_ocore_llvm_funnel_shift.py": "248b42c8746e0fcd1eaf791e858d4ca6006f2645b37c1a9b109e1c79682a9766"
+  },
+  "compiler_sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+  "execution": {
+    "ok": true,
+    "records": [
+      {
+        "isa": "x86_64",
+        "kind": "native",
+        "exit_code": 0,
+        "stdout": "OCORE-FUNNEL-SHIFT PASS\n",
+        "executable_sha256": "9d4b77b13046013b75c21ab7685bb677c2289aafc7955ded763988df30c50be8",
+        "runner": "native Linux"
+      },
+      {
+        "isa": "x86_64",
+        "kind": "reference",
+        "exit_code": 0,
+        "stdout": "OCORE-FUNNEL-SHIFT PASS\n",
+        "executable_sha256": "4d578b602d439dcc489a56506159712367a147a1cbbc5499078c838e8c7ee049",
+        "runner": "native Linux"
+      },
+      {
+        "isa": "aarch64",
+        "kind": "native",
+        "exit_code": 0,
+        "stdout": "OCORE-FUNNEL-SHIFT PASS\n",
+        "executable_sha256": "5ee8848effb0205b604f038a2f45e953b33ec7196525fa0faf2d151766c474db",
+        "runner": "QEMU user"
+      },
+      {
+        "isa": "aarch64",
+        "kind": "reference",
+        "exit_code": 0,
+        "stdout": "OCORE-FUNNEL-SHIFT PASS\n",
+        "executable_sha256": "d9ae9753ec14732bc6a098cf98f8670ddcd4409201bbec3d86a745f4fdd12bbb",
+        "runner": "QEMU user"
+      },
+      {
+        "isa": "riscv64",
+        "kind": "native",
+        "exit_code": 0,
+        "stdout": "OCORE-FUNNEL-SHIFT PASS\n",
+        "executable_sha256": "06db0c6e91963e26898abe56e1b1aadd842c8036859dd028557bafbcb89d36c6",
+        "runner": "QEMU user"
+      },
+      {
+        "isa": "riscv64",
+        "kind": "reference",
+        "exit_code": 0,
+        "stdout": "OCORE-FUNNEL-SHIFT PASS\n",
+        "executable_sha256": "d6421abbcfb06643a914fd747001afbba77ecfd9dfd53ea29ab235a895604a6a",
+        "runner": "QEMU user"
+      }
+    ],
+    "checks_per_executable": 40058
+  },
+  "receipts": {
+    "source": {
+      "sha256": "ef2e4accd675e0d039e344f8b34a830d22c3395d4fa3cca108a7755fb877e470",
+      "artifacts": 0
+    },
+    "native": {
+      "sha256": "83721e3dbbd49eada7462c335fd476237f05aa9372100ba61c027580157bc2ec",
+      "artifacts": 7
+    }
+  },
+  "negative_controls": [
+    {
+      "name": "changed-input",
+      "exit_code": 1,
+      "expected": "changed original multf3 input"
+    },
+    {
+      "name": "missing-input",
+      "exit_code": 1,
+      "expected": "FileNotFoundError"
+    },
+    {
+      "name": "missing-external",
+      "exit_code": 1,
+      "expected": "FileNotFoundError"
+    },
+    {
+      "name": "different-abi",
+      "exit_code": 1,
+      "expected": "'lp64d' != 'lp64'"
+    },
+    {
+      "name": "missing-compiler",
+      "exit_code": 1,
+      "expected": "unmet new-compiler gate"
+    },
+    {
+      "name": "wrong-tool",
+      "exit_code": 1,
+      "expected": "unexpected llvm-as version"
+    },
+    {
+      "name": "different-library",
+      "exit_code": 1,
+      "expected": "LLVM library pin mismatch"
+    }
+  ],
+  "required_mode_missing_linker": "Rejected missing ld.lld",
+  "independent_review_sha256": "3e7380793f0bc48d46ee21ca8990f90b94da9e2f03c44fcba108f2e4f225a9fe",
+  "findings": [
+    "The earlier controls assumed an older mask and rejected i3. Modulo counts are now checked alongside the i128 mask. The original test data no longer requires a machine-specific directory.",
+    "The reviewer reproduced four upstream translation units, four __multf3 object files and six separate shift executable digests.",
+    "An archive reviewer reproduced a successful skip with a missing linker. Required mode now rejects missing execution tools. The offline notice digest is checked at test time.",
+    "The reviewer identified optional archive membership and a candidate-only label on compiler runs. Required release paths now include the tests, IR, manifest and notice. The collector records invocation separately from compiler freshness."
+  ],
+  "original_multf3_execution_qualified": false,
+  "original_runtime_complete": false,
+  "provider_closure_complete": false
+}

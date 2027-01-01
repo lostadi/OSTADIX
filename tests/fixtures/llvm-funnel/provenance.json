@@ -1,0 +1,98 @@
+{
+  "scope": "Four complete unmodified compiler-rt multf3.c translation units. Offline LLVM import and object tests only.",
+  "source": "https://github.com/rust-lang/llvm-project.git",
+  "revision": "dcc3606807c989700e0ac1cac18c31741bcd40d9",
+  "license_sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+  "compiler": {
+    "version": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+    "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+  },
+  "working_directory": "compiler-rt/lib/builtins",
+  "clang_header_directory": "lib/clang/22/include",
+  "instructions": "Run clang with each unit's arguments in the upstream working directory. Replace {output} with a new output path. Compare the resulting LLVM IR bytes to the corresponding SHA-256.",
+  "units": {
+    "aarch64": {
+      "argv": [
+        "--target=aarch64-unknown-linux-gnu",
+        "-ffreestanding",
+        "-nostdlibinc",
+        "-O2",
+        "-fno-builtin",
+        "-S",
+        "-emit-llvm",
+        "multf3.c",
+        "-o",
+        "{output}"
+      ],
+      "sha256": "1db421d5438c7d1f95fd5b083d418e4e92bf65cf3e8fff7273b0269f055a3acf"
+    },
+    "riscv64-lp64": {
+      "argv": [
+        "--target=riscv64-unknown-linux-gnu",
+        "-march=rv64gc",
+        "-mabi=lp64",
+        "-ffreestanding",
+        "-nostdlibinc",
+        "-O2",
+        "-fno-builtin",
+        "-S",
+        "-emit-llvm",
+        "multf3.c",
+        "-o",
+        "{output}"
+      ],
+      "sha256": "af07cf170841106aad950793125c0133701807cfd4e50890b38a54bd8c2813f3"
+    },
+    "riscv64-lp64d": {
+      "argv": [
+        "--target=riscv64-unknown-linux-gnu",
+        "-march=rv64gc",
+        "-mabi=lp64d",
+        "-ffreestanding",
+        "-nostdlibinc",
+        "-O2",
+        "-fno-builtin",
+        "-S",
+        "-emit-llvm",
+        "multf3.c",
+        "-o",
+        "{output}"
+      ],
+      "sha256": "b96794b6a8ce61543dddba874f75c4ab3e856d637b142922c46c06157da4c9d8"
+    },
+    "x86_64": {
+      "argv": [
+        "--target=x86_64-unknown-linux-gnu",
+        "-ffreestanding",
+        "-nostdlibinc",
+        "-O2",
+        "-fno-builtin",
+        "-S",
+        "-emit-llvm",
+        "multf3.c",
+        "-o",
+        "{output}"
+      ],
+      "sha256": "4fcaff6836c4564df2a3aa5cf9a06d2f99866ef039545e35c1c6e22815497bae"
+    }
+  },
+  "sources": {
+    "multf3.c": "29ae4d98ff8bfb7226abfe9fe6a90c4b818196bc0ef736f981343aee2648864a",
+    "fp_lib.h": "cf3a5301c95986a9b392edba32dfe7ac27d3352d266e284e528a09413f84f6cc",
+    "int_lib.h": "d79f2a9f4756e89fdd7a786fea5361720f40563a6d7c34d078505a236892d28f",
+    "int_types.h": "bc956eca1626fee5b6242053bafd92bf0b1def230140ee36a9725034aeb02fa8",
+    "int_endianness.h": "ec5175561075845b7b16a92ad5ecdfd42a284de2736dd07e4ca7011b75c37709",
+    "int_util.h": "63d06198ab720a75c20bfd84be895c2746581b129168bae6201e7384bbb0473b",
+    "int_math.h": "42d83ee41543909de016379a8251e211a6890cbc7945c433bb30f4ba29d7b10c",
+    "fp_mul_impl.inc": "5fd5ec9eaf57c983ed521f3501346660221d6f2d49d48d186b2046702b54d8c3"
+  },
+  "clang_headers": {
+    "float.h": "0242ed0a0c17fb6c24ef6953c51d02d28eadb067dfa41d7ef59fe230caee3a10",
+    "__float_header_macro.h": "7ee2302b023d41fd787a326059980800594c6e2cbac134b3167947d0025a72d7",
+    "__float_float.h": "bde8d423099e3bba501018bdde141cf2edea549ba528733d43dc534694181935",
+    "__float_infinity_nan.h": "544272ca97c2ba51fd362d5f35c8d7287e57001e9a8f29d51896b82be253ef72",
+    "limits.h": "6b59cc1b6f86c901bf41ce942b8434530e852eb16e79e6e9287f89441f71efca",
+    "stdbool.h": "48655faf4ebd4ca0af26a1ee8e3e16f8dc68385c9cd550ffb3629320681305b3",
+    "stdint.h": "f43783466c93f77a6464274ebf18f9e4cc46f0d90770ddee2993c6cf39f7514f"
+  }
+}
