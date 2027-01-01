@@ -7,6 +7,8 @@ use super::*;
 mod callback;
 #[path = "control_set/exposure.rs"]
 mod exposure;
+#[path = "control_set/group.rs"]
+pub(in super::super) mod group;
 
 struct FunctionInfo {
     name: String,
@@ -84,9 +86,18 @@ fn observe(
     {
         bail!("invalid embedded dependency");
     }
+    observe_verified(id, &bytes, module, symbols)
+}
+
+fn observe_verified(
+    id: String,
+    bytes: &[u8],
+    module: NativeModule,
+    symbols: &mut Vec<Symbol>,
+) -> Result<Unit> {
     let contracts = verified_symbol_contracts(&id, &module)?;
     let callback = callback::Facts::collect(&module);
-    let local = collect_verified(&id, &bytes, module)?;
+    let local = collect_verified(&id, bytes, module)?;
     let mut functions = Vec::with_capacity(local.function_count);
     let mut calls = Vec::with_capacity(local.call_site_count);
     for function in local.functions {
@@ -327,7 +338,7 @@ mod tests {
         supplied_intact: true,
     };
 
-    fn provider(effect: bool, linkage: &str, width: u32) -> Vec<u8> {
+    pub(super) fn provider(effect: bool, linkage: &str, width: u32) -> Vec<u8> {
         let mut module: Value =
             serde_json::from_slice(&fixture(false, false, false, false)).unwrap();
         let mut f = module["functions"][1].take();

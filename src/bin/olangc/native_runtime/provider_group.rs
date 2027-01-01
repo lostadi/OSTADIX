@@ -577,6 +577,7 @@ pub(super) fn compile(
         .transpose()?;
     let mut records = Vec::new();
     let mut staged = BTreeMap::new();
+    let mut pending = BTreeMap::new();
     let mut issues = Vec::new();
     for (index, node) in plan.components.iter().enumerate() {
         let directory = output.join(format!("component-{index:06}"));
@@ -660,6 +661,9 @@ pub(super) fn compile(
             }
             record["source_inventory_complete"] = json!(true);
             if !component.pending_control.is_empty() {
+                // These original units passed independent inventory. Retain
+                // their held bytes separately from every finalization input.
+                pending.insert(node.id.clone(), component);
                 bail!("returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization");
             }
             staged.insert(node.id.clone(), component);
@@ -824,8 +828,10 @@ pub(super) fn compile(
             Err(error) => issues.push(format!("{error:#}")),
         }
     }
-    if fs::read(plan_path)? != plan_bytes {
-        issues.push("provider plan changed during orchestration".into());
+    // Keep the expected pending-control rejection separate from input drift.
+    let before_recheck = issues.len();
+    if let Some(reason) = plan_drift(plan_path, &plan_bytes) {
+        issues.push(reason);
     }
     for (index, node) in plan.components.iter().enumerate() {
         if node.recipe.checked().ok().as_ref() != Some(&recipes[index]) {
@@ -919,6 +925,15 @@ pub(super) fn compile(
         "artifact_complete":false,"original_program_graph_complete":false,"platform_resource_closure_complete":false,
         "native_execution_qualified":false,"runtime_complete":false,
         "scope":"original source-library group capture, bounded independent source inventory and verified native IR symbol/ABI closure; no complete program/CRT/platform/resource or runtime qualification"});
+    if !pending.is_empty() {
+        receipt["nonlocal_control_candidates"] = control_inventory::module_set::group::record(
+            plan.components.iter().map(|node| {
+                let stage = pending.get(&node.id).or_else(|| staged.get(&node.id));
+                (node.id.as_str(), stage)
+            }),
+            &issues[before_recheck..],
+        );
+    }
     if !required_platforms.is_empty() {
         receipt["required_platform_interfaces"] = json!(required_platforms);
     }
@@ -934,6 +949,16 @@ pub(super) fn compile(
     }
 
     Ok(())
+}
+
+// A missing plan is also drift. Retain the failed receipt and let the
+// caller withdraw any provisional product through the usual cleanup path.
+fn plan_drift(path: &Path, held: &[u8]) -> Option<String> {
+    match fs::read(path) {
+        Ok(current) if current == held => None,
+        Ok(_) => Some("provider plan changed during orchestration".into()),
+        Err(error) => Some(format!("cannot recheck provider plan: {error}")),
+    }
 }
 
 /// Public group consistency readmission never repeats a foreign build or opens
@@ -1096,6 +1121,22 @@ mod membership_placement_tests;
 #[cfg(test)]
 mod checked_json_reuse_tests {
     use super::*;
+    #[test]
+    fn final_plan_check_reports_drift_including_disappearance() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("plan.json");
+        fs::write(&file, b"{}").unwrap();
+        assert!(plan_drift(&file, b"{}").is_none());
+        assert_eq!(
+            plan_drift(&file, b"{}\n").as_deref(),
+            Some("provider plan changed during orchestration")
+        );
+        fs::remove_file(&file).unwrap();
+        assert!(plan_drift(&file, b"{}")
+            .unwrap()
+            .starts_with("cannot recheck provider plan:"));
+    }
+
     fn reject(b: &[u8], why: &str) {
         let e = match decode_plan(b) {
             Ok(_) => panic!("accepted"),

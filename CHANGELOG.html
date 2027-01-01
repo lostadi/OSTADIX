@@ -284,6 +284,11 @@ retained under <code>audits/</code> with byte identities.</p>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p><code>o lua-provider-stage</code> and the matching MCP call now report the calls
+affected by nonlocal control, including unbound sites. See <code>o guide compiler</code> for both commands. If the plan changes or disappears during
+staging, <code>olangc</code> keeps the failure report and withdraws the provisional
+artifact. Lua jump providers remain unverified.</p>
+</li>
 <li><p>O-core can import ordinary 64- and 128-bit integer vector copies from
 LLVM <code>strictfp</code> functions. The copy must stay within a single block.
 Run <code>o musl-wmem</code> to compare the original and O-core <code>wmemcpy</code> and

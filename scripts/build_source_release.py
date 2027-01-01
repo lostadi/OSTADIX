@@ -329,6 +329,17 @@ FAILURE_SRCLOC_RELEASE_PATHS = frozenset(
 )
 NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
     {
+        "src/bin/olangc/native_runtime/control_set/group.rs",
+        "src/bin/olangc/native_runtime/control_set.rs",
+        "src/bin/olangc/native_runtime/control_inventory.rs",
+        "src/bin/olangc/native_runtime/control_set/callback.rs",
+        "src/bin/olangc/native_runtime/control_set/exposure.rs",
+        "src/bin/olangc/native_runtime/provider_group.rs",
+        "tools/ocore-runtime/lua/test_provider_candidates.py",
+        "tools/ocore-runtime/lua/test_provider_stage.py",
+        "tools/ocore-runtime/lua/test_nonlocal_inventory.py",
+        "tools/ocore-runtime/lua/full.recipe.json",
+        "tools/ocore-runtime/acceptance/lua.profile.json",
         "scripts/ocore_runtime_capture.py",
         "scripts/ocore_native_copy.py",
         "scripts/ocore_producer_registry.json",

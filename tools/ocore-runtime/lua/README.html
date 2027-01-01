@@ -87,6 +87,32 @@ inspect a verified module marked <code>pending_control</code> while the compiler
 checks the remaining units. Read <code>source_inventory_failures</code> for individual
 errors. Completing those inspections leaves the jump providers, saved
 frame lifetime and runtime execution unqualified.</p>
+<h3>Inspect the provider plan</h3>
+<p>Start with each target&#39;s <code>nonlocal_control_candidates</code> in <code>validation.json</code>.
+The summary counts all call sites. The detailed list covers calls from
+or into an affected unit. To see individual entries for one target, run</p>
+<pre><code class="language-sh">jq &#39;.nonlocal_control_candidates | {
+  module_count, call_site_count, failures,
+  jumps: [.calls[]? | select(.symbol == &quot;_setjmp&quot; or .symbol == &quot;_longjmp&quot;)]
+}&#39; &quot;$RUN/lua-provider/riscv64-lp64d/product/provider-group.json&quot;
+</code></pre>
+<p>A module ID pairs the component in the plan with the source unit in the
+capture. The compiler reads the held modules in plan and capture order.
+It keeps pending units out of artifact construction. The report shows
+possible links, paths to calls with nonlocal effects, and callback
+arguments. A candidate means an ordinary symbol and ABI match. The
+order in this report does not establish linker order or membership.
+Jump providers and saved frame lifetimes remain unverified.</p>
+<p>A missing inventory can leave no candidate section. When any checked
+component has pending control effects, a missing peer or changed input
+leaves the retained module records and a failure reason. The compiler
+withholds the call and callback lists. If the plan changes or disappears
+during staging, the compiler removes any provisional group artifact.</p>
+<p>In the <a href="../validation/lua-provider-candidates-20270101.json">three-target check</a>,
+each target had 188 affected calls and 432 unbound sites across all 34
+units. Both jump routines lacked a candidate. The independent check
+reconstructed the call graph and callback arguments from the original
+module files. The results cover staging only.</p>
 <h3>Inspect calls that cross the affected module</h3>
 <p><code>olangc</code> records a <code>nonlocal_control_inventory</code> in <code>lowered/coverage.json</code>
 when a verified original module has nonlocal effects. The diagnostic reads

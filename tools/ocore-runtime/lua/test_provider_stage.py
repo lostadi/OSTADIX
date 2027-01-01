@@ -3,7 +3,9 @@
 
 Use a local complete RED --report and a built --olangc with its sibling ocorec.
 The trusted build tools and original Make recipes run again. No Lua executable
-runs here. Success means independent staging and the expected closed gate only.
+runs here. Compare group calls, exposure and callbacks with component evidence.
+Read validation.json for each target. RETURNS_TWICE_BLOCKED is the expected
+result. Jump providers and execution remain unqualified.
 """
 import argparse
 import importlib.util
@@ -84,7 +86,7 @@ def stage(directory, olangc, source, config, target, missing):
     fields(component, id="lua", recipe=root["recipe"], source=str(source), staged=False,
            source_inventory_complete=not missing)
     require(receipt["issues"] == ["lua: " + component["failure"]], "unexpected provider issues")
-    return component, product / "component-000000", selected
+    return component, product / "component-000000", selected, candidates(receipt, missing)
 
 
 def inventory(directory, entry, tools, original, native, preserved, reader):
@@ -121,7 +123,120 @@ def inventory_order(component, capture):
     return {entry["id"]: entry for entry in entries}
 
 
-def verify(directory, component, selected, compiler, parser, target, lane):
+def candidates(receipt, missing):
+    key = "nonlocal_control_candidates"
+    if missing:
+        require(key not in receipt, "group candidates without an original inventory")
+        return None
+    require(isinstance(receipt.get(key), dict), "missing group control candidates")
+    return receipt[key]
+
+
+def group_candidates(group, capture, coverage, pending):
+    """Check this single-component plan with the component's original capture order."""
+    inventory = coverage["nonlocal_control_inventory"]
+    callbacks = coverage["nonlocal_callback_bindings"]
+    blocked = dict(admitted=False, control_closure_complete=False, provider_qualified=False)
+    fields(inventory, schema="ocore-native-nonlocal-control-inventory-v1", source_inventory_complete=True,
+           module_count=34, failures=[], provider_admission_complete=False, **blocked)
+    fields(inventory["exposure"], admitted=False, complete=False, conflicts=[])
+    fields(callbacks, schema="ocore-native-nonlocal-callback-bindings-v1", supplied_modules_intact=True, **blocked)
+    require(callbacks["sites"] and callbacks["pointer_transfers"], "missing Lua callback evidence")
+    target = coverage["units"][0]["module"]["target"]
+    identities, modules = {}, []
+    count = unresolved = 0
+    for source, native, item in zip(capture["units"], coverage["units"], inventory["modules"], strict=True):
+        name = source["id"]
+        local = control.packed([capture["name"], name])
+        unit = identities[local] = control.packed(["lua", name])
+        module = native["module"]
+        fields(module, target=target)
+        req = native["nonlocal_control_requirements"]
+        fields(req, unit_id=name, source_target=target, input_sha256=source["ir"]["sha256"],
+               module_file_sha256=module["sha256"], has_nonlocal_effects=name == pending,
+               provider_qualified=False, library_exposure_admitted=False)
+        fields(item, unit=local, module_file_sha256=module["sha256"], has_nonlocal_effects=name == pending,
+               call_site_count=req["call_site_count"], unresolved_call_site_count=req["unresolved_call_site_count"])
+        count += req["call_site_count"]
+        unresolved += req["unresolved_call_site_count"]
+        modules.append(dict(component="lua", source_id=name, unit=unit, pending_control=name == pending,
+                            input_sha256=source["ir"]["sha256"], module_file_sha256=module["sha256"]))
+    fields(inventory, call_site_count=count, unresolved_call_site_count=unresolved)
+
+    # Only the module namespace and its ordered digest change between
+    # component and plan. Do not substitute strings in arbitrary fields.
+    def translate(value):
+        if isinstance(value, list):
+            return [translate(item) for item in value]
+        if isinstance(value, dict):
+            return {key: identities[item] if key in ("unit", "candidate_unit", "next_unit") and item is not None
+                    else translate(item) for key, item in value.items()}
+        return value
+
+    def digest(rows):
+        return control.callback_digest([[m["unit"], m["module_file_sha256"]] for m in rows])
+
+    fields(callbacks, ordered_module_identities_sha256=digest(inventory["modules"]))
+    expected_callbacks = dict(translate(callbacks), ordered_module_identities_sha256=digest(modules))
+    calls = translate(inventory["calls"])
+    exposure = translate(inventory["exposure"])
+    for symbol in ("_setjmp", "_longjmp"):
+        call, = [c for c in calls if c["symbol"] == symbol]
+        fields(call, unit=control.packed(["lua", pending]), candidate_unit=None, candidate_function_index=None,
+               candidate_returns_twice=None, same_module_effective_returns_twice=symbol == "_setjmp")
+    require(isinstance(group.get("scope"), str) and group["scope"], "missing group scope")
+    expected = dict(schema="ocore-native-group-control-candidates-v1", scope=group["scope"], modules=modules,
+                    module_count=34, source_inventory_complete=True, failures=[], target=target, call_site_count=count,
+                    calls=calls, exposure=exposure, callbacks=expected_callbacks, **blocked)
+
+    mismatch = "group control candidates differ in "
+
+    def compare():
+        require(group.keys() == expected.keys(), mismatch + "field membership")
+        for key, value in expected.items():
+            control.same(group[key], value, mismatch + key)
+
+    compare()
+    rejected = []
+    save, = [c for c in group["calls"] if c["symbol"] == "_setjmp"]
+    held, = [m for m in group["modules"] if m["pending_control"]]
+    for label, record, key, value, reason in (
+        ("missing unit", group, "modules", group["modules"][:-1], "modules"),
+        ("reordered units", group, "modules", group["modules"][::-1], "modules"),
+        ("lost pending unit", held, "pending_control", False, "modules"),
+        ("wrong source", held, "input_sha256", None, "modules"),
+        ("wrong target", group, "target", None, "target"),
+        ("invented jump provider", save, "candidate_unit", save["unit"], "calls"),
+        ("missing call", group, "calls", group["calls"][:-1], "calls"),
+        ("lost witnesses", group["exposure"], "witnesses", [], "exposure"),
+        ("stale callback digest", group["callbacks"], "ordered_module_identities_sha256",
+         callbacks["ordered_module_identities_sha256"], "callbacks"),
+        ("missing callback", group["callbacks"], "sites", [], "callbacks"),
+        ("lost transfers", group["callbacks"], "pointer_transfers", [], "callbacks"),
+        ("callback admission", group["callbacks"], "admitted", True, "callbacks"),
+    ):
+        control.mutate(rejected, label, record, key, value, compare, mismatch + reason)
+    for key in blocked:
+        control.mutate(rejected, "false " + key, group, key, True, compare, mismatch + key)
+    return dict(module_count=len(modules), call_site_count=count, selected_calls=len(calls),
+                candidates=sum(c["candidate_unit"] is not None for c in calls),
+                candidate_edges=exposure["candidate_edge_count"], unbound_sites=len(exposure["unbound_sites"]),
+                witnesses=len(exposure["witnesses"]), callback_sites=len(callbacks["sites"]),
+                pointer_transfers=len(callbacks["pointer_transfers"]), controls_rejected=rejected, **blocked)
+
+
+def check_reference(summary, reference):
+    # Fresh captures can change IDs and tie-breaking order. Aggregate membership
+    # must still agree with the independently reconstructed original graph.
+    fields(summary, module_count=reference["module_count"], call_site_count=reference["call_site_count"],
+           selected_calls=reference["selected_calls"], candidates=reference["candidates"],
+           candidate_edges=reference["exposure"]["candidate_edges"],
+           unbound_sites=reference["exposure"]["unbound_sites"],
+           witnesses=reference["exposure"]["witnesses"], callback_sites=1,
+           pointer_transfers=reference["callbacks"]["pointer_transfers"]["reported"])
+
+
+def verify(directory, component, selected, compiler, parser, target, lane, group):
     source = control.decode((directory / "source-recipe.json").read_bytes())
     capture_pin = pin(directory / "capture/report.json")
     coverage_pin = pin(directory / "lowered/coverage.json")
@@ -138,6 +253,7 @@ def verify(directory, component, selected, compiler, parser, target, lane):
                                control.decode(RECIPE.read_bytes()), pin(RECIPE), source["source"],
                                directory / "build" / target["unit_inventory"], source["capture_worker"])
     fields(coverage, capture_complete=True, requested_target=target["target"], output_kind="ir",
+           name=capture["name"], provider_admission_complete=False, dependencies=[], dependency_modules=[],
            unit_lowering_complete=False, symbol_closure_complete=False, provider_group_finalization_deferred=True,
            module_set_complete=False, module_set_artifact=None, lowering_complete=False, runtime_complete=False)
     check.check_selected_units(capture, coverage)
@@ -179,6 +295,7 @@ def verify(directory, component, selected, compiler, parser, target, lane):
                         checked["lowering_failure"])), "missing ldo.c control gate: " + term)
             fields(coverage, issues=[f"unit {unit['id']}: {native['failure']}"])
     require(len(list(directory.glob("inventory-*"))) == 34, "missing or extra independent inventory")
+    return group_candidates(group, capture, coverage, pending_id)
 
 
 def negative(directory, component):
@@ -232,12 +349,16 @@ def run(args):
         for missing in (False, True):
             case = name + ("-missing" if missing else "")
             try:
-                component, directory, tools = stage(out / case, driver, source, config, target, missing)
+                component, directory, tools, group = stage(out / case, driver, source, config, target, missing)
                 if missing:
                     negative(directory, component)
                     row["missing_inventory_rejected"] = True
                 else:
-                    verify(directory, component, tools, compiler, config["tools"]["llvm_library"], target, lane)
+                    summary = verify(directory, component, tools, compiler, config["tools"]["llvm_library"],
+                                     target, lane, group)
+                    previous, = [item for item in reference["targets"] if item["id"] == name]
+                    check_reference(summary, previous)
+                    row["nonlocal_control_candidates"] = summary
                     row.update(inventories=len(component["source_inventories"]),
                                pending=component["pending_control_units"], blocker=component["failure"])
                 row["omission" if missing else "group"] = pin(directory.parent / "provider-group.json")
@@ -248,6 +369,11 @@ def run(args):
         check.checked(record)
     result["status"] = "FAILED" if result["failures"] else "RETURNS_TWICE_BLOCKED"
     save(out / "validation.json", result)
+    print("Report", out / "validation.json")
+    for row in result["targets"]:
+        if summary := row.get("nonlocal_control_candidates"):
+            print(row["id"], summary["selected_calls"], "affected calls,", summary["unbound_sites"],
+                  "unbound sites,", summary["pointer_transfers"], "pointer transfers, no admission")
     print(result["status"], sum(r.get("inventories", 0) for r in result["targets"]), "inventories,",
           sum(r.get("missing_inventory_rejected", False) for r in result["targets"]), "omissions rejected")
     return int(bool(result["failures"]))

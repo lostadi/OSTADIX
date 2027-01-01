@@ -253,6 +253,12 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `o lua-provider-stage` and the matching MCP call now report the calls
+  affected by nonlocal control, including unbound sites. See `o guide
+  compiler` for both commands. If the plan changes or disappears during
+  staging, `olangc` keeps the failure report and withdraws the provisional
+  artifact. Lua jump providers remain unverified.
+
 - O-core can import ordinary 64- and 128-bit integer vector copies from
   LLVM `strictfp` functions. The copy must stay within a single block.
   Run `o musl-wmem` to compare the original and O-core `wmemcpy` and

@@ -140,9 +140,9 @@ jobs:
           import unittest
           suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/lua", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 106 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 111 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 106 Lua inventory and jump provider controls must execute without skips")
+              raise SystemExit("all 111 Lua inventory and jump provider controls must execute without skips")
           PYLUA
 
   ocore-constrained-fp:

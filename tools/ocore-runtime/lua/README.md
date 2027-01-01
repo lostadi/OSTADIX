@@ -105,6 +105,39 @@ checks the remaining units. Read `source_inventory_failures` for individual
 errors. Completing those inspections leaves the jump providers, saved
 frame lifetime and runtime execution unqualified.
 
+### Inspect the provider plan
+
+Start with each target's `nonlocal_control_candidates` in `validation.json`.
+The summary counts all call sites. The detailed list covers calls from
+or into an affected unit. To see individual entries for one target, run
+
+```sh
+jq '.nonlocal_control_candidates | {
+  module_count, call_site_count, failures,
+  jumps: [.calls[]? | select(.symbol == "_setjmp" or .symbol == "_longjmp")]
+}' "$RUN/lua-provider/riscv64-lp64d/product/provider-group.json"
+```
+
+A module ID pairs the component in the plan with the source unit in the
+capture. The compiler reads the held modules in plan and capture order.
+It keeps pending units out of artifact construction. The report shows
+possible links, paths to calls with nonlocal effects, and callback
+arguments. A candidate means an ordinary symbol and ABI match. The
+order in this report does not establish linker order or membership.
+Jump providers and saved frame lifetimes remain unverified.
+
+A missing inventory can leave no candidate section. When any checked
+component has pending control effects, a missing peer or changed input
+leaves the retained module records and a failure reason. The compiler
+withholds the call and callback lists. If the plan changes or disappears
+during staging, the compiler removes any provisional group artifact.
+
+In the [three-target check](../validation/lua-provider-candidates-20270101.json),
+each target had 188 affected calls and 432 unbound sites across all 34
+units. Both jump routines lacked a candidate. The independent check
+reconstructed the call graph and callback arguments from the original
+module files. The results cover staging only.
+
 ### Inspect calls that cross the affected module
 
 `olangc` records a `nonlocal_control_inventory` in `lowered/coverage.json`

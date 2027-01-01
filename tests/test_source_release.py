@@ -4557,6 +4557,17 @@ class SourceReleaseTests(unittest.TestCase):
 
     def test_native_registry_and_inventory_source_closure_is_required(self) -> None:
         self.assertLessEqual({
+            "src/bin/olangc/native_runtime/control_set/group.rs",
+            "src/bin/olangc/native_runtime/control_set.rs",
+            "src/bin/olangc/native_runtime/control_inventory.rs",
+            "src/bin/olangc/native_runtime/control_set/callback.rs",
+            "src/bin/olangc/native_runtime/control_set/exposure.rs",
+            "src/bin/olangc/native_runtime/provider_group.rs",
+            "tools/ocore-runtime/lua/test_provider_candidates.py",
+            "tools/ocore-runtime/lua/test_provider_stage.py",
+            "tools/ocore-runtime/lua/test_nonlocal_inventory.py",
+            "tools/ocore-runtime/lua/full.recipe.json",
+            "tools/ocore-runtime/acceptance/lua.profile.json",
             "tools/ocore-runtime/libc/reimport/paired.py",
             "tools/ocore-runtime/acceptance/check_runtime.py",
             "tools/ocore-runtime/libc/reimport/assembly.py",

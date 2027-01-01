@@ -1,0 +1,1042 @@
+{
+  "schema": "ostadix.lua-provider-candidates/v1",
+  "date": "2027-01-01",
+  "status": "RETURNS_TWICE_BLOCKED",
+  "scope": "Provider staging, no Lua execution. Inspect the original nonlocal effects using all held modules. Plan and capture order identify candidates only. They confer no link order, membership or provider admission.",
+  "commands": [
+    "o lua-provider-stage --report RUN/report.json --olangc BIN/olangc --output NEW_DIR",
+    "ostadix-mcp-client --background --cli lua-provider-stage --report RUN/report.json --olangc BIN/olangc --output NEW_DIR"
+  ],
+  "implementation_sha256": {
+    "src/bin/olangc/native_runtime/control_set.rs": "4962f9a89b6ca60bb43215c23dc5fdf5d655c270548746f445396f9e30c87249",
+    "src/bin/olangc/native_runtime/control_set/group.rs": "d1a5b28585dd0640fc2f8d840a13906a5cdad89a96e059006051c99e9821e1ef",
+    "src/bin/olangc/native_runtime/provider_group.rs": "89e5ff15b96999295ca164874eb33de8d601020be56fe5cf225edeeb533a7c1f",
+    "tools/ocore-runtime/lua/test_provider_stage.py": "5fd3d6b2a135bce62c07f36a04c1f22a8344fa479d37ee951c7e4f1709d447be",
+    "tools/ocore-runtime/lua/test_nonlocal_inventory.py": "f58e75531fd36fff296fde5b6d0207a64e90616c9b17e892e0e5c4571cc45443",
+    "tools/ocore-runtime/lua/test_provider_candidates.py": "39ad536f68c325d9b03735a4ce88a1fb70672c4e487b403536b59e7b35059328",
+    "tools/ocore-runtime/lua/full.recipe.json": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+    "tools/ocore-runtime/acceptance/lua.profile.json": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+    "src/command_catalog.rs": "96ff88932b384183726121c620cce42738a7a49e8bbf3e34230bcfcd381945fc"
+  },
+  "cli": {
+    "summary": {
+      "bytes": 6366,
+      "sha256": "d5ab3ce5f4edb52533574330406044cef56709540da6a7075919025df78517dc"
+    },
+    "input_report": {
+      "bytes": 2590341,
+      "sha256": "18c363a946ab64b5a4b3888c51f07539259e480a126fab9014255c4038de5c1a"
+    },
+    "ocorec": {
+      "bytes": 45714456,
+      "sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f"
+    },
+    "olangc": {
+      "bytes": 98932624,
+      "sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd"
+    },
+    "lanes": {
+      "riscv64-lp64d": {
+        "id": "riscv64-lp64d",
+        "pending": [
+          "120655575e29461aa761f7e3110502d5:0"
+        ],
+        "reason": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "summary": {
+          "module_count": 34,
+          "call_site_count": 4368,
+          "selected_calls": 188,
+          "candidates": 174,
+          "candidate_edges": 3936,
+          "unbound_sites": 432,
+          "witnesses": 523,
+          "callback_sites": 1,
+          "pointer_transfers": 633,
+          "controls_rejected": [
+            "missing unit",
+            "reordered units",
+            "lost pending unit",
+            "wrong source",
+            "wrong target",
+            "invented jump provider",
+            "missing call",
+            "lost witnesses",
+            "stale callback digest",
+            "missing callback",
+            "lost transfers",
+            "callback admission",
+            "false admitted",
+            "false control_closure_complete",
+            "false provider_qualified"
+          ],
+          "admitted": false,
+          "control_closure_complete": false,
+          "provider_qualified": false
+        },
+        "group": {
+          "bytes": 20452418,
+          "sha256": "af9baf33f0c18430b258a7b972a58fd67e7304d328b533754defc6c2bf670332"
+        },
+        "omission": {
+          "bytes": 1566,
+          "sha256": "bc135e33758ad338fcdd57062d5c2b1b95e7385481b992f3100925072996cdc0"
+        }
+      },
+      "x86_64-sysv": {
+        "id": "x86_64-sysv",
+        "pending": [
+          "bca7f5079fe244f5be0b61685944ddb8:0"
+        ],
+        "reason": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "summary": {
+          "module_count": 34,
+          "call_site_count": 4367,
+          "selected_calls": 188,
+          "candidates": 174,
+          "candidate_edges": 3935,
+          "unbound_sites": 432,
+          "witnesses": 522,
+          "callback_sites": 1,
+          "pointer_transfers": 636,
+          "controls_rejected": [
+            "missing unit",
+            "reordered units",
+            "lost pending unit",
+            "wrong source",
+            "wrong target",
+            "invented jump provider",
+            "missing call",
+            "lost witnesses",
+            "stale callback digest",
+            "missing callback",
+            "lost transfers",
+            "callback admission",
+            "false admitted",
+            "false control_closure_complete",
+            "false provider_qualified"
+          ],
+          "admitted": false,
+          "control_closure_complete": false,
+          "provider_qualified": false
+        },
+        "group": {
+          "bytes": 16315109,
+          "sha256": "2ddd33ff145664631064001d2d4e21d47332cc9cd33becde41ef809f9218b2f7"
+        },
+        "omission": {
+          "bytes": 1562,
+          "sha256": "83bc06e3ac9d39103b7e5b9ed4cee5cfd105572c0bc15b8c43217ac0bbf6c39e"
+        }
+      },
+      "aarch64-aapcs64": {
+        "id": "aarch64-aapcs64",
+        "pending": [
+          "2f77cc7fb86940a3abefb5827c1d3123:0"
+        ],
+        "reason": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "summary": {
+          "module_count": 34,
+          "call_site_count": 4370,
+          "selected_calls": 188,
+          "candidates": 174,
+          "candidate_edges": 3938,
+          "unbound_sites": 432,
+          "witnesses": 523,
+          "callback_sites": 1,
+          "pointer_transfers": 635,
+          "controls_rejected": [
+            "missing unit",
+            "reordered units",
+            "lost pending unit",
+            "wrong source",
+            "wrong target",
+            "invented jump provider",
+            "missing call",
+            "lost witnesses",
+            "stale callback digest",
+            "missing callback",
+            "lost transfers",
+            "callback admission",
+            "false admitted",
+            "false control_closure_complete",
+            "false provider_qualified"
+          ],
+          "admitted": false,
+          "control_closure_complete": false,
+          "provider_qualified": false
+        },
+        "group": {
+          "bytes": 16332571,
+          "sha256": "7332144c23246efe2b181ca42db31ef6fce1f9eb223d957e46cb1357993e5c43"
+        },
+        "omission": {
+          "bytes": 1570,
+          "sha256": "2308ad17c43f1d7a9dd60569a3dc5f21d89fecabfd55793d1d51090345b997c0"
+        }
+      }
+    },
+    "reference_controls": 242
+  },
+  "mcp": {
+    "summary": {
+      "bytes": 6382,
+      "sha256": "c1a69bfe80b0f4f8d3a0b78655b4cefe8c1235060b408499f19d1fecfd5a90a2"
+    },
+    "input_report": {
+      "bytes": 2578328,
+      "sha256": "369867fef2560ad84c72145a9a87618c55d59ff79abb23d97b452495d377fac9"
+    },
+    "ocorec": {
+      "bytes": 45714456,
+      "sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f"
+    },
+    "olangc": {
+      "bytes": 98932624,
+      "sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd"
+    },
+    "lanes": {
+      "riscv64-lp64d": {
+        "id": "riscv64-lp64d",
+        "pending": [
+          "6290997c990441f8930616dde766930e:0"
+        ],
+        "reason": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "summary": {
+          "module_count": 34,
+          "call_site_count": 4368,
+          "selected_calls": 188,
+          "candidates": 174,
+          "candidate_edges": 3936,
+          "unbound_sites": 432,
+          "witnesses": 523,
+          "callback_sites": 1,
+          "pointer_transfers": 633,
+          "controls_rejected": [
+            "missing unit",
+            "reordered units",
+            "lost pending unit",
+            "wrong source",
+            "wrong target",
+            "invented jump provider",
+            "missing call",
+            "lost witnesses",
+            "stale callback digest",
+            "missing callback",
+            "lost transfers",
+            "callback admission",
+            "false admitted",
+            "false control_closure_complete",
+            "false provider_qualified"
+          ],
+          "admitted": false,
+          "control_closure_complete": false,
+          "provider_qualified": false
+        },
+        "group": {
+          "bytes": 20452931,
+          "sha256": "67fb96f4bdcfe76610b9298a73cec30034b69756460c99703f08b976890931f0"
+        },
+        "omission": {
+          "bytes": 1572,
+          "sha256": "a4d78d18ade39ff1dc3e10a49b3cc5e0f5a235d9c781fd23b318b7993e5ed610"
+        }
+      },
+      "x86_64-sysv": {
+        "id": "x86_64-sysv",
+        "pending": [
+          "90a0cdc8ecaa4db1bd7438bde245b2d1:0"
+        ],
+        "reason": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "summary": {
+          "module_count": 34,
+          "call_site_count": 4367,
+          "selected_calls": 188,
+          "candidates": 174,
+          "candidate_edges": 3935,
+          "unbound_sites": 432,
+          "witnesses": 522,
+          "callback_sites": 1,
+          "pointer_transfers": 636,
+          "controls_rejected": [
+            "missing unit",
+            "reordered units",
+            "lost pending unit",
+            "wrong source",
+            "wrong target",
+            "invented jump provider",
+            "missing call",
+            "lost witnesses",
+            "stale callback digest",
+            "missing callback",
+            "lost transfers",
+            "callback admission",
+            "false admitted",
+            "false control_closure_complete",
+            "false provider_qualified"
+          ],
+          "admitted": false,
+          "control_closure_complete": false,
+          "provider_qualified": false
+        },
+        "group": {
+          "bytes": 16315622,
+          "sha256": "00906f29ade1ee7ed777d7cf4d348d9e0ff31c1a59fe162e48d7de7466e5de4a"
+        },
+        "omission": {
+          "bytes": 1568,
+          "sha256": "30b8b2a8bbf1db6d9f7f846c94ac32834172af5fdbee3972c13a4a0c262c7244"
+        }
+      },
+      "aarch64-aapcs64": {
+        "id": "aarch64-aapcs64",
+        "pending": [
+          "ab496b5749f6438b950b0f87e3efe784:0"
+        ],
+        "reason": "returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+        "summary": {
+          "module_count": 34,
+          "call_site_count": 4370,
+          "selected_calls": 188,
+          "candidates": 174,
+          "candidate_edges": 3938,
+          "unbound_sites": 432,
+          "witnesses": 523,
+          "callback_sites": 1,
+          "pointer_transfers": 635,
+          "controls_rejected": [
+            "missing unit",
+            "reordered units",
+            "lost pending unit",
+            "wrong source",
+            "wrong target",
+            "invented jump provider",
+            "missing call",
+            "lost witnesses",
+            "stale callback digest",
+            "missing callback",
+            "lost transfers",
+            "callback admission",
+            "false admitted",
+            "false control_closure_complete",
+            "false provider_qualified"
+          ],
+          "admitted": false,
+          "control_closure_complete": false,
+          "provider_qualified": false
+        },
+        "group": {
+          "bytes": 16333084,
+          "sha256": "e977409e7a0a7b83e896ec0a250ba422d95f4c7675ea5cd5b9dc4929d96369c0"
+        },
+        "omission": {
+          "bytes": 1576,
+          "sha256": "65d15378452698f6a64d171aefdf868c9cc5ad70306d49fe892e8326c296b04b"
+        }
+      }
+    },
+    "reference_controls": 242
+  },
+  "independent_review": {
+    "results": {
+      "aarch64-aapcs64": {
+        "affected_calls": 188,
+        "call_sites": 4370,
+        "callback_edges": 11,
+        "callback_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ],
+        "candidate_edges": 3938,
+        "checked_graph_sha256": "5c4f6e2cee9c8a50b9b821acf8fa36ee62b8429282fdb72d5d240702f2e37a56",
+        "group_sha256": "e977409e7a0a7b83e896ec0a250ba422d95f4c7675ea5cd5b9dc4929d96369c0",
+        "max_distance": 8,
+        "module_count": 34,
+        "ordered_module_identities_sha256": "21bed0d583218254b58bb5b59effbcb68e089b01c7ae1a3ec4dbaf25708757dd",
+        "pending_source": "ldo.c",
+        "pointer_transfers": 635,
+        "roots": 1,
+        "unbound_sites": 432,
+        "witness_count": 523
+      },
+      "riscv64-lp64d": {
+        "affected_calls": 188,
+        "call_sites": 4368,
+        "callback_edges": 11,
+        "callback_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ],
+        "candidate_edges": 3936,
+        "checked_graph_sha256": "a4927225fc307105ac78e4c2313c1766d570d7eba44065c32661a8740b883d8a",
+        "group_sha256": "67fb96f4bdcfe76610b9298a73cec30034b69756460c99703f08b976890931f0",
+        "max_distance": 8,
+        "module_count": 34,
+        "ordered_module_identities_sha256": "08dc6ed5e4f6b93a63bdcfda86f3018167d74fbe7a6c8269cb39f8319b71ac69",
+        "pending_source": "ldo.c",
+        "pointer_transfers": 633,
+        "roots": 1,
+        "unbound_sites": 432,
+        "witness_count": 523
+      },
+      "x86_64-sysv": {
+        "affected_calls": 188,
+        "call_sites": 4367,
+        "callback_edges": 11,
+        "callback_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ],
+        "candidate_edges": 3935,
+        "checked_graph_sha256": "fe6b0686436fa8372b7344651d5d369163e013da10c9607c0437df09a72f1593",
+        "group_sha256": "00906f29ade1ee7ed777d7cf4d348d9e0ff31c1a59fe162e48d7de7466e5de4a",
+        "max_distance": 8,
+        "module_count": 34,
+        "ordered_module_identities_sha256": "60d02f998d1f2734827b49d1e84300ef21aade3885d6bd7c81db6ba5835ae4db",
+        "pending_source": "ldo.c",
+        "pointer_transfers": 636,
+        "roots": 1,
+        "unbound_sites": 432,
+        "witness_count": 522
+      }
+    },
+    "mutations_rejected": {
+      "aarch64-aapcs64": [
+        "inventory order",
+        "pending control",
+        "wrong source",
+        "wrong held module",
+        "declaration effect",
+        "site effect",
+        "incorrect candidate",
+        "omitted call",
+        "incorrect count",
+        "omitted unresolved",
+        "broken witness distance",
+        "broken witness edge",
+        "omitted callback edge",
+        "omitted callback target",
+        "incorrect pointer transfer",
+        "wrong ordered identity",
+        "false provider qualification",
+        "false callback admission"
+      ],
+      "riscv64-lp64d": [
+        "inventory order",
+        "pending control",
+        "wrong source",
+        "wrong held module",
+        "declaration effect",
+        "site effect",
+        "incorrect candidate",
+        "omitted call",
+        "incorrect count",
+        "omitted unresolved",
+        "broken witness distance",
+        "broken witness edge",
+        "omitted callback edge",
+        "omitted callback target",
+        "incorrect pointer transfer",
+        "wrong ordered identity",
+        "false provider qualification",
+        "false callback admission"
+      ],
+      "x86_64-sysv": [
+        "inventory order",
+        "pending control",
+        "wrong source",
+        "wrong held module",
+        "declaration effect",
+        "site effect",
+        "incorrect candidate",
+        "omitted call",
+        "incorrect count",
+        "omitted unresolved",
+        "broken witness distance",
+        "broken witness edge",
+        "omitted callback edge",
+        "omitted callback target",
+        "incorrect pointer transfer",
+        "wrong ordered identity",
+        "false provider qualification",
+        "false callback admission"
+      ]
+    },
+    "original_module_comparison_sha256": "641863072c7e3cd838bf43e1f8607112766d2de1a47051be1086b77ba367b323",
+    "summary": "The reviewer reconstructed all 13,105 calls, 11,809 ordinary direct candidates, 1,296 unbound sites, 564 affected calls, 1,904 pointer transfers and 1,568 witnesses from module files. Each target had 11 callback edges and nine local targets.",
+    "capture_comparison": "Across two MCP stages all 102 LLVM input hashes matched. Capture order changed for 98 units. Each decoded module changed only in its name field containing the exact recorded original input path. No raw module hash was treated as identical.",
+    "previous_stage_sha256": "092e6242b8bcf6664cb4f9607d97be213182f45005e6cd403aad0c6515c3eeac",
+    "findings": [
+      "An early diagnostic could list links after changes to final inputs. The final check passes integrity failures into the candidate report and suppresses joins.",
+      "Failure to reopen the plan could bypass receipt writing and provisional artifact removal. The final check records the I/O failure and follows the cleanup path.",
+      "Plan changes and disappearance were tested during the last inventory using pending Lua units and a four-unit original musl a64l group. The latter used Linux inotify to observe creation and removal of the provisional artifact. The unchanged plan retained it."
+    ],
+    "guard_controls": {
+      "drift": {
+        "admitted": false,
+        "case": "drift",
+        "changed_plan_sha256": "531822382ef5ebfe6cf47cd5817651d0f83e159b8fb00abf2ce982d6933f14d9",
+        "command_sha256": "473d3495ff919b8daa6abffc44c8fc2a0c2e218eb464c44ba80a32e0e2e5975b",
+        "exit_code": 1,
+        "issues": [
+          "lua: returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+          "provider plan changed during orchestration"
+        ],
+        "joined": false,
+        "module_count": 34,
+        "ocorec_sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+        "olangc_sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd",
+        "pending_count": 1,
+        "plan_sha256": "7b540206aa1e7d20594f7d7961dae7adcf9e429d22a1b57b5b559bf118807abe",
+        "postguard_failures": [
+          "provider plan changed during orchestration"
+        ],
+        "profile": "x86_64-sysv",
+        "provider_group_sha256": "d54f6582ffb539c9d628703626268e59fd493293ffed120ae29d267f6effd8e9",
+        "scope": "Original Lua provider group. Private input plan either gains one trailing newline or disappears during final independent inventory. No native execution.",
+        "source_group_artifact": null,
+        "source_inventory_complete": false,
+        "stderr_sha256": "349ddba18537115b2bc4b6a8cc335534aaa2a5bb08a7dd64e8207fba9c6221bd"
+      },
+      "disappearance": {
+        "admitted": false,
+        "case": "disappearance",
+        "changed_plan_sha256": null,
+        "command_sha256": "36771d5ab9e635ab6d02abc74269b97df9d16bdd723cb101bbc764a1f5e95d20",
+        "exit_code": 1,
+        "issues": [
+          "lua: returns_twice requires verified cross-module control effects and original jump-provider compatibility before group finalization",
+          "cannot recheck provider plan: No such file or directory (os error 2)"
+        ],
+        "joined": false,
+        "module_count": 34,
+        "ocorec_sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+        "olangc_sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd",
+        "pending_count": 1,
+        "plan_sha256": "7b540206aa1e7d20594f7d7961dae7adcf9e429d22a1b57b5b559bf118807abe",
+        "postguard_failures": [
+          "cannot recheck provider plan: No such file or directory (os error 2)"
+        ],
+        "profile": "x86_64-sysv",
+        "provider_group_sha256": "d65deab0e3c7a5cc9a7603159f86e4340cd55f1dccee3d119c33b2fb3a530f21",
+        "scope": "Original Lua provider group. Private input plan either gains one trailing newline or disappears during final independent inventory. No native execution.",
+        "source_group_artifact": null,
+        "source_inventory_complete": false,
+        "stderr_sha256": "c18398d0cb61603d1f054784e44f973f0fd3b875d3a6c344a75e76cad76ad346"
+      },
+      "musl-stable": {
+        "artifact_sha256": "015dde452d08cb2a9adea804c4529fe60b51fafbd989fa88047f2cd98817a26d",
+        "case": "stable",
+        "changed_plan_sha256": "4769b5c38eb69c7a070a2626289cb7d28b4d4cd9dd2bd7821ed5785e5804db7a",
+        "command_sha256": "97781a0a7b0cc8ae5f2a71647d75355e0b38c0305eae5633e354553968508442",
+        "exit_code": 0,
+        "inotify_events": [
+          "created",
+          "closed_after_write"
+        ],
+        "issues": [],
+        "module_count": 4,
+        "ocorec_sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+        "olangc_sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd",
+        "plan_sha256": "4769b5c38eb69c7a070a2626289cb7d28b4d4cd9dd2bd7821ed5785e5804db7a",
+        "profile": "x86_64-unknown-none",
+        "provider_group_sha256": "5a7f76ae4609933d9f836c1b3d3c4af25ef840d0c6566fd2c545c6439c45539f",
+        "scope": "Four-unit original musl a64l group. Observe provisional IR creation and cleanup with inotify during the final inventory. No native execution.",
+        "source_group_complete": true,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "musl-drift": {
+        "artifact_sha256": null,
+        "case": "drift",
+        "changed_plan_sha256": "a78456815ff70fa65a435dad40e90a8ea7c65486c5d70d15a7dd09bd3e7ab86b",
+        "command_sha256": "70b048ee4c9cbe6b09af0586dfbf1d038fe20f874e6cd0c7d87748737048a899",
+        "exit_code": 1,
+        "inotify_events": [
+          "created",
+          "closed_after_write",
+          "removed"
+        ],
+        "issues": [
+          "provider plan changed during orchestration"
+        ],
+        "module_count": 4,
+        "ocorec_sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+        "olangc_sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd",
+        "plan_sha256": "4769b5c38eb69c7a070a2626289cb7d28b4d4cd9dd2bd7821ed5785e5804db7a",
+        "profile": "x86_64-unknown-none",
+        "provider_group_sha256": "101901bd35d62830911cabe4b678a182ca6ba68f208d428d7c03f152a2fc0130",
+        "scope": "Four-unit original musl a64l group. Observe provisional IR creation and cleanup with inotify during the final inventory. No native execution.",
+        "source_group_complete": false,
+        "stderr_sha256": "0d26447a75996a9f18e1c12ca55fc06154291324003fdcf691d2680446d2ee20"
+      },
+      "musl-disappearance": {
+        "artifact_sha256": null,
+        "case": "disappearance",
+        "changed_plan_sha256": null,
+        "command_sha256": "8d8784963be81c3c3601a850bf05a7057177b2f0a02007115b6b0a883c2f9e36",
+        "exit_code": 1,
+        "inotify_events": [
+          "created",
+          "closed_after_write",
+          "removed"
+        ],
+        "issues": [
+          "cannot recheck provider plan: No such file or directory (os error 2)"
+        ],
+        "module_count": 4,
+        "ocorec_sha256": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+        "olangc_sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd",
+        "plan_sha256": "4769b5c38eb69c7a070a2626289cb7d28b4d4cd9dd2bd7821ed5785e5804db7a",
+        "profile": "x86_64-unknown-none",
+        "provider_group_sha256": "9f2c6c4c5b8f17ece1d78d1f6f79d4f6f5d93f033edcb0a9c1a183e9ee06d2db",
+        "scope": "Four-unit original musl a64l group. Observe provisional IR creation and cleanup with inotify during the final inventory. No native execution.",
+        "source_group_complete": false,
+        "stderr_sha256": "cfc703999e0719cf26d618e4dcf6ccba8775ac46afbd5a8e495fea5c01bdd7b2"
+      },
+      "missing-peer": {
+        "admitted": false,
+        "command_sha256": "9c160b34e53222afc243bf6619eed9349337ee1937777a32742b4887f0809d64",
+        "exit_code": 1,
+        "group_failures": [
+          "incomplete-musl-control: missing independently checked original units"
+        ],
+        "joined": false,
+        "lua_inventory_count": 34,
+        "lua_pending_count": 1,
+        "lua_retained_count": 34,
+        "musl_captured_units": 4,
+        "olangc_sha256": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd",
+        "plan_sha256": "b472dd8918d19e562ffe70f822464799f6df18e83fff4113dc47abd2faf498d0",
+        "profile": "x86_64-sysv",
+        "provider_group_sha256": "421f4670d6f0e9e4dc685a0eda33ae3d72b4fb6b38d0ca69882025611e1e5beb",
+        "scope": "Mixed missing-inventory negative with original Lua and a deliberately incomplete four-unit musl component. No provider qualification or execution."
+      }
+    },
+    "review_sha256": {
+      "group-drift.sha256": "c5ef0e2fdd89638a4ce4537f7e80a1d3176c73211156f71a57ee67a0c5c414c7",
+      "group-final.sha256": "2c5c0f23c0e257a3c58b25d989782d2ff9ff7e1bfb34f931c5c755650a0428eb",
+      "group-replay.sha256": "9e26ab959fd41d11e8a67684ea2ac4274ab9bb90a1b6c3e0d5ba536d8f14f4bf",
+      "missing-peer.sha256": "07365a5c9637933882384cfc4a092f96f62fa7ab7f5ea53d4914f964fe3116dc",
+      "musl-revoke.sha256": "83b8476d58b2d1648ad5ef1036c87247a5848c450d88502ac90376ee709d0421"
+    }
+  },
+  "pending": [
+    "Both _setjmp and _longjmp lack ordinary definitions in the Lua-only plan.",
+    "The ldo.c frame lifetime, cleanup and jump-provider compatibility remain open. Complete runtime artifacts and all-ISA qualification remain open."
+  ],
+  "provider_qualified": false,
+  "control_closure_complete": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false,
+  "original_source_regressions": {
+    "schema": "ostadix.original-inventory-comparison/v1",
+    "date": "2027-01-01",
+    "status": "RED",
+    "host": {
+      "isa": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+    },
+    "architecture": "Linux x86-64 native, AArch64 and RV64GC LP64D QEMU user 10.2.1 with RV64 CPU rv64. No full-system boot.",
+    "comparison": "Complete original Lua, chibicc default and chibicc signed-char inventories by target and source. Source and diagnostic object bytes must match. Permit only checked build-root changes on LLVM DIFile lines. Require matching module, verifier receipt and nonlocal control evidence after checking and removing each file name and its dependent hashes or action ID. Raw hosted exit codes, stdout, stderr and chibicc assembly bytes must match prior runs. Retain all profile differences.",
+    "inventory": {
+      "bytes": 16822,
+      "sha256": "01ebfbf499e2c5639ce1cb319eb39786d867836c10e428620ed48c3828026416"
+    },
+    "prior_inventory": {
+      "bytes": 16822,
+      "sha256": "0334ee2a3bf04f5b6e151ff7ee40487cfc3c7920f281dd1e98cf7800c2b5e756"
+    },
+    "compiler_base": "98b9ab60365fffdf8d64cfdcdee15110b75a16cc",
+    "tool_versions": {
+      "cc": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+      "lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+      "qemu_aarch64": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+      "qemu_riscv64": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+    },
+    "tool_sha256": {
+      "olangc": "250849211496d53844829ddf53600f412f2ebc8de0186b78269b163995a72bcd",
+      "ocorec": "90055610c57b5a5b30c3e99ffe3385f13806f93b2f6fe84d286848aca0dc808f",
+      "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "inventory_helper": "6da289e99ee16b47d5dd2270b41ce351d53d489b0e550779aed7cdcc84225ef3",
+      "capture_verifier": "1ef8bbd6a1613e5e02c76bf7d5e40208205f02b8146f223dc0d14aae168fb9f5",
+      "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+      "ostadix-mcp": "c5137eae2bac927ec685e648f802a5052ae3a67a4e45ac9d00be0b13cdac4d84",
+      "o-cli": "9b9a33765facecd1e32568e72a91676e6676d7c95e0ff723f387b9c4ef1b5c49"
+    },
+    "script_sha256": {
+      "tools/ocore-runtime/acceptance/check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+      "tools/ocore-runtime/lua/compare_linux.py": "5e680497a0a8939c7a0b809da32daa4f0d16b728b9eeba5f49b1ccd047038d3c",
+      "tools/ocore-runtime/c-compiler/compare_linux.py": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+      "tools/ocore-runtime/lua/test_hosted_inputs.py": "e9ed84fa513356abd26e0d6f3618347ae544d3e0fbc71bce40e06d68faa6716e",
+      "tools/ocore-runtime/c-compiler/prepare_linux_tools.py": "680b396cb91b62b7a0de775c50d7e0abed3c580b04573d3c0ee8c24187efef86"
+    },
+    "measurement_sha256": {
+      "verify.py": "0874919a5a7d4bfd50f433f3af1cf5e02f368c8e2a7a700fc4d38d90ae8f1845",
+      "hostcompare.py": "0b72ef744c1ccedbb731332c7e242ee5a2ec9f8843cadf3359e5cf841afe1b2d",
+      "pairs.py": "91539cb059c89078ddc1a16bf2c6974383954e6504b92a43f79c7410bb0a4089",
+      "summary.py": "3fcf8be2f117b2eb2a1198c036bf7069c91ec51ffedabfdcb15e3ee64e3667f5",
+      "run.sh": "2fa0b7dc59494aa36fe546881367bb855120e1f6a045cb026bb50f0088e53e3e",
+      "matched.py": "959a76d3832e5c687d3136d9f16739157296d9c906a5079f325e2f59889fac49",
+      "hosted.sh": "5d79b8529daf76f0f0d6599dcfd0e7b64cfbe451363adc373135417ce3138572"
+    },
+    "totals": {
+      "matching_source_bytes": 156,
+      "matching_outcomes": 156,
+      "identical_objects": 156,
+      "identical_llvm_inputs": 102,
+      "changed_debug_file_lines": 54,
+      "matching_module": 156,
+      "matching_receipt": 156,
+      "matching_nonlocal_requirements": 156
+    },
+    "profiles": {
+      "lua": {
+        "prior_report": {
+          "sha256": "3532bf61172da9a22666d8b1b4e8e82d46ce5bc7b563578a6704f536109d0707",
+          "bytes": 2578305
+        },
+        "candidate_report": {
+          "sha256": "18c363a946ab64b5a4b3888c51f07539259e480a126fab9014255c4038de5c1a",
+          "bytes": 2590341
+        },
+        "prior_hosted": {
+          "sha256": "81091d6976e4cc6098bd26e8f6a3211a03c8f32935df2f627aa516fff02128b2",
+          "bytes": 244556
+        },
+        "candidate_hosted": {
+          "sha256": "fe0d4c4a2ab38767462933185667c06811ac842e65b2bb9abbbd17d53f4a9f7a",
+          "bytes": 246068
+        },
+        "mcp_runtime_check_exit": 1,
+        "hosted_exit": 0,
+        "units": {
+          "bytes": 90546,
+          "sha256": "59e1f7a2a1a9aa1a4f3057631725b77953586c3037a111a049126502d06e3d69"
+        },
+        "counts": {
+          "matching_source_bytes": 102,
+          "matching_outcomes": 102,
+          "identical_objects": 102,
+          "identical_llvm_inputs": 102,
+          "changed_debug_file_lines": 0,
+          "matching_module": 102,
+          "matching_receipt": 102,
+          "matching_nonlocal_requirements": 102
+        },
+        "matching_prior_observations": {
+          "reference": 24,
+          "diagnostic": 24,
+          "broken": 24
+        },
+        "execution": {
+          "riscv64-lp64d": "qemu-user",
+          "x86_64-sysv": "native",
+          "aarch64-aapcs64": "qemu-user"
+        },
+        "profile": null,
+        "matching_elf_binary_hashes": null,
+        "status": "HOSTED_MATCH",
+        "retained_failures": [],
+        "retained_differences": []
+      },
+      "chibicc": {
+        "prior_report": {
+          "sha256": "678076f3b76b742b0beca630d8ed541302ffece2674bfc4bca60f5c3544c9b22",
+          "bytes": 1072961
+        },
+        "candidate_report": {
+          "sha256": "cc4106296e217301c10e1a73d3298d16405f3fc1457d3c18c2d450c15aba71e9",
+          "bytes": 1077352
+        },
+        "prior_hosted": {
+          "sha256": "cd06688001b4683bb92f079f296676f94aa91b7121aa097598277a5fbff0911f",
+          "bytes": 1403124
+        },
+        "candidate_hosted": {
+          "sha256": "45c9ec467d1725b76a2e1aaa23ea119801b56fae854f17b84fef8846ad2da3f2",
+          "bytes": 1412342
+        },
+        "mcp_runtime_check_exit": 1,
+        "hosted_exit": 1,
+        "units": {
+          "bytes": 24723,
+          "sha256": "22c10d92bcbe31f0ec8e1e2b5486d087c33c77caeb5e738205927e8c20374290"
+        },
+        "counts": {
+          "matching_source_bytes": 27,
+          "matching_outcomes": 27,
+          "identical_objects": 27,
+          "identical_llvm_inputs": 0,
+          "changed_debug_file_lines": 27,
+          "matching_module": 27,
+          "matching_receipt": 27,
+          "matching_nonlocal_requirements": 27
+        },
+        "matching_prior_observations": {
+          "reference": 150,
+          "diagnostic": 150
+        },
+        "execution": {
+          "riscv64-lp64d": "qemu-user",
+          "x86_64-sysv": "native",
+          "aarch64-aapcs64": "qemu-user"
+        },
+        "profile": {
+          "riscv64-lp64d": "unsigned",
+          "x86_64-sysv": "signed",
+          "aarch64-aapcs64": "unsigned"
+        },
+        "matching_elf_binary_hashes": 3,
+        "status": "FAILED",
+        "retained_failures": [
+          "raw output differences retained in comparisons"
+        ],
+        "retained_differences": [
+          {
+            "left": [
+              "x86_64-sysv",
+              "diagnostic"
+            ],
+            "right": [
+              "aarch64-aapcs64",
+              "diagnostic"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          },
+          {
+            "left": [
+              "x86_64-sysv",
+              "diagnostic"
+            ],
+            "right": [
+              "riscv64-lp64d",
+              "diagnostic"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          },
+          {
+            "left": [
+              "x86_64-sysv",
+              "reference"
+            ],
+            "right": [
+              "aarch64-aapcs64",
+              "reference"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          },
+          {
+            "left": [
+              "x86_64-sysv",
+              "reference"
+            ],
+            "right": [
+              "riscv64-lp64d",
+              "reference"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          }
+        ]
+      },
+      "chibicc-signed": {
+        "prior_report": {
+          "sha256": "6c65db13220aeef1d16a8875c21669275073ce2b1a2f8f4534a3be94823413f5",
+          "bytes": 1086657
+        },
+        "candidate_report": {
+          "sha256": "019caadd6bb66862338b20b20178ab89b78b5e36cef8a327fdf3799c88ae5266",
+          "bytes": 1091028
+        },
+        "prior_hosted": {
+          "sha256": "2e06d6c9102892f34d5fb44fdab4adcd3563f78b9f353488d455c3440dfba233",
+          "bytes": 1433924
+        },
+        "candidate_hosted": {
+          "sha256": "ac97ab901769f644448ddadd9f02d9fe5a71cd988ba479321e2ff39654b1e030",
+          "bytes": 1443142
+        },
+        "mcp_runtime_check_exit": 1,
+        "hosted_exit": 0,
+        "units": {
+          "bytes": 24723,
+          "sha256": "01c42f719446839a23d53c9a2d05fc5deca8fd4698b52957503944b546d5628d"
+        },
+        "counts": {
+          "matching_source_bytes": 27,
+          "matching_outcomes": 27,
+          "identical_objects": 27,
+          "identical_llvm_inputs": 0,
+          "changed_debug_file_lines": 27,
+          "matching_module": 27,
+          "matching_receipt": 27,
+          "matching_nonlocal_requirements": 27
+        },
+        "matching_prior_observations": {
+          "reference": 150,
+          "diagnostic": 150
+        },
+        "execution": {
+          "riscv64-lp64d": "qemu-user",
+          "x86_64-sysv": "native",
+          "aarch64-aapcs64": "qemu-user"
+        },
+        "profile": {
+          "riscv64-lp64d": "signed",
+          "x86_64-sysv": "signed",
+          "aarch64-aapcs64": "signed"
+        },
+        "matching_elf_binary_hashes": 3,
+        "status": "HOSTED_MATCH",
+        "retained_failures": [],
+        "retained_differences": []
+      }
+    },
+    "independent_inputs_rejected": 30,
+    "additional_lua": {
+      "counts": {
+        "matching_source_bytes": 102,
+        "matching_outcomes": 102,
+        "identical_objects": 102,
+        "identical_llvm_inputs": 102,
+        "changed_debug_file_lines": 0,
+        "matching_module": 102,
+        "matching_receipt": 102,
+        "matching_nonlocal_requirements": 102
+      },
+      "comparison": {
+        "bytes": 90546,
+        "sha256": "5dddb1ee93a23fd61672b496eabf457479609d2b90f2fb4b413eae5bde0f0f32"
+      },
+      "prior_report": {
+        "bytes": 2548633,
+        "sha256": "3732ea61375cbc97fcf2a45ce00ac850e7dd69c00bc1b8a2fd82733669c7f48f"
+      }
+    },
+    "red_gates": [
+      "Original Lua ldo.c returns_twice closure remains unadmitted on all three primary targets.",
+      "The declared source dependency lacks a verified included native module-set on all nine lanes.",
+      "Default chibicc retains 24 assembly differences across targets. Signed plain char is a separate profile.",
+      "Hosted cc1 output comparison does not execute generated programs or admit compiler-output routing."
+    ],
+    "runtime_accepted": false,
+    "provider_closure": false,
+    "complete_olangc_artifact": false,
+    "native_execution_qualified": false,
+    "all_isa_identity_qualified": false
+  }
+}
