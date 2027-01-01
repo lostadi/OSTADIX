@@ -502,6 +502,47 @@ machine-state restore, stack cleanup and signal providers still need
 separate work. The <a href="../validation/glibc-jump-actions-20261231.json">recorded run</a>
 leaves closure <code>BLOCKED</code> and exits 1. Exit 2 reports invalid evidence or
 a failed check. This probe never links or executes the target code.</p>
+<h3>Compare glibc jump calls with recording functions</h3>
+<p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
+Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected
+only when <code>jumps.json</code> reports <code>BLOCKED</code>, <code>selected_units_readmitted</code> is
+true and <code>failures</code> is empty. Keep the entire run in place. The comparison
+reads its original files and executes new static images built from the
+recorded objects. Use only a trusted local run and its exact tools manifest.</p>
+<p>For the same diagnostic through MCP, use
+<code>ostadix-mcp-client --background --cli glibc-jump-trace</code> with the same
+arguments. Keep the job ID to read the result. For the Python entry
+point, use <code>python3 -IBO tools/ocore-runtime/c-compiler/check_glibc_jumps.py</code>.</p>
+<p>Run on x86-64 Linux with Python 3, bubblewrap, GNU readelf and GNU ld.bfd.
+The tools manifest from <code>prepare_linux_tools.py</code> must still resolve its
+Clang, LLD, compiler and QEMU user-mode binaries. Choose a new output
+directory under an existing parent on a filesystem that allows execution.</p>
+<pre><code class="language-sh">o glibc-jump-trace \
+  --jumps &quot;$RUN/glibc-jumps/jumps.json&quot; --tools &quot;$TOOLS&quot; \
+  --output &quot;$RUN/glibc-jump-traces&quot;
+</code></pre>
+<p>Each image pairs the original <code>sigjmp.c</code> and <code>longjmp.c</code> objects from one
+producer (GCC, Clang or O-core) with <a href="glibc_jump_trace.c">recorders</a>.
+LLD links all three targets. GNU ld.bfd also links x86-64. The test runs
+x86-64 natively and uses QEMU user mode for AArch64 and RV64GC. It checks
+the original entry bindings, then replaces each weak alias separately
+and all three together, in both link orders. Each image runs 105 calls
+covering five entries, seven signed inputs and three mask-save outcomes.</p>
+<p>Open <code>traces.json</code> to inspect the inputs, unresolved providers, link logs,
+entry addresses and output hashes. Exit 0 requires <code>MATCHED</code>. On a
+mismatch the failing image records the three-digit case, expected and
+observed bytes, stderr and exit status. The digits index <code>entries</code>,
+<code>values</code> and <code>modes</code> in that order. Each <code>.bin</code> stream contains ten
+little-endian 32-bit words per completed case in <code>fields</code> order.
+The sole expected target difference is the cancellation destination for
+<code>__libc_longjmp</code> on x86-64. The other two targets alias that entry to
+<code>__libc_siglongjmp</code>.</p>
+<p>The <a href="../validation/glibc-jump-traces-20261231.json">comparison record</a>
+covers 11,340 observations across 108 manually linked images. The
+recorders inspect arguments and call order, then exit. They never change
+signal masks, unwind a stack or restore machine state. Provider closure,
+CET enforcement and runtime qualification remain open. The portable CI
+tests exercise the comparison logic without running these images.</p>
 <h3>Add the Linux signal-mask provider</h3>
 <p>Use the same package directories and configured builds. Choose a fresh
 output directory. This variant requests the original shared

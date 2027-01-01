@@ -322,6 +322,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("report directory", "runtime-report", ["saved copy", "--trace", "λ", "--json"]),
             ("second directory", "o", ["--check", "--timeout", "0", "", "$x", "a | b", "--", "--stop"]),
             ("third directory", "olangc", []),
+            ("jump trace", "glibc-jump-trace", ["--help"]),
             ("native flags", "o", ["--guide", "start", "--find", "runtime report"]),
         ]:
             origin = self.root / folder
@@ -339,7 +340,10 @@ class PersistentBridgeTests(unittest.TestCase):
         origin = self.root / "job directory"
         origin.mkdir()
         native = ["guide", "compiler", "--background", "--stream", "stderr"]
+        trace = ["--jumps", "retained run/jumps.json", "--tools", "tools.json", "--output", "trace dir"]
         calls = [
+            (["--background", "--cli", "glibc-jump-trace", *trace], "o_cli",
+             dict(command="glibc-jump-trace", args=trace, cwd=str(origin), background=True)),
             (["--background", "--cli", "o", *native], "o_cli",
              dict(command="o", args=native, cwd=str(origin), background=True)),
             (["--jobs"], "o_job_list", {}),

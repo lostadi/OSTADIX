@@ -1,0 +1,500 @@
+{
+  "schema": "ostadix.glibc-jump-trace-results/v1",
+  "date": "2026-12-31",
+  "status": "MATCHED",
+  "exit_code": 0,
+  "scope": "Manual diagnostic links of the two selected glibc C objects with recording functions. The test ends at the terminal call and makes no nonlocal transfer.",
+  "source_probe": {
+    "command": "python3 -IBO tools/ocore-runtime/c-compiler/probe_glibc_jumps.py --provider PROVIDER.json --tools TOOLS.json --host-archives HOST_PACKAGE_DIR --cross-archives CROSS_PACKAGE_DIR --output JUMPS",
+    "source_tree": "3b93e777c7944a4a986f60b7a21492b33e89efa1",
+    "report": {
+      "sha256": "09a8181f4e61f5599486a51a29db87dbd888c85db4d1206e5bae16a119ac53bf",
+      "bytes": 555101
+    },
+    "manifest": {
+      "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca",
+      "bytes": 5441
+    },
+    "status": "BLOCKED",
+    "selected_units_readmitted": true,
+    "exit_code": 1,
+    "provenance": "Retained two-unit capture made before the MCP build-mask fix. The recorded source tree identifies the compilers. The helper digests identify the Python scripts used in the comparison."
+  },
+  "command": "python3 -IBO tools/ocore-runtime/c-compiler/check_glibc_jumps.py --jumps JUMPS/jumps.json --tools TOOLS.json --output NEW_DIRECTORY",
+  "report": {
+    "sha256": "37d7ce274239467381bf0dd3660983b4fed3f13c951d9ba7b841866551e37b74",
+    "bytes": 802868
+  },
+  "toolchain": {
+    "sha256": "cfe79b68589d46255eabe4b1fd1abd39d009aec634df70cab3c0c549731df482",
+    "bytes": 5029
+  },
+  "host": {
+    "platform": "Linux-7.0.14-38-ostadix-native-x86_64-with-glibc2.43",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64"
+  },
+  "environment": "Python 3.14.4, bubblewrap 0.11.1, GNU ld.bfd and readelf 2.46, Clang and LLD 22.1.6, QEMU user mode 10.2.1. Child tools and run environment came from the pinned manifest.",
+  "tools_sha256": {
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+    "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+    "ocorec": "9b0ffc6ac7b030761af14028008833307ca4cbc5add0c0418db9feb9f5dc982a",
+    "olangc": "8265c92324fe6ceaa56222960b4ea9ecf6f69e54a386fcb3c45f9527218e88cb",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad"
+  },
+  "helpers_sha256": {
+    "check_glibc_jumps.py": "157c3776ae911d4b9b2467d4ed64273679df6b8d5674121aeb149c2728e8509c",
+    "glibc_jump_trace.c": "71ed6a89ac52a94a1af4e1f8d69e9d2271ad99bab39ea96441c4539eff1fde72",
+    "probe_glibc_jumps.py": "adf876bc8a57f6140d53119b482c906aac54857d2aae6d3a4b755b0f665a747c",
+    "probe_cxa_atexit.py": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+    "compare_linux.py": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+    "import_atexit.py": "af3e66ca292cf7c3484e6ac2621279264cc7028f747b9c52e9e08eb22acc2e5e",
+    "compare_hosted.py": "c3bc6c237583b63e60598c5b874002965d7ea7c3d58f4d0095e57e799d4c00f0",
+    "x86_64-linux-gnu-readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+    "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+  },
+  "diagnostic_links": 108,
+  "observations": 11340,
+  "failures": [],
+  "workload": {
+    "entries": [
+      "__libc_siglongjmp",
+      "__libc_longjmp",
+      "_longjmp",
+      "longjmp",
+      "siglongjmp"
+    ],
+    "values": [
+      -2147483648,
+      -13,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "modes": [
+      "skip save",
+      "successful save",
+      "failed save"
+    ],
+    "cases_per_image": 105,
+    "argument": "Three decimal indices in entry, value and mode order, with mode changing fastest. Each case starts a fresh process.",
+    "initial_state": "Zero-initialized frame aligned to 16 bytes, mask_saved set to -1, fresh zeroed recording buffer. The optional restore mock returns -1.",
+    "replacement_bits": {
+      "1": "_longjmp",
+      "2": "longjmp",
+      "4": "siglongjmp"
+    },
+    "masks": [
+      0,
+      1,
+      2,
+      4,
+      7
+    ],
+    "order": "Mask 0 uses the original aliases. For every other mask the strong replacement object appears before and after the pair in separate links.",
+    "image_key": "LINKER-PRODUCER-MASK-ORDER",
+    "producers": [
+      "gcc",
+      "clang",
+      "owned"
+    ],
+    "link_flags": [
+      "-static",
+      "-e",
+      "_start",
+      "--no-undefined",
+      "--no-relax",
+      "-z",
+      "noexecstack"
+    ],
+    "x86_additional_link_flags": [
+      "-z",
+      "cet-report=error"
+    ],
+    "recorder_flags": [
+      "-ffreestanding",
+      "-fno-builtin",
+      "-O2"
+    ],
+    "fields": [
+      "save",
+      "save_return",
+      "flag",
+      "unwind",
+      "argument",
+      "restore",
+      "destination",
+      "same_frame",
+      "terminal_argument",
+      "events"
+    ],
+    "format": "Ten little-endian unsigned 32-bit words. Argument fields carry signed int bit patterns.",
+    "destination": {
+      "1": "__longjmp",
+      "2": "__longjmp_cancel",
+      "3": "_longjmp replacement",
+      "4": "longjmp replacement",
+      "5": "siglongjmp replacement"
+    },
+    "events": {
+      "1": "mask query",
+      "2": "unwind",
+      "3": "mask restore",
+      "4": "terminal call"
+    },
+    "comparison": "Require exit 0, empty stderr and the exact expected 40 bytes per case. Compare complete streams across producers, linkers and link orders at each mask. AArch64 and RV64GC agree byte for byte. Only the destination word for __libc_longjmp differs on x86-64, which uses __longjmp_cancel.",
+    "mismatch": "Retain the case, expected and observed bytes, stderr and status for an observed mismatch. Keep the failed lane and check the rest."
+  },
+  "targets": {
+    "aarch64-aapcs64": {
+      "status": "MATCHED",
+      "runner": "QEMU user",
+      "cpu": "max",
+      "linkers": [
+        "lld"
+      ],
+      "target": "aarch64-unknown-linux-gnu",
+      "recorder_flags": [],
+      "flag_offset": 176,
+      "mask_offset": 184,
+      "unresolved_providers": [
+        "__GI___sigprocmask",
+        "__longjmp",
+        "_longjmp_unwind"
+      ],
+      "original_units": {
+        "sigjmp": {
+          "source": "setjmp/sigjmp.c",
+          "source_sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b",
+          "llvm_sha256": "69f1b2050f548709045db5dab892e4eed67c45b7d2271f640c37c2480f75cb5b",
+          "gcc_object_sha256": "c4a7ccdcb354940b2c83c4eb904c7fd7c5e0b62686c5ed4701cbcc097b0e2162",
+          "clang_object_sha256": "18712b97a5ae73dcb05d1d32b733b3bcb533f2f8d6473e9312234cc3488d621a",
+          "owned_object_sha256": "94096e70aeabb1b71f1df3156ed16d2354ca7f3bcad5d185cc5c50db678b5a8f"
+        },
+        "longjmp": {
+          "source": "setjmp/longjmp.c",
+          "source_sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9",
+          "llvm_sha256": "f74daf53e03cf8ee5b799c36b9853b877886ed2ed8d531dba714880d3cc964ff",
+          "gcc_object_sha256": "835a50248f4e8d61c6097666020972b0c6c8937fa874d12c2b12ed232a6472d3",
+          "clang_object_sha256": "137c796b5c4dad9ccb1b21cb464cc8b5dcc75823e56e8322f1460078223569f4",
+          "owned_object_sha256": "c41a789639d6519dec81c54bb56733ea54e78bfbb39fd4dcf557559e05c23da3"
+        }
+      },
+      "recorder_object_sha256": {
+        "0": "e663f9b3e8f8ae3775634c54ba74c2f7c836747e72cf27d9ed9df2df55a4998c",
+        "1": "d9cfebe7741bda373fd047138fddf48381bd55c48936cbef0f5299c2f7a85daa",
+        "2": "015eac5218edee236db1b28006b0f8a8171d7b29f2924d2170655efa182af63c",
+        "4": "b498b09a55d50143016074257374842077c596ee531dac92d3a47f97eb0ca87b",
+        "7": "9fa0863f8fd18a50c9ab357b6da7b793699db5fc904142bafc38194634a3a28f"
+      },
+      "diagnostic_links": 27,
+      "observations": 2835,
+      "build_and_inspection_commands": 65,
+      "nonzero_command_exits": 0,
+      "stream_bytes_per_image": 4200,
+      "stream_sha256_by_mask": {
+        "0": "f370d8fddc12d2e4366ad91a76507276fabce940a07f52ac9e8fc462319dacaf",
+        "1": "4ec82b586f9c77206afb233cf49e5e58e454310888c9ea04d9b014155be6c6e1",
+        "2": "ca1e5e8d61735e19b6af6ca20a43a60c755a2d2b8a129040bcb8a279622f87be",
+        "4": "c5a9f1a7ce74a2a4ea05d874e588733dd06731899cad73d052c3e34feb4ae548",
+        "7": "60589702342c169d341d2e8c906fdd53838670b6a6087c08b4e5110aef40a197"
+      },
+      "image_sha256": {
+        "lld-gcc-0-base": "973fd572f3425149fd6756ab1a9655cba3735ba23e84f124865e1278f940a7be",
+        "lld-gcc-1-before": "2bce37c37e4612090e9ddbc222ff199d1532babcdc562e9d710318539e12eca2",
+        "lld-gcc-1-after": "5735e66048fff75109be82bb3f1f2e7c0dc8eff4f06c9acf3383df2ca97f8afc",
+        "lld-gcc-2-before": "8bdbf59492acca95e83c836c581b7444b7f9695697366eb3ae841f71bed097c7",
+        "lld-gcc-2-after": "03cb87098c8b50d26b5dd8640265b47ace1058a438a9b17a89bfb6800772823e",
+        "lld-gcc-4-before": "e5627d38f049aaa9f4e388df426c91a7b7ee0f7b0310c7e07b039231801bfe95",
+        "lld-gcc-4-after": "8539164a629d82ee37eaf6d80003a963b51b745c1406986a311597b098108e1c",
+        "lld-gcc-7-before": "06a6595c9c2ea6ad605bf6800692ab0893ba6dc158a983c01e8779be5a40c564",
+        "lld-gcc-7-after": "a870bb219de2a87717052c99900e204477246692ed161bd6799cd66b6fd26ded",
+        "lld-clang-0-base": "576954f488de3aa8a43bd926a8117163d02f09c1eb0a9908bc30ca610c031ab0",
+        "lld-clang-1-before": "cfbb6eb7f31a48a10bf8be05456bc6fa9bf977740ab518b447d7813b47fb6889",
+        "lld-clang-1-after": "f587286364f7a192eeac0ab88fd173e31a07627911ad11a918a6abf26f2bd9b3",
+        "lld-clang-2-before": "90bc07125457472d0ecb7aa857975dc06e12748f5bc7c2677ab45edf79877f05",
+        "lld-clang-2-after": "ad805f213aafc273dbc8afae6cb26904137a6102836790ade8cb42301cbdbf88",
+        "lld-clang-4-before": "a73c78144a790435f417c363f89ece1d084c9b80f2c55c02efdc136f00d27b49",
+        "lld-clang-4-after": "cf3044189c102bde42cf33db0b1546a4e488dd39bcdb92caa3900013527d2309",
+        "lld-clang-7-before": "a6d2faa1123489a5a60cf5cac1394c471c0d886c496d100a6800bf21caa9d3e8",
+        "lld-clang-7-after": "c72a7810cfbe8c12628338b78e2b063922ed87011a3064cddf84a8a8ceaa04f9",
+        "lld-owned-0-base": "c3d70da35f62936cb82217aac471f4e6df08d4a753304c8136a50ab195f86d3f",
+        "lld-owned-1-before": "5f1f736ca06654788e3bf362c2189eae0748110c3ca62dc29ee1eafdd5ba0dfc",
+        "lld-owned-1-after": "5a7c8bb03314f6d04d3f2429da0c98589becb8c17d43db65b7067d92fbdbcb97",
+        "lld-owned-2-before": "2a6816eda5346e963ee9667dbfb5f3b6b0d7741dc84826e0e926823ec26d98cc",
+        "lld-owned-2-after": "90cb5073f48a6fb3abe1e615321719287fd4d0c82a23a6f9a055f51ae0f04379",
+        "lld-owned-4-before": "bb0643a90984bfa51efba4951b42b5f3f21bf21ea433a130548e8a63d4166eb6",
+        "lld-owned-4-after": "9926d4d351d6ef50aa8ff662abea18a242e3a82c028c783e41adad8b8c3eb4bf",
+        "lld-owned-7-before": "bc86511cdb68162ce1548ae743ca440bbaa925575991bf05a2ce5a5277f54128",
+        "lld-owned-7-after": "65c6a1b313b6a6aa3de3db9630ac1ebe9b9cc194d22ada60540adf49e895e9a5"
+      }
+    },
+    "riscv64-lp64d": {
+      "status": "MATCHED",
+      "runner": "QEMU user",
+      "cpu": "rv64",
+      "linkers": [
+        "lld"
+      ],
+      "target": "riscv64-unknown-linux-gnu",
+      "recorder_flags": [
+        "-march=rv64gc",
+        "-mabi=lp64d"
+      ],
+      "flag_offset": 208,
+      "mask_offset": 216,
+      "unresolved_providers": [
+        "__GI___sigprocmask",
+        "__longjmp",
+        "_longjmp_unwind"
+      ],
+      "original_units": {
+        "sigjmp": {
+          "source": "setjmp/sigjmp.c",
+          "source_sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b",
+          "llvm_sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8",
+          "gcc_object_sha256": "3200f020a8dd4ed228e3959f7c257df68b3b54a5525d737a20a7f41e7316c243",
+          "clang_object_sha256": "3ce05222d5f095520267d9b471f61631f345f60eb12c298c114b8e913912a018",
+          "owned_object_sha256": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+        },
+        "longjmp": {
+          "source": "setjmp/longjmp.c",
+          "source_sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9",
+          "llvm_sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995",
+          "gcc_object_sha256": "5cc6b95763bd6204036595d0a42e1b46e922d125ea10419a4eb827f5a1182a74",
+          "clang_object_sha256": "2c75df76cd4a200c2821a8dce43e57ad3bee345bf16f55ab25b47ff76cd0a0f6",
+          "owned_object_sha256": "ae95ab094222803371cd7d9beb762f7ce4ae5174399e699655d9829d14f6b973"
+        }
+      },
+      "recorder_object_sha256": {
+        "0": "fe773e33d110f6334aeb29c771183ce728ea9c9696279f6d324b74d4f71b9a2d",
+        "1": "16fd84bfc7635b42491d7abead33987368510fcdb1892a7008d44e4d2fd22a59",
+        "2": "f32c825c2938d15a5ae499b70786c70e934fb97b2aada5c5d13882895ae07a15",
+        "4": "a76a3ecc4cb6717f53e7a8c6561c7c64a1b9afed03bca8b53e01b1220ff8a741",
+        "7": "a184894eed03b043e931fec9a1f59dcefed3bf6109f1cf9fbcd902f1af2282af"
+      },
+      "diagnostic_links": 27,
+      "observations": 2835,
+      "build_and_inspection_commands": 65,
+      "nonzero_command_exits": 0,
+      "stream_bytes_per_image": 4200,
+      "stream_sha256_by_mask": {
+        "0": "f370d8fddc12d2e4366ad91a76507276fabce940a07f52ac9e8fc462319dacaf",
+        "1": "4ec82b586f9c77206afb233cf49e5e58e454310888c9ea04d9b014155be6c6e1",
+        "2": "ca1e5e8d61735e19b6af6ca20a43a60c755a2d2b8a129040bcb8a279622f87be",
+        "4": "c5a9f1a7ce74a2a4ea05d874e588733dd06731899cad73d052c3e34feb4ae548",
+        "7": "60589702342c169d341d2e8c906fdd53838670b6a6087c08b4e5110aef40a197"
+      },
+      "image_sha256": {
+        "lld-gcc-0-base": "0ffc8d819aa453fb9f6f3d2ea6db94caddb1ae6892b459ad7463c8b0f947762e",
+        "lld-gcc-1-before": "babccfb578144f6eb37804a9c1c88e4fd95eeebd67780d360e3dd86bdb3c2cfe",
+        "lld-gcc-1-after": "df444b7e4b1ce23960ae1b2ac2e242a595e90ce62f2f739a6a6ae4f132a3d673",
+        "lld-gcc-2-before": "7c92e21a864c38f8afbd5ee72151fa05ad65193a4691d89c585b24ef2682e182",
+        "lld-gcc-2-after": "bf7be3ea6aac1187f7a5b570dfa438f1cccd03562ac125e976a048e9210f4c62",
+        "lld-gcc-4-before": "21587c7ffebf1fc8e2e4cb50a84df88464f6c0d56ffd8aa671cf27a79bef236f",
+        "lld-gcc-4-after": "cfd14bad20cb32405c3776313590328a6bd2aa4b2fd08509058f8b81a4a8b7cc",
+        "lld-gcc-7-before": "94d52a044d4cd7a7bfc808263c09c86ccbf12d9be94dd8e41851171d78516bb5",
+        "lld-gcc-7-after": "e49483a948dbea9e332a8d62fcec67ec51c7a558019284457d74ca0c4a9cb830",
+        "lld-clang-0-base": "72a9a3fabd92d9f7a12501c810c439cb110d78fc8eeaabb852ff3c49e70902dc",
+        "lld-clang-1-before": "4057360be0607b50b08bfef131efd764a896fb267acf0bc33f13442f50552ec9",
+        "lld-clang-1-after": "5281462555ad7c9ad81219bd6c5160991328bfdb38772163dc2250899ab47493",
+        "lld-clang-2-before": "dab854f5a1fc400708348b36314fc5a5c97433a0500d703f176898892a78f650",
+        "lld-clang-2-after": "7219d2bf656ffa7b7d92c24681cec29a574a6085201cbb4ac8fd8ce9e9c82306",
+        "lld-clang-4-before": "23dc28533ba356e633c5dbcde253debc2efb391c8ea78f4023a75e6fa7d08cf5",
+        "lld-clang-4-after": "b5e17bed4a45c0b450286c812933b53194a86f1fe8f38655a40d3fe50258b092",
+        "lld-clang-7-before": "02b7e17abbb44315775295bd497fbef0fab760626a2905ce513e280d9e469e48",
+        "lld-clang-7-after": "6c9b8e2834b9deeda78fb5c739de761087114d8c8c8c5aaafc9db417573c3431",
+        "lld-owned-0-base": "10a172b7178ada9da1212fcda411a6011f37e2a56451645a910a74a31eb7b3ba",
+        "lld-owned-1-before": "4cca9c89f1afc66c3c27c4d070b3643db505ce042753ff8a0d0a5d58dc86534e",
+        "lld-owned-1-after": "11e94c30e82e7c9750c05747dbbb7878a170fce0dcf9c5852a9df98fe76d2a46",
+        "lld-owned-2-before": "9349094d03aeae9b531c0ab1b28c2d3d007778aacbfa54e3b9b4499edffb6e59",
+        "lld-owned-2-after": "0043711b0bf4285a38b918396c89d1ca1de03962030e3da2932816d03864e8ef",
+        "lld-owned-4-before": "fe559a16929fc72dd60ba5afcdfb400a80e8446b7e8be73e5236b0b4799ce0f3",
+        "lld-owned-4-after": "89b25ee7f662eebb11b47739de0d0e7f8450d98a5bc0cb6c50916e5f20b43ac1",
+        "lld-owned-7-before": "422658beed4b1c0651bdea561605f297ef5728b2d641ad3905a37870199a326a",
+        "lld-owned-7-after": "2406f4ef831780ed6dfd8644708fd0af678cf60d43475525097ce829eba2e6d2"
+      }
+    },
+    "x86_64-sysv": {
+      "status": "MATCHED",
+      "runner": "native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "linkers": [
+        "lld",
+        "bfd"
+      ],
+      "target": "x86_64-unknown-linux-gnu",
+      "recorder_flags": [
+        "-fcf-protection=full"
+      ],
+      "flag_offset": 64,
+      "mask_offset": 72,
+      "unresolved_providers": [
+        "__GI___sigprocmask",
+        "__longjmp",
+        "__longjmp_cancel",
+        "_longjmp_unwind"
+      ],
+      "original_units": {
+        "sigjmp": {
+          "source": "setjmp/sigjmp.c",
+          "source_sha256": "507a4bfc625c860b40e5e1c77c1d17b13585b9a555b7e25250e2c6325a8f048a",
+          "llvm_sha256": "44297118bfe3f139765ec05cb9d0a38df4606e638cd16daeb88d1a3f0db04cbb",
+          "gcc_object_sha256": "4d7a3d0e5e206da2a721e9ab4f0c3515f03c71d7a12f99d81c48b52c401e60a2",
+          "clang_object_sha256": "452756837346703d48b1b3d845b5d16d67f3177a5a79e77034706b35dfac8eeb",
+          "owned_object_sha256": "cf1a0fc0a64dd66a0a390052c14b2de9b21b9a6063fb6cde01b8556397a2aa28"
+        },
+        "longjmp": {
+          "source": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "source_sha256": "4195f52bb87441fe095d596f7b958f86859b907458212588161476d6bfd2cbf5",
+          "llvm_sha256": "90df47a7dcf13c5dbe46c1fdc7f8f2dc60e4cabb08029065eee88a1995a35b69",
+          "gcc_object_sha256": "f5c8505bb5409ef57c5f7ec6c71b3ab04486c58d6d3916ae1d45d5eb929ef401",
+          "clang_object_sha256": "34a5b661d176102d9ea1652169bf8c11a9fda1b80598d31eafe1edcdad767218",
+          "owned_object_sha256": "850240a699ff6b0afcbad05e1562e584cf84a5f165e1405a57996c629750f430"
+        }
+      },
+      "recorder_object_sha256": {
+        "0": "7046b59ecbfe3766be5e82488553fae018c8935bb407f55d4c17ed018069d3d0",
+        "1": "dc8f9c4493823575ac77d76ee8ec6ce8bcf463c52a4bec6eaf85fcfe11e45bd4",
+        "2": "eda2ca6ea76660d95599d5b33b469b7814325dd6d62103d2e6c6f0ce93668026",
+        "4": "7cb06edb6dea8d353d49e60e177d1f11711a3e295ecdd425f7505c7e5bc03572",
+        "7": "45f16e39a3dcaa2c9221973a6eb73a06132b40811470e2a1b8f9061a571ffff4"
+      },
+      "diagnostic_links": 54,
+      "observations": 5670,
+      "build_and_inspection_commands": 119,
+      "nonzero_command_exits": 0,
+      "stream_bytes_per_image": 4200,
+      "stream_sha256_by_mask": {
+        "0": "492d3cfc9c35e610788b3c7f22cf02b6154f2345a4726ea741c19f49d466c9ab",
+        "1": "789ebc693b3b8decb586e50b2d9a7d21e1c06e54a8fa4bcea7f41fe592439e0d",
+        "2": "be01a58466374aa8a1ea1dbc2cc5c8b5ea7271377825a80c36a7c6fd29bef8c2",
+        "4": "48e9ea80d9c0c384e80120d2c17dcccae2bdd51e6b77010a3ff24f2b21e3cedd",
+        "7": "cbd6371726a9bcd91b0cbf25d8c929b0a3e117c0a91f584021704908565a4eb4"
+      },
+      "image_sha256": {
+        "lld-gcc-0-base": "b3426e145dfbc828c4b8241b102d1991b2277e5687fe61cfd1f0628c4930f6a9",
+        "lld-gcc-1-before": "005f918d8c74282a166fb17f0ad61f46dcdcc86370c5413c851466897ce00c03",
+        "lld-gcc-1-after": "0688c75542295494c95b94c88da5a7f7122980e6605e22216c4107dcf13f469c",
+        "lld-gcc-2-before": "3b2b8e372a811bc919979c0a2d711eea5dc3408a1297e0c2680fbd42a460012b",
+        "lld-gcc-2-after": "f14a16f2776f561e2702f897cb27f7c1f4e62843bd8e16f7d9836b6766b1221b",
+        "lld-gcc-4-before": "33cb38a99786b5359212d5b62a1df6f971b7a082705d879c7376c0a33ffc2cb5",
+        "lld-gcc-4-after": "227f22379265a58c65065bfffb2ec2b99733413ad138116bd4aac5143f756271",
+        "lld-gcc-7-before": "ce090bb55058200a5e62d6fe29cb6205051c0504d29b0afe10d060a530fccf73",
+        "lld-gcc-7-after": "951db20bc06870749362beee639fd080be89dddc11243e3029d68736f63230a3",
+        "lld-clang-0-base": "a92e42e0dac73301796c8a8769810c9edd5b256ff72ef12991660cbb3fba7862",
+        "lld-clang-1-before": "1214d54dc8ef7fa3f6eeafad4acc0bb9a70ee14283b36b7dbae026c9104d414b",
+        "lld-clang-1-after": "e0b27ff773e40e62609693632d63ae9fd9e554adfb9f3a8c9e59ea1709f72da3",
+        "lld-clang-2-before": "f75c011b0a379265e15e237c45fa5d29653001c01f8922a77f6fdbbef9df1e70",
+        "lld-clang-2-after": "9cc8636836733259ee3bb2843f9958418d9cdfb06bf696045003b57a0d9e0d6c",
+        "lld-clang-4-before": "e1d6146436b9c1c99cc4cc204630277b08d3df2371d6cc86ca5246ae8f89cc08",
+        "lld-clang-4-after": "54f66f250bb93ea04d6ac7e0cdb792b4d703d0e1c93a102b6d97ab177298a81e",
+        "lld-clang-7-before": "cdf5288065dced26358bf4a408adf42e3e6d568fae0f2ab92119f2aa481fc9a3",
+        "lld-clang-7-after": "3df9e3b634e5115192b4056360f5d0cfddfea54cc7cf4b699673ffa3cb299276",
+        "lld-owned-0-base": "9e14af43a1ec49a1c591bd01a1d7f35f055d5a89fd21f579068ce10f44cd8d5e",
+        "lld-owned-1-before": "a70e151303fe0491085cf3f434903515b896aa70e8f1056296485b03289ca6df",
+        "lld-owned-1-after": "eb32256e959cd19043baaba51ace8830ab24fdc9faa3915ff085be45d3cbb5d6",
+        "lld-owned-2-before": "1f89e69928042b2b4db0c7654ba8bf2244464e2b49d6130cb48d0544d2fddb91",
+        "lld-owned-2-after": "eca991c34255d607f08e8963b6015264b833473d208d0469a070d178511f10b6",
+        "lld-owned-4-before": "af888f4915080a2c12a5b42565af0ac6611790d91743c503cfaae8d2018ec47e",
+        "lld-owned-4-after": "a91ee378e2139c75152d13096704b84af46f0a580199f64ff7df58dfd850444f",
+        "lld-owned-7-before": "2202b817f4ed2a785a41de3fcd629d8f9938e739350b161c20656090935098ff",
+        "lld-owned-7-after": "b9c3658c82a9220775c3c6cd5a5c15df7694165537413f51c13331cfb01c0300",
+        "bfd-gcc-0-base": "b0e1912715369a94b1ac0069ea01511a97c44605cbea4fa47fb503556deccfbb",
+        "bfd-gcc-1-before": "2af2d62fc0c4a0790b130aab00286c2fbe287d01f99a732fe7fe9fc653bdc216",
+        "bfd-gcc-1-after": "9c98a5a2840cd99aab0d7accf5aaa9969f6698e14ed1ceb993ca85ee4e8ce0de",
+        "bfd-gcc-2-before": "ba428a847e58a1df18d71667db75d216f3c131e0eb9508eaff4e970e99a61e30",
+        "bfd-gcc-2-after": "dabdad685c5c8a72a3d5a9d216ac053ff7b684c0b5fe74ae02f9225dfb9c073f",
+        "bfd-gcc-4-before": "80c99b09bd4dcb285798072add8068c67758832e7facf78dd41c0ef2ea710cfb",
+        "bfd-gcc-4-after": "7731d68efe4a44833c21b73c91fe7ae1c4dce813a3e88e69c7b018a4392d586e",
+        "bfd-gcc-7-before": "b33709abc43d4cd96032b84188f654b0dfe8a1850ff05f6b992b913329beb6c1",
+        "bfd-gcc-7-after": "65367bcac1c8e21142be58053d33c4ffcbd6bfd123700de4477e9dbb77044bb6",
+        "bfd-clang-0-base": "d6c38c54605520c227cd4eb5d0ac125d3c5f5af8e49c1b3083e1709839e29386",
+        "bfd-clang-1-before": "d4bd1fe295385475a6357331eaec0053d96063a090b935a7520979497501c7bd",
+        "bfd-clang-1-after": "bb7a45b173425b26e5e404be6823a2a8989c96fd0f81f8e070af0b892f119d71",
+        "bfd-clang-2-before": "066e8879358eea36fbfe71c98f8e015c72c3e2d60bd00ba1952bf1a0bee78ef0",
+        "bfd-clang-2-after": "81381a42c2acff64b2fad17833fccb33c0162137fc25d376e2148732f2033279",
+        "bfd-clang-4-before": "b31aaf04719726d9892cc613cf01fafe4b32589aa19069bee0b32e3e837af95c",
+        "bfd-clang-4-after": "541acef5785a2eaa2a46fc0da0cac3a833f3d310282f5028617e355b64300ea4",
+        "bfd-clang-7-before": "f7e7226e0d04149bd1c9b058632a1f0360e31f533fa2d5088ffd07ce2c2cf18f",
+        "bfd-clang-7-after": "84962b3767192fac9c847edf70ffb8c50ac24ac4ca0df7d5d03b93341c65b4db",
+        "bfd-owned-0-base": "c664257ef198e7c0c0080b4acf2f306dac7ed755ed6ac055154e15da0ce974c6",
+        "bfd-owned-1-before": "0cd1b1b198e27cc27bbe6bfabf9f18a874b681d62223aa1f926784b6820fd0c0",
+        "bfd-owned-1-after": "ee74ea3b5e487f3ea8b20aeffbd520a9a7a42730b1c41641ee86441ab4925a87",
+        "bfd-owned-2-before": "d6609e7d0d36aa8cafdfd76fbe6d23bf5c8f6aae1271d95fcc0f689c26a8151c",
+        "bfd-owned-2-after": "1ae0a95a58a83cecb972a1477886ad5a10172363c36524ffbbfac405f361a0e2",
+        "bfd-owned-4-before": "4077093051ed4cd773fb598192cf21a8ab249d4a8fa63a15ed43558144a6c040",
+        "bfd-owned-4-after": "a295bf8c034bf42a99ae67168b1a9ffaa353b77437edd5644689cecd08baf0ec",
+        "bfd-owned-7-before": "8a023de58ad5df8890fe77f008d0574c4a37744144361e979262adc137649c43",
+        "bfd-owned-7-after": "79ad943eea19f5607e8e136a24c8ccf13561d1a14fadca6b1cb13a6461799732"
+      }
+    }
+  },
+  "controls": {
+    "rejected_trace_inputs": [
+      {
+        "profile": "other",
+        "reason": "signed value"
+      },
+      {
+        "profile": "other",
+        "reason": "unexpected override"
+      },
+      {
+        "profile": "x86",
+        "reason": "signed value"
+      },
+      {
+        "profile": "x86",
+        "reason": "unexpected override"
+      }
+    ],
+    "profiles": {
+      "x86": "x86-64 cancellation route",
+      "other": "common AArch64 and RV64GC route"
+    },
+    "portable_tests": 6,
+    "test_sha256": "60493f03c9790d62585fc9abdf12098fea0722a00d2958d524ecbb80146f9f26",
+    "portable_scope": "Word layout, trace matrix, failure retention, report contradictions, RV64 ABI and linked alias shapes. These six tests need no compiler or glibc inputs."
+  },
+  "independent_review": [
+    {
+      "issue": "The first reader accepted altered readmission pins beyond diagnostic.o.",
+      "resolution": "Bind all nine readmission pins to their files and compare the saved action manifest bytes. The original three lanes passed and all 27 changes to individual pins were rejected."
+    },
+    {
+      "issue": "Alias type IDs could resolve to a pointer and missing declarations could pass. The RV64 alias type omits the sign extension that its owner requires.",
+      "resolution": "Bind aliases to the owner signature without parameter attributes and keep the RV64 sign extension on the actual function interface. Validate all function names, counts and type IDs. Six modules passed and 27 altered ABI cases were rejected."
+    },
+    {
+      "issue": "JSON boolean and floating values compare equal to some integer type fields.",
+      "resolution": "Compare resolved types using canonical JSON. Reject a boolean address space and a floating integer width. All 108 images and all 108 streams matched the preceding run byte for byte.",
+      "previous_report": {
+        "sha256": "5be568a64b6429b96ba026a6529a594cf93f005dbfa30016546554bd01639e9f",
+        "bytes": 802868
+      }
+    }
+  ],
+  "limits": [
+    "Manual links use inert stand-ins for unresolved providers. The stack-check fallback traps if reached.",
+    "No assembly save or restore, signal change, real stack cleanup, nonlocal transfer, CET enforcement or live-handler proof.",
+    "AArch64 and RV64GC use QEMU user mode. No native cross-target run, full-system boot, i686 or ARMv7 result.",
+    "No complete runtime, dependency closure, compiler-owned final link or all-ISA semantic qualification."
+  ],
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "lowering_complete": false,
+  "runtime_link_performed": false,
+  "artifact_complete": false
+}

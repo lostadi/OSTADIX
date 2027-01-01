@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -88,6 +89,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("runtime-report", "--details"),
             ("cpython-token", "--llvm-sha256"),
             ("glibc-jumps", "--cross-archives"),
+            ("glibc-jump-trace", "--jumps"),
             ("musl-process", "--previous-ocorec"),
             ("cxa-providers", "--readmission"),
         ]:
@@ -108,6 +110,21 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assertEqual(summary["reported_status"], "RED")
         self.assertTrue(summary["inspection_only"])
         self.assertEqual([item.name for item in run.iterdir()], ["report.json"])
+
+    def test_jump_trace_rejects_signal_profile_before_building(self) -> None:
+        self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
+        root = Path(self.temporary.name)
+        jumps, tools, out = root / "signal jumps.json", root / "tools.json", root / "trace dir"
+        jumps.write_text(json.dumps({"schema": "ostadix.glibc-jump-signal-probe/v1"}))
+        tools.write_text("{}")
+        result = self.run_cli("glibc-jump-trace", "--jumps", str(jumps), "--tools", str(tools), "--output", str(out))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["status"], "FAILED")
+        expected = ("without --with-sigprocmask" if (platform.system(), platform.machine()) == ("Linux", "x86_64")
+                    else "requires x86-64 Linux")
+        self.assertIn(expected, summary["failures"][0])
+        self.assertEqual([p.name for p in out.iterdir()], ["traces.json"])
 
     def test_intent_commands_route_whole_argv_to_the_compiled_front_door(self) -> None:
         for arguments in (

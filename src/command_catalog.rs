@@ -73,6 +73,7 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c with the original build rules and O-core on three Linux targets.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted two-action jumps.json. Runs native x86-64 Linux and QEMU user images for AArch64 and RV64GC.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -403,6 +404,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows required local build inputs without compiling or running glibc"
         }),
         json!({
+            "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted two-action jumps.json.",
+            "guide_topic":"compiler", "human":"o glibc-jump-trace --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-trace","args":["--help"]}},
+            "effect":"shows native x86-64 and QEMU user requirements without building or running images"
+        }),
+        json!({
             "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
             "guide_topic":"compiler", "human":"o musl-process --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-process","args":["--help"]}},
@@ -727,6 +734,15 @@ Check glibc sigjmp.c and longjmp.c on three Linux targets
   o_cli {"command":"glibc-jumps","args":["--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","NEW_DIR"],"background":true}
 Use trusted local probe_cxa_atexit.py results, the configured builds and both source archive directories. Keep the job ID and inspect jumps.json even on exit 1. BLOCKED means providers are still missing. Check selected_units_readmitted separately for the two C units. Exit 2 signals an error.
 
+Compare recorded glibc jump calls on Linux
+  o glibc-jump-trace --help
+  ostadix-mcp-client --cli glibc-jump-trace --help
+Use trusted local output from o glibc-jumps with both C actions readmitted on every target. Keep the two-action jumps.json, its original files and the same tools manifest. The separate --with-sigprocmask profile is incompatible. Choose one invocation and a new output directory.
+  o glibc-jump-trace --jumps RUN/jumps.json --tools tools.json --output NEW_DIR
+  ostadix-mcp-client --background --cli glibc-jump-trace --jumps RUN/jumps.json --tools tools.json --output NEW_DIR
+  o_cli {"command":"glibc-jump-trace","args":["--jumps","RUN/jumps.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
+This builds and executes static images on native x86-64 Linux and under QEMU user mode for AArch64 and RV64GC. Keep the job ID. Check exit_code and NEW_DIR/traces.json. MATCHED covers calls into inert providers. No signal change, stack unwind or nonlocal transfer occurs. Runtime qualification remains open.
+
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
   o_cli {"command":"musl-process","args":["--help"]}
@@ -977,6 +993,40 @@ mod tests {
         assert!(guide.contains("o glibc-jumps --provider"));
         assert!(guide.contains("jumps.json"));
         assert!(guide.contains("selected_units_readmitted"));
+    }
+
+    #[test]
+    fn jump_trace_discovery_starts_with_help_and_marks_execution() {
+        for query in [
+            "glibc-jump-trace",
+            "longjmp trace",
+            "glibc QEMU",
+            "jumps.json",
+        ] {
+            let found = catalog(Path::new("."), Some(query));
+            for kind in ["commands", "recipes"] {
+                let entry = found[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == "glibc-jump-trace")
+                    .unwrap();
+                assert_eq!(entry["guide_topic"], "compiler");
+                if kind == "recipes" {
+                    assert_eq!(entry["human"], "o glibc-jump-trace --help");
+                    assert_eq!(
+                        entry["mcp"],
+                        json!({"tool":"o_cli","arguments":{"command":"glibc-jump-trace","args":["--help"]}})
+                    );
+                }
+            }
+        }
+        let guide = guide("compiler").unwrap();
+        assert!(guide.contains("ostadix-mcp-client --cli glibc-jump-trace --help"));
+        assert!(guide.contains("o glibc-jump-trace --jumps RUN/jumps.json"));
+        assert!(guide.contains("--background --cli glibc-jump-trace"));
+        assert!(guide.contains("--with-sigprocmask profile is incompatible"));
+        assert!(guide.contains("MATCHED covers calls into inert providers"));
     }
 
     #[test]

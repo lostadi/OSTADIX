@@ -414,6 +414,7 @@ def _run_agent_surface_smoke(
     for key, command, args in (
         ("runtime-profiles", "runtime-check", ["--list-profiles", "--json"]),
         ("glibc-jumps", "glibc-jumps", ["--help"]),
+        ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
         ("musl-process", "musl-process", ["--help"]),
         ("runtime-next", "runtime-report", ["RUN", "--next", "--json"]),
     ):
@@ -431,6 +432,12 @@ def _run_agent_surface_smoke(
         if key == "glibc-jumps":
             if "--host-archives" not in results[0] or "--cross-archives" not in results[0]:
                 raise SmokeError("missing glibc source archive prerequisites")
+            continue
+        if key == "glibc-jump-trace":
+            usage = " ".join(results[0].split())
+            if not all(s in usage for s in ("--jumps", "--tools", "--output", "trusted local two-action",
+                                             "native x86-64", "QEMU user", "--with-sigprocmask", "traces.json")):
+                raise SmokeError("missing jump trace input or execution guidance")
             continue
         if key == "musl-process":
             if "--previous-ocorec" not in results[0] or "--qemu-bin" not in results[0]:
