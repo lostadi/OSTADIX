@@ -547,6 +547,21 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                     self.assertEqual(alias.returncode, 0, alias.stderr)
                     self.assertEqual(alias.stdout, result.stdout)
 
+    def test_guide_suggests_read_only_corrections_and_still_fails(self) -> None:
+        environment = self.environment.copy()
+        environment["O_LANG_LINK_BIN"] = str(self.fake)
+        for name, corrected in (("muls", "musl"), ("musl-wccsmp", "musl-wcscmp"), ("O_LINK", "o-link")):
+            for options in ((), ("--json",)):
+                result = self.run_cli("guide", name, *options, environment=environment)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(f"Try `o guide {corrected}`.", result.stderr)
+                self.assertIn("o capabilities", result.stderr)
+                self.assertNotIn("arg=<", result.stderr)
+        result = self.run_cli("guide", "o-link --help", environment=environment)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Try `o guide", result.stderr)
+
     def test_guide_accepts_exact_command_ids_without_invoking_them(self) -> None:
         environment = self.environment.copy()
         environment["O_LANG_LINK_BIN"] = str(self.fake)

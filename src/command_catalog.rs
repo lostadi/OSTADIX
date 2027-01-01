@@ -900,6 +900,51 @@ pub fn guide(topic: &str) -> Option<&'static str> {
     }
 }
 
+/// One ASCII insertion, deletion, substitution or adjacent transposition.
+fn one_edit(left: &[u8], right: &[u8]) -> bool {
+    let common = left.iter().zip(right).take_while(|(a, b)| a == b).count();
+    match (&left[common..], &right[common..]) {
+        ([a, b, tail @ ..], [c, d, rest @ ..]) if a == d && b == c && tail == rest => true,
+        ([_, tail @ ..], [_, rest @ ..]) if tail == rest => true,
+        ([_, tail @ ..], other) if tail == other => true,
+        (other, [_, tail @ ..]) => other == tail,
+        _ => false,
+    }
+}
+
+/// Suggest only known names after an exact guide lookup failed. Never feed
+/// these hints back into command resolution or copy caller text into a recipe.
+pub fn guide_suggestions(topic: &str) -> Vec<&'static str> {
+    if !(3..=128).contains(&topic.len())
+        || !topic
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_ ".contains(&b))
+    {
+        return Vec::new();
+    }
+    let key = topic.trim().to_ascii_lowercase().replace([' ', '_'], "-");
+    if key.len() < 3 || key.starts_with('-') || key.contains("--") {
+        return Vec::new();
+    }
+    let mut names = Vec::new();
+    for name in GUIDE_TOPICS
+        .iter()
+        .chain(START_COMMANDS)
+        .copied()
+        .chain(COMMANDS.iter().map(|c| c.id))
+    {
+        if name.eq_ignore_ascii_case(&key) {
+            return vec![name];
+        }
+        if one_edit(key.as_bytes(), name.as_bytes()) {
+            names.push(name);
+        }
+    }
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 /// Return a workflow or a short command reference without resolving binaries.
 /// Existing topic names and aliases retain their original responses.
 pub fn guide_response(topic: &str) -> Option<Value> {
@@ -1770,6 +1815,44 @@ mod tests {
         ] {
             assert!(guide_response(invalid).is_none(), "{invalid:?}");
         }
+    }
+
+    #[test]
+    fn unknown_guide_hints_offer_only_static_read_only_destinations() {
+        for (input, expected) in [
+            ("muls", "musl"),
+            ("compielr", "compiler"),
+            ("complier", "compiler"),
+            ("compiller", "compiler"),
+            ("compier", "compiler"),
+            ("compilor", "compiler"),
+            ("musl-wccsmp", "musl-wcscmp"),
+            ("MUSL_WCSCMP", "musl-wcscmp"),
+            ("musl wcscmp", "musl-wcscmp"),
+            (" CHEcK ", "check"),
+        ] {
+            assert!(guide_response(input).is_none());
+            assert_eq!(guide_suggestions(input), [expected], "{input}");
+            assert!(guide_response(expected).is_some());
+        }
+        assert_eq!(
+            guide_suggestions("glibc-jump-sm"),
+            ["glibc-jump-asm", "glibc-jump-sme"]
+        );
+        for invalid in [
+            "",
+            "oo",
+            "ocorec --help",
+            "musl;run",
+            "musl\n",
+            "müsl",
+            &"m".repeat(129),
+        ] {
+            assert!(guide_suggestions(invalid).is_empty(), "{invalid:?}");
+        }
+        assert!(!one_edit(b"abc", b"abc"));
+        assert!(!one_edit(b"abc", b"cba"));
+        assert!(!one_edit(b"abc", b"abcde"));
     }
 
     #[test]

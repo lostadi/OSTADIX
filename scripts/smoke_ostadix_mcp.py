@@ -442,7 +442,16 @@ def _run_agent_surface_smoke(
             or ref.get("follow_up") != {"tool":"o_guide", "arguments":{"topic":"core"}}
             or guides["ostadix-lsp"].get("help", "missing") is not None):
         raise SmokeError("command guide offered incorrect help or follow-up")
-    call("o_guide", {"topic": "ocorec --help"}, error=True)
+    invalid_guide = call("o_guide", {"topic": "ocorec --help"}, error=True)
+    if set(invalid_guide) != {"error"}:
+        raise SmokeError("o_guide suggested a command for input with arguments")
+    typo = call("o_guide", {"topic": "musl-wccsmp"}, error=True)
+    if (typo.get("suggestions") != ["musl-wcscmp"]
+            or typo.get("follow_up") != [{"tool": "o_guide", "arguments": {"topic": "musl-wcscmp"}}]):
+        raise SmokeError("o_guide did not offer the matching read-only command reference")
+    hint = typo["follow_up"][0]
+    if call(hint["tool"], hint["arguments"]) != guides["musl-wcscmp"]:
+        raise SmokeError("o_guide correction did not resolve to the original reference")
     compiler_guide = guides["compiler"]
     # Follow only the read-only recipes. A build template must stay inert.
     recipes = {row["id"]: row for row in capabilities["recipes"]}

@@ -208,7 +208,12 @@ diagnostics are retained; initial-PC relocations remain a separate concern.</p>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>On Unix, a JavaScript block that is a one-line expression evaluates to that
+<li><p>When a guide name is misspelled, <code>o guide</code> now suggests nearby topics
+and command IDs. For example, <code>o guide muls</code> suggests <code>o guide musl</code>.
+MCP clients get the same suggestions with read-only <code>o_guide</code> calls in
+<code>follow_up</code>. A miss still returns an error. Neither interface runs the suggested command.</p>
+</li>
+<li><p>On Unix, a JavaScript block that is a one-line expression evaluates to that
 expression&#39;s value when it prints nothing, as a final bare Python
 expression does. <code>javascript^( 6 * 7 )_javascript</code> used to return the empty
 string and now returns <code>42</code>. A one-line expression is trimmed text on a
@@ -226,46 +231,56 @@ what they print. The program sends a started signal on an inherited
 descriptor before any of the block runs. When Node cannot compile the line
 as one expression, no signal was sent, and the block runs once the
 ordinary way in a second Node launch. A value too large for one wire frame
-is now an error rather than an empty result.</li>
-<li>O source may nest typed expressions and calls at most 128 levels deep. A
+is now an error rather than an empty result.</p>
+</li>
+<li><p>O source may nest typed expressions and calls at most 128 levels deep. A
 deeper source is refused with a parse error. Sources nested more deeply
-than that used to parse when the stack happened to be large enough.</li>
-<li>A hosted operation may return a value nested at most 56 encoded levels: 27
+than that used to parse when the stack happened to be large enough.</p>
+</li>
+<li><p>A hosted operation may return a value nested at most 56 encoded levels: 27
 lists or string-keyed maps inside one another, or 18 maps with other keys.
 A result past that bound settles as a failed operation with
 <code>result-encoding-failed</code>, unless it is deep enough to kill the backend
 proxy or, in an unoptimised build, the node first; see Not fixed above. Values between that bound and several hundred
-containers deep used to be decoded from a frame in optimised builds.</li>
-<li>A hosted frame may nest at most 64 levels in either direction. A reader
+containers deep used to be decoded from a frame in optimised builds.</p>
+</li>
+<li><p>A hosted frame may nest at most 64 levels in either direction. A reader
 refuses a deeper frame from a node on the older code. A node no longer
 sends a session outcome it stored before the bound existed if that outcome
 nests past it; a status request that would carry one is answered with
 <code>response-unframeable</code>. A backend checkpoint carried in a migration is
-subject to the same bound.</li>
-<li>The O-core bootstrap kernel size check no longer keeps a 512 KiB growth
+subject to the same bound.</p>
+</li>
+<li><p>The O-core bootstrap kernel size check no longer keeps a 512 KiB growth
 reserve (or the tighter 448 KiB Mode 26/31 exception). The linker still
 refuses any kernel image that would grow past the real 4 MiB bootstrap
-mapping ceiling at <code>0x00400000</code>, where the legacy PVH page allocator starts.</li>
-<li>Foreign value splices now use the receiving backend&#39;s declared data renderer.
+mapping ceiling at <code>0x00400000</code>, where the legacy PVH page allocator starts.</p>
+</li>
+<li><p>Foreign value splices now use the receiving backend&#39;s declared data renderer.
 Ordinary holes inside guest strings, comments, unsupported nested syntax or
 adjacent identifiers are rejected before evaluation. SQL templates use
 <code>SELECT $name</code>, rather than <code>SELECT &#39;$name&#39;</code>. Deliberate source generation
 uses the explicit <code>$!name</code> code splice; this records reinterpretation and
 grants no additional authority. The current contract and edition limits are
-in <a href="docs/CURRENT_CONTRACT.md">docs/CURRENT_CONTRACT.md</a>.</li>
-<li>Rust backend steps have no default limit.
+in <a href="docs/CURRENT_CONTRACT.md">docs/CURRENT_CONTRACT.md</a>.</p>
+</li>
+<li><p>Rust backend steps have no default limit.
 <code>O_BACKEND_STEP_TIMEOUT_MS</code> accepts 1 through 604800000 milliseconds; the exact value <code>disabled</code> explicitly
-selects an unbounded step, which is also the default. Operation and heartbeat deadlines remain separate.</li>
-<li>SQLite requests use independent input files and completion framing. Malformed
+selects an unbounded step, which is also the default. Operation and heartbeat deadlines remain separate.</p>
+</li>
+<li><p>SQLite requests use independent input files and completion framing. Malformed
 literals fail promptly, and the Python shim splits complete SQL statements
-without splitting semicolons inside strings or trigger bodies.</li>
-<li>Execution traces can retain prepared source-rendering observations, including
+without splitting semicolons inside strings or trigger bodies.</p>
+</li>
+<li><p>Execution traces can retain prepared source-rendering observations, including
 explicit code reinterpretation. These observations describe preparation;
 they do not establish guest execution, completion or a universal confinement
-theorem.</li>
-<li>The short README links to the complete preserved reference and a focused
+theorem.</p>
+</li>
+<li><p>The short README links to the complete preserved reference and a focused
 research note. Historical root inputs and patches are
-retained under <code>audits/</code> with byte identities.</li>
+retained under <code>audits/</code> with byte identities.</p>
+</li>
 </ul>
 <h3>Added</h3>
 <ul>

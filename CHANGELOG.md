@@ -187,6 +187,11 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Changed
 
+- When a guide name is misspelled, `o guide` now suggests nearby topics
+  and command IDs. For example, `o guide muls` suggests `o guide musl`.
+  MCP clients get the same suggestions with read-only `o_guide` calls in
+  `follow_up`. A miss still returns an error. Neither interface runs the suggested command.
+
 - On Unix, a JavaScript block that is a one-line expression evaluates to that
   expression's value when it prints nothing, as a final bare Python
   expression does. `javascript^( 6 * 7 )_javascript` used to return the empty

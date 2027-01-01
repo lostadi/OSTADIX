@@ -1276,9 +1276,12 @@ fn guide_command(args: &GuideArgs) -> Result<i32> {
 
 fn write_guide(args: &GuideArgs, output: &mut impl Write) -> Result<()> {
     let reply = command_catalog::guide_response(&args.topic).with_context(|| {
+        let mut message = format!("unknown guide topic {:?}.", args.topic);
+        for name in command_catalog::guide_suggestions(&args.topic) {
+            message.push_str(&format!(" Try `o guide {name}`."));
+        }
         format!(
-            "unknown guide topic {:?}. Choose {} or an exact command ID from o capabilities",
-            args.topic,
+            "{message} Choose {} or an exact command ID from o capabilities",
             command_catalog::GUIDE_TOPICS.join(", ")
         )
     })?;

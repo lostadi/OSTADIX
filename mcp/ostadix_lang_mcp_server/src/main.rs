@@ -2625,10 +2625,23 @@ impl OstadixMcp {
         let topic = args.topic.as_deref().unwrap_or("all");
         match capabilities::guide_response(topic) {
             Some(reply) => structured_result(reply),
-            None => structured_failure(format!(
-                "unknown guide topic. Choose {} or an exact command ID from o_capabilities",
-                capabilities::GUIDE_TOPICS.join(", ")
-            )),
+            None => {
+                let error = format!(
+                    "unknown guide topic. Choose {} or an exact command ID from o_capabilities",
+                    capabilities::GUIDE_TOPICS.join(", ")
+                );
+                let suggestions = capabilities::guide_suggestions(topic);
+                if suggestions.is_empty() {
+                    return structured_failure(error);
+                }
+                let follow_up: Vec<_> = suggestions
+                    .iter()
+                    .map(|name| serde_json::json!({"tool":"o_guide", "arguments":{"topic":name}}))
+                    .collect();
+                Ok(CallToolResult::structured_error(serde_json::json!({
+                    "error": error, "suggestions": suggestions, "follow_up": follow_up
+                })))
+            }
         }
     }
 
