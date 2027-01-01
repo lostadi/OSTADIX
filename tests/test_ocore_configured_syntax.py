@@ -295,8 +295,8 @@ class AssemblyUnit(unittest.TestCase):
                                              name=f"invalid-object-{i}", status=1))
 
     def test_gnu_rv64_transfers_stay_pending_across_replay(self):
-        def recipe(alignment=".align 2", call="j __GI_impl"):
-            lines = []
+        def recipe(alignment=".align 2", call="j __GI_impl", before=(), after=()):
+            lines = list(before)
             bodies = []
             for name, ops, exit_kind in (
                 ("skip", ["li a1,0", call], "rv64_pending_jump"),
@@ -312,7 +312,7 @@ class AssemblyUnit(unittest.TestCase):
                 bodies.append(dict(id=len(bodies), symbol=name, record_ids=list(range(start, len(lines))),
                                    interface=abi))
                 lines.append(f".size {name},.-{name}")
-            lines.extend([".globl __GI_impl", ".set __GI_impl,impl"])
+            lines.extend([".globl __GI_impl", ".set __GI_impl,impl", *after])
             raw = ("\n".join(lines) + "\n").encode()
             selection = syntax_selection(self.owner, "rv64", "riscv_lp64d", raw, "configured.s")
             selection["profile"]["cfi"] = "required"
@@ -335,6 +335,29 @@ class AssemblyUnit(unittest.TestCase):
                                                 (2, 23, "named_jump", "save_mask")])
         self.assertEqual(transfers[1]["target"]["alignment"], 18)
         self.assertEqual(transfers[1]["target"]["entry"], 20)
+        checks = report["verification"]["rv64_entry_checks"]
+        self.assertEqual([(c["caller"], c["record"]) for c in checks], [(0, 6), (1, 14), (2, 23)])
+        jump, fall, external = checks
+        self.assertEqual(jump["symbol_path"], [transfers[0]["target"]["symbol"], transfers[1]["target"]["symbol"]])
+        self.assertEqual(fall["symbol_path"], [transfers[1]["target"]["symbol"]])
+        self.assertEqual(external["destination"], {"kind": "undefined"})
+        # This recipe declares only a0 as an output. Entry initialization
+        # of ra and sp cannot substitute for a preservation promise.
+        ra, sp = [word("riscv_gpr", index=i) for i in (1, 2)]
+        for check in (jump, fall):
+            self.assertEqual(check["destination"], dict(
+                kind="candidate", body=2, required_non_pc=3, missing=[ra, sp],
+                needs_target_pc=True, stack_pointer_preserved=False,
+                needs_ordered_memory=True, caller_has_ordered_memory=True))
+        revised = deepcopy(selected)
+        revised["bodies"][0]["interface"]["exits"][0]["preserved"] = [sp, ra]
+        revised["bodies"].reverse()
+        updated = self.lower(revised, name="changed-interface")
+        new = read(updated / "report.json")["verification"]
+        self.assertEqual(new["unresolved_rv64_transfers"], transfers)
+        new_jump, new_fall, new_external = new["rv64_entry_checks"]
+        self.assertEqual(new_jump["destination"], dict(jump["destination"], missing=[], stack_pointer_preserved=True))
+        self.assertEqual((new_fall, new_external), (fall, external))
         obj = self.root / "save.o"
         obj.write_bytes(b"invalid object")
         witness = dict(path=str(obj), identity=file_identity(obj), symbol_table=18, symbol_index=64)
@@ -354,3 +377,20 @@ class AssemblyUnit(unittest.TestCase):
         self.lower(recipe(alignment=".align 3"), name="padding", status=1)
         self.lower(selected, name="stale", status=1)
         self.lower(recipe(call="j __GI_impl+4"), name="addend", status=1)
+
+        # The assembler can bind the branch before the final .set. Neither
+        # a direct nor a transitive reassignment can name a candidate body.
+        for case, before, after, depth in [
+            ("direct", [".set localedge,skip"], [".set localedge,impl"], 1),
+            ("nested", [".set intermediate,skip", ".set localedge,intermediate"],
+             [".set intermediate,impl", ".local intermediate"], 2),
+        ]:
+            with self.subTest(case=case):
+                update = recipe(call="j localedge", before=before, after=[*after, ".local localedge"])
+                report = self.replay(self.lower(update, name=case), "riscv64")["verification"]
+                self.assertEqual(len(report["unresolved_rv64_transfers"]), 3)
+                branch, fall, external = report["rv64_entry_checks"]
+                self.assertEqual(branch["destination"], {"kind": "reassigned_alias"})
+                self.assertEqual(len(branch["symbol_path"]), depth)
+                self.assertEqual(fall["destination"]["kind"], "candidate")
+                self.assertEqual(external["destination"]["kind"], "undefined")

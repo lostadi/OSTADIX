@@ -1,0 +1,523 @@
+{
+  "schema": "ostadix.rv64-sigjmp-observation-review/v1",
+  "date": "2027-01-01",
+  "scope": "RV64GC LP64D static test links of original GNU setjmp.S with three sigjmp.c objects, using an inert signal recorder. Only the owned C object was emitted by O-core. Guest observations stop at the initial return. No signal mask changes, second return, unwind, restored continuation or runtime admission.",
+  "source_tree_before_probe": "145d19ddb314a5a1909de6305ed844df21eafc8d",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "execution": {
+    "kind": "qemu-user",
+    "cpu": "rv64",
+    "target": "riscv64-lp64d",
+    "abi": "lp64d",
+    "native_riscv": false
+  },
+  "prerequisites": "Keep the original trusted provider, matching SDK, source archives and complete in-place capture trees. glibc-jump-asm checks helper paths and file contents. For a fresh checkout generate its own matching captures and guest reference in new directories. Both capture commands must report BLOCKED with exit 1 and empty failures. Require all three ASSEMBLY_CAPTURED lanes and all three SELECTED_UNITS_READMITTED lanes with selected_units_readmitted true.",
+  "recipe": [
+    "o glibc-jump-asm --provider \"$RUN/atexit-coherent/provider.json\" --tools \"$TOOLS\" --host-archives \"$HOST_PACKAGE_DIR\" --cross-archives \"$CROSS_PACKAGE_DIR\" --output \"$RUN/glibc-jump-asm\"",
+    "o glibc-jumps --with-cross-unwind --provider \"$RUN/atexit-coherent/provider.json\" --tools \"$TOOLS\" --host-archives \"$HOST_PACKAGE_DIR\" --cross-archives \"$CROSS_PACKAGE_DIR\" --output \"$RUN/cross-unwind\"",
+    "python3 -IB tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py --jump-asm \"$RUN/glibc-jump-asm/jump-asm.json\" --output \"$RUN/save-guest\"",
+    "python3 -IBO tools/ocore-runtime/c-compiler/rv64_sigjmp_compare.py --jump-asm \"$RUN/glibc-jump-asm/jump-asm.json\" --jumps \"$RUN/cross-unwind/jumps.json\" --reference \"$RUN/save-guest/reference.json\" --output \"$RUN/rv64-sigjmp\"",
+    "python3 -IBO tools/ocore-runtime/c-compiler/test_rv64_sigjmp_compare.py -v"
+  ],
+  "inputs": {
+    "glibc": "2.39-0ubuntu8",
+    "assembly_path": "sysdeps/riscv/setjmp.S",
+    "c_action": {
+      "gcc": {
+        "source": "setjmp/sigjmp.c",
+        "action_sha256": "6d5a4a93fe4690162c5ade6ca4c8e4f7841f5b980971885b0f9a21a96756add4",
+        "content_sha256": "6566afedda47b4dd42dbcd91ae41da187f84950c7f1cebccf9532ad17017d497"
+      },
+      "llvm_sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8",
+      "headers_sha256": "0fc846772407d5bdc4e19db4da862148e894db14b3b5edd546b1c30e26eeef87"
+    },
+    "provider": {
+      "bytes": 674373,
+      "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    },
+    "reference": {
+      "bytes": 81987,
+      "sha256": "ef130cca35a1c07beff4f2dc404b52f77a04ab910f7e46dfa283c967439dcc33"
+    },
+    "shared_units": {
+      "gcc": {
+        "bytes": 10336,
+        "sha256": "3200f020a8dd4ed228e3959f7c257df68b3b54a5525d737a20a7f41e7316c243"
+      },
+      "clang": {
+        "bytes": 7544,
+        "sha256": "3ce05222d5f095520267d9b471f61631f345f60eb12c298c114b8e913912a018"
+      },
+      "owned": {
+        "bytes": 1672,
+        "sha256": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+      },
+      "consumed_llvm": {
+        "bytes": 13006,
+        "sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8"
+      },
+      "source": {
+        "bytes": 1195,
+        "sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b"
+      },
+      "assembly": {
+        "bytes": 2099,
+        "sha256": "ac7109ff7bb2c30f096ca17b5f4d269b66d399e2b9a4a5514f69fe50e1bfe2a2"
+      },
+      "gnu_object": {
+        "bytes": 6680,
+        "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+      }
+    },
+    "comparison_helpers": {
+      "rv64_sigjmp_compare.py": {
+        "bytes": 29131,
+        "sha256": "ef7c156a87c35227dde9d68495a88c24ad611b9ab1624507668f5dd5a3defc7e"
+      },
+      "rv64_sigjmp_observer.S": {
+        "bytes": 2436,
+        "sha256": "158f8f23a79fe7afed6c0a3a7a3ec8f0ab6cafd633c4d9c931037b393317cba9"
+      },
+      "rv64_setjmp_oracle.py": {
+        "bytes": 17502,
+        "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+      },
+      "check_cross_errno_inputs.py": {
+        "bytes": 16964,
+        "sha256": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1"
+      },
+      "probe_glibc_jumps.py": {
+        "bytes": 109311,
+        "sha256": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40"
+      },
+      "probe_glibc_jump_asm.py": {
+        "bytes": 29215,
+        "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+      },
+      "check_glibc_jumps.py": {
+        "bytes": 28788,
+        "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+      },
+      "rv64_longjmp_oracle.py": {
+        "bytes": 11823,
+        "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+      },
+      "glibc-jump.lock.json": {
+        "bytes": 5441,
+        "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+      }
+    },
+    "fixture_input": {
+      "bytes": 56211,
+      "sha256": "26d10940c3498fb1de1580c83ec0172cb1b41bc96c0bf50391fdf81e2a0b82f0"
+    },
+    "offline_tests": {
+      "bytes": 8709,
+      "sha256": "29117951422b5e0a9859a49aebe923b7475bdc87e82c47a1dfc0129583873bea"
+    }
+  },
+  "current": {
+    "comparison": {
+      "bytes": 272100,
+      "sha256": "6a9d99499c42b22d94241f12e90d3d954d26400d5fb32f790da11190cc7abb51"
+    },
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "capture_tools": {
+      "bytes": 5032,
+      "sha256": "5de95f930b17b65d27eef5ff6119c4f1411170bb6f7ed0c16a20d52ca90a1989"
+    },
+    "compiler": {
+      "bytes": 44570352,
+      "sha256": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f"
+    },
+    "mir": {
+      "bytes": 28949,
+      "sha256": "2a89af41f1000910115b1a2e67f25579ef0319365269b026d18061ae51d429bb"
+    },
+    "verification": {
+      "bytes": 847,
+      "sha256": "69e123dee68f3b8e40e8bfc24d111eb3de894e230be8092016d36524f136a479"
+    },
+    "reproduction": {
+      "bytes": 1672,
+      "sha256": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+    },
+    "status": "OBSERVED"
+  },
+  "prior": {
+    "comparison": {
+      "bytes": 271991,
+      "sha256": "203f79d2631e77ab6c8c8d1b8d88da40b780aed14252293dca61af748bb4fc43"
+    },
+    "jumps": {
+      "bytes": 1745363,
+      "sha256": "94ee8a6fd76ac569cdc5a512ec493578b5413c01ad459788f99b2d6ebd9cf3e7"
+    },
+    "capture_tools": {
+      "bytes": 5029,
+      "sha256": "58d1ea71e19ef8230d11359cb546a3701711b77d4ec5503ea9d624bcbe54d4c4"
+    },
+    "compiler": {
+      "bytes": 43408664,
+      "sha256": "6620cedd117f945de50f4554d7aed8ad9ce129882884ff39d689c9425c3468a6"
+    },
+    "mir": {
+      "bytes": 28931,
+      "sha256": "97836369af7226a06e18b2899d84dab016c8b2f31ec282821ce08c3d35200d10"
+    },
+    "verification": {
+      "bytes": 847,
+      "sha256": "62ede807033d6522cbb53b629c559c9ba628b0e825bb6d01c43c43e515702198"
+    },
+    "reproduction": {
+      "bytes": 1672,
+      "sha256": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+    },
+    "status": "OBSERVED"
+  },
+  "pairing": "The assembly receipt and its actual helper paths were reused. The C captures used two different O-core compiler builds. Both report the same consumed LLVM bytes, all three identical C object pins and identical reproduction bytes. The MIR JSON differs only in the source name field. All 654 retained companion files and all command and execution results matched across both runs. Historical compiler identities are recorded from receipts. No historical compiler was invoked by the comparison.",
+  "tool_versions": {
+    "assembler": "GNU 2.42",
+    "bfd": "GNU 2.42",
+    "lld": "22.1.6",
+    "qemu_user": "10.2.1",
+    "readelf": "GNU 2.46"
+  },
+  "current_tools": {
+    "as": {
+      "bytes": 556664,
+      "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+    },
+    "bfd": {
+      "bytes": 2091488,
+      "sha256": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123"
+    },
+    "lld": {
+      "bytes": 200250304,
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+    },
+    "qemu": {
+      "bytes": 4669656,
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "readelf": {
+      "bytes": 818312,
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+    },
+    "olangc": {
+      "bytes": 96488728,
+      "sha256": "2b2e792f9f231f473e03cdb3e33c23b7c1084ca75e31da0544587cf4d6329a14"
+    },
+    "cc": {
+      "bytes": 271541664,
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+    },
+    "llvm_library": {
+      "bytes": 199494192,
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+    },
+    "inventory_helper": {
+      "bytes": 304247,
+      "sha256": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec"
+    },
+    "capture_verifier": {
+      "bytes": 405487,
+      "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f"
+    },
+    "gcc-producer": {
+      "bytes": 2506824,
+      "sha256": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b"
+    },
+    "gcc-frontend": {
+      "bytes": 27926056,
+      "sha256": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf"
+    }
+  },
+  "topology": {
+    "entries": [
+      "_setjmp",
+      "setjmp",
+      "__sigsetjmp",
+      "__GI___sigsetjmp",
+      "__GI__setjmp"
+    ],
+    "action": "Use symbol entries directly. A C macro called setjmp can select a different entry.",
+    "gnu_object_fde_offsets": [
+      [
+        2,
+        6
+      ],
+      [
+        8,
+        10
+      ],
+      [
+        12,
+        112
+      ]
+    ],
+    "linked_fde_offsets_from_first_entry": [
+      [
+        0,
+        4
+      ],
+      [
+        4,
+        6
+      ],
+      [
+        8,
+        108
+      ]
+    ],
+    "aliases": {
+      "__GI___sigsetjmp": "global alias of __sigsetjmp",
+      "__GI__setjmp": "weak alias of _setjmp"
+    },
+    "labels_hex": {
+      "_setjmp": "0x201c4",
+      "setjmp": "0x201c8",
+      "__sigsetjmp": "0x201cc",
+      "__GI___sigsetjmp": "0x201cc",
+      "__GI__setjmp": "0x201c4",
+      "__sigjmp_save": "0x20230",
+      "__GI___sigprocmask": "0x2016c",
+      "__stack_chk_fail_local": "0x201bc",
+      "changed_target": "0x20164",
+      "_start": "0x20000",
+      "returned": "0x20098",
+      "vectors": "0x30000",
+      "vectors_end": "0x321e8",
+      "buffers": "0x40000",
+      "buffers_end": "0x45780",
+      "stack_bottom": "0x50000",
+      "stack_top": "0x51000"
+    },
+    "routes": [
+      "_setjmp sets a1=0 and C.J targets the global alias.",
+      "setjmp sets a1=1 and falls through a linked two-byte C.NOP outside the adjacent FDEs.",
+      "__sigsetjmp preserves a1 and stores RA, s0 through s11, SP and fs0 through fs11. A terminal JAL x0 transfers to __sigjmp_save."
+    ],
+    "callee": "__sigjmp_save takes an AS0 pointer and a sign-extended i32 and returns sign-extended i32. Each object has one R_RISCV_CALL_PLT for __GI___sigprocmask. The reference is default-visible for GCC and hidden for Clang and the owned object.",
+    "call_offsets": {
+      "gcc": 38,
+      "clang": 22,
+      "owned": 194
+    },
+    "linker_options": [
+      "-m",
+      "elf64lriscv",
+      "-static",
+      "--no-relax",
+      "--build-id=none",
+      "-z",
+      "noexecstack"
+    ],
+    "raw_comparison": "Check all 640 bytes of each ordered row, including sentinel padding, the 208-byte saved context, 32-bit flag at +208, 128-byte signal area at +216, arguments and call count, GP, TP, FCSR, preserved register bits, SP and return. Reply 0 fills the mask with 16 down to 1 in little-endian u64 words. Reply -1 leaves it unchanged and clears the saved flag. Direct return is 0 for both replies.",
+    "proof_boundary": "The separate V11 structural check leaves the layout, jump references and external provider unresolved. GNU assembly supplies setjmp.S and static linkers supply the final addresses in this diagnostic."
+  },
+  "observations_per_capture": {
+    "guest_images": 84,
+    "commands": 276,
+    "files": 654,
+    "entries_per_image": 5,
+    "masks": [
+      -2147483648,
+      -13,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "rows_per_image": 35,
+    "row_bytes": 640,
+    "raw_bytes": 1881600,
+    "unchanged_rows": 420,
+    "control_rows": 2520,
+    "changed_rows": 1680,
+    "rows": 2940,
+    "inert_calls": 1620,
+    "successful_fills": 810,
+    "failed_replies": 810,
+    "matched_rows": 2940,
+    "failures": [],
+    "row_order": "Entry order above, then seven input masks. Each group below matched bit-for-bit across BFD and LLD with GCC, Clang and owned C inputs.",
+    "original_rows_changed_by_reply": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      25,
+      26,
+      27
+    ],
+    "groups": {
+      "success-original": {
+        "stdout_sha256": "dca7c07f21c19fccfffb078323fd296f004836ea5b4d8dfd1d9a75d08b01431e",
+        "changed_rows_vs_same_reply": 0
+      },
+      "success-zero": {
+        "stdout_sha256": "2746d9490eee0a3b09e5ea482d6be5e798c046b2e43edc3282f4e0a64de61f5d",
+        "changed_rows_vs_same_reply": 14
+      },
+      "success-route": {
+        "stdout_sha256": "2746d9490eee0a3b09e5ea482d6be5e798c046b2e43edc3282f4e0a64de61f5d",
+        "changed_rows_vs_same_reply": 14
+      },
+      "success-one": {
+        "stdout_sha256": "401b2d6d99afd82e32c73546917a467cad2b3e515c836a2c86bc0b8736830b23",
+        "changed_rows_vs_same_reply": 7
+      },
+      "success-ra": {
+        "stdout_sha256": "a9e34d7f56908c5bef6fb5308b522a1c5f37e810c01fee351ca503865c3412bd",
+        "changed_rows_vs_same_reply": 35
+      },
+      "success-fs": {
+        "stdout_sha256": "634443d91fc012af16f5dd65268f12181b877cf8354bb6c118c72f9a358da291",
+        "changed_rows_vs_same_reply": 35
+      },
+      "success-tail": {
+        "stdout_sha256": "870c6c47e5228a769af5b22ca681c3d5f0ba766f561cd983de2df1e1ca944d27",
+        "changed_rows_vs_same_reply": 35
+      },
+      "failure-original": {
+        "stdout_sha256": "2fa2e57e3a454abfe5bab462f41314c44dc5b50394b289f03b1593e7c8a790ff",
+        "changed_rows_vs_same_reply": 0
+      },
+      "failure-zero": {
+        "stdout_sha256": "8d2a161ccea7214117b42afe312c2e638913cf081cdcebfb0a96d9e4eb858a90",
+        "changed_rows_vs_same_reply": 14
+      },
+      "failure-route": {
+        "stdout_sha256": "8d2a161ccea7214117b42afe312c2e638913cf081cdcebfb0a96d9e4eb858a90",
+        "changed_rows_vs_same_reply": 14
+      },
+      "failure-one": {
+        "stdout_sha256": "d372c69927527ddba7da4fe94d17e8b0bf924e9d4a31c3ec6a5614f4d09171eb",
+        "changed_rows_vs_same_reply": 7
+      },
+      "failure-ra": {
+        "stdout_sha256": "5909abf80fa0c8958345f1754b3b9426a6629be684de3bfaae077e389af0198c",
+        "changed_rows_vs_same_reply": 35
+      },
+      "failure-fs": {
+        "stdout_sha256": "a37c65da2263a81ff48194b2961fd779567a0605957dfffc86e86fdee125ddc7",
+        "changed_rows_vs_same_reply": 35
+      },
+      "failure-tail": {
+        "stdout_sha256": "870c6c47e5228a769af5b22ca681c3d5f0ba766f561cd983de2df1e1ca944d27",
+        "changed_rows_vs_same_reply": 35
+      }
+    },
+    "controls": {
+      "zero": "force one on _setjmp",
+      "route": "retarget its compressed jump to setjmp",
+      "one": "force zero on setjmp",
+      "ra": "save SP in the RA slot",
+      "fs": "save fs7 in the fs6 slot",
+      "tail": "redirect the external jump to a -2 return"
+    },
+    "equality_limit": "The zero and route controls have the same output. Checking the jump target distinguishes them. Redirecting the tail bypasses both recorder replies.",
+    "missing_links": {
+      "attempts": 14,
+      "refusals": 11,
+      "unexecuted_images": 3,
+      "missing_sigjmp_save": "Both linkers refused without C.",
+      "missing_signal": "Both linkers refused all three C objects without the signal recorder.",
+      "missing_hidden": "The hidden __stack_chk_fail_local symbol has no referring relocation. GNU ld refused all three omissions. LLD linked them. All executed images include a fail-stop definition."
+    },
+    "hashes": {
+      "order": "Concatenate guest stdout bytes by lexically sorted run name. For maps hash compact sorted-key JSON of relative name to bytes and SHA-256.",
+      "guest_stream_sha256": "ff1f2577f2537b89c771b0395e03619d7fdded8e90987b21ae8faeb6a7f83e51",
+      "image_map_sha256": "7e9a1da6741b3ed888c516e6b0c05e427cefc836750d359df5985cb7b40a282d",
+      "companion_map_sha256": "b551ad36858f71eaaf690c296f67408a8b0c0fca1320f2b0f0481bbca17222f9"
+    }
+  },
+  "review": {
+    "offline_tests_passed": 8,
+    "independent_parser": {
+      "bytes": 5749,
+      "sha256": "3379d464dd96defcc8f0ab7767747654da5435fba3b40ba24fd54f141c166bd1"
+    },
+    "checks": "Separate review re-parsed all output and file pins for both reports, checked compressed routes, 26 saved registers, the C handoff, code placements, arguments, mask responses and padding. Review led to PT_LOAD bounds and permission checks, complete ABI formals, executable-body and command checks, and explicit helper-path guidance.",
+    "exploratory_controls": {
+      "scope": "Separate development checks against the selected V11 structural unit and the earlier pilot guest. They do not authorize execution.",
+      "counts": {
+        "incomplete_entry": 87,
+        "incomplete_preservation": 78,
+        "incomplete_output": 6,
+        "changed_edge": 11,
+        "wrong_store_displacement": 26,
+        "wrong_store_register": 26,
+        "alias_cycle_or_offset": 6,
+        "changed_alias_binding": 2,
+        "unsupported_gap": 4,
+        "false_authority": 4,
+        "mutant_v11": 6,
+        "abi": 15,
+        "linked_words": 96
+      },
+      "rejections": 367,
+      "structural_report": {
+        "bytes": 1405,
+        "sha256": "6f3013c1ade72aa98eef4efabe93f8b43c4946ddaecc14e63b5b53ba26e771cd"
+      }
+    },
+    "historical_failures": [
+      {
+        "report": {
+          "bytes": 12234,
+          "sha256": "0d6f044e706c4c5b60e023e467e9b7dcd08f5266be3821b68faac48b68ceff1a"
+        },
+        "finding": "Initial BFD link lacked the hidden failure symbol. Keep the omission as a separate linker control."
+      },
+      {
+        "report": {
+          "bytes": 12915,
+          "sha256": "1a0902f5af03804317ee21df26307050617fb530adf854e8f9ff6dc52b91ab71"
+        },
+        "finding": "A development decoder expected the wrong GCC local branch. The actual GCC branch is C.BNEZ and Clang uses C.BEQZ. This debug run is excluded from the evidence."
+      },
+      {
+        "report": {
+          "bytes": 2816,
+          "sha256": "4441ed1e62c17ad4f18b9e4c73fde3daa7d0755b992f750ccc451729558b0754"
+        },
+        "finding": "The first integration attempt lacked an archived provider input. Replay followed restoration at the pinned location."
+      }
+    ]
+  },
+  "gates": {
+    "machine_body_admitted": false,
+    "provider_qualified": false,
+    "native_execution_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false
+  }
+}

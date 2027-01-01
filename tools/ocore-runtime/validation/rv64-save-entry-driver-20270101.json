@@ -1,0 +1,160 @@
+{
+  "schema": "ostadix.rv64-save-entry-driver/v1",
+  "scope": "Exit declarations checked against same-source entry inputs for two paths. The three unresolved transfers stay pending.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "compiler_tree": "13074cfbc0f6a331b91f0bdf15d3dab66168e261",
+  "compilers": {
+    "olangc": {
+      "bytes": 97001608,
+      "sha256": "da24082995bb41dab3708b52b2eaebb16e64d072f5eaf9968f7a7c23e7a7bf6c"
+    },
+    "ocorec": {
+      "bytes": 44637544,
+      "sha256": "851f027d84f69418a07361442fa83b7b83458b7f74044b302943bafc953d6143"
+    }
+  },
+  "toolchain": "Rust 1.97.1",
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "syntax": {
+    "bytes": 36099,
+    "sha256": "0e89467100f81ee3fafa4ca6b401cbce252e95bff30323c60ca1ba1ef1781bd9"
+  },
+  "recipe": {
+    "bytes": 36770,
+    "sha256": "70cb96ec4c1b948bb35e1e51125164f8910991b1624b5dda9a608aaa82e2709f"
+  },
+  "source_only_recipe": {
+    "bytes": 36428,
+    "sha256": "73766f4338b3533944c99d251df469169447f419f62e8348bb876bfbbb273525"
+  },
+  "object": {
+    "bytes": 6680,
+    "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+  },
+  "artifact": {
+    "bytes": 842451,
+    "sha256": "4d8f8b5a006c0830450e791f6b1c6b13a47cf38bfa77607b7e3c513031287cbf"
+  },
+  "comparison": {
+    "bytes": 170093,
+    "sha256": "102dde80976391a8419e954a9c5d7104dc846c0af464b2f79c3a1c1ad3dda9b3"
+  },
+  "replay": {
+    "bytes": 1312595,
+    "sha256": "7a986dd9565b2d0592eab78ec501aaa2fea4de0b566f72c46e9bd0edbf290afc"
+  },
+  "structural_report": {
+    "rv64_entry_checks": [
+      {
+        "caller": 0,
+        "record": 115,
+        "symbol_path": [
+          3,
+          2
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      },
+      {
+        "caller": 1,
+        "record": 123,
+        "symbol_path": [
+          2
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      },
+      {
+        "caller": 2,
+        "record": 158,
+        "symbol_path": [
+          5
+        ],
+        "destination": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "unresolved_rv64_transfers": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v2",
+    "target": "rv64gc",
+    "checked_records": 165,
+    "checked_symbols": 6,
+    "checked_initializers": 0,
+    "checked_relocations": 0,
+    "checked_bodies": 3,
+    "unresolved_external_symbols": 1,
+    "unresolved_layout_sections": 1,
+    "structural_coverage_relative_to_selected_inventory": true,
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "changed_declarations_checked": 56,
+  "changed_declarations_sha256": "92248d3b6e86409aedb4081510002c087dfea7801ff8ab185a90f56d863f10c0",
+  "control": "Remove each output or preserved declaration in turn from caller 0 and caller 1. Require exactly that input missing at that edge and an unchanged third edge. Only the two SP cases may lose the SP preservation claim."
+}

@@ -2274,6 +2274,11 @@ fn rv64_replays_the_full_configured_transfer_and_keeps_external_requirements() {
     };
     assert_eq!((site.body, site.record), (0, 7));
     assert!(matches!(&site.target,Rv64Transfer::NamedJump{name,..} if name=="__Save"));
+    let [entry] = built.report.rv64_entry_checks.as_slice() else {
+        panic!()
+    };
+    assert_eq!((entry.caller, entry.record), (site.body, site.record));
+    assert!(matches!(entry.destination, unit::Rv64Destination::Undefined));
     let check = |u: &unit::MachineUnit| unit::verify_unit(u, &f.whole, &f.unit_raw, &f.raw, target);
     check(&built.unit).unwrap();
     let mut changed = built.unit.clone();

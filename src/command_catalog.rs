@@ -83,6 +83,7 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-rv64-save", "compiler", "Observe glibc RV64 setjmp and its aliases under QEMU user with an inert __sigjmp_save. Requires trusted jump-asm.json, GNU ld and LLD on x86-64 Linux. No signal mask changes.", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py"),
     script!("glibc-jump-rv64-recipe", "compiler", "Select a configured glibc RV64 __longjmp machine-unit recipe from trusted assembly-syntax results in syntax.json. Pin syntax.json with --syntax-sha256. For optional GNU object comparison, add --jump-asm jump-asm.json and --jump-asm-sha256 from the same capture.", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py"),
     script!("glibc-jump-rv64", "compiler", "Observe glibc RV64GC __longjmp with synthetic buffers under QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux, GNU ld and LLD.", "tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-rv64-sigjmp", "compiler", "Compare glibc RV64 sigjmp.c and setjmp.S under QEMU user with a recording __GI___sigprocmask. Uses trusted cross-unwind jumps.json, jump-asm.json and the save reference.json. Requires both GNU ld and LLD on x86-64 Linux.", "tools/ocore-runtime/c-compiler/rv64_sigjmp_compare.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_sigjmp_compare.py"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold", "compiler", "Capture original glibc sighold.c and inspect Linux stack guard requirements on x86-64, AArch64 and RV64GC. This diagnostic leaves provider resolution open.", "tools/ocore-runtime/c-compiler/probe_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold-trace", "compiler", "Compare glibc sighold stack guard behavior from a trusted sighold.json on native x86-64 Linux and QEMU user mode on AArch64 and RV64GC. Uses controlled test providers.", "tools/ocore-runtime/c-compiler/check_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -496,6 +497,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-rv64 --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64","args":["--help"]}},
             "effect":"shows the capture and linker requirements without running a guest"
+        }),
+        json!({
+            "id":"glibc-jump-rv64-sigjmp", "summary":"Inspect RV64 sigjmp.c and setjmp.S comparison prerequisites for QEMU user and a recording __GI___sigprocmask.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-sigjmp --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-sigjmp","args":["--help"]}},
+            "effect":"shows the three retained reports needed for a controlled signal-mask comparison"
         }),
         json!({
             "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted jumps.json, including --with-errno, --with-unwind and --with-cleanup callback cases, plus --with-cross-errno, --with-cross-unwind and --with-cross-cleanup for AArch64 and RV64GC.",
@@ -966,6 +973,15 @@ Require exit 0, OBSERVED and no failures. Exit 1 means observation failed. Exit 
 
 To replay the original and six controls in Rust, use the matching checkout, the absolute path to reference.json and its independently retained SHA256. Require the named test to pass. This compares observations while transfers remain open.
   OCORE_RV64_SAVE_REPORT="$PWD/SAVE_GUEST/reference.json" OCORE_RV64_SAVE_SHA256=SHA256 cargo test --locked -p ostadix-api --lib -- --ignored --exact ocore::native_machine_asm_unit::rv64_save::inspect_rv64_glibc_setjmp --nocapture
+
+Check the RV64 save helper with a recording signal-mask function
+Keep the trusted --with-cross-unwind output, the configured assembly capture and the RV64 save guest directory. Use x86-64 Linux, GNU ld, LLD and QEMU user. Choose one command and a fresh output directory.
+  o tool glibc-jump-rv64-sigjmp --help
+  o_cli {"command":"glibc-jump-rv64-sigjmp","args":["--help"]}
+  o tool glibc-jump-rv64-sigjmp --jumps CROSS_UNWIND/jumps.json --jump-asm CAPTURE/jump-asm.json --reference SAVE_GUEST/reference.json --output SIGJMP
+  ostadix-mcp-client --background --cli glibc-jump-rv64-sigjmp --jumps CROSS_UNWIND/jumps.json --jump-asm CAPTURE/jump-asm.json --reference SAVE_GUEST/reference.json --output SIGJMP
+  o_cli {"command":"glibc-jump-rv64-sigjmp","args":["--jumps","CROSS_UNWIND/jumps.json","--jump-asm","CAPTURE/jump-asm.json","--reference","SAVE_GUEST/reference.json","--output","SIGJMP"],"background":true}
+Require exit 0 and OBSERVED in SIGJMP/report.json (ostadix.rv64-sigjmp-comparison/v1). Keep all files. This compares GCC, Clang and O-core diagnostic builds of sigjmp.c with the original GNU assembly. A recorder supplies success and failure replies. Real signal effects and runtime admission remain open.
 
 Observe the glibc AArch64 ZA helper under QEMU user
 Use the complete trusted CAPTURE/jump-asm.json on x86-64 Linux. Keep its original files and tools, including GNU as with ld.bfd alongside it, GNU readelf and the pinned QEMU 10.2.1 AArch64 user emulator with -cpu max. Choose one interface and a fresh SME directory.
@@ -1587,6 +1603,22 @@ mod tests {
                     "SAVE.json",
                 ],
                 "ocore-gnu-rv64-save-object-observation-v1",
+            ),
+            (
+                "glibc-jump-rv64-sigjmp",
+                "RV64 sigjmp.c QEMU __GI___sigprocmask",
+                "rv64_sigjmp_compare.py",
+                vec![
+                    "--jumps",
+                    "CROSS_UNWIND/jumps.json",
+                    "--jump-asm",
+                    capture,
+                    "--reference",
+                    "SAVE_GUEST/reference.json",
+                    "--output",
+                    "SIGJMP",
+                ],
+                "ostadix.rv64-sigjmp-comparison/v1",
             ),
             (
                 "glibc-jump-rv64-save",

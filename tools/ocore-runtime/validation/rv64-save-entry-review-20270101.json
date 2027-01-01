@@ -1,0 +1,362 @@
+{
+  "schema": "ostadix.rv64-save-entry-review/v1",
+  "date": "2027-01-01",
+  "scope": "RV64 V11 exit-to-entry register coverage is relative to declared outputs and preserved views. This comparison leaves all three transfers unresolved, including both same-source candidates.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "target": "riscv64-lp64d",
+  "execution": "Host-side Rust and GNU assembler comparisons. No target code executed by these checks.",
+  "test": {
+    "base_tree": "145d19ddb314a5a1909de6305ed844df21eafc8d",
+    "initial_patch": {
+      "bytes": 6008,
+      "sha256": "fe1b83f142160738e5fff75407cc96cf1ea7b742347cda961f5530ccc7d555c0"
+    },
+    "revised_patch": {
+      "bytes": 9958,
+      "sha256": "e88ef4165763789783aab0807e442c6de6d987b450c2da51e3cb4f9ba90a926b"
+    },
+    "revised_modules_in_tree": "80594b1c7e55d976cc3cfaa3cf24ceeb27d3b366",
+    "modules": {
+      "native_machine_unit.rs": {
+        "bytes": 133001,
+        "sha256": "4bd8bd5fe3b0e619cd70fe6ab1b300f1e3e067204eb8ae46d7aefef03daeafab"
+      },
+      "native_machine_asm_unit_tests.rs": {
+        "bytes": 90327,
+        "sha256": "34daf6725c7db45ed123b1995c85b4090b3c39be1214a7d7b328d745cfd0a837"
+      },
+      "native_machine_asm_unit_rv64_save.rs": {
+        "bytes": 33989,
+        "sha256": "98e26d6a4b7f3c630e6da5f7461511e19e18a6166fbc9e6a21ec637492282f98"
+      }
+    },
+    "method": "Isolated rustc 1.97.1 test harness. The revision passed 44 ordinary runtime checks and five explicit opt-in cases, including two private independent probes.",
+    "GNU_as": {
+      "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+      "bytes": 556664
+    },
+    "flags": [
+      "-march=rv64gc",
+      "-mabi=lp64d",
+      "--noexecstack"
+    ]
+  },
+  "inputs": {
+    "original_reference": {
+      "bytes": 81987,
+      "sha256": "ef130cca35a1c07beff4f2dc404b52f77a04ab910f7e46dfa283c967439dcc33"
+    },
+    "configured": {
+      "bytes": 6354,
+      "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+    },
+    "object": {
+      "bytes": 6680,
+      "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+    },
+    "build": {
+      "bytes": 44996,
+      "sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317"
+    },
+    "driver": {
+      "bytes": 12203,
+      "sha256": "5ae912da04e9bd80c54224269f0eb7ea956fdab2369eea808add200afbd9fdcd"
+    }
+  },
+  "observed": {
+    "rv64_entry_checks": [
+      {
+        "caller": 0,
+        "record": 115,
+        "symbol_path": [
+          3,
+          2
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      },
+      {
+        "caller": 1,
+        "record": 123,
+        "symbol_path": [
+          2
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      },
+      {
+        "caller": 2,
+        "record": 158,
+        "symbol_path": [
+          5
+        ],
+        "destination": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "unresolved_rv64_transfers": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v2",
+    "target": "rv64gc",
+    "checked_records": 165,
+    "checked_symbols": 6,
+    "checked_initializers": 0,
+    "checked_relocations": 0,
+    "checked_bodies": 3,
+    "unresolved_external_symbols": 1,
+    "unresolved_layout_sections": 1,
+    "structural_coverage_relative_to_selected_inventory": true,
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "source_reselection": {
+    "changed_exit_preservation_or_output": 56,
+    "all_guarantees_removed": 2,
+    "sp_moved_to_output_with_old_pc": 2,
+    "ordered_memory_removed": 3,
+    "destination_pc_removed": 1,
+    "result": "Both local paths reported exactly each omitted full-width GPR or FPR. Clearing all guarantees exposed all 28 missing inputs in declared order. An SP output alone left preservation false. An old PC output did not meet the destination PC obligation. All three missing-memory cases and the missing destination PC failed structural reconstruction."
+  },
+  "review_finding": "Repeated GNU assignments can retain an earlier target at a reference, including via an intermediate alias. The initial diagnostic followed the final assignment and incorrectly named body 2 for two self jumps. The revision stops at the first reassigned symbol on the traversed path.",
+  "GNU_reference": "Modified copies of the original configured assembly with the stated changes. The source controls preserve the three selected bodies with shifted record IDs. The GNU relative offset 4 is an R_RISCV_RVC_JUMP with zero addend. Body 0 starts at 2 and body 2 starts at 12.",
+  "retained_controls": [
+    {
+      "before_first_body": [
+        ".set localedge,__sigsetjmp"
+      ],
+      "first_jump": "j localedge",
+      "at_end": [
+        ".local localedge"
+      ],
+      "input": {
+        "source": {
+          "bytes": 6391,
+          "sha256": "337e7ad9dbcfa363076c6379f4b9535e1a5dd21275719168ced96346877360c6"
+        },
+        "object": {
+          "bytes": 2144,
+          "sha256": "56d38762535f2d18369611c5e7762a068c12fd45d6d0ead99407efe7d5e163b8"
+        },
+        "symbol": "localedge",
+        "section_value": 12
+      },
+      "before": {
+        "caller": 0,
+        "record": 116,
+        "symbol_path": [
+          0,
+          1
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      },
+      "after": {
+        "caller": 0,
+        "record": 116,
+        "symbol_path": [
+          0,
+          1
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      }
+    },
+    {
+      "before_first_body": [
+        ".set localedge,_setjmp"
+      ],
+      "first_jump": "j localedge",
+      "at_end": [
+        ".set localedge,__sigsetjmp",
+        ".local localedge"
+      ],
+      "input": {
+        "source": {
+          "bytes": 6414,
+          "sha256": "484d730a33de0fe19e4cab451f4e11a019e3a86a9ecaceedbc833d73b4ca84e5"
+        },
+        "object": {
+          "bytes": 2144,
+          "sha256": "1c2cba7f96066f4c87ae6f652864f1425f6c4bab337312224637c5041e5805d4"
+        },
+        "symbol": "_setjmp",
+        "section_value": 2
+      },
+      "before": {
+        "caller": 0,
+        "record": 116,
+        "symbol_path": [
+          0,
+          3
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      },
+      "after": {
+        "caller": 0,
+        "record": 116,
+        "symbol_path": [
+          0
+        ],
+        "destination": {
+          "kind": "reassigned_alias"
+        }
+      }
+    },
+    {
+      "before_first_body": [
+        ".set intermediate,_setjmp",
+        ".set localedge,intermediate"
+      ],
+      "first_jump": "j localedge",
+      "at_end": [
+        ".set intermediate,__sigsetjmp",
+        ".local localedge",
+        ".local intermediate"
+      ],
+      "input": {
+        "source": {
+          "bytes": 6468,
+          "sha256": "0dab7153ea75c0c0121d98e39bd305373515d81a3611508297ab5d203757a6dc"
+        },
+        "object": {
+          "bytes": 2176,
+          "sha256": "bf886933f98ee4cbc764b7788f221eb44a9ac3cd914a089d8a51c2faa5cd2891"
+        },
+        "symbol": "localedge",
+        "section_value": 2
+      },
+      "before": {
+        "caller": 0,
+        "record": 117,
+        "symbol_path": [
+          2,
+          0,
+          4
+        ],
+        "destination": {
+          "kind": "candidate",
+          "body": 2,
+          "required_non_pc": 28,
+          "missing": [],
+          "needs_target_pc": true,
+          "stack_pointer_preserved": true,
+          "needs_ordered_memory": true,
+          "caller_has_ordered_memory": true
+        }
+      },
+      "after": {
+        "caller": 0,
+        "record": 117,
+        "symbol_path": [
+          2,
+          0
+        ],
+        "destination": {
+          "kind": "reassigned_alias"
+        }
+      }
+    }
+  ],
+  "alias_matrix": {
+    "records": 45,
+    "inputs_and_observations": {
+      "bytes": 29734,
+      "sha256": "ff236f12df9eabfb3dae14b7ee85d8ec04487a1b35204942a45bec65fed27ee7"
+    },
+    "generation": "Three retained controls plus six variants for each alias depth from one to seven. Cases include a direct chain to body 2, a chain to body 0, repeated assignments, repeated intermediate assignments, same-target repeats and unrelated reassignment.",
+    "candidate_body_2": 15,
+    "recursive_body_0": 7,
+    "reassigned_alias": 23,
+    "reassigned_observed_GNU_body_0": 16,
+    "reassigned_observed_GNU_body_2": 7,
+    "result": "Every changed path stopped at its first repeated ID. All 45 retained the three pending transfers and kept every tested admission flag false."
+  },
+  "limit": "No statement about final ELF binding, ABI qualification, external provider closure, cross-ISA identity, runtime support or native artifact delivery."
+}

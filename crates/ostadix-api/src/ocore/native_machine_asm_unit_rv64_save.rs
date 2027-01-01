@@ -173,6 +173,27 @@ fn build(config: &[u8], driver: &[u8], source: &[u8], control: &str) -> Construc
         (165, 3, 6, 1)
     );
     assert_eq!(r.unresolved_rv64_transfers.len(), 3);
+    let [jump, fall, external] = r.rv64_entry_checks.as_slice() else {
+        panic!("three transfers")
+    };
+    assert_eq!(external.record, 158);
+    assert!(matches!(
+        external.destination,
+        unit::Rv64Destination::Undefined
+    ));
+    // The route control branches to setjmp instead of its usual alias.
+    let rerouted = control == "route";
+    assert_eq!(jump.symbol_path.len(), if rerouted { 1 } else { 2 });
+    assert_eq!(fall.symbol_path.len(), 1);
+    for (check, destination) in [(jump, if rerouted { 1 } else { 2 }), (fall, 2)] {
+        assert!(
+            matches!(&check.destination, unit::Rv64Destination::Candidate {
+            body, required_non_pc: 28, missing, needs_target_pc: true,
+            stack_pointer_preserved: true, needs_ordered_memory: true,
+            caller_has_ordered_memory: true,
+        } if *body == destination && missing.is_empty())
+        );
+    }
     assert!(
         r.structural_coverage_relative_to_selected_inventory
             && !r.ordinary_native_admission

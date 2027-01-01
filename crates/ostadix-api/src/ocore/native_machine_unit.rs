@@ -584,8 +584,136 @@ pub struct Rv64TransferSite {
     pub record: SourceItemId,
     pub target: Rv64Transfer,
 }
+/// Register obligations for a possible entry in the same configured source.
+/// This is deliberately independent of symbol binding and relaxation. Even a
+/// complete set of declared inputs cannot select a runtime address or provider.
+#[derive(Debug, Clone, Serialize)]
+pub struct Rv64EntryCheck {
+    pub caller: BodyId,
+    pub record: SourceItemId,
+    pub symbol_path: Vec<SymbolId>,
+    pub destination: Rv64Destination,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Rv64Destination {
+    ReassignedAlias,
+    Undefined,
+    NonzeroAlias {
+        addend: i64,
+    },
+    NotAnEntry,
+    Recursive,
+    Candidate {
+        body: BodyId,
+        required_non_pc: usize,
+        missing: Vec<RegisterView>,
+        needs_target_pc: bool,
+        stack_pointer_preserved: bool,
+        needs_ordered_memory: bool,
+        caller_has_ordered_memory: bool,
+    },
+}
+
+// Invoked after source replay, the alias cycle check and verification of the
+// exit outputs and preserved views. An initialized entry register alone does
+// not promise that the value survives the transfer. Only the selected exit
+// contributes guarantees. RV64 permits whole-register views exclusively.
+fn rv64_entry_check(
+    site: &Rv64TransferSite,
+    reassigned: &BTreeSet<SymbolId>,
+    symbols: &BTreeMap<SymbolId, &UnitSymbol>,
+    bodies: &BTreeMap<BodyId, &UnitBody>,
+) -> Result<Rv64EntryCheck> {
+    let mut id = match &site.target {
+        Rv64Transfer::NamedJump { symbol, .. } | Rv64Transfer::Fallthrough { symbol, .. } => {
+            *symbol
+        }
+    };
+    let mut path = Vec::new();
+    let destination = loop {
+        let symbol = symbols
+            .get(&id)
+            .ok_or_else(|| UnitError("missing transfer symbol".into()))?;
+        path.push(id);
+        // GNU .set can bind a use before the last assignment. The final
+        // symbol table cannot recover the destination of that use, even
+        // when the reassigned name is one step down an alias chain.
+        if reassigned.contains(&id) {
+            break Rv64Destination::ReassignedAlias;
+        }
+        match symbol.definition {
+            SymbolDefinition::Undefined => break Rv64Destination::Undefined,
+            SymbolDefinition::Alias { target, addend: 0 } => id = target,
+            SymbolDefinition::Alias { addend, .. } => {
+                break Rv64Destination::NonzeroAlias { addend }
+            }
+            SymbolDefinition::InSection { .. } => break Rv64Destination::NotAnEntry,
+            SymbolDefinition::Body { body, .. } => {
+                if body == site.body {
+                    break Rv64Destination::Recursive;
+                }
+                let callee = bodies
+                    .get(&body)
+                    .ok_or_else(|| UnitError("missing transfer destination".into()))?;
+                if callee.symbol != id || symbol.kind != SymbolKind::Function {
+                    break Rv64Destination::NotAnEntry;
+                }
+                let caller = &bodies[&site.body].contract.interface;
+                let [exit] = caller.exits.as_slice() else {
+                    return Err(UnitError("ambiguous transfer exit".into()));
+                };
+                let entry = &callee.contract.interface.entry;
+                // PC comes from the destination after binding. The old PC
+                // cannot cover it even if listed among caller outputs.
+                let supplied: BTreeSet<_> = exit
+                    .outputs
+                    .iter()
+                    .chain(&exit.preserved)
+                    .copied()
+                    .collect();
+                let mut missing = Vec::new();
+                let mut required_non_pc = 0;
+                let mut needs_target_pc = false;
+                for &view in &entry.initialized {
+                    if view.register == PhysicalRegister::RiscvPc {
+                        needs_target_pc = true;
+                    } else {
+                        required_non_pc += 1;
+                        if !supplied.contains(&view) {
+                            missing.push(view);
+                        }
+                    }
+                }
+                break Rv64Destination::Candidate {
+                    body,
+                    required_non_pc,
+                    missing,
+                    needs_target_pc,
+                    stack_pointer_preserved: exit
+                        .preserved
+                        .iter()
+                        .any(|v| v.register == PhysicalRegister::RiscvGpr { index: 2 }),
+                    needs_ordered_memory: entry.memory == MemoryInterface::OrderedProcessData,
+                    caller_has_ordered_memory: caller.entry.memory
+                        == MemoryInterface::OrderedProcessData,
+                };
+            }
+        }
+    };
+    Ok(Rv64EntryCheck {
+        caller: site.body,
+        record: site.record,
+        symbol_path: path,
+        destination,
+    })
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rv64_entry_checks: Vec<Rv64EntryCheck>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unresolved_rv64_transfers: Vec<Rv64TransferSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1052,6 +1180,7 @@ pub fn verify_unit(
     let mut types = BTreeMap::new();
     let mut sizes = BTreeMap::new();
     let mut aliases = BTreeMap::new();
+    let mut reassigned = BTreeSet::new();
     // The independently selected inventory fixes the section namespace.
     // A GNU default affects the first source record, including early labels
     // and instructions, without consuming a .text directive or a new ID.
@@ -1180,7 +1309,9 @@ pub fn verify_unit(
                         symbols.contains_key(symbol) && symbols.contains_key(target),
                         "alias record references missing symbol",
                     )?;
-                    aliases.insert(*symbol, (*target, *addend));
+                    if aliases.insert(*symbol, (*target, *addend)).is_some() {
+                        reassigned.insert(*symbol);
+                    }
                     r.kind == UnitRecordKind::Symbol
                 }
                 RecordEffect::Initialize { initializer } => {
@@ -1477,7 +1608,12 @@ pub fn verify_unit(
     }
     // Body storage order need not match the order of the configured functions.
     unresolved_rv64_transfers.sort_by_key(|site| records[&site.record].span.start);
+    let rv64_entry_checks = unresolved_rv64_transfers
+        .iter()
+        .map(|site| rv64_entry_check(site, &reassigned, &symbols, &bodies))
+        .collect::<Result<Vec<_>>>()?;
     Ok(UnitReport {
+        rv64_entry_checks,
         unresolved_rv64_transfers,
         unresolved_rv64_continuations,
         unresolved_x86_repeat_stores,

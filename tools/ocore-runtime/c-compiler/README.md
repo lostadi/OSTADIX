@@ -1108,6 +1108,57 @@ OCORE_RV64_SAVE_SHA256="$SAVE_SHA256" \
   cargo test --locked --bin olangc gnu_rv64_original_save_object -- --ignored --nocapture
 ```
 
+### Read the RV64 entry checks
+
+```sh
+jq '.verification | {rv64_entry_checks, unresolved_rv64_transfers}' "$unit/report.json"
+```
+
+For each jump or fallthrough, `symbol_path` lists the selected symbol IDs
+in order. A candidate names a body in the configured source. Compare its
+`missing` register views with the caller's declared outputs and preserved
+registers. The caller's input list alone cannot establish that a value
+reaches the next entry. The destination still needs a program counter
+after linking. Check stack preservation and ordered memory separately.
+
+In the [driver run](../validation/rv64-save-entry-driver-20270101.json),
+records 115 and 123 both led to candidate body 2. All 28 non-PC inputs
+were present on each path. Removing one guarantee at a time exposed that
+specific missing input in 56 cases. Record 158 still names an undefined
+symbol. Every transfer stays in `unresolved_rv64_transfers`.
+
+A later GNU `.set` can assign a different destination after a jump has
+already used the first value. The [independent review](../validation/rv64-save-entry-review-20270101.json)
+caught both direct and transitive examples. A path through a reassigned
+name now stops at `reassigned_alias`. No final binding is inferred from
+the last assignment.
+
+### Compare the RV64 signal-mask save helper
+
+Use the same checkout and retained tools for all three inputs. The assembly
+report pins helper paths as well as their bytes. If you moved the checkout,
+return to the original capture location or generate the reports again.
+Use the five-unit capture from `o glibc-jumps --with-cross-unwind`,
+described below under “Inspect the frame address on AArch64 and RV64GC”,
+and the assembly and save guest directories above.
+
+```sh
+o tool glibc-jump-rv64-sigjmp --jumps "$RUN/cross-unwind/jumps.json" \
+  --jump-asm "$capture" --reference "$RUN/save-guest/reference.json" \
+  --output "$RUN/rv64-sigjmp"
+```
+
+Require exit 0, `OBSERVED` and no failures in `report.json`. The command
+links the original GNU assembly to GCC, Clang and O-core diagnostic
+builds of `sigjmp.c`. A recorder returns success or failure at
+`__GI___sigprocmask`. The [CLI and MCP comparison](../validation/rv64-sigjmp-interfaces-20270101.json)
+covered 84 images and 2,940 observations under RV64 QEMU user. The
+[experiment record](../validation/rv64-sigjmp-20270101.json) includes
+both C captures. Keep the raw results and 14 separate link controls. BFD rejected
+the omission of `__stack_chk_fail_local` and LLD accepted it. No image
+from that omission control ran. The experiment leaves real signal-mask
+effects, provider closure and native execution unqualified.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with
