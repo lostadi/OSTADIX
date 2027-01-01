@@ -45,6 +45,51 @@ class Handlers(unittest.TestCase):
         self.assertEqual(rows[7, 3, 5][-8:], (5,) * 8)
         self.assertEqual(rows[0, 4, 2][:3], (1, 1, 0))
 
+    def test_child_fallback_preserves_or_replaces_pending_error(self):
+        raw = h.main_thread_expected()
+        self.assertEqual(len(raw), 96 * 88)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "b2df21f64d072399d0521f87df99d73e6573b430494b3d8c462340e26a66a3f5")
+        rows = {row[:3]: row[3:] for row in struct.iter_unpack("<22I", raw)}
+        self.assertEqual(len(rows), 96)
+        # Check endpoints separately from the formulas in main_thread_expected.
+        self.assertEqual(rows[0, 0, 2], (1, 0, 0, 0, 0, 0, 0, 3, 2, 0, 0, 0x20008, 0x10003, 0, 1, 0, 0, 0, 0))
+        self.assertEqual(rows[3, 1, 5], (15, 7, 0, 0, 0, 5, 0, 4, 1, 0, 5, 0x20008, 0x10003, 1, 1, 0, 0, 5, 1))
+        self.assertEqual(rows[2, 2, 4], (7, 3, 0, 0, 4, 0, 0, 4, 1, 0, 4, 0x20008, 0x10003, 3, 3, 0, 0, 4, 1))
+        self.assertEqual(rows[1, 3, 4], (3, 1, 0, 0, 0, 0, 4, 3, 2, 0, 0, 0x20008, 0x10003, 0, 1, 0, 0, 0, 0))
+        self.assertEqual(rows[0, 4, 3], (1, 0, 3, 0, 0, 0, 0, 4, 1, 0, 3, 0x20008, 0x10003, 1, 1, 1, 1, 3, 1))
+        self.assertEqual(rows[1, 5, 4], (3, 1, 0, 2, 0, 0, 0, 4, 1, 0, 2, 0x20008, 0x10003, 2, 2, 1, 3, 2, 1))
+
+    def test_child_comparison_observes_every_word_and_jump_prefix(self):
+        raw = h.main_thread_expected()
+        h.outcome("intercept", 86, raw[:352], b"", raw)
+        for i in range(0, len(raw), 4):
+            changed = bytearray(raw)
+            changed[i] ^= 1
+            with self.assertRaises(h.check.Unmet):
+                h.outcome("diagnostic", 0, bytes(changed), b"", raw)
+        for code, data in [(0, raw), (86, b""), (86, raw[:351]), (87, raw[:352]), (86, h.expected()[:352])]:
+            with self.assertRaises(h.check.Unmet):
+                h.outcome("intercept", code, data, b"", raw)
+
+    def test_child_report_is_distinct_and_retains_missing_coverage(self):
+        report = self.held("source.json", b"{}")
+        path = self.root / "missing lanes"
+        with redirect_stdout(io.StringIO()):
+            code = h.main(["--report", report["path"], "--output", str(path), "--main-thread",
+                           "--require-resume-flow"])
+        self.assertEqual(code, 1)
+        result = json.loads((path / "handlers.json").read_bytes())
+        self.assertEqual(result["schema"], "ostadix.lua-main-thread-handlers/v1")
+        self.assertEqual(result["modes"], ["normal", "direct", "baselevel", "local", "close", "replace"])
+        self.assertEqual((result["status"], result["cases_per_image"], result["row_bytes"]), ("FAILED", 96, 88))
+        self.assertTrue(result["failures"])
+        self.assertTrue(result["require_resume_flow"])
+        for key in ("runtime_accepted", "provider_closure", "resume_flow_checked", "native_execution_qualified",
+                    "complete_olangc_artifact", "cross_module_control_admitted", "all_isa_identity_qualified"):
+            self.assertIs(result[key], False)
+        self.assertEqual(result["commands"], [])
+
     def test_every_row_and_column_is_observed(self):
         raw = h.expected()
         for kind in ("reference", "ldo_only", "diagnostic"):

@@ -69,11 +69,11 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --first for the first action or --next for all next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("lua-provider-stage", "compiler", "Use a trusted Lua runtime-check report to rebuild and independently inventory 34 original units on three Linux targets. Check the ldo.c returns_twice blocker before provider group publication.", "tools/ocore-runtime/lua/test_provider_stage.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
-    script!("lua-handlers", "compiler", "Compare nested Lua error handlers in the original library and with O-core objects. Executes trusted guest images with hosted libc on x86-64 Linux and under AArch64 and RV64 QEMU user.", "tools/ocore-runtime/lua/check_lua_handlers.py", "python3", "compiler", "tools/ocore-runtime/lua/check_lua_handlers.py"),
+    script!("lua-handlers", "compiler", "Compare nested Lua error handlers or main thread fallback in the original library and with O-core objects. Executes trusted guest images with hosted libc on x86-64 Linux and under AArch64 and RV64 QEMU user.", "tools/ocore-runtime/lua/check_lua_handlers.py", "python3", "compiler", "tools/ocore-runtime/lua/check_lua_handlers.py"),
     script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-asm", "compiler", "Capture configured glibc jump assembly for setjmp.S and __longjmp.S on x86-64, AArch64 and RV64GC. Reassemble nine GNU objects and save jump-asm.json.", "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -439,7 +439,7 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"lists the required inputs without rebuilding Lua or starting a compiler job"
         }),
         json!({
-            "id":"lua-handlers", "summary":"Inspect the requirements to compare nested Lua handlers with hosted libc.",
+            "id":"lua-handlers", "summary":"Inspect the requirements to compare nested Lua handlers and child errors reaching the main thread with hosted libc.",
             "guide_topic":"compiler", "human":"o tool lua-handlers --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"lua-handlers","args":["--help"]}},
             "effect":"lists the trusted inputs needed for the hosted comparison"
@@ -635,6 +635,13 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"reports", "human":"o runtime-report RUN",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--json"]}},
             "effect":"reads a run directory or report.json without executing the build",
+            "requires":"Replace RUN with an existing runtime-check output directory or report.json."
+        }),
+        json!({
+            "id":"runtime-first", "summary":"Find the first action in a saved runtime report and count remaining actions.",
+            "guide_topic":"reports", "human":"o runtime-report RUN --first",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--first","--json"]}},
+            "effect":"reads saved evidence without checking or retrying the build",
             "requires":"Replace RUN with an existing runtime-check output directory or report.json."
         }),
         json!({
@@ -876,7 +883,10 @@ Choose the file produced by the step you want to inspect. Replace RUN, INVENTORY
 report.json from runtime-check
   o runtime-report RUN
   o_cli {"command":"runtime-report","args":["RUN","--json"]}
-Check checkpoint and reported_status first. Read open_units by target. To group open stages and find next actions, use
+Check checkpoint and reported_status first. Read open_units by target. To see one action and how many remain, use
+  o runtime-report RUN --first
+  o_cli {"command":"runtime-report","args":["RUN","--first","--json"]}
+An incomplete report puts the original job first. A null action means no open item was recorded. To group open stages and find all next actions, use
   o runtime-report RUN --next
   o_cli {"command":"runtime-report","args":["RUN","--next","--json"]}
 Each action points to saved evidence. Check the original job status before considering a retry. Use --details separately for diagnostics. To trace candidate calls from a Lua function, try
@@ -947,6 +957,9 @@ Use the same trusted Lua runtime-check report with the original source, build tr
   ostadix-mcp-client --background --cli lua-handlers --report RUN/report.json --require-resume-flow --output HANDLERS
   o_cli {"command":"lua-handlers","args":["--report","RUN/report.json","--require-resume-flow","--output","HANDLERS"],"background":true}
 Wait for exit 0 and HOSTED_MATCH in HANDLERS/handlers.json (ostadix.lua-nested-handlers/v1). Keep the command logs and raw observations. The result compares nested callbacks with hosted jump providers. Original provider closure and runtime qualification remain open.
+For child errors and cleanup under protected main thread calls, use a fresh output directory. A successful run compares 96 records per positive image.
+  o tool lua-handlers --main-thread --report RUN/report.json --require-resume-flow --output CHILD
+  o_cli {"command":"lua-handlers","args":["--main-thread","--report","RUN/report.json","--require-resume-flow","--output","CHILD"],"background":true}
 
 To find the source profiles in this checkout, run
   o runtime-check --list-profiles
@@ -2396,6 +2409,7 @@ mod tests {
         assert!(guide.contains("argument_origins"));
         for (query, recipe_id, args) in [
             ("runtime progress", "runtime-report", vec!["RUN"]),
+            ("first action", "runtime-first", vec!["RUN", "--first"]),
             ("next actions", "runtime-next", vec!["RUN", "--next"]),
             (
                 "chibicc assembly",

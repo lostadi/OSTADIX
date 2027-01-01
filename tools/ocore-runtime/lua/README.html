@@ -468,6 +468,24 @@ handler lifetime, unwinding, provider closure and runtime acceptance open.</p>
 <p>See the <a href="../validation/continuation-flow-inventory-20270101.json">compiler inventory</a>,
 <a href="../validation/lua-nested-handlers-20270101.json">hosted results</a> and
 <a href="../validation/lua-handler-review-20270101.json">independent review</a>.</p>
+<h3>Follow a child error to the main thread</h3>
+<p>Use <code>--main-thread</code> with the same report to compare child errors with and
+without a local handler. Choose a new output directory for each run.</p>
+<pre><code class="language-bash">o tool lua-handlers --main-thread --report &quot;$REPORT&quot; --require-resume-flow --output &quot;$RUN/child&quot;
+</code></pre>
+<p>For MCP, pass the same arguments to <code>o_cli</code> and keep the returned job ID.</p>
+<pre><code class="language-json">{&quot;command&quot;:&quot;lua-handlers&quot;,&quot;args&quot;:[&quot;--main-thread&quot;,&quot;--report&quot;,&quot;RUN/acceptance/report.json&quot;,&quot;--require-resume-flow&quot;,&quot;--output&quot;,&quot;RUN/agent-child&quot;],&quot;background&quot;:true}
+</code></pre>
+<p>The caller creates a Lua child thread under one to four protected main
+calls. It checks normal returns, a child catch, and cleanup with a
+<code>__close</code> method. A failing <code>__close</code> must replace the original error.
+Both direct and base-level throws from an unprotected child reach the
+nearest main handler. The observer compares object identity across
+the two Lua stacks while keeping addresses out of the result.</p>
+<p>Each positive image must produce 96 exact records. The
+<a href="../validation/lua-main-thread-handlers-20270101.json">hosted comparison</a>
+includes altered-source controls. It uses the same hosted providers as
+the nested check and leaves panic, abort and runtime admission open.</p>
 <h3>Locate the observed glibc implementations</h3>
 <p>Use the preceding trusted hosted inventory. Both commands require Python
 3.11 or later, dpkg-dev and GNU readelf. Each writes a new directory with

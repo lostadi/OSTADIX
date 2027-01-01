@@ -150,12 +150,91 @@ class ReportViewer(unittest.TestCase):
         self.assertIn("o lua-frames RUN --output NEW_DIR", output)
         self.assertFalse((self.root / "NEW_DIR").exists())
 
+    def test_first_matches_next_order_and_preserves_read_only_boundary(self):
+        self.lua_example()
+        self.data["targets"][0]["units"][0]["lowering_failure"] = "never copy this"
+        self.data["tools_stable"] = False
+        self.data["failures"] = ["never copy this", {"diagnostic": "never copy this"}]
+        self.data["finished_epoch"] = None
+        for kind in ("checkpoint", "inputs", "failures", "units", "stage"):
+            with self.subTest(kind=kind):
+                self.write()
+                plan = json.loads(self.invoke(self.root, "--next", "--json").stdout)
+                short = self.invoke(self.report, "--first", "--json")
+                self.assertEqual(short.returncode, 0, short.stderr)
+                first = json.loads(short.stdout)
+                self.assertEqual(first["schema"], "ostadix.runtime-first/v1")
+                self.assertTrue(first["inspection_only"])
+                self.assertEqual(first["report_sha256"], plan["report_sha256"])
+                self.assertEqual(first["action"], plan["actions"][0])
+                self.assertEqual(first["action"]["kind"], kind)
+                self.assertEqual(first["remaining_actions"], len(plan["actions"]) - 1)
+                self.assertNotIn("never copy this", short.stdout)
+                self.assertNotIn("replay", short.stdout)
+                if kind == "checkpoint":
+                    self.assertIsNone(first["inspect"])
+                    self.assertIn("original job", self.invoke(self.root, "--first").stdout)
+                    self.data["finished_epoch"] = 42
+                elif kind == "inputs":
+                    self.data["tools_stable"] = True
+                elif kind == "failures":
+                    self.data["failures"] = []
+                elif kind == "units":
+                    self.assertEqual(first["inspect"], plan["examples"]["inspect"][0])
+                    self.assertNotIn("--trace", self.invoke(self.root, "--first").stdout)
+                    self.with_paths(lambda g: g["witnesses"][0].update(symbol="lua_pcallk"))
+                    traced = json.loads(self.invoke(self.root, "--first", "--json").stdout)
+                    self.assertEqual(traced["inspect"], plan["examples"]["inspect"][1])
+                    text = self.invoke(self.root, "--first").stdout
+                    self.assertIn("o runtime-report RUN --trace lua_pcallk", text)
+                    self.assertIn("Additional actions", text)
+                    self.assertNotIn("lua-frames", text)
+                    self.data["targets"][0]["units"][0]["status"] = "GREEN"
+                else:
+                    self.assertEqual(first["inspect"], plan["examples"]["inspect"][0])
+
+    def test_first_needs_a_matching_capture_and_rejects_conflicting_views(self):
+        self.lua_example()
+        target = self.data["targets"][0]
+        del target["lowering"]
+        self.write()
+        def expect_details():
+            result = self.invoke(self.root, "--first", "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["inspect"]["cli"][-1], "--details")
+        expect_details()
+        self.with_paths()  # The only recorded caller is entry.
+        expect_details()
+        def lua_path(graph):
+            graph["witnesses"][0].update(symbol="lua_pcallk")
+        self.with_paths(lua_path).write_bytes(b"{}")
+        expect_details()
+        self.with_paths(lua_path)
+        self.capture.write_bytes(b"{}")
+        first = json.loads(self.invoke(self.root, "--first", "--json").stdout)
+        self.assertIsNone(first["action"]["evidence"]["first_source"])
+        self.assertEqual(first["inspect"]["mcp"]["arguments"]["args"], ["RUN", "--details", "--json"])
+        for flag in ("--next", "--trace=x", "--details", "--leaves", "--assembly", "--frames",
+                     "--source=x", "--function=x", "--selection=x"):
+            with self.subTest(flag=flag):
+                self.assertEqual(self.invoke(self.root, "--first", flag).returncode, 2)
+        self.write(dict(self.data, failures="interrupted"))
+        self.assertEqual(self.invoke(self.root, "--first").returncode, 2)
+        self.data.update(status="GREEN")
+        self.write()
+        bad = self.invoke(self.root, "--first", "--json")
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("error", json.loads(bad.stderr))
+
     def test_next_omits_replay_for_incomplete_or_ambiguous_input(self):
         self.lua_example()
         self.write()
         summary = viewer.summarize(self.root, suggestions=True)
         self.assertIn("replay", viewer.next_actions(summary)["examples"])
-        for change in (dict(profile=None), dict(tools_before={}), dict(failures=False),
+        self.write(dict(self.data, failures=False))
+        with self.assertRaisesRegex(ValueError, "list of runtime failures"):
+            viewer.summarize(self.root, suggestions=True)
+        for change in (dict(profile=None), dict(tools_before={}), dict(failures=["stale"]),
                        dict(isa_coverage={}), dict(isa_coverage=dict(
                            self.data["isa_coverage"], profile_rows=[
                                {"target_id": "native", "isa": "x86_64"},
@@ -1440,6 +1519,13 @@ class ReportViewer(unittest.TestCase):
         self.write()
         self.assertTrue(viewer.summarize(self.root)["inspection_only"])
         self.assertEqual(viewer.next_actions(viewer.summarize(self.root))["actions"], [])
+        first = json.loads(self.invoke(self.root, "--first", "--json").stdout)
+        self.assertIsNone(first["action"])
+        self.assertIsNone(first["inspect"])
+        self.assertEqual(first["remaining_actions"], 0)
+        self.assertIn("does not verify acceptance", self.invoke(self.root, "--first").stdout)
+        self.write(dict(self.data, failures=None))
+        self.assertEqual(self.invoke(self.root, "--first").returncode, 2)
         for obj, field, value in [(coverage, "semantic_equivalence_qualified", False),
                                   (coverage, "required_isa_ids", ["x86_64", "armv7"]),
                                   (coverage, "profile_rows", []), (target, "units", []),

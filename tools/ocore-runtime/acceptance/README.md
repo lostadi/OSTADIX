@@ -121,7 +121,21 @@ Filters preserve the original comparison verdict. Lua's `jump_frames.py`
 creates a different `frames.json`. Inspect the Lua runtime-check
 `report.json` with `--trace lua_pcallk` to see candidate call paths.
 
-For a compact list of next actions, run `o runtime-report RUN --next`.
+For one action, run `o runtime-report RUN --first`. With MCP, use `o_cli` with
+`{"command":"runtime-report","args":["RUN","--first","--json"]}`.
+The `ostadix.runtime-first/v1` result gives the first `action` in the
+same order as `--next` and counts `remaining_actions`. For a finished
+report with an open action, `inspect` offers one read-only CLI and MCP
+example. Replace `RUN` with the same directory or report file. For an
+open Lua `ldo.c`, this view suggests `--trace lua_pcallk` only if the
+matching local lowering report contains that path. Otherwise it suggests
+`--details`.
+
+An incomplete report puts the original job first and leaves `inspect` null.
+Check that job before any retry. If no open action was recorded, both
+`action` and `inspect` are null. This view cannot verify acceptance.
+
+For all next actions, run `o runtime-report RUN --next`.
 With MCP, use `o_cli` with
 `{"command":"runtime-report","args":["RUN","--next","--json"]}`.
 Replace `RUN` with the original output directory or report file. The

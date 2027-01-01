@@ -534,6 +534,33 @@ See the [compiler inventory](../validation/continuation-flow-inventory-20270101.
 [hosted results](../validation/lua-nested-handlers-20270101.json) and
 [independent review](../validation/lua-handler-review-20270101.json).
 
+### Follow a child error to the main thread
+
+Use `--main-thread` with the same report to compare child errors with and
+without a local handler. Choose a new output directory for each run.
+
+```bash
+o tool lua-handlers --main-thread --report "$REPORT" --require-resume-flow --output "$RUN/child"
+```
+
+For MCP, pass the same arguments to `o_cli` and keep the returned job ID.
+
+```json
+{"command":"lua-handlers","args":["--main-thread","--report","RUN/acceptance/report.json","--require-resume-flow","--output","RUN/agent-child"],"background":true}
+```
+
+The caller creates a Lua child thread under one to four protected main
+calls. It checks normal returns, a child catch, and cleanup with a
+`__close` method. A failing `__close` must replace the original error.
+Both direct and base-level throws from an unprotected child reach the
+nearest main handler. The observer compares object identity across
+the two Lua stacks while keeping addresses out of the result.
+
+Each positive image must produce 96 exact records. The
+[hosted comparison](../validation/lua-main-thread-handlers-20270101.json)
+includes altered-source controls. It uses the same hosted providers as
+the nested check and leaves panic, abort and runtime admission open.
+
 ### Locate the observed glibc implementations
 
 Use the preceding trusted hosted inventory. Both commands require Python

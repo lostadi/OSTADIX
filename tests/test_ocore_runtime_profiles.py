@@ -124,7 +124,7 @@ class RuntimeProfiles(unittest.TestCase):
                                 cwd=self.cwd, capture_output=True, text=True, timeout=8)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
-        for mode in ("RUN [--next | --details]", "RUN --trace SYMBOL", "INVENTORY --assembly",
+        for mode in ("RUN [--first | --next | --details]", "RUN --trace SYMBOL", "INVENTORY --assembly",
                      "FRAMES --frames", "CHECK --leaves [--selection SELECTION]"):
             self.assertIn("o runtime-report " + mode, result.stdout)
         self.assertIn("ostadix-mcp-client --cli runtime-report RUN --next --json", result.stdout)

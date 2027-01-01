@@ -5,7 +5,7 @@ Use a trusted Lua runtime-check report from this checkout, including the
 original source, tools and full build trees. Requires x86-64 Linux, GNU
 readelf and the recorded QEMU user tools and sysroots. Recheck all 34 units,
 then link a test caller with the 33 library members and observe 160 cases
-per image. This comparison grants no runtime or jump-provider admission.
+per image or 96 with --main-thread. This comparison grants no runtime or jump-provider admission.
 """
 import argparse
 import importlib.util
@@ -21,6 +21,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 OBSERVER = HERE / "lua_handler_observer.c"
+MAIN_OBSERVER = HERE / "lua_main_thread_observer.c"
 
 
 def helper(name):
@@ -38,6 +39,30 @@ MODES = ["normal", "nearest", "oldest", "rethrow", "rethrow_to_oldest"]
 VARIANTS = ("reference", "ldo_only", "diagnostic", "intercept")
 LDO_SHA256 = "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8"
 SCHEMA = "ostadix.lua-nested-handlers/v1"
+MAIN_SCHEMA = "ostadix.lua-main-thread-handlers/v1"
+MAIN_MODES = ["normal", "direct", "baselevel", "local", "close", "replace"]
+
+
+def main_thread_expected():
+    """An unprotected child resets and forwards its error to the nearest main handler."""
+    rows = []
+    for depth, mode, error in itertools.product(range(4), MAIN_MODES, range(2, 6)):
+        entered = (1 << (depth + 1)) - 1
+        forwarded = mode not in ("normal", "local")
+        closing = mode in ("close", "replace")
+        # 1 and 2 identify distinct rooted tables. The memory error always
+        # uses object 3, the original runtime's preallocated message.
+        payload = 3 if error == 4 else 1
+        status = (2 if mode == "replace" else error) if forwarded else 0
+        copied = (2 if mode == "replace" else payload) if forwarded else 0
+        caught = [0] * 4
+        caught[depth] = status
+        rows.append(ROW.pack(depth, MAIN_MODES.index(mode), error, entered, entered >> 1,
+                             *caught, error if mode == "local" else 0,
+                             4 if forwarded else 3, 1 if forwarded else 2,
+                             0, status, 0x20008, 0x10003, copied, copied or 1,
+                             int(closing), payload if closing else 0, status, int(forwarded)))
+    return b"".join(rows)
 
 
 def expected():
@@ -279,9 +304,11 @@ def compare(result, out):
     require(pin(shutil.which("ld.lld", path=path)) == config["tools"]["lld"], "wrong LLD")
     result["host_tools"] = {key: pin(shutil.which(key, path=path)) for key in ("ld", "git")}
     result["readelf"] = pin(shutil.which("readelf", path=ENV["PATH"]))
-    result["observer"] = pin(OBSERVER)
+    threaded = result["schema"] == MAIN_SCHEMA
+    oracle = main_thread_expected if threaded else expected
+    result["observer"] = pin(MAIN_OBSERVER if threaded else OBSERVER)
     result["helpers"] = [pin(item) for item in (__file__, frames.__file__, providers.__file__)]
-    (out / "expected.bin").write_bytes(expected())
+    (out / "expected.bin").write_bytes(oracle())
     result["oracle"] = pin(out / "expected.bin")
     # Reconstruct all captures and the original archive membership, validate the
     # independent readmissions, then re-emit ldo.o and check its map and typed frame.
@@ -308,7 +335,7 @@ def compare(result, out):
                  result["readelf"], *result["helpers"], *stage["helpers"], *result["host_tools"].values(),
                  *config["tools"].values()]:
         check.checked(item)
-    require(frames.data(result["oracle"]) == expected(), "changed expected outcomes")
+    require(frames.data(result["oracle"]) == oracle(), "changed expected outcomes")
     linux.linux.verify_sysroot(config)
 
 
@@ -318,6 +345,8 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True, help="new directory for handlers.json and raw observations")
     parser.add_argument("--require-resume-flow", action="store_true",
                         help="also require verified continuation and join records on every target")
+    parser.add_argument("--main-thread", action="store_true",
+                        help="exercise child errors, local catches, cleanup and fallback to a main handler")
     args = parser.parse_args(argv)
     try:
         report = pin(args.report)
@@ -328,9 +357,10 @@ def main(argv=None):
         out = args.output.resolve(strict=True)
     except OSError as exc:
         parser.error(f"cannot create a new output directory at {str(args.output)!r}: {exc.strerror}")
-    result = dict(schema=SCHEMA, status="FAILED", report=report, commands=[], lanes={}, pairs=[], failures=[],
+    result = dict(schema=MAIN_SCHEMA if args.main_thread else SCHEMA, status="FAILED", report=report, commands=[], lanes={}, pairs=[], failures=[],
                   require_resume_flow=args.require_resume_flow, resume_flow_checked=False,
-                  modes=MODES, cases_per_image=160, row_bytes=ROW.size, intercepted_prefix_rows=4,
+                  modes=MAIN_MODES if args.main_thread else MODES,
+                  cases_per_image=96 if args.main_thread else 160, row_bytes=ROW.size, intercepted_prefix_rows=4,
                   runtime_accepted=False, complete_olangc_artifact=False, native_execution_qualified=False,
                   all_isa_identity_qualified=False, provider_closure=False, unwind_qualified=False,
                   cross_module_control_admitted=False, rust_ovalue_boundary_qualified=False,

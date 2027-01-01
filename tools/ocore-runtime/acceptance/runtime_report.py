@@ -1486,7 +1486,7 @@ def replay_inventory(report, summary):
                     and all(u["status"] in ("GREEN", "RED") for u in t["units"]) for t in targets))
 
 
-def summarize(path, details=False, trace=None, *, suggestions=False):
+def summarize(path, details=False, trace=None, *, suggestions=False, first=False):
     inspect = details or trace is not None
     path, data, report = saved_input(path, "report.json")
     if report["schema"] != "ocore-original-runtime-acceptance-result-v1":
@@ -1506,6 +1506,8 @@ def summarize(path, details=False, trace=None, *, suggestions=False):
         "global_stages": stages(report.get("global_stages", []), details),
         "failures": report.get("failures", []), "targets": [],
     }
+    if not isinstance(result["failures"], list):
+        raise ValueError("expected a list of runtime failures")
     if report["status"] not in ("GREEN", "RED"):
         raise ValueError("unknown acceptance status")
     if report["status"] == "GREEN":
@@ -1565,6 +1567,8 @@ def summarize(path, details=False, trace=None, *, suggestions=False):
         raise ValueError("mixed nonlocal frame evidence versions")
     if trace is not None:
         result["trace_symbol"] = trace
+    if first:
+        return first_action(result, path.parent, report["targets"])
     if suggestions and report["name"] == "complete-original-lua":
         result["replay_inventory"] = replay_inventory(report, result)
     return result
@@ -1599,19 +1603,20 @@ STAGE_GUIDANCE = {
 }
 
 
-def next_examples(report):
+def inspection_example(*flags):
     """Fixed argument templates only. Report fields never become arguments."""
-    def inspect(*flags):
-        return dict(cli=["o", "runtime-report", "RUN", *flags],
-                    mcp=dict(tool="o_cli", arguments=dict(command="runtime-report",
-                                                         args=["RUN", *flags, "--json"])))
+    return dict(cli=["o", "runtime-report", "RUN", *flags],
+                mcp=dict(tool="o_cli", arguments=dict(command="runtime-report",
+                                                     args=["RUN", *flags, "--json"])))
 
-    examples = {"inspect": [inspect("--details")]}
+
+def next_examples(report):
+    examples = {"inspect": [inspection_example("--details")]}
     targets = report["targets"]
     if report["name"] != "complete-original-lua" or not any(
             u["source"] == "ldo.c" for t in targets for u in t["open_units"]):
         return examples
-    examples["inspect"].append(inspect("--trace", "lua_pcallk"))
+    examples["inspect"].append(inspection_example("--trace", "lua_pcallk"))
     # A complete set of saved input rows still says nothing about availability
     # of the compiler, typed frame receipts or the original checkout today.
     if (report.get("replay_inventory") is True and report["reported_status"] == "RED"
@@ -1697,6 +1702,28 @@ def next_actions(report):
     return result
 
 
+def first_action(report, directory, targets):
+    """Project the same ordered checks as --next. Never suggest a replay."""
+    plan = next_actions(report)
+    actions = plan.pop("actions")
+    plan.pop("examples", None)
+    action = actions[0] if actions else None
+    inspect = None
+    if action and action["kind"] != "checkpoint":
+        inspect = inspection_example("--details")
+        evidence = action["evidence"]
+        if (plan["name"] == "complete-original-lua" and action["kind"] == "units"
+                and evidence["first_source"] == "ldo.c"):
+            # A capture can name ldo.c without retaining any paths. Check only this target.
+            target = next(t for t in targets if t["id"] == evidence["target"])
+            lowering = local_product(directory, target, "lowering", "lowered/coverage.json")
+            controls = control_details(lowering, target, {}, "lua_pcallk")
+            if controls and controls.get("exposure", {}).get("trace", {}).get("paths"):
+                inspect = inspection_example("--trace", "lua_pcallk")
+    return dict(plan, schema="ostadix.runtime-first/v1", action=action,
+                remaining_actions=max(0, len(actions) - 1), inspect=inspect)
+
+
 def render_source_command(command, prefix="  "):
     if command is None:
         print(prefix + "Saved olangc command unavailable or ambiguous")
@@ -1715,10 +1742,13 @@ def render_actions(report):
         gaps = sorted(set(report["required_isa_ids"]) - set(report["implemented_isa_ids"]))
         if gaps:
             print("Required ISAs absent from saved backend list   " + ", ".join(map(display, gaps)))
-    if not report["actions"]:
+    actions = report.get("actions")
+    if actions is None:
+        actions = [report["action"]] if report["action"] else []
+    if not actions:
         print("No open stages recorded. This view does not verify acceptance.")
     previous_scope = None
-    for item in report["actions"]:
+    for item in actions:
         data = item["evidence"]
         if item["kind"] == "stage":
             scope = (data["scope"], data["targets"])
@@ -1744,6 +1774,10 @@ def render_actions(report):
         else:
             label = item["kind"]
         print(f"  {display(label)}  {item['guidance']}")
+    if inspect := report.get("inspect"):
+        print("  " + " ".join(inspect["cli"]) + "  (replace RUN with the same path)")
+    if remaining := report.get("remaining_actions"):
+        print(f"Additional actions  {remaining}  Use --next for the full list.")
     if examples := report.get("examples"):
         print("\nInspect saved results (replace RUN with the directory or report.json)")
         for example in examples["inspect"]:
@@ -2987,7 +3021,7 @@ def render_leaves(report):
 def main():
     parser = argparse.ArgumentParser(
         prog="o runtime-report",
-        usage="""%(prog)s RUN [--next | --details] [--json]
+        usage="""%(prog)s RUN [--first | --next | --details] [--json]
        %(prog)s RUN --trace SYMBOL [--details] [--json]
        %(prog)s INVENTORY --assembly [--source FILE] [--details] [--json]
        %(prog)s FRAMES --frames [--source FILE] [--function NAME]
@@ -2998,6 +3032,7 @@ def main():
 show a RED result. Use o runtime-check for the acceptance decision.""",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Inspect a saved runtime-check directory from the shell or local MCP bridge
+  o runtime-report RUN --first
   o runtime-report RUN --next
   ostadix-mcp-client --cli runtime-report RUN --next --json
   o runtime-report RUN --trace lua_pcallk
@@ -3007,6 +3042,7 @@ For direct Python use, replace o runtime-report with
   python3 -IB tools/ocore-runtime/acceptance/runtime_report.py""")
     parser.add_argument("run", type=Path, metavar="PATH", help="output directory or saved file for the chosen view")
     inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--first", action="store_true", help="show the first action from --next and count the rest")
     inputs.add_argument("--next", action="store_true", help="group open runtime-check stages and suggest evidence to inspect")
     inputs.add_argument("--leaves", action="store_true", help="inspect a saved integer leaf check directory or report.json")
     inputs.add_argument("--frames", action="store_true", help="inspect a CC1 function probe directory or frames.json")
@@ -3021,8 +3057,9 @@ For direct Python use, replace o runtime-report with
     parser.add_argument("--trace", metavar="SYMBOL",
                         help="show saved paths to nonlocal control and raw noreturn rows matching an exact function name")
     args = parser.parse_args()
-    if args.next and (args.details or args.trace is not None):
-        parser.error("--next is a compact view. Use --details or --trace separately")
+    if (args.first or args.next) and (args.details or args.trace is not None):
+        flag = "--first" if args.first else "--next"
+        parser.error(f"{flag} is a compact view. Use --details or --trace separately")
     if args.trace == "":
         parser.error("--trace needs a nonempty function name")
     if (args.assembly or args.frames or args.leaves) and args.trace is not None:
@@ -3037,12 +3074,12 @@ For direct Python use, replace o runtime-report with
         result = (inspect_leaves(args.run, args.source, args.function, args.details, args.selection) if args.leaves
                   else inspect_frames(args.run, args.source, args.function) if args.frames
                   else inspect_assembly(args.run, args.source) if args.assembly
-                  else summarize(args.run, args.details, args.trace, suggestions=args.next))
+                  else summarize(args.run, args.details, args.trace, suggestions=args.next, first=args.first))
         if args.next:
             result = next_actions(result)
         if args.json:
             print(json.dumps(result, allow_nan=False))
-        elif args.next:
+        elif args.first or args.next:
             render_actions(result)
         elif args.leaves:
             render_leaves(result)

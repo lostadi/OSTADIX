@@ -1,0 +1,29 @@
+{
+  "schema": "ostadix.lua-main-thread-review/v1",
+  "scope": "Independent review of the pinned ldo.c and lstate.c behavior, main and child stack model, caller and matching hosted observations. This evidence covers the C observer and the listed workload only.",
+  "evidence_sha256": "dd0ba6f3ca0784514f602a235fda787cc7d64c2bb58795bc23740a757ce8da55",
+  "audit_sha256": "fbd76a97f3526dc84427b891fbdb08534274b7bb04d6946ed59f553ee9f31821",
+  "audit_log_sha256": "1a9afd071b20b9afa90daf8d4acfdf35146e21c908948c9145bd3b87017bc6d3",
+  "reports_sha256": {
+    "first": "0d22821bbdea8d84b5107103292f04e95e9fb7e248fbaa852c85a7c1deaf6a62",
+    "paths/cli": "b7fca3f89421670cfb9c81dd88398b2e03aaa573a9d48644893d4d6df403ee9e",
+    "paths/mcp": "a597655bbc88d9fbd19854bcc4618d30303c0007a5a4bedb39107c5a4a327be2"
+  },
+  "counts_per_report": {
+    "pins": 686,
+    "compiled_units": 102,
+    "archive_members": 99,
+    "jump_bindings": 18,
+    "images": 12,
+    "full_rows": 864,
+    "interception_prefix_rows": 12
+  },
+  "findings": [
+    "The independent stack model reproduced all bytes. Image bytes and outputs matched across the direct, CLI and MCP runs.",
+    "A base-level throw from an unprotected child has no child handler chain to unwind. The nearest main-thread handler receives the fallback, as with a direct throw. The separate nested-handler test covers unrolling a live handler chain."
+  ],
+  "status": "REVIEWED",
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "provider_qualified": false
+}

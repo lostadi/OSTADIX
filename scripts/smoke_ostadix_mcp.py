@@ -421,7 +421,7 @@ def _run_agent_surface_smoke(
     }), encoding="utf-8")
     catalog_help = {
         "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
-        "lua-handlers": ("nested Lua", "hosted libc", "--require-resume-flow", "--report", "handlers.json"),
+        "lua-handlers": ("nested Lua", "hosted libc", "--main-thread", "--require-resume-flow", "--report", "handlers.json"),
         "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
         "glibc-jump-aarch64-save-recipe": ("AArch64", "--syntax-sha256", "--output"),
         "glibc-jump-aarch64-restore-recipe": ("AArch64", "__longjmp.s", "No target code runs", "--syntax-sha256", "--output"),
@@ -454,6 +454,7 @@ def _run_agent_surface_smoke(
         ("glibc-sigmask-guests", "glibc-sigmask-guests", ["--help"]),
         ("glibc-pthread-sigmask-trace", "glibc-pthread-sigmask-trace", ["--help"]),
         ("musl-process", "musl-process", ["--help"]),
+        ("runtime-first", "runtime-report", ["RUN", "--first", "--json"]),
         ("runtime-next", "runtime-report", ["RUN", "--next", "--json"]),
     ):
         recipe = recipes.get(key, {}).get("mcp")
@@ -533,6 +534,11 @@ def _run_agent_surface_smoke(
             expected = sorted((root / "tools/ocore-runtime/acceptance").glob("*.profile.json"))
             if not expected or [Path(p["path"]) for p in saved["profiles"]] != expected:
                 raise SmokeError("profile discovery lost or substituted checkout profiles")
+        elif key == "runtime-first":
+            if (saved["reported_status"] != "RED" or saved["checkpoint"] != "incomplete"
+                    or saved["action"]["kind"] != "checkpoint" or saved["remaining_actions"] != 1
+                    or saved["inspect"] is not None):
+                raise SmokeError("first action lost the incomplete checkpoint or suggested a retry")
         elif (saved.get("reported_status") != "RED" or saved.get("checkpoint") != "incomplete"
               or not any(action["kind"] == "checkpoint" for action in saved["actions"])):
             raise SmokeError("runtime guidance lost an incomplete checkpoint")
