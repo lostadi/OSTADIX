@@ -468,6 +468,40 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assert_dispatch(("check", "--eval", expression), ["--check", "--eval", expression])
         self.assert_dispatch(("eval", expression, "--json"), ["--eval", expression, "--json"])
 
+    def test_eval_options_wrap_one_expression_or_stdin(self) -> None:
+        source = "python^(1 + 1)_python"
+        for verb in ("eval", "e"):
+            for args, expected in [
+                (["--json", source], ["--json", "--eval", source]),
+                (["--json", "--stdin"], ["--json", "--stdin"]),
+                (["--stdin", "--json"], ["--stdin", "--json"]),
+                (["-1"], ["--eval", "-1"]),
+                (["--", "--help"], ["--eval", "--help"]),
+                (["--json", "--", "--stdin"], ["--json", "--eval", "--stdin"]),
+                (["--", "--json"], ["--eval", "--json"]),
+                (["--workers", "2", source, "--executor", "graph"],
+                 ["--workers", "2", "--eval", source, "--executor", "graph"]),
+                (["--check", source, "--quiet"], ["--check", "--eval", source, "--quiet"]),
+            ]:
+                with self.subTest(command=verb, args=args):
+                    self.assert_dispatch((verb, *args), expected)
+
+    def test_eval_rejects_unknown_options_and_multiple_inputs_before_dispatch(self) -> None:
+        source = "private_expression"
+        for args in [("--json",), ("--",), ("--json", "--"), ("--", source, "second"),
+                     (source, "second"), (source, "--", "second"), (source, "--stdin"),
+                     ("--stdin", source), ("--stdin", "--stdin"), ("--oops", source),
+                     (source, "--oops"), ("-x",), ("--eval=" + source,), ("-text^(" + source + ")_text",),
+                     (source, "--eval", "second"), (source, "--workers"), ("--workers", "--", source),
+                     ("--check", source, "--backend-grant", "--json"), (source, "--backend-grant", "--check"),
+                     ("--backend-grant", "", source)]:
+            with self.subTest(args=args):
+                result = self.run_cli("eval", *args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("Usage: o eval", result.stderr)
+                self.assertNotIn(source, result.stderr)
+
     def test_registry_and_live_commands_forward_exact_arguments(self) -> None:
         self.assert_dispatch(("registry", "verify", "--state", "store.cbor"), [
             "verify",

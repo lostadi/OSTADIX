@@ -472,6 +472,12 @@ fn add_execution_guidance(value: &mut Value) {
                     "tag_help":{"tool":"o_cli","arguments":{"command":"O","args":["--tags","--json"]}}
                 });
             }
+            // Only project the evaluator's own notice. A host may deliberately
+            // provide bindings, and older evaluators supply only an inventory.
+            let warning = &value["result"]["source_structure"]["initial_binding_warning"];
+            if warning["message"].is_string() {
+                value["initial_binding_warning"] = warning.clone();
+            }
         }
         // A successful O parse may still contain diagnostics from a backend.
         // Preserve native success and all original diagnostics, including
@@ -1193,6 +1199,32 @@ mod tests {
                 state == "invalid"
             );
         }
+    }
+
+    #[test]
+    fn initial_binding_notice_projects_only_completed_native_check_warnings() {
+        let mut native = json!({"stage":"parse","ok":true,
+            "source_structure":{"required_initial_bindings":["input"]}});
+        let project = |action: &str, state: &str, exit_code: i32, result: &Value| {
+            let mut response =
+                json!({"action":action, "state":state, "exit_code":exit_code, "result":result});
+            add_execution_guidance(&mut response);
+            assert_eq!(&response["result"], result);
+            response.get("initial_binding_warning").cloned()
+        };
+        // Older evaluators do not supply a notice. A host can supply names.
+        assert_eq!(project("check", "completed", 0, &native), None);
+        let notice = json!({"message":"O reads $input from the caller.", "count":1});
+        native["source_structure"]["initial_binding_warning"] = notice.clone();
+        assert_eq!(project("check", "completed", 0, &native), Some(notice));
+        for action in ["plan", "execute", "compile"] {
+            assert_eq!(project(action, "completed", 0, &native), None);
+        }
+        assert_eq!(project("check", "running", 0, &native), None);
+        assert_eq!(project("check", "failed", 1, &native), None);
+        assert_eq!(project("check", "completed", 1, &native), None);
+        native["ok"] = json!(false);
+        assert_eq!(project("check", "completed", 0, &native), None);
     }
 
     #[test]

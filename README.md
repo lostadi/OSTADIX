@@ -45,6 +45,16 @@ o eval 'python^(1 + 1)_python'
 ```
 
 Add `--json` to any of these commands for structured output.
+For example, `o eval --json 'python^(1 + 1)_python'` returns the same result as
+`o eval 'python^(1 + 1)_python' --json`. Use `o eval -- '--help'` to treat a
+flag as literal text.
+
+A syntax check can succeed and warn about a name the caller must supply.
+Define the name earlier with `let` in a standalone program. To pass a dollar
+sign to Bash, escape it in the O source, as in `o check --eval 'bash^(echo \$HOME)_bash'`.
+The structured result lists all the required names in
+`source_structure.required_initial_bindings`.
+
 Use `o help start` or `o guide start` for the same example as a file and as an MCP call.
 Use `o help check` for file options or `o capabilities "compile wasm"` to search by task.
 

@@ -32,6 +32,64 @@ class SourceStructureTests(unittest.TestCase):
         self.assertIn("no execution", structure["meaning"])
         return structure
 
+    def test_initial_binding_warning_is_the_same_for_file_eval_and_stdin(self):
+        source = 'bash^(echo $HOME private_body)_bash'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "splices.O"
+            path.write_text("#!/usr/bin/env O\n" + source, encoding="utf-8")
+            for args, stdin in [(["--eval", source], None), (["--stdin"], source), ([str(path)], None)]:
+                with self.subTest(args=args):
+                    def check(*flags):
+                        return subprocess.run([str(BINARY), "--check", *flags, *args], input=stdin, cwd=ROOT,
+                                              capture_output=True, text=True, check=True, timeout=15)
+
+                    human, native = check(), check("--json")
+                    self.assertEqual(human.stdout, "ok\n")
+                    self.assertEqual(native.stderr, "")
+                    report = json.loads(native.stdout)
+                    self.assertTrue(report["ok"])
+                    self.assertEqual(report["stage"], "parse")
+                    warning = report["source_structure"]["initial_binding_warning"]
+                    self.assertEqual(warning["count"], 1)
+                    self.assertEqual(human.stderr, "warning: " + warning["message"] + "\n")
+                    for hint in ("$HOME", "caller", "let", r"\$NAME"):
+                        self.assertIn(hint, human.stderr)
+                    self.assertNotIn("private_body", human.stderr + native.stdout)
+
+    def test_initial_binding_warning_follows_executable_scope(self):
+        for source in [
+            "# $comment\ntext^(hello)_text", r"bash[1]^(echo \$HOME)_bash[1]",
+            'bash^(echo "${HOME}")_bash', "quote^(python^($future)_python)_quote",
+            "let x = python^(1)_python\nO^(\n  let y = python^($x)_python\n  python^($y)_python\n)_O",
+            "let x = python^(1)_python\npython{defer}^($x)_python{defer}",
+            "# ostadix: returns-v1\nO^(python^($[x]^(3)^$[x])_python\npython^($x)_python)_O",
+        ]:
+            with self.subTest(source=source):
+                self.assertNotIn("initial_binding_warning", self.describe(source))
+                checked = subprocess.run([str(BINARY), "--check", "--eval", source], cwd=ROOT, check=True,
+                                         capture_output=True, text=True, timeout=15)
+                self.assertEqual(checked.stderr, "")
+        for source in ["python{defer}^($x)_python{defer}", "bash^(echo $!x)_bash",
+                       "let x = python^($x + 1)_python", "python^($x)_python\nlet x = python^(1)_python",
+                       "O^(\n  let x = python^(1)_python\n)_O\npython^($x)_python"]:
+            with self.subTest(source=source):
+                self.assertIn("$x", self.describe(source)["initial_binding_warning"]["message"])
+        failed = subprocess.run([str(BINARY), "--check", "--eval", "python^($x)_py"], cwd=ROOT,
+                                capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Unclosed expression", failed.stderr)
+        self.assertNotIn("warning:", failed.stderr)
+
+    def test_initial_binding_warning_limits_display_only(self):
+        names = ["a" * 300, "b", "c", "d", "z"]
+        source = "python^([" + ",".join("$" + n for n in reversed(names + names)) + "])_python"
+        checked = self.describe(source)
+        self.assertEqual(checked["required_initial_bindings"], names)
+        warning = checked["initial_binding_warning"]
+        self.assertEqual(warning["count"], len(names))
+        self.assertIn("$b, $c, 2 more", warning["message"])
+        self.assertNotIn(names[0], warning["message"])
+
     def test_missing_binding_is_reported_without_rejecting_valid_syntax(self):
         structure = self.describe("python^(__oval_result__ = $missing)_python")
         self.assertEqual(structure["required_initial_bindings"], ["missing"])

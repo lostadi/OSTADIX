@@ -242,6 +242,67 @@ fn prepend(head: &[&str], tail: &[OsString]) -> Vec<OsString> {
         .collect()
 }
 
+// Insert --eval at the expression, even if evaluator options precede it.
+// Keep option values paired. Otherwise a second input could reach the
+// evaluator as its optional positional backend directory.
+fn eval_arguments(arguments: &[OsString]) -> Result<Vec<OsString>> {
+    let mut args = arguments.iter();
+    let mut result = Vec::with_capacity(arguments.len() + 1);
+    let mut has_input = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--json" | "--quiet" | "--check" | "--crossing-evidence") => {
+                result.push(arg.clone());
+                continue;
+            }
+            Some(
+                flag @ ("--backend-grant"
+                | "--executor"
+                | "--workers"
+                | "--morphism-contract"
+                | "--require-source-sha256"
+                | "--require-execution-intent-sha256"),
+            ) => {
+                // The evaluator's option values never begin with a dash.
+                // A missing grant must not consume a following --check.
+                let Some(value) = args.next().filter(|value| {
+                    !value.is_empty() && !value.as_encoded_bytes().starts_with(b"-")
+                }) else {
+                    bail!("{flag} requires a value\n\n{EVAL_HELP}");
+                };
+                result.extend([arg.clone(), value.clone()]);
+                continue;
+            }
+            Some("--") => {
+                if has_input || args.len() != 1 {
+                    bail!("supply exactly one literal expression after --\n\n{EVAL_HELP}");
+                }
+                result.push("--eval".into());
+                result.extend(args.cloned());
+                return Ok(result);
+            }
+            Some("--stdin") => {}
+            Some(flag)
+                if flag.starts_with("--")
+                    || (flag.starts_with('-')
+                        && flag.as_bytes().get(1).is_some_and(u8::is_ascii_alphabetic)) =>
+            {
+                bail!("unknown eval option. Use -- before a literal expression.\n\n{EVAL_HELP}");
+            }
+            _ => result.push("--eval".into()),
+        }
+        if has_input {
+            bail!("supply one O expression or --stdin\n\n{EVAL_HELP}");
+        }
+        result.push(arg.clone());
+        has_input = true;
+    }
+    if !has_input {
+        bail!("missing O expression\n\n{EVAL_HELP}");
+    }
+    Ok(result)
+}
+
 fn output_alias(arguments: &[OsString]) -> Vec<OsString> {
     if arguments.len() >= 2
         && !arguments[0].to_string_lossy().starts_with('-')
@@ -437,15 +498,20 @@ Usage: o check [--json] FILE.O
   o check module.oc                        # Parse an O-core module with ocorec
 
 If a block parses as literal text, use 'o tags' to check its language tag.
+O reads $name as an O variable. Define it with 'let' before use or write \\$name for a backend variable.
 Use 'o plan hello.O' to preview the execution plan or 'o run hello.O' to run it.";
 
 const EVAL_HELP: &str = "Evaluate one inline O expression. Quote it as one shell argument.
 
 Usage: o eval EXPR [--json]
        o eval --stdin [--json]    # Read one trusted UTF-8 O program through EOF
+       o eval [--json] -- EXPR   # Take one expression literally, even if it starts with --
        o e EXPR [--json]
 
+Place --json before or after the expression or --stdin.
   o eval 'python^(1 + 1)_python'    # Expect 2
+  o eval --json 'python^(1 + 1)_python'
+  o eval -- --json                 # Print the text --json
 
 Use 'o repl' for an interactive session or 'o run hello.O' for a file.";
 
@@ -615,15 +681,7 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
             args.extend_from_slice(&tail[2..]);
             delegate("olangc", "O_LANG_OLANGC_BIN", &args)
         }
-        "e" | "eval" if tail.is_empty() => bail!("missing O expression\n\n{EVAL_HELP}"),
-        "e" | "eval" if tail[0] == "--stdin" => {
-            delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", tail)
-        }
-        "e" | "eval" => delegate(
-            "ostadix-evaluator",
-            "O_LANG_EVALUATOR_BIN",
-            &prepend(&["--eval"], tail),
-        ),
+        "e" | "eval" => delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", &eval_arguments(tail)?),
         "repl" => delegate(
             "ostadix-evaluator",
             "O_LANG_EVALUATOR_BIN",

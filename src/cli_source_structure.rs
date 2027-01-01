@@ -1,7 +1,7 @@
 //! Descriptive source checks using the runtime's canonical OIR plan.
 //! These do not execute, admit, or prove the intent of a program.
 
-use o_lang::ir::{OIrProgram, PlanEdgeKind, PlanNodeKind};
+use o_lang::ir::{ExecutionPlan, OIrProgram, PlanEdgeKind, PlanNodeKind};
 use o_lang::parser::ONode;
 use std::collections::BTreeSet;
 
@@ -21,9 +21,9 @@ pub fn literal_tag_warning(source: &str, nodes: &[ONode]) -> Option<&'static str
     Some("The entire document parsed as literal text. If you intended a language block, use `o tags` to check the spelling.")
 }
 
-pub fn describe(nodes: &[ONode]) -> serde_json::Value {
-    let program = OIrProgram::lower(nodes);
-    let plan = program.plan();
+// Match the evaluator's LoadBinding rule. A visible earlier Store supplies
+// a data edge, otherwise the caller must provide the name in its base scope.
+fn initial_bindings(plan: &ExecutionPlan) -> BTreeSet<&str> {
     let stored_loads = plan
         .edges
         .iter()
@@ -33,20 +33,59 @@ pub fn describe(nodes: &[ONode]) -> serde_json::Value {
             .then_some(edge.to)
         })
         .collect::<BTreeSet<_>>();
-    let mut required = BTreeSet::new();
-    let mut languages = BTreeSet::new();
-    for node in &plan.nodes {
-        match &node.kind {
-            PlanNodeKind::Load { name } if !stored_loads.contains(&node.id) => {
-                required.insert(name.clone());
-            }
-            PlanNodeKind::Exec { lang, .. } => {
-                languages.insert(lang.clone());
-            }
-            _ => {}
-        }
+    plan.nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            PlanNodeKind::Load { name } if !stored_loads.contains(&node.id) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn binding_warning(required: &BTreeSet<&str>) -> Option<String> {
+    if required.is_empty() {
+        return None;
     }
-    serde_json::json!({
+    // Keep the notice short even for generated programs. The JSON inventory
+    // keeps every complete name. O identifiers contain only ASCII word bytes.
+    let mut names = required
+        .iter()
+        .take(3)
+        .map(|name| match name.get(..32) {
+            Some(prefix) if name.len() > 32 => format!("${prefix}…"),
+            _ => format!("${name}"),
+        })
+        .collect::<Vec<_>>();
+    if names.len() < required.len() {
+        names.push(format!("{} more", required.len() - names.len()));
+    }
+    Some(format!(
+        r"O reads {} from the caller. For a standalone program, define each name earlier with 'let'. Write '\$NAME' to pass '$NAME' through to a backend.",
+        names.join(", ")
+    ))
+}
+
+// The human check does not start Python or run any backend diagnostics.
+pub fn initial_binding_warning(source: &str, nodes: &[ONode]) -> Option<String> {
+    if !source.contains('$') {
+        return None;
+    }
+    binding_warning(&initial_bindings(&OIrProgram::lower(nodes).plan()))
+}
+
+pub fn describe(nodes: &[ONode]) -> serde_json::Value {
+    let program = OIrProgram::lower(nodes);
+    let plan = program.plan();
+    let required = initial_bindings(&plan);
+    let languages = plan
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            PlanNodeKind::Exec { lang, .. } => Some(lang),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+    let mut result = serde_json::json!({
         "schema": "ostadix.source-structure/v1",
         "required_initial_bindings": required,
         "languages": languages,
@@ -55,7 +94,12 @@ pub fn describe(nodes: &[ONode]) -> serde_json::Value {
         "plan_nodes": plan.nodes.len(),
         "backend_syntax_checks": python_syntax_checks(&program),
         "meaning": "static plan structure; no execution or semantic correctness claim"
-    })
+    });
+    if let Some(message) = binding_warning(&required) {
+        result["initial_binding_warning"] =
+            serde_json::json!({"message":message,"count":required.len()});
+    }
+    result
 }
 
 // This diagnostic budget does not limit parsing or executing the O program.

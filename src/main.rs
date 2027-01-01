@@ -314,6 +314,11 @@ fn run_cli() -> Result<()> {
             if let Some(message) = warning {
                 o_lang::cli_diagnostics::show_notice(&format!("warning: {message}\n"));
             }
+            if let Some(message) =
+                cli_source_structure::initial_binding_warning(executable_source, &nodes)
+            {
+                o_lang::cli_diagnostics::show_notice(&format!("warning: {message}\n"));
+            }
             println!("ok");
         }
         return Ok(());

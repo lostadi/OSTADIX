@@ -387,6 +387,10 @@ def _run_agent_surface_smoke(
     native_value = json.loads(evaluated.get("stdout", {}).get("text", "{}"))
     if native_value.get("value") != {"t": "number", "v": {"kind": "int", "v": "42"}}:
         raise SmokeError(f"native o eval changed its JSON value: {native_value}")
+    prefixed = call("o_cli", {"command": "o", "args": ["eval", "--json", "python^(40 + 2)_python"]})
+    if (prefixed.get("exit_code") != 0
+            or json.loads(prefixed.get("stdout", {}).get("text", "{}")).get("value") != native_value["value"]):
+        raise SmokeError("prefix and suffix --json must evaluate the same inline O expression")
     guide = call("o_guide", {})
     if not isinstance(guide.get("guide"), str) or not guide["guide"].strip():
         raise SmokeError(f"o_guide omitted its agent instructions: {guide}")
@@ -561,6 +565,15 @@ def _run_agent_surface_smoke(
         raise SmokeError(f"first-program check failed: {check}")
     if "literal_tag_warning" in check:
         raise SmokeError("a registered tag triggered a literal-only warning")
+    binding = call("o_execute", {"action": "check", "source": "bash^(echo $HOME)_bash"})
+    notice = binding.get("initial_binding_warning", {})
+    native = binding.get("result", {}).get("source_structure", {})
+    if (binding.get("exit_code") != 0 or notice.get("count") != 1 or "$HOME" not in notice.get("message", "")
+            or notice != native.get("initial_binding_warning") or native.get("required_initial_bindings") != ["HOME"]):
+        raise SmokeError("a check must expose the native initial binding warning without rejecting valid syntax")
+    escaped = call("o_execute", {"action": "check", "source": r"bash^(echo \$HOME)_bash"})
+    if (escaped.get("exit_code") != 0 or "initial_binding_warning" in escaped or "initial_binding_warning" in check):
+        raise SmokeError("a complete example or escaped backend variable prompted for an O binding")
     literal = call("o_execute", {"action": "check", "source": "pyhton^(1 + 1)_pyhton"})
     warning = literal.get("literal_tag_warning", {})
     native = literal.get("result", {}).get("source_structure", {})

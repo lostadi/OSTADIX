@@ -27,7 +27,15 @@ o plan --eval &#39;python^(1 + 1)_python&#39;
 o eval &#39;python^(1 + 1)_python&#39;
 </code></pre>
 <p>Add <code>--json</code> to any of these commands for structured output.
-Use <code>o help start</code> or <code>o guide start</code> for the same example as a file and as an MCP call.
+For example, <code>o eval --json &#39;python^(1 + 1)_python&#39;</code> returns the same result as
+<code>o eval &#39;python^(1 + 1)_python&#39; --json</code>. Use <code>o eval -- &#39;--help&#39;</code> to treat a
+flag as literal text.</p>
+<p>A syntax check can succeed and warn about a name the caller must supply.
+Define the name earlier with <code>let</code> in a standalone program. To pass a dollar
+sign to Bash, escape it in the O source, as in <code>o check --eval &#39;bash^(echo \$HOME)_bash&#39;</code>.
+The structured result lists all the required names in
+<code>source_structure.required_initial_bindings</code>.</p>
+<p>Use <code>o help start</code> or <code>o guide start</code> for the same example as a file and as an MCP call.
 Use <code>o help check</code> for file options or <code>o capabilities &quot;compile wasm&quot;</code> to search by task.</p>
 <p>To send a multiline O program from a pipeline, use <code>--stdin</code>. The CLI reads
 UTF-8 through the end of the stream. Use <code>check</code> or <code>plan</code> to inspect the

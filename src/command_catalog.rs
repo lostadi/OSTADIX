@@ -776,6 +776,12 @@ If the whole expression parses as literal text, check the spelling at both ends.
   ostadix-mcp-client --compact --cli O --tags --json
 These list the evaluator's syntax. Use o doctor to check your installation.
 
+O reads $name as an O variable. A check can succeed and warn that a caller must supply a value.
+For a standalone program, define it first with let. To pass $HOME through to Bash, escape the dollar sign in the O source.
+  o check --eval 'bash^(echo \$HOME)_bash'
+In an o_execute check, see initial_binding_warning and result.source_structure.required_initial_bindings. JSON spells one backslash as two.
+  {"action":"check","source":"bash^(echo \\$HOME)_bash"}
+
 Run it with the Python backend installed. Expect the number 2.
   o eval 'python^(1 + 1)_python'
 
