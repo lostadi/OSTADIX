@@ -76,7 +76,7 @@ impl std::fmt::Display for ReadError {
 }
 impl std::error::Error for ReadError {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     Forward,
     Backward,
@@ -420,7 +420,7 @@ pub enum Syntax {
     },
     Unsupported,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProblemKind {
     UnsupportedInstruction,
     UnsupportedDirective,
@@ -431,7 +431,7 @@ pub enum ProblemKind {
     UnresolvedNumericLabel,
     UndeclaredStateFeature,
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
     pub record: usize,
     pub kind: ProblemKind,
@@ -442,12 +442,12 @@ pub struct ParsedRecord {
     pub required: RequiredRecord,
     pub syntax: Syntax,
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub enum Coverage {
     Trivia(SourceSpan),
     Record { index: usize, span: SourceSpan },
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct LabelUse {
     pub record: usize,
     pub number: u64,
@@ -646,16 +646,17 @@ pub(super) fn statements(
         span: span(e.valid_up_to(), bytes.len()),
         reason: "configured text is not UTF-8".into(),
     })?;
+    // Check bytes before skipping comments or escaped characters.
+    if let Some(i) = bytes.iter().position(|&byte| byte == 0) {
+        return Err(ReadError::Lexical {
+            span: span(i, i + 1),
+            reason: "NUL in configured assembly".into(),
+        });
+    }
     let mut clean = bytes.to_vec();
     let mut i = 0;
     let mut quote = false;
     while i < bytes.len() {
-        if bytes[i] == 0 {
-            return Err(ReadError::Lexical {
-                span: span(i, i + 1),
-                reason: "NUL in configured assembly".into(),
-            });
-        }
         if quote {
             if bytes[i] == b'\\' {
                 i += 1;

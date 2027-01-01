@@ -403,6 +403,10 @@ def _run_agent_surface_smoke(
                                  for item in catalog.get("commands", [])]
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
+    compiler_guide = call("o_guide", {"topic": "compiler"})
+    human_guide_job = call("o_cli", {"command": "o", "args": ["guide", "compiler", "--json"]})
+    if json.loads(read_all(human_guide_job["job_id"], "stdout")) != compiler_guide:
+        raise SmokeError("human and MCP compiler guides disagree")
     # Follow only the read-only recipes. A build template must stay inert.
     recipes = {row["id"]: row for row in capabilities["recipes"]}
     pending = fixture / "pending report"
@@ -416,6 +420,8 @@ def _run_agent_surface_smoke(
         ("lua-frames", "lua-frames", ["--help"]),
         ("lua-provider-stage", "lua-provider-stage", ["--help"]),
         ("glibc-jumps", "glibc-jumps", ["--help"]),
+        ("glibc-jump-asm", "glibc-jump-asm", ["--help"]),
+        ("glibc-jump-syntax", "glibc-jump-syntax", ["--help"]),
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
         ("glibc-sighold", "glibc-sighold", ["--help"]),
         ("glibc-sighold-trace", "glibc-sighold-trace", ["--help"]),
@@ -448,6 +454,14 @@ def _run_agent_surface_smoke(
         if key == "glibc-jumps":
             if not all(flag in results[0] for flag in ("--host-archives", "--cross-archives", "--with-cleanup", "--with-cross-errno", "--with-cross-unwind", "--with-cross-cleanup")):
                 raise SmokeError("missing glibc source archive prerequisites")
+            continue
+        if key in ("glibc-jump-asm", "glibc-jump-syntax"):
+            required = ("--provider", "--tools", "--host-archives", "--cross-archives")
+            if key == "glibc-jump-syntax":
+                required = ("--jump-asm", "--ocorec", "--ocorec-sha256", "syntax.json", "No target code runs")
+            usage = " ".join(results[0].split())
+            if not all(word in usage for word in (*required, "jump-asm.json", "--output", "BLOCKED", "Exit 2")):
+                raise SmokeError(f"missing {key} prerequisites or diagnostic limits")
             continue
         if key == "glibc-jump-trace":
             usage = " ".join(results[0].split())

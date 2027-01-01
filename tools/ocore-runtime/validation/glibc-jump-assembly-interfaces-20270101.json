@@ -1,0 +1,164 @@
+{
+  "schema": "ostadix.glibc-jump-assembly-interfaces/v1",
+  "date": "2027-01-01",
+  "command": "glibc-jump-asm",
+  "status": "BLOCKED",
+  "scope": "Configured GNU assembly actions and exact fresh reassembly of the selected original entries. No O-core import, provider admission, linkage or execution.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tools_sha256": {
+    "o": "d5fd0ac871414c6e157427be032851a23c6577f9d8a4bedda825e9a1cd2b47e7",
+    "o-cli": "d5fd0ac871414c6e157427be032851a23c6577f9d8a4bedda825e9a1cd2b47e7",
+    "ostadix-mcp": "0abc945a7f02a56e4f7055bf732ff7fec6b29f00250f0f933f10b32d718bc00e",
+    "olangc": "601f1ec098eca2f22e0d6fd3516e8182a648a7371abe541c44c8739edc8ee500",
+    "ocorec": "b66c1e98e2bdc475bea93a0bbb62675af89c47a1698eb7bae9941703cd1faf0f"
+  },
+  "source_sha256": {
+    "src/command_catalog.rs": "2a01b01d4b65c7c35dd103e6790dd1d3d09ab7476576fc77f83798f0ebe19c75",
+    "src/bin/o-cli/native_dispatch.rs": "52c814216b37675513d9f54af078c1a2047486c932e04657e8a5946c5aa454d6",
+    "scripts/ostadix_mcp_client.py": "bd0df003fcdb25b191d4dc1d441d5a6ee386c550f53cc00b50d6b7cba557ec37",
+    "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b",
+    "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py": "e4c952de8820c1cc5dea5be01ddf0dcf6d77f707c42c00820ae022be6c68ddcd"
+  },
+  "reference": {
+    "provider_sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+    "toolchain_sha256": "4e5f08837e895f32b62d6f976a25fc9e8c67afa472976ac9798d434b0c87a367",
+    "capture_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "reproduction": "Follow tools/ocore-runtime/c-compiler/README.md to run glibc-jump-asm at the CLI and via an MCP background job. Keep the original trusted provider helper paths and choose a new output directory for each run.",
+  "checks": "Both captures matched all nine original Make actions, GNU pipeline arguments, input hashes, configured assembly, macros, reassembled objects and ELF reports. Raw receipts include run-specific paths. Each MCP job retains the script exit code.",
+  "diagnostics": "Missing inputs for glibc-jump-asm and glibc-jump-syntax returned 2 on both interfaces with matching FAILED reports and empty lanes.",
+  "routes": {
+    "cli": {
+      "started_utc": "2027-01-01T05:54:17Z",
+      "ended_utc": "2027-01-01T05:54:59Z",
+      "exit_code": 1,
+      "stdout_sha256": "eccd0432c9a7d1d25178c5fcc525cc394a164f52fcd904973929c61247c740e9",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "capture_sha256": "64eea189b186c34a0681afa749980d1768e8daf106f2569e1ecaf2be620de2a2"
+    },
+    "mcp": {
+      "started_utc": "2027-01-01T05:54:59Z",
+      "ended_utc": "2027-01-01T05:55:37Z",
+      "exit_code": 1,
+      "stdout_sha256": "8e3ce837c104c45aedab69a03a76a44f72d552514b70470d93c2c0d8e3c5263d",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "capture_sha256": "19ff44bae005fd18cd476a6cc6f1dc3db2b34e2692537ec9d376d21fbb3576ff",
+      "state": "failed",
+      "status_sha256": "e3e677f611fb7f21a2c5ff7362019f301bb69392a2178840d0c7bcdd95816f29",
+      "export_verified": true,
+      "child_reaped": true,
+      "logs_drained": true
+    }
+  },
+  "targets": {
+    "riscv64-lp64d": {
+      "machine": 243,
+      "commands": 13,
+      "units": {
+        "setjmp": {
+          "assembly_sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e",
+          "object_sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+        },
+        "__longjmp": {
+          "assembly_sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9",
+          "object_sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+        }
+      },
+      "gcc_tools_sha256": {
+        "producer": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b",
+        "frontend": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf",
+        "assembler": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+      },
+      "producer": "riscv64-linux-gnu-gcc-13",
+      "source_package": "glibc_2.39-0ubuntu8.dsc"
+    },
+    "x86_64-sysv": {
+      "machine": 62,
+      "commands": 26,
+      "units": {
+        "setjmp": {
+          "assembly_sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab",
+          "object_sha256": "aca74b78f30029ae14b18ecb9cae82f3cf5d3b2dc69a596f3df2af806f8a1c6a"
+        },
+        "__longjmp": {
+          "assembly_sha256": "d37ddad6dceeb186961457e27213a28a458dd6fe302f96156fe9dc3d6382ca6b",
+          "object_sha256": "3c392c1ef8649fc2c424828a991ed991ec0232bad3f2901d0d37c951ca1cdbf0"
+        },
+        "bsd-_setjmp": {
+          "assembly_sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848",
+          "object_sha256": "feffb3899c2ed40994365f4fa648a3ffaf1e866e6c1be8266134fad3d22c8854"
+        },
+        "bsd-setjmp": {
+          "assembly_sha256": "c34c755d79dba07b046eb56bf306170a414c6f3f5eb906ff9eec40ad8be53a8b",
+          "object_sha256": "977d52ccdb9e45c437ef2967d3b2c992aefa5751aeae7d4e888defa8818f26eb"
+        }
+      },
+      "gcc_tools_sha256": {
+        "producer": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+        "frontend": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+        "assembler": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+      },
+      "producer": "x86_64-linux-gnu-gcc-15",
+      "source_package": "glibc_2.43-2ubuntu2.9.dsc"
+    },
+    "aarch64-aapcs64": {
+      "machine": 183,
+      "commands": 21,
+      "units": {
+        "setjmp": {
+          "assembly_sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56",
+          "object_sha256": "92c224c3a8095d6e06bd7ab287e691157d1f2773dfa53d8d4b8b4f8c7c79b8ff"
+        },
+        "__longjmp": {
+          "assembly_sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380",
+          "object_sha256": "1e2555fdd7e336ffd4f0c9ab08e341440a6d6d498025ecf232e9557aa177e24e"
+        },
+        "__arm_za_disable": {
+          "assembly_sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7",
+          "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90"
+        }
+      },
+      "gcc_tools_sha256": {
+        "producer": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515",
+        "frontend": "c8427dd0c47f8e4008e97b9d94010284354440eac6ffc451a8d3537a5bc02d75",
+        "assembler": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+      },
+      "producer": "aarch64-linux-gnu-gcc-13",
+      "source_package": "glibc_2.39-0ubuntu8.dsc"
+    }
+  },
+  "assembly_imported": false,
+  "ocore_verified": false,
+  "selected_units_readmitted": false,
+  "jump_compatibility_qualified": false,
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "lowering_complete": false,
+  "link_performed": false,
+  "artifact_complete": false,
+  "helper_context": "The private capture checkout resolved its byte-identical probe_cxa_atexit.py to the original trusted provider location. All helper hashes matched the original capture. Original paths are required for receipt validation.",
+  "discovery": {
+    "query": "glibc jump assembly",
+    "matched_commands": [
+      "glibc-jump-asm",
+      "glibc-jump-syntax"
+    ],
+    "matching_recipes": true,
+    "compiler_guide_equal": true,
+    "help_bytes_equal": true
+  },
+  "tool_versions": [
+    "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "Python 3.14.4"
+  ]
+}

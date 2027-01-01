@@ -91,6 +91,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("lua-frames", "--require-buffer-layout"),
             ("lua-provider-stage", "--olangc"),
             ("glibc-jumps", "--cross-archives"),
+            ("glibc-jump-asm", "--host-archives"),
+            ("glibc-jump-syntax", "--ocorec-sha256"),
             ("glibc-jump-trace", "--jumps"),
             ("glibc-sighold", "--host-archives"),
             ("glibc-sighold-trace", "--sighold"),
@@ -178,6 +180,29 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         mismatch = self.run_cli("lua-frames", str(run), "--output", str(output))
         self.assertEqual(mismatch.returncode, 1, mismatch.stderr)
         self.assertIn("original checkout", json.loads(mismatch.stdout)["failures"][0])
+
+    def test_configured_jump_assembly_rejects_missing_inputs(self) -> None:
+        self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
+        root = Path(self.temporary.name)
+        missing = str(root / "missing input.json")
+        for command, report, args in [
+            ("glibc-jump-asm", "jump-asm.json",
+             ["--provider", missing, "--tools", missing, "--host-archives", "host", "--cross-archives", "cross"]),
+            ("glibc-jump-syntax", "syntax.json",
+             ["--jump-asm", missing, "--ocorec", str(self.fake), "--ocorec-sha256", "ab" * 32]),
+        ]:
+            with self.subTest(command=command):
+                out = root / (command + " output")
+                result = self.run_cli(command, *args, "--output", str(out))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                summary = json.loads(result.stdout)
+                saved = json.loads((out / report).read_text())
+                self.assertEqual(summary["status"], "FAILED")
+                self.assertEqual(saved["status"], summary["status"])
+                self.assertEqual(saved["failures"], summary["failures"])
+                self.assertIn("missing input.json", saved["failures"][0])
+                self.assertEqual(saved["lanes"], {})
+                self.assertIs(saved["provider_qualified"], False)
 
     def test_jump_trace_rejects_signal_profile_before_building(self) -> None:
         self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)

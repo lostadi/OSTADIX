@@ -16,6 +16,19 @@ pub struct FloorFile {
     pub path: PathBuf,
     pub identity: ArtifactIdentity,
 }
+pub const SYNTAX_SELECTION_FORMAT: &str = "ocore-configured-assembly-syntax-selection-v1";
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxSelection {
+    pub format: String,
+    pub owner: PathBuf,
+    pub unit_id: String,
+    pub profile: MachineProfile,
+    pub configured: FloorFile,
+    pub build_configuration: FloorFile,
+    pub frontend_event: FloorFile,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BodyFloorFile {
@@ -176,6 +189,29 @@ fn membership(floor: &unit::SelectedUnitInventory, bodies: &[BodyFloorFile]) -> 
         Ok(())
     }
 }
+/// Write the complete syntax report. False retains unsupported records
+/// for diagnosis. Neither result admits a machine unit or native output.
+pub fn inspect_configured_syntax(
+    configured: &Path,
+    descriptor: &Path,
+    sha: &str,
+    target: Target,
+    output: &Path,
+) -> Result<bool, Diagnostic> {
+    #[cfg(unix)]
+    let result = native::inspect(configured, descriptor, sha, target, output);
+    #[cfg(not(unix))]
+    let result: Result<bool, String> = {
+        let _ = (configured, descriptor, sha, target, output);
+        Err("configured syntax custody requires Unix openat/nofollow".into())
+    };
+    result.map_err(|message| Diagnostic {
+        file: "<configured-assembly>".into(),
+        span: Span::default(),
+        message,
+    })
+}
+
 /// Only --emit machine-unit calls this. The output is a versioned typed unit
 /// with full record/body dispositions; self-described floors remain unadmitted.
 pub fn construct_configured_assembly(
@@ -501,7 +537,7 @@ mod native {
             let file = openat(
                 &self.dirs[parent].file,
                 path.file_name().ok_or("missing basename")?,
-                libc::O_RDONLY,
+                libc::O_RDONLY | libc::O_NONBLOCK,
                 0,
             )?;
             self.inputs.push(Input {
@@ -910,6 +946,114 @@ mod native {
                 },
             )
         })();
+        finish(held, body)
+    }
+
+    // The configured bytes are the only file with an identity origin. The
+    // build and event records are checked inputs, never evidence of an
+    // original macro expansion, instruction meaning or complete source set.
+    pub(super) fn inspect(
+        configured: &Path,
+        descriptor: &Path,
+        sha: &str,
+        target: Target,
+        output: &Path,
+    ) -> Result<bool, String> {
+        let mut held = Held::new();
+        let body = (|| {
+            if !digest(sha) {
+                return Err("invalid descriptor SHA-256 selection".into());
+            }
+            let di = held.input(descriptor, None)?;
+            if identity(&held.inputs[di].raw).sha256 != sha {
+                return Err("descriptor SHA-256 differs".into());
+            }
+            let selection: SyntaxSelection = serde_json::from_slice(&held.inputs[di].raw)
+                .map_err(|e| format!("syntax selection JSON: {e}"))?;
+            if selection.format != SYNTAX_SELECTION_FORMAT || selection.unit_id.trim().is_empty() {
+                return Err("unsupported syntax selection format or missing unit identity".into());
+            }
+            let owner = absolute(&selection.owner)?;
+            if !selection.owner.is_absolute()
+                || held.inputs[di].path.parent() != Some(owner.as_path())
+            {
+                return Err("syntax descriptor must be directly under its absolute owner".into());
+            }
+            selected_profile(&selection.profile, target)?;
+            let mut consume = |item: &FloorFile| {
+                relative(&item.path)?;
+                pin(&item.identity)?;
+                held.input(&owner.join(&item.path), Some(&item.identity))
+            };
+            let ci = consume(&selection.configured)?;
+            consume(&selection.build_configuration)?;
+            consume(&selection.frontend_event)?;
+            if absolute(configured)? != held.inputs[ci].path {
+                return Err("configured input path differs from syntax selection".into());
+            }
+            let data = &held.inputs[ci].raw;
+            let source = SourceWitness {
+                format: SOURCE_FORMAT.into(),
+                input_form: MachineInputForm::ConfiguredAssemblyText,
+                unit_id: selection.unit_id.clone(),
+                files: vec![SourceFile {
+                    id: 0,
+                    logical_path: selection
+                        .configured
+                        .path
+                        .to_str()
+                        .ok_or("expected a UTF-8 logical path")?
+                        .into(),
+                    identity: selection.configured.identity.clone(),
+                }],
+                decoded_assembly: selection.configured.identity.clone(),
+                build_configuration: selection.build_configuration.identity.clone(),
+                frontend_event: selection.frontend_event.identity.clone(),
+            };
+            let floor = syntax::inventory::select_identity_mapped_source(
+                data,
+                data,
+                0,
+                &source,
+                &selection.profile,
+                target,
+            )
+            .map_err(err)?;
+            let parsed = floor.read(target).map_err(err)?;
+            let inventory: syntax::SyntaxInventory =
+                serde_json::from_slice(floor.inventory_json()).map_err(err)?;
+            if !parsed.coverage_relative_to_selected_inventory || inventory.records.is_empty() {
+                return Err("no complete nonempty assembly syntax inventory".into());
+            }
+            let report = serde_json::json!({
+                "format":"ocore-configured-assembly-syntax-v1",
+                "target":target.name(), "selection":selection, "selection_sha256":sha,
+                "origin":"byte offsets within configured assembly only",
+                "inventory":inventory, "coverage":parsed.coverage,
+                "selected_inventory":parsed.selected_inventory,
+                "syntax_inventory_json":std::str::from_utf8(floor.inventory_json()).map_err(err)?,
+                "coverage_relative_to_selected_inventory":parsed.coverage_relative_to_selected_inventory,
+                "selected_floor_authority_authenticated":parsed.selected_floor_authority_authenticated,
+                "original_unit_completeness_qualified":parsed.original_unit_completeness_qualified,
+                "label_uses":parsed.label_uses, "required_syntax_features":parsed.required_syntax_features,
+                "syntax_supported":parsed.syntax_supported,"problems":parsed.problems,
+                "original_source_authenticated":false, "instruction_semantics_lifted":false,
+                "machine_body_admitted":false, "provider_qualified":false,
+                "native_qualified":false, "runtime_qualified":false, "isa_equivalence_qualified":false
+            });
+            let mut raw = serde_json::to_vec(&report).map_err(err)?;
+            raw.push(b'\n');
+            let errors = held.guards();
+            if !errors.is_empty() {
+                return Err(errors.join("; "));
+            }
+            held.output(output, raw)?;
+            Ok(parsed.syntax_supported)
+        })();
+        finish(held, body)
+    }
+
+    fn finish<T>(mut held: Held, body: Result<T, String>) -> Result<T, String> {
         let mut errors = vec![];
         if let Err(e) = &body {
             errors.push(e.clone());
@@ -975,6 +1119,133 @@ mod file_route_tests {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
+    fn syntax_selection(owner: &Owner, raw: &[u8]) -> (SyntaxSelection, PathBuf) {
+        let input = |name: &str, data: &[u8]| {
+            std::fs::write(owner.0.join(name), data).unwrap();
+            FloorFile {
+                path: name.into(),
+                identity: identity(data),
+            }
+        };
+        let selection = SyntaxSelection {
+            format: SYNTAX_SELECTION_FORMAT.into(),
+            unit_id: "one-entry".into(),
+            owner: owner.0.clone(),
+            profile: fixture(&["ret"]).syntax.profile,
+            configured: input("entry.s", raw),
+            build_configuration: input("build.json", b"build flags"),
+            frontend_event: input("frontend.json", b"frontend action"),
+        };
+        (selection, owner.0.join("selection.json"))
+    }
+
+    fn read_syntax(
+        selection: &SyntaxSelection,
+        descriptor: &Path,
+        target: Target,
+        output: &Path,
+    ) -> Result<bool, Diagnostic> {
+        let raw = serde_json::to_vec(selection).unwrap();
+        std::fs::write(descriptor, &raw).unwrap();
+        inspect_configured_syntax(
+            &selection.owner.join("entry.s"),
+            descriptor,
+            &identity(&raw).sha256,
+            target,
+            output,
+        )
+    }
+
+    #[test]
+    fn syntax_report_keeps_unsupported_records_and_never_admits_a_body() {
+        for (data, supported) in [
+            ("addi a0,a0,1\nret\n", true),
+            ("unknown_xyz a0\nret\n", false),
+        ] {
+            let owner = Owner::new();
+            let (sel, desc) = syntax_selection(&owner, data.as_bytes());
+            let out = owner.0.join("report.json");
+            let target = Target::Riscv64UnknownNone;
+            assert_eq!(read_syntax(&sel, &desc, target, &out).unwrap(), supported);
+            let bytes = std::fs::read(&out).unwrap();
+            let report: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(report["syntax_supported"], supported);
+            assert_eq!(report["inventory"]["records"].as_array().unwrap().len(), 2);
+            assert_eq!(report["problems"].as_array().unwrap().is_empty(), supported);
+            for field in [
+                "machine_body_admitted",
+                "provider_qualified",
+                "instruction_semantics_lifted",
+                "runtime_qualified",
+                "original_source_authenticated",
+                "isa_equivalence_qualified",
+            ] {
+                assert_eq!(report[field], false);
+            }
+            assert!(read_syntax(&sel, &desc, target, &out).is_err());
+            assert_eq!(std::fs::read(&out).unwrap(), bytes);
+            let sha = identity(&std::fs::read(&desc).unwrap()).sha256;
+            assert!(construct_configured_assembly(
+                &owner.0.join("entry.s"),
+                &desc,
+                &sha,
+                target,
+                &owner.0.join("unit")
+            )
+            .is_err());
+        }
+    }
+
+    #[test]
+    fn syntax_problem_points_into_the_original_configured_input() {
+        let data = b"addi a0,a0,1\nunknown_xyz a0\nret\n";
+        let owner = Owner::new();
+        let (sel, desc) = syntax_selection(&owner, data);
+        let out = owner.0.join("report.json");
+        assert!(!read_syntax(&sel, &desc, Target::Riscv64UnknownNone, &out).unwrap());
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(out).unwrap()).unwrap();
+        assert_eq!(report["problems"][0]["record"], 1);
+        let records = report["inventory"]["records"].as_array().unwrap();
+        assert_eq!(records.len(), 3);
+        let span = &records[1]["span"];
+        assert_eq!(span, &serde_json::json!({"start":13,"end":27}));
+        assert_eq!(
+            records[1]["origins"],
+            serde_json::json!([{"file":0,"span":span}])
+        );
+        assert_eq!(report["original_unit_completeness_qualified"], false);
+        assert_eq!(report["selected_floor_authority_authenticated"], false);
+        assert_eq!(report["coverage_relative_to_selected_inventory"], true);
+    }
+
+    #[test]
+    fn syntax_report_requires_matching_nonempty_build_event_and_configured_inputs() {
+        for file in ["entry.s", "frontend.json", "build.json"] {
+            let owner = Owner::new();
+            let (mut sel, desc) = syntax_selection(&owner, b"ret\n");
+            let out = owner.0.join("report.json");
+            assert!(read_syntax(&sel, &desc, Target::Aarch64UnknownNone, &out).is_err());
+            std::fs::write(owner.0.join(file), b"changed\n").unwrap();
+            assert!(read_syntax(&sel, &desc, Target::Riscv64UnknownNone, &out).is_err());
+            sel.frontend_event = sel.build_configuration.clone();
+            assert!(read_syntax(&sel, &desc, Target::Riscv64UnknownNone, &out).is_err());
+            assert!(!out.exists());
+        }
+        for data in [
+            b"  \n".as_slice(),
+            b"",
+            b"# just a comment\n",
+            b"ret # ignored\0byte\n",
+        ] {
+            let owner = Owner::new();
+            let (sel, desc) = syntax_selection(&owner, data);
+            let out = owner.0.join("report.json");
+            assert!(read_syntax(&sel, &desc, Target::Riscv64UnknownNone, &out).is_err());
+            assert!(!out.exists());
+        }
+    }
+
     fn selected(owner: &Owner) -> (AssemblySelection, PathBuf, String) {
         let f = fixture(&["addi a0,a0,1", "ret"]);
         for (name, bytes) in [

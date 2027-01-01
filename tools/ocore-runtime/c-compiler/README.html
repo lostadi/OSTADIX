@@ -516,6 +516,85 @@ machine-state restore, stack cleanup and signal providers still need
 separate work. The <a href="../validation/glibc-jump-actions-20261231.json">recorded run</a>
 leaves closure <code>BLOCKED</code> and exits 1. Exit 2 reports invalid evidence or
 a failed check. This probe never links or executes the target code.</p>
+<h3>Capture the configured glibc jump assembly</h3>
+<p>Use the same <code>RUN</code>, <code>TOOLS</code>, <code>HOST_PACKAGE_DIR</code> and <code>CROSS_PACKAGE_DIR</code> as
+the C jump probe above. Keep the trusted provider receipt, its configured
+builds, the original chibicc checkout and the pinned tools in place.
+Run from the repository root on x86-64 Linux with Git, Make, GNU readelf
+and bubblewrap. Search for <code>glibc jump assembly</code> in <code>o capabilities</code> or
+<code>o_capabilities</code>. Both <code>o guide compiler</code> and <code>o_guide</code> with topic
+<code>compiler</code> show the capture and inspection steps.</p>
+<p>Choose one command per step and a fresh output directory each time.
+Run the capture directly with the CLI.</p>
+<pre><code class="language-sh">o glibc-jump-asm \
+  --provider &quot;$RUN/atexit-coherent/provider.json&quot; --tools &quot;$TOOLS&quot; \
+  --host-archives &quot;$HOST_PACKAGE_DIR&quot; --cross-archives &quot;$CROSS_PACKAGE_DIR&quot; \
+  --output &quot;$RUN/glibc-jump-asm&quot;
+</code></pre>
+<p>For an MCP background job, keep the job ID and check the exit code
+and saved report even if the job state is <code>failed</code>.</p>
+<pre><code class="language-sh">ostadix-mcp-client --background --cli glibc-jump-asm \
+  --provider &quot;$RUN/atexit-coherent/provider.json&quot; --tools &quot;$TOOLS&quot; \
+  --host-archives &quot;$HOST_PACKAGE_DIR&quot; --cross-archives &quot;$CROSS_PACKAGE_DIR&quot; \
+  --output &quot;$RUN/glibc-jump-asm&quot;
+</code></pre>
+<p>The direct Python entry point is
+<code>python3 -IB tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py</code>
+with the same arguments.</p>
+<p>Exit 1 with <code>BLOCKED</code>, no failures and three <code>ASSEMBLY_CAPTURED</code> lanes in
+<code>jump-asm.json</code> means all nine GNU objects reproduced byte for byte.
+Exit 2 means the inputs or evidence need attention. Keep the whole
+directory. Each lane&#39;s <code>assembly/</code> holds complete <code>.s</code> files with GCC line
+markers, final preprocessor macros in <code>.macros</code> and GNU readelf reports
+in <code>.elf</code>. Each unit records its original Make action, both GNU stages,
+input digests, definitions, relocations and unwind ranges.</p>
+<p>The <a href="../validation/glibc-jump-assembly-20270101.json">recorded capture</a>
+covers <code>setjmp.S</code> and <code>__longjmp.S</code> on x86-64, AArch64 and RV64GC, the
+two x86-64 BSD entry wrappers and the AArch64 ZA helper. The probe
+generates the upstream thread and loader offset headers first. Skipping
+that step on x86-64 left six erroneous <code>POINTER_GUARD</code> relocations
+even though Make succeeded. The capture leaves O-core import, provider
+resolution, linking and execution open.</p>
+<p>Run the offline controls without the upstream build directories.</p>
+<pre><code class="language-sh">python3 -IB -m unittest discover -s tools/ocore-runtime/c-compiler \
+  -p test_probe_glibc_jump_asm.py
+</code></pre>
+<h3>Inspect all configured jump assembly in O-core</h3>
+<p>From the repository root, set <code>OCOREC</code> to a trusted host build of
+<code>ocorec</code> and <code>OCOREC_SHA256</code> to its independently verified SHA-256.
+Keep the entire capture and its original input paths.
+The checker rereads the capture, checks that the target catalog agrees
+and passes each configured file to the compiler twice. Choose the CLI
+or MCP command below.</p>
+<pre><code class="language-sh">o glibc-jump-syntax \
+  --jump-asm &quot;$RUN/glibc-jump-asm/jump-asm.json&quot; \
+  --ocorec &quot;$OCOREC&quot; --ocorec-sha256 &quot;$OCOREC_SHA256&quot; \
+  --output &quot;$RUN/glibc-jump-syntax&quot;
+</code></pre>
+<p>For MCP, wait for the background job to finish before reading the reports.</p>
+<pre><code class="language-sh">ostadix-mcp-client --background --cli glibc-jump-syntax \
+  --jump-asm &quot;$RUN/glibc-jump-asm/jump-asm.json&quot; \
+  --ocorec &quot;$OCOREC&quot; --ocorec-sha256 &quot;$OCOREC_SHA256&quot; \
+  --output &quot;$RUN/glibc-jump-syntax&quot;
+</code></pre>
+<p>The direct Python entry point is
+<code>python3 -IB tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py</code>
+with the same arguments.</p>
+<p>Inspect <code>syntax.json</code> in the new directory, then the report for each unit
+under <code>TARGET/UNIT/</code>. The unit&#39;s <code>selection.json</code> pins the assembly,
+preprocessor macros, driver invocation and syntax profile. The compiler&#39;s
+<code>--input-kind configured-assembly --emit assembly-syntax</code> requires that
+selection and its independently supplied digest. Byte offsets refer to
+the configured file. A problem&#39;s <code>record</code> indexes <code>inventory.records</code>.
+The compiler returns 0 for recognized syntax and 1 for retained problems.
+The checker compares both reports byte for byte. It returns 2 on failed
+evidence and 1 with <code>BLOCKED</code> even if every record is recognized.
+No target code runs.</p>
+<p>The <a href="../validation/glibc-jump-syntax-20270101.json">initial inspection</a>
+covered 64,257 bytes in 1,680 records and retained 208 problems.
+Remaining work includes arithmetic in addresses, unwind rules, symbol
+aliases and target instructions. Recognizing syntax leaves instruction
+semantics, provider closure and execution unverified.</p>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

@@ -630,6 +630,109 @@ separate work. The [recorded run](../validation/glibc-jump-actions-20261231.json
 leaves closure `BLOCKED` and exits 1. Exit 2 reports invalid evidence or
 a failed check. This probe never links or executes the target code.
 
+### Capture the configured glibc jump assembly
+
+Use the same `RUN`, `TOOLS`, `HOST_PACKAGE_DIR` and `CROSS_PACKAGE_DIR` as
+the C jump probe above. Keep the trusted provider receipt, its configured
+builds, the original chibicc checkout and the pinned tools in place.
+Run from the repository root on x86-64 Linux with Git, Make, GNU readelf
+and bubblewrap. Search for `glibc jump assembly` in `o capabilities` or
+`o_capabilities`. Both `o guide compiler` and `o_guide` with topic
+`compiler` show the capture and inspection steps.
+
+Choose one command per step and a fresh output directory each time.
+Run the capture directly with the CLI.
+
+```sh
+o glibc-jump-asm \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --output "$RUN/glibc-jump-asm"
+```
+
+For an MCP background job, keep the job ID and check the exit code
+and saved report even if the job state is `failed`.
+
+```sh
+ostadix-mcp-client --background --cli glibc-jump-asm \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --output "$RUN/glibc-jump-asm"
+```
+
+The direct Python entry point is
+`python3 -IB tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py`
+with the same arguments.
+
+Exit 1 with `BLOCKED`, no failures and three `ASSEMBLY_CAPTURED` lanes in
+`jump-asm.json` means all nine GNU objects reproduced byte for byte.
+Exit 2 means the inputs or evidence need attention. Keep the whole
+directory. Each lane's `assembly/` holds complete `.s` files with GCC line
+markers, final preprocessor macros in `.macros` and GNU readelf reports
+in `.elf`. Each unit records its original Make action, both GNU stages,
+input digests, definitions, relocations and unwind ranges.
+
+The [recorded capture](../validation/glibc-jump-assembly-20270101.json)
+covers `setjmp.S` and `__longjmp.S` on x86-64, AArch64 and RV64GC, the
+two x86-64 BSD entry wrappers and the AArch64 ZA helper. The probe
+generates the upstream thread and loader offset headers first. Skipping
+that step on x86-64 left six erroneous `POINTER_GUARD` relocations
+even though Make succeeded. The capture leaves O-core import, provider
+resolution, linking and execution open.
+
+Run the offline controls without the upstream build directories.
+
+```sh
+python3 -IB -m unittest discover -s tools/ocore-runtime/c-compiler \
+  -p test_probe_glibc_jump_asm.py
+```
+
+### Inspect all configured jump assembly in O-core
+
+From the repository root, set `OCOREC` to a trusted host build of
+`ocorec` and `OCOREC_SHA256` to its independently verified SHA-256.
+Keep the entire capture and its original input paths.
+The checker rereads the capture, checks that the target catalog agrees
+and passes each configured file to the compiler twice. Choose the CLI
+or MCP command below.
+
+```sh
+o glibc-jump-syntax \
+  --jump-asm "$RUN/glibc-jump-asm/jump-asm.json" \
+  --ocorec "$OCOREC" --ocorec-sha256 "$OCOREC_SHA256" \
+  --output "$RUN/glibc-jump-syntax"
+```
+
+For MCP, wait for the background job to finish before reading the reports.
+
+```sh
+ostadix-mcp-client --background --cli glibc-jump-syntax \
+  --jump-asm "$RUN/glibc-jump-asm/jump-asm.json" \
+  --ocorec "$OCOREC" --ocorec-sha256 "$OCOREC_SHA256" \
+  --output "$RUN/glibc-jump-syntax"
+```
+
+The direct Python entry point is
+`python3 -IB tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py`
+with the same arguments.
+
+Inspect `syntax.json` in the new directory, then the report for each unit
+under `TARGET/UNIT/`. The unit's `selection.json` pins the assembly,
+preprocessor macros, driver invocation and syntax profile. The compiler's
+`--input-kind configured-assembly --emit assembly-syntax` requires that
+selection and its independently supplied digest. Byte offsets refer to
+the configured file. A problem's `record` indexes `inventory.records`.
+The compiler returns 0 for recognized syntax and 1 for retained problems.
+The checker compares both reports byte for byte. It returns 2 on failed
+evidence and 1 with `BLOCKED` even if every record is recognized.
+No target code runs.
+
+The [initial inspection](../validation/glibc-jump-syntax-20270101.json)
+covered 64,257 bytes in 1,680 records and retained 208 problems.
+Remaining work includes arithmetic in addresses, unwind rules, symbol
+aliases and target instructions. Recognizing syntax leaves instruction
+semantics, provider closure and execution unverified.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with

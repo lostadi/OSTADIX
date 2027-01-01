@@ -1,0 +1,92 @@
+{
+  "schema": "ostadix.glibc-jump-asm-actions/v1",
+  "targets": {
+    "aarch64-aapcs64": {
+      "setjmp": {
+        "source": "sysdeps/aarch64/setjmp.S",
+        "action_sha256": "1ec3969b8feb159a81cc5169335df6b4cab62c43e872dae10192f51b0c37de5e",
+        "inputs_sha256": "e4cc13eb8456976f83fb9f3c1461ab6f1c4e724ae0e6f96a33f8cdba83893c79",
+        "pipeline_sha256": "6f9e30c86ba8f359ed743869f199b4937f887be0babe740db1165b2e77ca0170",
+        "macros_sha256": "6543c713cfb19856373b4a934b8332b7fd1b30f25ab75420f3f32bbcc9251c5d",
+        "object_sha256": "92c224c3a8095d6e06bd7ab287e691157d1f2773dfa53d8d4b8b4f8c7c79b8ff",
+        "assembly_markers_sha256": "6179501a2d9509682770426b616178008c924fe64322ea01d177d0ac3a1dffcc"
+      },
+      "__longjmp": {
+        "source": "sysdeps/aarch64/__longjmp.S",
+        "action_sha256": "dc79cba5d4fd96ed7b7452e2d65b85b34d7c3ce0e16ed5e781ce562ef2b88d7a",
+        "inputs_sha256": "cc023560f075631d4a2e65a24149a2d3e24ee3bb3a9631f349d53a6e4b13a91c",
+        "pipeline_sha256": "d826faafa317c64ce0b92e9b233373a7d67f420d7debe1d73c095242cd76328e",
+        "macros_sha256": "6543c713cfb19856373b4a934b8332b7fd1b30f25ab75420f3f32bbcc9251c5d",
+        "object_sha256": "1e2555fdd7e336ffd4f0c9ab08e341440a6d6d498025ecf232e9557aa177e24e",
+        "assembly_markers_sha256": "692c6eb51ad345be5c88539fd08ee23f57b01900d4e5296dbe881f79aafd409b"
+      },
+      "__arm_za_disable": {
+        "source": "sysdeps/aarch64/__arm_za_disable.S",
+        "action_sha256": "1995dc919808b17ebdd0e728503f837197d6891ebc25fd16eab373a33c0b5165",
+        "inputs_sha256": "352ccddc8d14a41c7c4824db8393154bc366a25dab3ddbe137015b5a5a394981",
+        "pipeline_sha256": "d2d6944a0736cf9a74129c8b35e62626d8db6c04aa7bc0b641901a5ec92424b0",
+        "macros_sha256": "3f69120b6a6f518b50e02e5bb9aec2d913a76e50fc29f7e27dc3dd49331789fd",
+        "object_sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90",
+        "assembly_markers_sha256": "966e4e5388183e3a4597d305dbcb615806f55860a79563eb9181bf9c3f79a2e6"
+      }
+    },
+    "riscv64-lp64d": {
+      "setjmp": {
+        "source": "sysdeps/riscv/setjmp.S",
+        "action_sha256": "9d51ed00fd3f09804c42936bafe93000d07d4c4808247e9dbdcaada0088dc299",
+        "inputs_sha256": "cc1fce29f87fb9ffe0bb6f57fe1841d543fb93815f07d15a2f165a778416eaed",
+        "pipeline_sha256": "e783735dfbf0ab4051a5a2bdad177f7ed653d26d8e1bbef875106c2f09f9b6eb",
+        "macros_sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317",
+        "object_sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a",
+        "assembly_markers_sha256": "5e45c3daa20dd6de9ecbca28a494be6915a33fe7a729be8dce5b0282026c1d7a"
+      },
+      "__longjmp": {
+        "source": "sysdeps/riscv/__longjmp.S",
+        "action_sha256": "a6383f83db39ed996a94bf2f98785ee0302845b1b790b6ece1086696a3cb5158",
+        "inputs_sha256": "a402d5e5a00b08611479f18a8401f9f7eda366230418050b81f8ffe518aff59d",
+        "pipeline_sha256": "ef955c1cd4f8781cb0c494451051500a19bea2412b147ed73ea93ac7d4d2e5d6",
+        "macros_sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317",
+        "object_sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726",
+        "assembly_markers_sha256": "57d3769b7f0982237ab1c60051a73e1f198eb9d8a8d5fe06421f05e3b032c916"
+      }
+    },
+    "x86_64-sysv": {
+      "setjmp": {
+        "source": "sysdeps/x86_64/setjmp.S",
+        "action_sha256": "5bdbcbd51ce344b5ac41f333e05bb46f30da95d13e46240bf98dbe6b6d385bc4",
+        "inputs_sha256": "3d0ae9e77b4d02fb866039768c0c3f18ef011fe04583222285c4133a94064289",
+        "pipeline_sha256": "d5ff137740343accfc621319fb2270ddb2b037777ebac5ea2fa67a4f57f65477",
+        "macros_sha256": "bf0c868da1e72968529a518b927a85783499700e1d3fbb7af2290bbc42b6d148",
+        "object_sha256": "aca74b78f30029ae14b18ecb9cae82f3cf5d3b2dc69a596f3df2af806f8a1c6a",
+        "assembly_markers_sha256": "99f12ad0f181a9f469c9822f622947678d7965e376a91c71ecdf2cae5e12b393"
+      },
+      "__longjmp": {
+        "source": "sysdeps/x86_64/__longjmp.S",
+        "action_sha256": "361690bb4ebc325ca7f8f89d832179725fa566da8c0b67a40f689596784945c9",
+        "inputs_sha256": "3628c4ff4e55787c5881d274a4f3e2d83fe8064f4e4451d6a20a9ec1356fbfc1",
+        "pipeline_sha256": "eabd7dec43b1e8b420fc5505097b8f9c57b0308ee036ac6b5282ef1c7cea088c",
+        "macros_sha256": "2f1ba3f39fdbb70b187109719a2e33b4a9be7a4d0b1d4df3ef67c94bb8a596b3",
+        "object_sha256": "3c392c1ef8649fc2c424828a991ed991ec0232bad3f2901d0d37c951ca1cdbf0",
+        "assembly_markers_sha256": "069e2a95bb781002466d807978ecee5c283660ea75cbcc8ea03de7e2b7513c56"
+      },
+      "bsd-_setjmp": {
+        "source": "sysdeps/x86_64/bsd-_setjmp.S",
+        "action_sha256": "329a23843ba456b02bc3f55653d38160b21d412644a692f05b42c18d9a1b1385",
+        "inputs_sha256": "7cfe99ee20dadec31fa541f87e9521f314009fa34f7c0857e770e052779e3e58",
+        "pipeline_sha256": "2f9799e1d1f2e696737e27e6c7abbb82239020b324f1a9917421d9f4aeaa7497",
+        "macros_sha256": "105a7b2e7ad5a5cd0ff17a472c229ee5e1b7c94a7b8e11838bf46208846c239e",
+        "object_sha256": "feffb3899c2ed40994365f4fa648a3ffaf1e866e6c1be8266134fad3d22c8854",
+        "assembly_markers_sha256": "54d604fdff924744e7eda89b4bf59f57b7a0053bc2be98af291b279aba655a69"
+      },
+      "bsd-setjmp": {
+        "source": "sysdeps/x86_64/bsd-setjmp.S",
+        "action_sha256": "679e56b62f07809e9ae21f1ece8232f6b25aa8629fe118799ea4f64777883bfe",
+        "inputs_sha256": "419036cf65d0f262957ed77361eaba2d5b22ceaced13e6d04c1d1c4e5938bf31",
+        "pipeline_sha256": "3a3cf0bc6a928bbe7229a09a3396caf7df8e1fd052a0670995864deec5438677",
+        "macros_sha256": "105a7b2e7ad5a5cd0ff17a472c229ee5e1b7c94a7b8e11838bf46208846c239e",
+        "object_sha256": "977d52ccdb9e45c437ef2967d3b2c992aefa5751aeae7d4e888defa8818f26eb",
+        "assembly_markers_sha256": "510279d2343aa289732d119a5a673b5ea24203c72fd5e94ef17ba4737e8dad6c"
+      }
+    }
+  }
+}

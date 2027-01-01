@@ -75,6 +75,8 @@ static COMMANDS: &[Capability] = &[
     script!("lua-provider-stage", "compiler", "Use a trusted Lua runtime-check report to rebuild and independently inventory 34 original units on three Linux targets. Check the ldo.c returns_twice blocker before provider group publication.", "tools/ocore-runtime/lua/test_provider_stage.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-asm", "compiler", "Capture configured glibc jump assembly for setjmp.S and __longjmp.S on x86-64, AArch64 and RV64GC. Reassemble nine GNU objects and save jump-asm.json.", "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-syntax", "compiler", "Inspect configured glibc jump assembly including setjmp.S and __longjmp.S from a trusted jump-asm.json. Use a pinned ocorec to report unsupported syntax without running target code.", "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold", "compiler", "Capture original glibc sighold.c and inspect Linux stack guard requirements on x86-64, AArch64 and RV64GC. This diagnostic leaves provider resolution open.", "tools/ocore-runtime/c-compiler/probe_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold-trace", "compiler", "Compare glibc sighold stack guard behavior from a trusted sighold.json on native x86-64 Linux and QEMU user mode on AArch64 and RV64GC. Uses controlled test providers.", "tools/ocore-runtime/c-compiler/check_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -422,6 +424,18 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jumps --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jumps","args":["--help"]}},
             "effect":"shows required local build inputs without compiling or running glibc"
+        }),
+        json!({
+            "id":"glibc-jump-asm", "summary":"Inspect prerequisites for capturing configured glibc jump assembly including setjmp.S and __longjmp.S in jump-asm.json.",
+            "guide_topic":"compiler", "human":"o glibc-jump-asm --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-asm","args":["--help"]}},
+            "effect":"lists build inputs without running Make or the assembler"
+        }),
+        json!({
+            "id":"glibc-jump-syntax", "summary":"Inspect prerequisites for checking configured glibc jump assembly syntax including setjmp.S and __longjmp.S from jump-asm.json with a pinned ocorec.",
+            "guide_topic":"compiler", "human":"o glibc-jump-syntax --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-syntax","args":["--help"]}},
+            "effect":"shows the capture and compiler requirements without invoking ocorec"
         }),
         json!({
             "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted jumps.json, including --with-errno, --with-unwind and --with-cleanup callback cases, plus --with-cross-errno, --with-cross-unwind and --with-cross-cleanup for AArch64 and RV64GC.",
@@ -804,6 +818,22 @@ Check glibc sigjmp.c and longjmp.c on three Linux targets
   o glibc-jumps --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output NEW_DIR
   o_cli {"command":"glibc-jumps","args":["--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","NEW_DIR"],"background":true}
 Use trusted local probe_cxa_atexit.py results, the configured builds and both source archive directories. Keep the job ID and inspect jumps.json even on exit 1. BLOCKED means providers are still missing. Check selected_units_readmitted separately. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup to request three, four, five or six C units respectively. Inspect each lane for unattempted actions. Exit 2 signals an error.
+
+Capture and inspect configured glibc jump assembly
+On x86-64 Linux use a trusted provider.json from probe_cxa_atexit.py, its configured builds, matching tools.json and original glibc package directories. Choose one interface per step and a fresh output directory each time.
+  o glibc-jump-asm --help
+  ostadix-mcp-client --cli glibc-jump-asm --help
+  o glibc-jump-asm --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output CAPTURE
+  ostadix-mcp-client --background --cli glibc-jump-asm --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output CAPTURE
+  o_cli {"command":"glibc-jump-asm","args":["--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","CAPTURE"],"background":true}
+Keep the job ID and read CAPTURE/jump-asm.json even on exit 1. Require BLOCKED, no failures and three ASSEMBLY_CAPTURED lanes. All nine GNU objects must reproduce byte for byte. Keep the entire capture and its inputs in place.
+Select a trusted host ocorec supporting --emit assembly-syntax. Replace SHA256 with its independently known digest.
+  o glibc-jump-syntax --help
+  ostadix-mcp-client --cli glibc-jump-syntax --help
+  o glibc-jump-syntax --jump-asm CAPTURE/jump-asm.json --ocorec BIN/ocorec --ocorec-sha256 SHA256 --output INSPECTION
+  ostadix-mcp-client --background --cli glibc-jump-syntax --jump-asm CAPTURE/jump-asm.json --ocorec BIN/ocorec --ocorec-sha256 SHA256 --output INSPECTION
+  o_cli {"command":"glibc-jump-syntax","args":["--jump-asm","CAPTURE/jump-asm.json","--ocorec","BIN/ocorec","--ocorec-sha256","SHA256","--output","INSPECTION"],"background":true}
+Read INSPECTION/syntax.json and each unit report. Exit 1 with BLOCKED and no failures means all nine inputs were checked twice. Inspect problems even when both runs match. Exit 2 at either step means invalid inputs or incomplete evidence. Neither step admits providers or runs target code.
 
 Compare recorded glibc jump calls on Linux
   o glibc-jump-trace --help
@@ -1221,6 +1251,56 @@ mod tests {
         assert!(guide.contains("o glibc-jumps --provider"));
         assert!(guide.contains("jumps.json"));
         assert!(guide.contains("selected_units_readmitted"));
+    }
+
+    #[test]
+    fn configured_jump_assembly_pairs_capture_and_syntax_checks() {
+        let guide = guide("compiler").unwrap();
+        for (command, program, arguments) in [
+            (
+                "glibc-jump-asm",
+                "probe_glibc_jump_asm.py",
+                "--provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output CAPTURE",
+            ),
+            (
+                "glibc-jump-syntax",
+                "check_glibc_jump_syntax.py",
+                "--jump-asm CAPTURE/jump-asm.json --ocorec BIN/ocorec --ocorec-sha256 SHA256 --output INSPECTION",
+            ),
+        ] {
+            for query in [command, "glibc jump assembly", "setjmp.S", "jump-asm.json"] {
+                let results = catalog(Path::new("."), Some(query));
+                for kind in ["commands", "recipes"] {
+                    let row = results[kind]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|row| row["id"] == command)
+                        .unwrap();
+                    assert_eq!(row["guide_topic"], "compiler");
+                    if kind == "commands" {
+                        assert_eq!(row["program"], format!("tools/ocore-runtime/c-compiler/{program}"));
+                        assert_eq!(row["help_args"], json!(["--help"]));
+                    } else {
+                        assert_eq!(row["human"], format!("o {command} --help"));
+                        assert_eq!(row["mcp"], json!({"tool":"o_cli","arguments":{"command":command,"args":["--help"]}}));
+                    }
+                }
+            }
+            for prefix in ["o", "ostadix-mcp-client --background --cli"] {
+                let expected = format!("{prefix} {command} {arguments}");
+                assert!(guide.lines().any(|line| line.trim() == expected));
+            }
+            let args: Vec<_> = arguments.split_whitespace().collect();
+            let expected = json!({"command":command,"args":args,"background":true});
+            assert!(guide
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("o_cli "))
+                .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&expected)));
+        }
+        assert!(guide.contains("three ASSEMBLY_CAPTURED lanes"));
+        assert!(guide.contains("INSPECTION/syntax.json"));
+        assert!(guide.contains("Neither step admits providers or runs target code"));
     }
 
     #[test]

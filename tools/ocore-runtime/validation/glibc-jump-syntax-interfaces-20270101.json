@@ -1,0 +1,232 @@
+{
+  "schema": "ostadix.glibc-jump-syntax-interfaces/v1",
+  "date": "2027-01-01",
+  "status": "BLOCKED",
+  "scope": "Fresh CLI and background MCP syntax checks of the same pinned GNU capture with explicit compiler and digest. Exit 1 is the expected diagnostic result. No target execution.",
+  "prerequisite": "The capture still uses its original helper locations. The private CLI and MCP root referenced those exact helpers. The explicit ocorec was built with this syntax change.",
+  "initial": [
+    "A long private socket path prevented submission. A shorter path allowed the bridge to start.",
+    "The temporary project lacked examples/hello.O. The MCP resolver selected another checkout and rejected the missing script before submitting a job. Restoring the project marker and restarting the private bridge selected the intended root."
+  ],
+  "attempts": [
+    {
+      "bytes": 120,
+      "sha256": "87b22485a9a7ae1b9b79aeeca17c1526d7a7bf16072a92bc90ad404b80011988"
+    },
+    {
+      "bytes": 351,
+      "sha256": "45d90432271b504b05d52c8b62abaffa19349e8ba9ba0de351d00f9ba27c6fe7"
+    }
+  ],
+  "command": "o glibc-jump-syntax --jump-asm CAPTURE --ocorec COMPILER --ocorec-sha256 EXPECTED --output NEW_DIRECTORY",
+  "mcp": "ostadix-mcp-client --background --cli glibc-jump-syntax with the same input arguments and a different output directory, followed by --job-status and --job-export for that job.",
+  "tools": {
+    "o": {
+      "bytes": 79528616,
+      "sha256": "d5fd0ac871414c6e157427be032851a23c6577f9d8a4bedda825e9a1cd2b47e7"
+    },
+    "ostadix-mcp": {
+      "bytes": 38438312,
+      "sha256": "0abc945a7f02a56e4f7055bf732ff7fec6b29f00250f0f933f10b32d718bc00e"
+    }
+  },
+  "client": {
+    "bytes": 58380,
+    "sha256": "bd0df003fcdb25b191d4dc1d441d5a6ee386c550f53cc00b50d6b7cba557ec37"
+  },
+  "cli_exit": 1,
+  "mcp_state": "failed",
+  "mcp_exit": 1,
+  "stdout": {
+    "bytes": 84,
+    "sha256": "f162a9b99ba77e222da44538dda860dc50cc5d0ac6fffd8033698a70b1463760"
+  },
+  "stderr": {
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "job_status": {
+    "bytes": 1245,
+    "sha256": "a2ae7d55e6dddcbb67a9fd1313c9de1de64683c2530059dd56f52d0162949858"
+  },
+  "export": {
+    "bytes": 423,
+    "sha256": "c0d8b32006545eb076f75b4e1449197dd9d6ba71fec624d20459050e565dd1e9"
+  },
+  "reports": {
+    "cli": {
+      "bytes": 39710,
+      "sha256": "0a3457405e96d2872ba49b524dae593113c5c87803d34c23928aff703493b2ee"
+    },
+    "mcp": {
+      "bytes": 39710,
+      "sha256": "e3516bdd7e26763850f73701542fa1bfca2140e13e28b7f5a9a4d41e0e0598f4"
+    }
+  },
+  "matched_units": {
+    "riscv64-lp64d": {
+      "setjmp": {
+        "records": 165,
+        "problems": 27,
+        "inventory": {
+          "bytes": 20617,
+          "sha256": "410af38479eadb29c020be4c321023fc8753b2038c0f072b4bf77daef0029466"
+        },
+        "cli": {
+          "bytes": 64034,
+          "sha256": "467afdbf15318277ed8b5db6d3d6a165c3c02bd3335eef6e40cdb30a133df376"
+        },
+        "mcp": {
+          "bytes": 64034,
+          "sha256": "b7df2380eebc7c5b6659ece56a4898cbf5a062b9fdada5e7422c37ea383ac56b"
+        }
+      },
+      "__longjmp": {
+        "records": 145,
+        "problems": 26,
+        "inventory": {
+          "bytes": 18295,
+          "sha256": "068e92d497cba51c48fc6382bdd932dad4d6f86312e9790db16160ad360d140b"
+        },
+        "cli": {
+          "bytes": 56951,
+          "sha256": "b02ab931d0fa211dd188fc23b419850aae06336682b5193c1e59cac5bc468c4d"
+        },
+        "mcp": {
+          "bytes": 56951,
+          "sha256": "a29e905a3daefab81632585f5357f3a64268a4aef7e3aa0fee506125a6cdcf5d"
+        }
+      }
+    },
+    "x86_64-sysv": {
+      "setjmp": {
+        "records": 202,
+        "problems": 17,
+        "inventory": {
+          "bytes": 25153,
+          "sha256": "6ff7ae0010c9d015b11c9d7deaa1c3e43d7facca367c1935ec5f0370de63bbe6"
+        },
+        "cli": {
+          "bytes": 77255,
+          "sha256": "a34fd6138e3f2494e358ae5776258711d7937106742d9754976f163c294d5ca0"
+        },
+        "mcp": {
+          "bytes": 77255,
+          "sha256": "55c0dcce0a3c9732b0a87e348bfbb03d3c4e5651abe514be13cfa5a3947815be"
+        }
+      },
+      "__longjmp": {
+        "records": 239,
+        "problems": 30,
+        "inventory": {
+          "bytes": 29546,
+          "sha256": "6621adabd757809794225b279aedd586b3aba8fd9adcbce8f41e6ada0e154d27"
+        },
+        "cli": {
+          "bytes": 91706,
+          "sha256": "137b1a58132c9f05573413e3326d17c2c4e759305652fc0dfe378cf1bc879b85"
+        },
+        "mcp": {
+          "bytes": 91706,
+          "sha256": "4bf6b9942b6bbb3f82dcbcbfd03ba9223e7dcdfc50a36d1de6f34c2df7989436"
+        }
+      },
+      "bsd-_setjmp": {
+        "records": 169,
+        "problems": 4,
+        "inventory": {
+          "bytes": 21164,
+          "sha256": "92a48f9ffe1b87110f0759210287eb56620da73d8ef146c6f86a00d26a10170e"
+        },
+        "cli": {
+          "bytes": 64423,
+          "sha256": "d079863e915ba4fb2441666c0714f618655535cabedb0a03e15471b9ddf98eb6"
+        },
+        "mcp": {
+          "bytes": 64423,
+          "sha256": "02bf8e20ba573ca2bfd1201c1d5b90fda8d6bf8fca5c89378c9102e8c3371098"
+        }
+      },
+      "bsd-setjmp": {
+        "records": 167,
+        "problems": 4,
+        "inventory": {
+          "bytes": 20930,
+          "sha256": "28893ec7854a54bebc9932c32977162fdf6538614080b7672a9a0e2e5ff00dd0"
+        },
+        "cli": {
+          "bytes": 63718,
+          "sha256": "831e9ab43e7da0c8f36c11d4706cf11ad392fb18a2f90106adeaf26a91b08bef"
+        },
+        "mcp": {
+          "bytes": 63718,
+          "sha256": "4912d947e1978e5989fcebe6a06f5883cff8ca52935b7a3a8bfdc8c2deb9c18b"
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "setjmp": {
+        "records": 186,
+        "problems": 15,
+        "inventory": {
+          "bytes": 23189,
+          "sha256": "80bc30030babce139388920b03bfa05a1e7cc73d219e1f38db4bed97cce27493"
+        },
+        "cli": {
+          "bytes": 70973,
+          "sha256": "f4f9072a11e44bd033f689054eb677474e7340e7c514cdc01f1af3da18f2c3c1"
+        },
+        "mcp": {
+          "bytes": 70973,
+          "sha256": "afe4fa416525cdbd7a673c82d00712e9a9b8d137e290a4fbb755b1f19e0cfde1"
+        }
+      },
+      "__longjmp": {
+        "records": 215,
+        "problems": 57,
+        "inventory": {
+          "bytes": 26432,
+          "sha256": "265c1df19f6fb5ae5650b6c2887e704ae9a13c33f39140410d83622c52582eb3"
+        },
+        "cli": {
+          "bytes": 84928,
+          "sha256": "7bb21bbde29e41aa10edda704e5e906510ff727bdc574e6c2685a8964658c0dc"
+        },
+        "mcp": {
+          "bytes": 84928,
+          "sha256": "975bab9a4b8d2ab378eefc38106b8d405542c98adb53f5f02cae3569b3c994ef"
+        }
+      },
+      "__arm_za_disable": {
+        "records": 192,
+        "problems": 28,
+        "inventory": {
+          "bytes": 24098,
+          "sha256": "4a279254ab1b112fff82a30f488574f14d91e82d28b827d52c886dc76f760f7c"
+        },
+        "cli": {
+          "bytes": 75124,
+          "sha256": "9f0d466d334622984bc25002f9f123c988c7c16ade9e4579854c4c9c2d650b26"
+        },
+        "mcp": {
+          "bytes": 75124,
+          "sha256": "23cb5a023da4115e903c435bf97525c7597106645a56dd6f609f4f5be1d51a5d"
+        }
+      }
+    }
+  },
+  "assembly_imported": false,
+  "provider_qualified": false,
+  "link_performed": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "ocorec": {
+    "bytes": 44109528,
+    "sha256": "75bda6e29cda07ce9a146fe645d00feb35a3f03643a20f8f7a14305e5baf2294"
+  },
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "comparison": "Each report pair within a run was byte-identical. The CLI, MCP and earlier baseline reports had distinct directory owners and corresponding selection hashes. Every other field, including every problem, was identical."
+}

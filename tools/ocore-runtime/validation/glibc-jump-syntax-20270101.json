@@ -1,0 +1,413 @@
+{
+  "schema": "ostadix.glibc-assembly-reader-check/v1",
+  "date": "2027-01-01",
+  "status": "BLOCKED",
+  "scope": "Configured glibc assembly on x86-64 Linux with a pinned Rust 1.97.1 host compiler. Each of nine held intermediates was read twice. No target execution.",
+  "command": "python3 -IB tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py --jump-asm CAPTURE --ocorec COMPILER --ocorec-sha256 EXPECTED --output NEW_DIRECTORY",
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "ocorec": {
+    "bytes": 44109528,
+    "sha256": "75bda6e29cda07ce9a146fe645d00feb35a3f03643a20f8f7a14305e5baf2294"
+  },
+  "report": {
+    "bytes": 35982,
+    "sha256": "0e494ac05a4421363b212e9200890c50aae3e2cebaeeeb4e5698bab8d6883440"
+  },
+  "helpers": {
+    "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py": {
+      "bytes": 14055,
+      "sha256": "e4c952de8820c1cc5dea5be01ddf0dcf6d77f707c42c00820ae022be6c68ddcd"
+    },
+    "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py": {
+      "bytes": 29215,
+      "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+    }
+  },
+  "lanes": {
+    "riscv64-lp64d": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 6354,
+          "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+        },
+        "selection": {
+          "bytes": 974,
+          "sha256": "47ce00d16a7e6a928736a5382646895b802ac0399c55a95e04e7e80152661477"
+        },
+        "report_both_reads": {
+          "bytes": 64007,
+          "sha256": "76154afbfd46146c53846e9da77640fe92c394e9ac7b96e9dfe13191aa7cecb9"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 165,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "Operand": 26,
+          "UnsupportedInstruction": 1
+        }
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "selection": {
+          "bytes": 983,
+          "sha256": "a0f2e2375f19d25386f5f1009e7cf826688ef4acc04daf35a146c8a88aa6e708"
+        },
+        "report_both_reads": {
+          "bytes": 56924,
+          "sha256": "d7cae81a3814470c858fda87d35f846cb6919912cb3d2d1038363e92239c66e7"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 145,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "Operand": 26
+        }
+      }
+    },
+    "x86_64-sysv": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 7622,
+          "sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab"
+        },
+        "selection": {
+          "bytes": 1023,
+          "sha256": "293413533bbe05a7f93556e7ba5af4b9bcf038b8ee7f2c1787b4416d379bbdd5"
+        },
+        "report_both_reads": {
+          "bytes": 77228,
+          "sha256": "9000cac80d42880058a0f4592572443f15b690f0d8e7b8a217ed593593ce7508"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 202,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedDirective": 3,
+          "UnsupportedInstruction": 2,
+          "Operand": 12
+        }
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 8310,
+          "sha256": "d37ddad6dceeb186961457e27213a28a458dd6fe302f96156fe9dc3d6382ca6b"
+        },
+        "selection": {
+          "bytes": 1032,
+          "sha256": "320f19691d0e41b53d353dac93ebe384ded8a33bfc1177fb196c57f330d4a8f6"
+        },
+        "report_both_reads": {
+          "bytes": 91679,
+          "sha256": "cfbdf24fe054e87f9519d94e3f0ae4bfa6462e9e214ad5e959a05ad9177987c4"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 239,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedDirective": 11,
+          "UnsupportedInstruction": 7,
+          "Operand": 12
+        }
+      },
+      "bsd-_setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6462,
+          "sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848"
+        },
+        "selection": {
+          "bytes": 1038,
+          "sha256": "ab7566d703f95c23f492cdd790362fb34b1647a80391e975652a71e1a54fd179"
+        },
+        "report_both_reads": {
+          "bytes": 64396,
+          "sha256": "d62ecac2139f252d8343da381c766cf83c8ec83276fcc8cf2c9702b2dcf6c5a5"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 169,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedDirective": 3,
+          "UnsupportedInstruction": 1
+        }
+      },
+      "bsd-setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6402,
+          "sha256": "c34c755d79dba07b046eb56bf306170a414c6f3f5eb906ff9eec40ad8be53a8b"
+        },
+        "selection": {
+          "bytes": 1035,
+          "sha256": "275df571babcafca7a77d4cd372a70766d0e6779b08683ac5211fca37a9f6127"
+        },
+        "report_both_reads": {
+          "bytes": 63691,
+          "sha256": "8b57f5ecc352e19184c728f268abe1610470fcd49fa04b6b537e6349a2f0b15b"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 167,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedDirective": 3,
+          "UnsupportedInstruction": 1
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7372,
+          "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+        },
+        "selection": {
+          "bytes": 1003,
+          "sha256": "da739bd3f5378b20d8324e7e8c5acc7c777512d971350ace7e59994bf988631c"
+        },
+        "report_both_reads": {
+          "bytes": 70946,
+          "sha256": "950490d2e63bf942a9372d1c3280a0a6a78bd82b798f3c8c8d71bc09c22b7e23"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 186,
+        "local_label_uses": 2,
+        "required_features": [],
+        "problems": {
+          "Operand": 13,
+          "UnsupportedInstruction": 2
+        }
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 8193,
+          "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+        },
+        "selection": {
+          "bytes": 1012,
+          "sha256": "638da87fbbaf9ce2bf722cee3621be6587fe88901bf086914cfffd64a716ca33"
+        },
+        "report_both_reads": {
+          "bytes": 84901,
+          "sha256": "9cc13e40ee2497d066cbc0053ca8a427bfa03389c1b9a7f46e3c2048135da6c3"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 215,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "UnsupportedDirective": 40,
+          "UnsupportedInstruction": 4,
+          "Operand": 13
+        }
+      },
+      "__arm_za_disable": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7549,
+          "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+        },
+        "selection": {
+          "bytes": 1033,
+          "sha256": "b760b9b156bb47b9535be94d3beca6e2ea58ad1a8c38fcd0f4539fdbacc2505b"
+        },
+        "report_both_reads": {
+          "bytes": 75097,
+          "sha256": "680663d9f1a857a48b6cce4a2caba227a174a598c3dc71f485027d66cd246536"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 192,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 3,
+          "Operand": 2,
+          "UnsupportedDirective": 23
+        }
+      }
+    }
+  },
+  "original_source_authenticated": false,
+  "selected_floor_authority_authenticated": false,
+  "original_unit_completeness_qualified": false,
+  "instruction_semantics_lifted": false,
+  "machine_body_admitted": false,
+  "provider_qualified": false,
+  "native_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false,
+  "units": 9,
+  "invocations": 18,
+  "bytes": 64257,
+  "records": 1680,
+  "problems": 208,
+  "local_label_uses": 26,
+  "review": {
+    "initial": "The register-only pilot also reported six undeclared x86-64 thread-pointer uses. The recorded syntax profile includes this state requirement. Its implementation and execution remain unqualified.",
+    "finding": "A rewritten report could hide the last statement in trivia. The checker now examines gap bytes, reconstructs numeric label bindings, rejects duplicate problems and requires a fresh second compiler report and exit code.",
+    "independent": "All 1680 statement spans were distinct from trivia. All 26 local references resolved to their expected labels. The reviewer rejected 104 changed references, 21 additional nontrivial gaps and 27 inconsistent first, second or exit results. Consistency with a pinned compiler does not prove the compiler correct.",
+    "evidence": {
+      "sc2.log": {
+        "bytes": 2152,
+        "sha256": "1d091ea8b71ededabbffd659515c6c6c0b1538ab2f64ba0b8af433fd2fd6a52a"
+      },
+      "strong1.log": {
+        "bytes": 383,
+        "sha256": "93c373e6cf87b2a74c429c54235824c2115dd06bde6ce47b23d10443bfacdb63"
+      },
+      "syn2.log": {
+        "bytes": 880,
+        "sha256": "e173cce12ddd6d86d1282cea20e17c0d63d5a0788f7bbcce8056c04d475fb23d"
+      }
+    }
+  }
+}
