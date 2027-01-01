@@ -366,6 +366,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("nested Lua handlers", "lua-handlers", ["--help"]),
             ("musl ABI help", "musl-abi", ["--help"]),
             ("musl callback help", "musl-cookie", ["--help"]),
+            ("musl errno help", "musl-errno", ["--help"]),
             ("lua frame help", "lua-frames", ["--help"]),
             ("lua provider help", "lua-provider-stage", ["--help"]),
             ("jump assembly help", "glibc-jump-asm", ["--help"]),
@@ -432,11 +433,16 @@ class PersistentBridgeTests(unittest.TestCase):
         abi = [*musl, "--isa", "x86_64", "--capture", "run/capture", "--compare", "ABI", "--output", "new ABI"]
         cookie = [*musl, "--llvm-bin", "LLVM bin", "--ocorec", "bin/ocorec", "--llvm-ir", "unit λ.ll",
                   "--llvm-ir-sha256", "12" * 32, "--output", "new cookie"]
+        errno = ["--source", "musl source", "--build-root", "builds", "--samples", "samples λ",
+                 "--llvm-bin", "LLVM bin", "--qemu-bin", "QEMU bin", "--llvm-library", "Rust/libLLVM.so",
+                 "--ocorec", "bin/ocorec", "--ocorec-sha256", "34" * 32, "--output", "new errno"]
         calls = [
             (["--background", "--cli", "musl-abi", *abi], "o_cli",
              dict(command="musl-abi", args=abi, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-cookie", *cookie], "o_cli",
              dict(command="musl-cookie", args=cookie, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-errno", *errno], "o_cli",
+             dict(command="musl-errno", args=errno, cwd=str(origin), background=True)),
             (["--background", "--cli", "lua-provider-stage", *lua], "o_cli",
              dict(command="lua-provider-stage", args=lua, cwd=str(origin), background=True)),
             (["--background", "--cli", "lua-handlers", "--report", "Lua run/report.json",

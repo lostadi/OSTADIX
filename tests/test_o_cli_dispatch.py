@@ -105,6 +105,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("glibc-pthread-sigmask-trace", "--pthread-sigmask"),
             ("musl-abi", "--llvm-sha256"),
             ("musl-cookie", "--llvm-ir-sha256"),
+            ("musl-errno", "--reference-only"),
             ("musl-process", "--previous-ocorec"),
             ("cxa-providers", "--readmission"),
         ]:
@@ -148,7 +149,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             "O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli")
         )
         output = Path(self.temporary.name) / "new output"
-        for command in ("musl-abi", "musl-cookie"):
+        for command in ("musl-abi", "musl-cookie", "musl-errno"):
             with self.subTest(command=command):
                 help_text = self.run_cli("help", command, environment=environment)
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
@@ -445,7 +446,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment = self.environment.copy()
         environment["O_LANG_LINK_BIN"] = str(self.fake)
         for name, topic in (("o-link", "projects"), ("ocorec", "core"), ("musl-abi", "musl"),
-                            ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):
+                            ("musl-errno", "musl"), ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):
             with self.subTest(command=name):
                 result = self.run_cli("guide", name, "--json", environment=environment)
                 self.assertEqual(result.returncode, 0, result.stderr)

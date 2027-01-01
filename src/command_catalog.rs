@@ -101,6 +101,7 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-sigmask-guests", "compiler", "Compare original glibc pthread_sigmask signal mask traces in AArch64 and RV64GC Linux guests under QEMU system emulation. Use trusted local inputs.", "tools/ocore-runtime/c-compiler/check_glibc_pthread_sigmask_system.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-abi", "compiler", "Inventory musl LLVM function ABI sites, including byval and sret, from a trusted static capture. Writes reports without running target code.", "tools/ocore-runtime/libc/check_function_abi.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-cookie", "compiler", "Build and run the musl fopencookie callback comparison on native x86-64 Linux with ocorec and the original archive. Writes results for this byval unit only.", "tools/ocore-runtime/libc/compare_cookie.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
+    script!("musl-errno", "compiler", "Build and run a two-thread comparison of the original musl errno accessor and its O-core object on native x86-64 Linux and QEMU user AArch64 and RV64GC. Writes a report and test programs.", "tools/ocore-runtime/libc/compare_errno.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -249,7 +250,7 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
             let executable = path_executable(interpreter)
                 .ok_or_else(|| format!("{interpreter} is required to launch {}", command.id))?;
             let mut prefix = vec![script.to_string_lossy().into_owned()];
-            if matches!(command.id, "musl-abi" | "musl-cookie") {
+            if matches!(command.id, "musl-abi" | "musl-cookie" | "musl-errno") {
                 // Match the documented isolated Python invocation, even for help.
                 prefix.insert(0, "-IB".into());
             }
@@ -638,6 +639,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows prerequisites without building or executing the comparison"
         }),
         json!({
+            "id":"musl-errno", "summary":"Show the pinned inputs for a two-thread comparison of the musl errno accessor on three Linux targets.",
+            "guide_topic":"musl", "human":"o musl-errno --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-errno","args":["--help"]}},
+            "effect":"shows prerequisites without writing reports or executing target code"
+        }),
+        json!({
             "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
             "guide_topic":"compiler", "human":"o musl-process --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-process","args":["--help"]}},
@@ -994,12 +1001,14 @@ Read selection.diagnostics.groups for the first recorded issue per occurrence. A
 Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
 For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
 
-const MUSL_GUIDE: &str = r#"Inspect musl function ABIs or run the fopencookie comparison
+const MUSL_GUIDE: &str = r#"Inspect musl function ABIs or compare fopencookie and errno
 Start with help. These calls create no reports and run no target code.
   o musl-abi --help
   o_cli {"command":"musl-abi","args":["--help"]}
   o musl-cookie --help
   o_cli {"command":"musl-cookie","args":["--help"]}
+  o musl-errno --help
+  o_cli {"command":"musl-errno","args":["--help"]}
 
 Use trusted inputs from tools/ocore-runtime/libc/README.md. Replace MUSL with the pinned musl 1.2.5 source tree, RUN with one static recipe run and LIBLLVM with the pinned Rust 1.97.1 LLVM 22.1.6 shared library. Use Python 3.10+ and a fresh output directory outside the inputs for each invocation.
 
@@ -1015,7 +1024,13 @@ Keep the x86_64 build's installed headers, startup objects and libc.a. Supply th
   o_cli {"command":"musl-cookie","args":["--source","MUSL","--build","RUN/build","--llvm-bin","LLVM_BIN","--llvm-library","LIBLLVM","--ocorec","BIN/ocorec","--output","COOKIE"],"background":true}
 To check captured IR too, add --llvm-ir FILE --llvm-ir-sha256 DIGEST together. Every byte must match regenerated IR, including filenames. COOKIE/summary.json records MATCHED only after the traces agree and changed callbacks, missing providers and unsupported unused arguments trigger the expected failures. Only fopencookie.c uses O-core in the owned images. Other musl code comes from the original build.
 
-For each background job keep its job_id, use o_job_status and o_job_read, and check the exit code. Neither check qualifies a complete runtime."#;
+Compare __errno_location and its weak alias on two Linux threads
+Use x86-64 Linux, the pinned LLVM 22.1.6 SDK and QEMU user 10.2.1. BUILDS contains x86_64/build, aarch64/build and riscv64/build. Follow the libc README to copy each original IR file to SAMPLES/ISA.ll before generating ISA.mir, ISA.verification.json and ISA.o there. Use absolute paths and the reviewed SHA-256 of BIN/ocorec for DIGEST.
+  o musl-errno --source MUSL --build-root BUILDS --samples SAMPLES --llvm-bin LLVM_BIN --qemu-bin QEMU_BIN --llvm-library LIBLLVM --ocorec BIN/ocorec --ocorec-sha256 DIGEST --output ERRNO
+  o_cli {"command":"musl-errno","args":["--source","MUSL","--build-root","BUILDS","--samples","SAMPLES","--llvm-bin","LLVM_BIN","--qemu-bin","QEMU_BIN","--llvm-library","LIBLLVM","--ocorec","BIN/ocorec","--ocorec-sha256","DIGEST","--output","ERRNO"],"background":true}
+This writes and runs static programs on native x86-64 and under QEMU user on AArch64 and RV64GC. ERRNO/report.json records MODULE_MATCH only after all 24 runs agree with the expected values and offsets, including a changed value and two invalid thread pointer controls. For the 12 reference runs alone, use --reference-only with the .ll files and omit --ocorec, --ocorec-sha256 and --llvm-library. Expect REFERENCE_ONLY. The harness supplies thread state and links original musl assembly for setup and clone. The comparison covers only the accessor.
+
+For each background job keep its job_id, use o_job_status and o_job_read, and check the exit code. These checks leave complete runtime qualification open."#;
 
 const COMPILER_GUIDE: &str = r#"Compiler and runtime packaging
 Use o_execute with source or path and action plan for static inspection; action compile with target and output requests an artifact. Binary and WASM builds return a job by default. Poll o_job_status and read o_job_read before retrying, or set background=false to wait. Use a writable output outside a managed release. Inline compiler input is materialized privately by the server, preserving cwd and source lifetime. Native script target executes code, so use execution or the explicit expert compiler interface for it.
@@ -1365,7 +1380,7 @@ Use only trusted inputs. Inspect both help pages first. Build the two kernels fr
   o_cli {"command":"glibc-sigmask-guests","args":["--linux-archive","LINUX.tar.gz","--kernels","KERNELS/kernels.json","--traces","TRACE/traces.json","--opensbi","fw_dynamic.bin","--qemu-aarch64","QEMU_ARM","--qemu-riscv64","QEMU_RISCV","--output","GUESTS"],"background":true}
 Wait for the kernel job to succeed before starting the guest job. Read GUESTS/system.json and retain TRACE/traces.json. A guest match covers those images and inputs only. Preserve any QEMU user-mode conflict.
 
-For a musl function ABI inventory or the native fopencookie callback comparison, use o guide musl or o_guide with {"topic":"musl"}.
+For a musl function ABI inventory, the native fopencookie callback comparison or the two-thread errno comparison, use o guide musl or o_guide with {"topic":"musl"}.
 
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
@@ -2478,6 +2493,12 @@ mod tests {
                 "compare_cookie.py",
                 "--ocorec",
             ),
+            (
+                "musl-errno",
+                "musl errno",
+                "compare_errno.py",
+                "--ocorec-sha256",
+            ),
         ] {
             let found = catalog(Path::new("."), Some(query));
             let entry = |key: &str| {
@@ -2528,7 +2549,12 @@ mod tests {
             "changed callbacks",
             "fresh output directory",
             "job_id",
-            "Neither check qualifies a complete runtime",
+            "ERRNO/report.json",
+            "MODULE_MATCH",
+            "REFERENCE_ONLY",
+            "--reference-only",
+            "QEMU user",
+            "complete runtime qualification open",
         ] {
             assert!(text.contains(detail), "missing {detail}");
         }

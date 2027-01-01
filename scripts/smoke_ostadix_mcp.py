@@ -449,6 +449,8 @@ def _run_agent_surface_smoke(
     catalog_help = {
         "musl-abi": ("--isa", "--source", "--build", "--capture", "--llvm-library", "--compare", "offline measurement"),
         "musl-cookie": ("x86-64 Linux", "--llvm-bin", "--ocorec", "--llvm-ir-sha256", "ld.bfd", "original object"),
+        "musl-errno": ("__errno_location", "--build-root", "--samples", "--llvm-bin", "--qemu-bin",
+                       "--llvm-library", "--ocorec-sha256", "--reference-only"),
         "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
         "lua-handlers": ("nested Lua", "hosted libc", "--main-thread", "--rv64-jumps", "--jump-asm", "--require-resume-flow", "--require-rewind", "--report", "handlers.json"),
         "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
