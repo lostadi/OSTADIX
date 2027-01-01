@@ -120,7 +120,7 @@ fn bindings(units: &[Unit], symbols: &[Symbol], stable: bool) -> (Vec<Value>, Va
     // The same resolver handles local linkage, COMDAT, strong/weak selection
     // and ABI checks. Do not use its closed bit or feed this inventory back
     // into the admitting path. A reference alone is not declaration agreement.
-    let (inventory, _) = resolve_symbols(symbols);
+    let (inventory, _) = resolve_bindings(symbols, BindingPurpose::ControlDiagnostics);
     let declarations: BTreeMap<_, _> = inventory["declarations"]
         .as_array()
         .expect("resolver emits declarations")
@@ -221,9 +221,15 @@ fn bindings(units: &[Unit], symbols: &[Symbol], stable: bool) -> (Vec<Value>, Va
             }
         }
     }
+    let mut exposure = graph.finish();
+    if let Some(checks) = inventory.get("control_bindings") {
+        // Keep effect comparisons even for displaced definitions and aliases
+        // that have no unambiguous direct-call vertex in the exposure graph.
+        exposure["control_bindings"] = checks.clone();
+    }
     (
         calls,
-        graph.finish(),
+        exposure,
         callback::bindings(units, symbols, &incoming, stable),
     )
 }
@@ -361,6 +367,29 @@ mod tests {
     }
 
     #[test]
+    fn candidate_conflict_cannot_disappear_or_become_an_admitted_binding() {
+        for (declared, supplied) in [(true, false), (false, true)] {
+            let caller = NativeModule::from_json(&fixture(declared, false, false, false)).unwrap();
+            let definition = NativeModule::from_json(&provider(supplied, "external", 64)).unwrap();
+            let mut symbols_for_graph = verified_symbol_contracts("caller", &caller).unwrap();
+            symbols_for_graph.extend(verified_symbol_contracts("provider", &definition).unwrap());
+            let (report, issues) = resolve_symbols(&symbols_for_graph);
+            assert!(!issues.is_empty());
+            assert_eq!(report["closed"], false);
+            let row = report["control_bindings"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap();
+            assert_eq!(row["required"]["returns_twice"], declared);
+            assert_eq!(row["candidate"]["returns_twice"], supplied);
+            assert_eq!(row["compatible"], false);
+            assert_eq!(symbols("caller", &caller).is_err(), declared);
+            assert_eq!(symbols("provider", &definition).is_err(), supplied);
+        }
+    }
+
+    #[test]
     fn direct_calls_keep_site_declaration_and_selected_body_distinct() {
         for (site, declaration, definition) in [
             (true, false, false),
@@ -391,6 +420,16 @@ mod tests {
             );
             assert_eq!(call["candidate_returns_twice"], definition);
             let graph = &report["exposure"];
+            if declaration != definition {
+                let binding = graph["control_bindings"]
+                    .as_array()
+                    .unwrap()
+                    .last()
+                    .unwrap();
+                assert_eq!(binding["required"]["returns_twice"], declaration);
+                assert_eq!(binding["candidate"]["returns_twice"], definition);
+                assert_eq!(binding["compatible"], false);
+            }
             let conflicts = graph["conflicts"].as_array().unwrap();
             assert_eq!(conflicts.len(), usize::from(declaration != definition));
             if let Some(conflict) = conflicts.first() {

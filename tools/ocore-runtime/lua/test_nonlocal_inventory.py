@@ -729,12 +729,37 @@ class CallbackCheck:
         return result
 
 
-def reconstruct(lane, captured, lowering, bad, callbacks=None):
+def control_bindings(attributes, exports, declarations):
+    """Reconstruct the pinned Lua profile with unique strong exports and no aliases."""
+    comparisons = []
+
+    def compare(unit, symbol, defined):
+        if symbol not in exports:
+            return
+        provider = exports[symbol][0]
+        required = attributes[unit, symbol]
+        offered = attributes[provider, symbol]
+        if not any(required.values()) and not any(offered.values()):
+            return
+        compatible = (required["returns_twice"] == offered["returns_twice"]
+                      and (not required.get("noreturn") or offered.get("noreturn", False)))
+        comparisons.append(dict(unit=unit, symbol=symbol, definition=defined, required=required,
+                                candidate_unit=provider, candidate=offered, compatible=compatible))
+
+    for symbol in sorted(exports):
+        compare(exports[symbol][0], symbol, True)
+    for unit, _, symbol, _, _ in declarations:
+        compare(unit, symbol, False)
+    return comparisons
+
+
+def reconstruct(lane, captured, lowering, bad, callbacks=None, require_bindings=False):
     membership(lane, captured, lowering)
     mutate(bad, "missing independent verification", lane, "units", lane["units"][:-1],
            lambda: membership(lane, captured, lowering), "ordered unit membership")
     modules, calls, definitions, exports = [], [], {}, {}
     declarations = []
+    attributes = {}
     for original, row, checked in zip(captured["units"], lowering["units"], lane["units"]):
         unit = packed([captured["name"], row["id"]])
         try:
@@ -753,6 +778,7 @@ def reconstruct(lane, captured, lowering, bad, callbacks=None):
         modules.append(info)
         calls.extend(sites)
         for index, fn in enumerate(module["functions"]):
+            attributes[unit, fn["name"]] = raw_effects(fn)
             if fn["entry"] is None:
                 require(fn["linkage"] == "external", "unresolved local declaration")
                 declarations.append((unit, index, fn["name"], effect(fn),
@@ -794,6 +820,8 @@ def reconstruct(lane, captured, lowering, bad, callbacks=None):
         if unit == affected or target == affected:
             selected.append(bound)
     paths, alternatives = exposure(definitions, declarations, exports, all_calls)
+    if require_bindings or "control_bindings" in lowering["nonlocal_control_inventory"]["exposure"]:
+        paths["control_bindings"] = control_bindings(attributes, exports, declarations)
     return dict(schema="ocore-native-nonlocal-control-inventory-v1", modules=modules,
                 calls=selected, exposure=paths,
                 module_count=len(modules), call_site_count=len(calls),
@@ -802,7 +830,7 @@ def reconstruct(lane, captured, lowering, bad, callbacks=None):
                 admitted=False, provider_qualified=False, control_closure_complete=False), alternatives
 
 
-def check_lane(lane, require_callbacks=False, require_arguments=False, require_transfers=False):
+def check_lane(lane, require_callbacks=False, require_arguments=False, require_transfers=False, require_bindings=False):
     arch = LANES[lane["id"]][1]
     fields(lane, status="RED", requested_target=arch + "-unknown-none")
     captured, lowering = read(lane["capture"]), read(lane["lowering"])
@@ -828,7 +856,7 @@ def check_lane(lane, require_callbacks=False, require_arguments=False, require_t
         require(key in lowering, "missing callback evidence")
     transfers = require_transfers or "pointer_transfers" in lowering.get(key, {})
     callbacks = CallbackCheck(lane["id"], transfers) if key in lowering else None
-    expected, alternatives = reconstruct(lane, captured, lowering, rejected, callbacks)
+    expected, alternatives = reconstruct(lane, captured, lowering, rejected, callbacks, require_bindings)
     observed = lowering.get("nonlocal_control_inventory")
     require(isinstance(observed, dict), "missing nonlocal control inventory")
     require(isinstance(observed.get("scope"), str) and observed["scope"], "missing inventory scope")
@@ -859,6 +887,15 @@ def check_exposure(observed, alternatives, save, reject):
          "candidate and unbound site membership")
     require(indirect and unresolved and not paths["conflicts"], "unexpected Lua exposure classes")
 
+    if "control_bindings" in paths:
+        bindings = paths["control_bindings"]
+        stronger = next(row for row in bindings if not row["definition"] and row["candidate"].get("noreturn")
+                        and not row["required"].get("noreturn"))
+        require(stronger["compatible"] is True, "an unannotated declaration may bind a noreturn definition")
+        reject("missing comparisons", paths, "control_bindings", [])
+        reject("substituted control provider", stronger, "candidate_unit", stronger["unit"])
+        reject("lost provider guarantee", stronger["candidate"], "noreturn", False)
+        reject("invented control conflict", stronger, "compatible", False)
     reject("missing exposure", observed, "exposure", None)
     reject("exposure admission", paths, "admitted", True)
     reject("exposure completeness", paths, "complete", True)
@@ -984,7 +1021,7 @@ def matrix_controls(report, rejected):
         raise ValueError("duplicate JSON key accepted")
 
 
-def validate(path, require_callbacks=False, require_arguments=False, require_transfers=False):
+def validate(path, require_callbacks=False, require_arguments=False, require_transfers=False, require_bindings=False):
     failures, lanes, rejected = [], [], []
     result = dict(schema="ostadix.lua-nonlocal-diagnostic-check/v1",
                   checker=pin(Path(__file__).resolve(), Path(__file__).read_bytes()),
@@ -1015,7 +1052,7 @@ def validate(path, require_callbacks=False, require_arguments=False, require_tra
         if not isinstance(label, str):
             label = f"targets[{i}]"
         try:
-            row = check_lane(lane, require_callbacks, require_arguments, require_transfers)
+            row = check_lane(lane, require_callbacks, require_arguments, require_transfers, require_bindings)
         except Exception as exc:
             failure(label, exc)
             lanes.append(dict(id=label, status="FAILED", failure=failures[-1]))
@@ -1038,11 +1075,13 @@ def main():
     parser.add_argument("--require-callbacks", action="store_true", help="reject historical inventories without callback evidence")
     parser.add_argument("--require-arguments", action="store_true",
                         help="require callback evidence and ordered state and userdata origins (implies --require-callbacks)")
+    parser.add_argument("--require-bindings", action="store_true",
+                        help="require every binding comparison involving a nonempty control effect")
     parser.add_argument("--require-transfers", action="store_true",
                         help="check all eligible transfers and a state-pointer path from every callback (implies --require-arguments)")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    result = validate(args.report, args.require_callbacks, args.require_arguments, args.require_transfers)
+    result = validate(args.report, args.require_callbacks, args.require_arguments, args.require_transfers, args.require_bindings)
     (args.output / "validation.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     passed = sum(lane["status"] == "DIAGNOSTIC_MATCH" for lane in result["targets"])
     print(f"{result['status']} {passed} lanes matched, {result['controls_rejected']} controls rejected")

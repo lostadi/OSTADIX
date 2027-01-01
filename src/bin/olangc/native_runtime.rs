@@ -3,7 +3,7 @@
 
 use anyhow::{bail, Context, Result};
 use o_lang::ocore::native_ir::{
-    AtomicProfile, LlvmMetadataGraphSource, LlvmMetadataSourceNode, NativeModule,
+    AtomicProfile, ControlEffects, LlvmMetadataGraphSource, LlvmMetadataSourceNode, NativeModule,
     NoAliasNodeSource, NoAliasNodeStorage, Signature, TlsProfile, Type, Visibility,
     WideVolatileProfile,
 };
@@ -654,6 +654,9 @@ struct Symbol {
     linkage: String,
     visibility: Visibility,
     definition: bool,
+    // Verified function attributes, independent of the machine ABI. Cloning
+    // an alias also carries the original provider's control guarantees.
+    effects: ControlEffects,
     contract: Value,
     alignment: u64,
     storage_layout: Option<StorageLayout>,
@@ -984,6 +987,7 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
             linkage: function.linkage.clone(),
             visibility: function.visibility,
             definition: function.entry.is_some(),
+            effects: function.control_effects,
             storage_layout: None,
             storage_target: None,
             alignment: function.alignment,
@@ -1035,7 +1039,7 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
             blocks:BTreeSet::new(),
             block_references:global.initializer.iter().flat_map(|init| init.relocations.iter().filter_map(|relocation|
                 relocation.block.as_ref().map(|block| (block.function.clone(),block.block)))).collect(),
-            definition:global.initializer.is_some(), storage_layout, storage_target:Some(json!(module.target)),
+            definition:global.initializer.is_some(), effects:ControlEffects::default(), storage_layout, storage_target:Some(json!(module.target)),
             alignment:if global.alignment != 0 { global.alignment } else if opaque { 0 } else {
                 global_layouts.get(global.ty).copied().flatten().context("global declaration requires sized layout unless explicitly opaque")?.1
             },
@@ -1068,6 +1072,7 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
             linkage: "external".into(),
             visibility: Visibility::Default,
             definition: false,
+            effects: ControlEffects::default(),
             contract: itanium_resume_contract(),
             alignment: 0,
             intrinsic: None,
@@ -1091,6 +1096,7 @@ fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symb
             linkage: "external".into(),
             visibility: Visibility::Default,
             definition: false,
+            effects: ControlEffects::default(),
             contract: floating_helper_contract(&requirement),
             alignment: 0,
             intrinsic: None,
@@ -1357,7 +1363,19 @@ fn function_uses(
     (references, block_references)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BindingPurpose {
+    Closure,
+    // Keep ABI candidates visible to the exposure graph even when their
+    // control contracts disagree. These inventories can never be closed.
+    ControlDiagnostics,
+}
+
 fn resolve_symbols(symbols: &[Symbol]) -> (Value, Vec<String>) {
+    resolve_bindings(symbols, BindingPurpose::Closure)
+}
+
+fn resolve_bindings(symbols: &[Symbol], purpose: BindingPurpose) -> (Value, Vec<String>) {
     use o_lang::ocore::native_ir::ComdatSelection;
     let mut issues = Vec::new();
     let mut groups: BTreeMap<&str, Vec<(&str, ComdatSelection)>> = BTreeMap::new();
@@ -1438,6 +1456,24 @@ fn resolve_symbols(symbols: &[Symbol]) -> (Value, Vec<String>) {
     }) {
         definitions.entry(&symbol.name).or_default().push(symbol);
     }
+    let mut effects = Vec::new();
+    let mut accepts_effects = |required: &Symbol, provider: &Symbol| {
+        let from = required.effects;
+        let to = provider.effects;
+        if from.is_empty() && to.is_empty() {
+            return true;
+        }
+        // Both sides must agree on resumability. An unannotated declaration
+        // permits a stronger noreturn definition. A promised noreturn cannot
+        // be dropped by interposition. Site attributes stay local to calls.
+        let compatible = from.returns_twice == to.returns_twice && (!from.noreturn || to.noreturn);
+        effects.push(json!({
+            "symbol":required.name, "unit":required.unit, "definition":required.definition,
+            "required":from, "candidate_unit":provider.unit, "candidate":to,
+            "compatible":compatible
+        }));
+        compatible || purpose == BindingPurpose::ControlDiagnostics
+    };
     let mut selected = BTreeMap::new();
     let mut resolutions = Vec::new();
     for (name, candidates) in &definitions {
@@ -1472,10 +1508,15 @@ fn resolve_symbols(symbols: &[Symbol]) -> (Value, Vec<String>) {
         // under its original signature or storage alignment. The selected
         // provider must satisfy those contracts as well as declarations.
         let compatible = winner.is_some_and(|winner| {
-            candidates.iter().all(|candidate| {
-                compatible_symbol_contract(&candidate.contract, &winner.contract)
-                    && candidate.alignment <= winner.alignment
-            })
+            let mut compatible = true;
+            // Retain every conflicting candidate, including displaced weak
+            // and COMDAT bodies. Do not stop after the first mismatch.
+            for candidate in candidates {
+                compatible &= accepts_effects(candidate, winner)
+                    && compatible_symbol_contract(&candidate.contract, &winner.contract)
+                    && candidate.alignment <= winner.alignment;
+            }
+            compatible
         });
         if winner.is_some() && !compatible {
             issues.push(format!(
@@ -1538,7 +1579,8 @@ fn resolve_symbols(symbols: &[Symbol]) -> (Value, Vec<String>) {
             refinement.is_some()
         } else {
             definition.is_some_and(|definition| {
-                compatible_symbol_contract(&declaration.contract, &definition.contract)
+                accepts_effects(declaration, definition)
+                    && compatible_symbol_contract(&declaration.contract, &definition.contract)
                     && definition.alignment >= declaration.alignment
             })
         };
@@ -1661,13 +1703,14 @@ fn resolve_symbols(symbols: &[Symbol]) -> (Value, Vec<String>) {
                "comdat":symbol.comdat,"retained_group":retained(symbol)})
         })
         .collect();
-    (
-        json!({"definitions":definitions,"declarations":references,"definition_references":definition_references,
+    let mut inventory = json!({"definitions":definitions,"declarations":references,"definition_references":definition_references,
                "export_resolutions":resolutions,"comdat_resolutions":group_resolutions,"resolution_order":"supplied module order; original link membership remains separately qualified",
                "image_visibility":image_visibility.into_iter().map(|(name,rank)| (name, match rank { 0 => "default", 1 => "protected", _ => "hidden" })).collect::<BTreeMap<_,_>>(),
-               "closed":issues.is_empty()}),
-        issues,
-    )
+               "closed":purpose == BindingPurpose::Closure && issues.is_empty()});
+    if !effects.is_empty() {
+        inventory["control_bindings"] = Value::Array(effects);
+    }
+    (inventory, issues)
 }
 
 fn invoke(compiler: &Path, args: &[String], log: &Path) -> Result<()> {
@@ -4505,6 +4548,7 @@ mod tests {
             unit: unit.into(),
             name: name.into(),
             definition,
+            effects: ControlEffects::default(),
             storage_layout: None,
             storage_target: None,
             linkage: linkage.into(),
@@ -4868,6 +4912,91 @@ mod tests {
         let (receipt, issues) = resolve_symbols(&symbols("source", &source).unwrap());
         assert!(issues.is_empty(), "{issues:?}");
         assert_eq!(receipt["definition_references"][0]["resolved"], true);
+    }
+
+    #[test]
+    fn control_bindings_require_matching_resumption_and_preserve_noreturn() {
+        for required in 0..4 {
+            for offered in 0..4 {
+                let mut declaration = symbol("consumer", "transfer", false, "external");
+                let mut definition = symbol("provider", "transfer", true, "external");
+                declaration.effects.returns_twice = required & 1 != 0;
+                definition.effects.returns_twice = offered & 1 != 0;
+                declaration.effects.noreturn = required & 2 != 0;
+                definition.effects.noreturn = offered & 2 != 0;
+                let pair = [declaration, definition];
+                let ok = required == offered
+                    || (required, offered) == (0, 2)
+                    || (required, offered) == (1, 3);
+                let (closure, issues) = resolve_symbols(&pair);
+                assert_eq!(issues.is_empty(), ok);
+                assert_eq!(closure["closed"], ok);
+                assert_eq!(closure["declarations"][0]["compatible"], ok);
+                assert_eq!(closure["declarations"][0]["resolved_unit"].is_string(), ok);
+                if required != 0 || offered != 0 {
+                    let binding = closure["control_bindings"]
+                        .as_array()
+                        .unwrap()
+                        .last()
+                        .unwrap();
+                    assert_eq!(binding["candidate_unit"], "provider");
+                    assert_eq!(binding["unit"], "consumer");
+                    assert_eq!(binding["compatible"], ok);
+                    assert_eq!(binding["required"], json!(pair[0].effects));
+                    assert_eq!(binding["candidate"], json!(pair[1].effects));
+                }
+                let (candidates, _) = resolve_bindings(&pair, BindingPurpose::ControlDiagnostics);
+                assert_eq!(candidates["declarations"][0]["resolved_unit"], "provider");
+                assert_eq!(candidates["closed"], false);
+            }
+        }
+    }
+
+    #[test]
+    fn displaced_bodies_keep_their_control_requirements() {
+        use o_lang::ocore::native_ir::ComdatSelection;
+        let mut strong = symbol("strong", "restore", true, "external");
+        let mut weak = symbol("weak", "restore", true, "weak");
+        weak.effects.noreturn = true;
+        let mut other = weak.clone();
+        other.unit = "second".into();
+        other.effects.returns_twice = true;
+        let (closure, issues) = resolve_symbols(&[weak.clone(), other, strong.clone()]);
+        assert!(!issues.is_empty());
+        assert!(closure["export_resolutions"][0]["selected_unit"].is_null());
+        let controls = closure["control_bindings"].as_array().unwrap();
+        assert_eq!(controls.len(), 2);
+        assert!(controls
+            .iter()
+            .all(|row| row["compatible"] == false && row["candidate_unit"] == "strong"));
+        strong.comdat = Some(GroupMembership {
+            name: "transfer_set".into(),
+            selection: ComdatSelection::Any,
+        });
+        weak.comdat = strong.comdat.clone();
+        let (closure, issues) = resolve_symbols(&[strong.clone(), weak.clone()]);
+        assert!(!issues.is_empty());
+        assert_eq!(closure["control_bindings"][0]["unit"], "weak");
+        assert_eq!(
+            closure["export_resolutions"][0]["candidates"][1]["retained_group"],
+            false
+        );
+        assert!(resolve_symbols(&[weak, strong]).1.is_empty());
+    }
+
+    #[test]
+    fn incompatible_effects_do_not_make_an_existing_weak_provider_absent() {
+        let mut declaration = symbol("caller", "provider", false, "extern_weak");
+        declaration.effects.noreturn = true;
+        let mut body = symbol("body", "provider", true, "weak");
+        body.visibility = Visibility::Hidden;
+        let (report, issues) = resolve_symbols(&[declaration.clone(), body]);
+        assert!(!issues.is_empty());
+        assert_eq!(report["declarations"][0]["optional_weak"], false);
+        assert_eq!(report["control_bindings"][0]["compatible"], false);
+        let (report, issues) = resolve_symbols(&[declaration]);
+        assert!(issues.is_empty());
+        assert_eq!(report["declarations"][0]["optional_weak"], true);
     }
 
     #[test]

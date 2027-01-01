@@ -91,6 +91,21 @@ the saved MIR again, checks the module and verification digests, and uses
 the ordinary symbol resolver on a separate collection of contracts. This
 retains candidates from modules rejected later by the admission checks.
 A function that calls a save routine need not itself return twice.</p>
+<p>The symbol resolver compares control attributes separately from the ABI.
+Declarations and displaced weak or COMDAT bodies must agree with the
+selected definition on <code>returns_twice</code>. If they promise <code>noreturn</code>, the
+provider must preserve that promise. A plain declaration can bind a
+<code>noreturn</code> definition. Aliases inherit their own target&#39;s attributes.
+A call site&#39;s attributes describe that call only.</p>
+<p>The diagnostic keeps the ABI candidates visible even on a control
+conflict. Inspect <code>nonlocal_control_inventory.exposure.control_bindings</code>
+for comparisons involving any nonempty control attributes. Each row
+identifies the requiring unit, the candidate unit and both sets of
+attributes. Its <code>compatible</code> field concerns those attributes alone.
+The diagnostic does not admit a provider or a continuation.</p>
+<p>When reading a v1 module set without these rows, the compiler computes
+them from the verified original modules after rechecking the current
+closure. A changed or truncated list fails verification.</p>
 <h3>Distinguish a saved continuation from a call that cannot return normally</h3>
 <p>The <a href="../validation/noreturn-effects-20261231.json">original-source comparisons</a>
 track two independent LLVM attributes. In the pinned Lua build,
@@ -130,7 +145,7 @@ implemented targets. Unsupported profiles and missing targets fail.</p>
 o runtime-report &quot;$REPORT&quot; --details
 ostadix-mcp-client --compact --cli runtime-report &quot;$REPORT&quot; --details --json
 python3 -IB -O &quot;$D/lua/test_nonlocal_inventory.py&quot; \
-  --require-transfers --report &quot;$REPORT&quot; --output &quot;$RUN/nonlocal-check&quot;
+  --require-bindings --require-transfers --report &quot;$REPORT&quot; --output &quot;$RUN/nonlocal-check&quot;
 </code></pre>
 <p>The first two commands inspect the same saved report. The JSON result has
 one <code>nonlocal_control.callbacks.sites</code> list per target with a recorded
@@ -157,7 +172,8 @@ but fails this check.</p>
 A null entry means the analysis could not identify either origin.
 For historical results, <code>--require-arguments</code> allows origins without a transfer
 inventory. <code>--require-callbacks</code> also allows bindings without origins. Omit
-all three requirements to read reports that predate callback bindings.
+all requirements to read reports that predate callback bindings.
+Use <code>--require-bindings</code> to reject older reports without control comparisons.
 The checker validates the origins whenever the field is present. A binding records
 possible values. It cannot show which code ran, prove that the saved frame
 is still live, or resolve the external jump providers.</p>

@@ -110,6 +110,24 @@ the ordinary symbol resolver on a separate collection of contracts. This
 retains candidates from modules rejected later by the admission checks.
 A function that calls a save routine need not itself return twice.
 
+The symbol resolver compares control attributes separately from the ABI.
+Declarations and displaced weak or COMDAT bodies must agree with the
+selected definition on `returns_twice`. If they promise `noreturn`, the
+provider must preserve that promise. A plain declaration can bind a
+`noreturn` definition. Aliases inherit their own target's attributes.
+A call site's attributes describe that call only.
+
+The diagnostic keeps the ABI candidates visible even on a control
+conflict. Inspect `nonlocal_control_inventory.exposure.control_bindings`
+for comparisons involving any nonempty control attributes. Each row
+identifies the requiring unit, the candidate unit and both sets of
+attributes. Its `compatible` field concerns those attributes alone.
+The diagnostic does not admit a provider or a continuation.
+
+When reading a v1 module set without these rows, the compiler computes
+them from the verified original modules after rechecking the current
+closure. A changed or truncated list fails verification.
+
 ### Distinguish a saved continuation from a call that cannot return normally
 
 The [original-source comparisons](../validation/noreturn-effects-20261231.json)
@@ -160,7 +178,7 @@ REPORT="$RUN/acceptance/report.json"
 o runtime-report "$REPORT" --details
 ostadix-mcp-client --compact --cli runtime-report "$REPORT" --details --json
 python3 -IB -O "$D/lua/test_nonlocal_inventory.py" \
-  --require-transfers --report "$REPORT" --output "$RUN/nonlocal-check"
+  --require-bindings --require-transfers --report "$REPORT" --output "$RUN/nonlocal-check"
 ```
 
 The first two commands inspect the same saved report. The JSON result has
@@ -191,7 +209,8 @@ but fails this check.
 A null entry means the analysis could not identify either origin.
 For historical results, `--require-arguments` allows origins without a transfer
 inventory. `--require-callbacks` also allows bindings without origins. Omit
-all three requirements to read reports that predate callback bindings.
+all requirements to read reports that predate callback bindings.
+Use `--require-bindings` to reject older reports without control comparisons.
 The checker validates the origins whenever the field is present. A binding records
 possible values. It cannot show which code ran, prove that the saved frame
 is still live, or resolve the external jump providers.

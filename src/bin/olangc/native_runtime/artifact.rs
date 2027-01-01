@@ -274,6 +274,17 @@ impl Artifact {
             // any field or omit a non-null opaque-provider proof. Module
             // verification and the full current closure already ran above.
             let mut upgraded = artifact.symbol_inventory.clone();
+            // V1 also predates control diagnostics. The candidate effects
+            // are fully derived from the verified bodies and declarations.
+            // Only an absent list can be upgraded, after today's resolver
+            // has accepted every binding. Never repair a supplied list.
+            if let Some(bindings) = inventory.get("control_bindings") {
+                upgraded
+                    .as_object_mut()
+                    .context("expected a native symbol inventory")?
+                    .entry("control_bindings")
+                    .or_insert_with(|| bindings.clone());
+            }
             for (category, field) in [
                 ("definitions", "storage_layout"),
                 ("declarations", "storage_refinement"),
@@ -844,6 +855,50 @@ mod tests {
         wrong.symbol_inventory["required_platform_interfaces"][0]["interface"]["privilege"] =
             json!("kernel");
         assert!(Artifact::from_bytes(&serde_json::to_vec(&wrong).unwrap()).is_err());
+    }
+
+    #[test]
+    fn legacy_control_diagnostics_are_derived_only_after_current_closure() {
+        let input = |defined: bool, promised: bool| {
+            let mut body: Value = serde_json::from_slice(&module("stop", defined)).unwrap();
+            if promised {
+                body["functions"][0]["control_effects"] = json!({"noreturn":true});
+                if defined {
+                    body["functions"][0]["blocks"][0]["terminator"] = json!({"op":"unreachable"});
+                }
+            }
+            serde_json::to_vec(&body).unwrap()
+        };
+        let build = |promised| {
+            Artifact::build(
+                "root",
+                &"1".repeat(64),
+                &[
+                    ("caller".into(), input(false, true)),
+                    ("provider".into(), input(true, promised)),
+                ],
+                &[],
+            )
+        };
+        assert!(build(false).is_err());
+        let current = build(true).unwrap();
+        let mut legacy = current.clone();
+        let rows = legacy
+            .symbol_inventory
+            .as_object_mut()
+            .unwrap()
+            .remove("control_bindings")
+            .unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        let upgraded = Artifact::from_bytes(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(upgraded.symbol_inventory, current.symbol_inventory);
+        for change in [Value::Null, json!([]), json!([rows[0]])] {
+            legacy.symbol_inventory["control_bindings"] = change;
+            assert!(Artifact::from_bytes(&serde_json::to_vec(&legacy).unwrap()).is_err());
+        }
+        let mut forged = current;
+        forged.symbol_inventory["control_bindings"][1]["required"]["noreturn"] = json!(false);
+        assert!(Artifact::from_bytes(&serde_json::to_vec(&forged).unwrap()).is_err());
     }
 
     #[test]
