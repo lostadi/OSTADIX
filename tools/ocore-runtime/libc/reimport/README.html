@@ -285,6 +285,35 @@ failed. Keep the original stdout, stderr, artifacts, reports and exit codes.</p>
 and a dictionary of diagnostics. The display substitutes build paths with
 variables. Numeric keys from Reader exceptions stay in the raw records.
 Review display files for local details before sharing them.</p>
+<h2>Check original assembly and save a separate replay</h2>
+<p>After the <a href="#fresh-capture-and-replay">fresh capture</a> has produced the
+five ABI ledgers and <code>trusted.json</code>, check all 151 original assembly
+commands with the same Clang 22.1.6 SDK. Use a new output directory.</p>
+<pre><code class="language-bash">export PATH=&quot;$MUSL_SDK/bin:$PATH&quot;
+assembly=(--source &quot;$MUSL_SOURCE&quot; --abi-dir &quot;$RUN/ledgers&quot;
+          --trust &quot;$RUN/trusted.json&quot; --output &quot;$RUN/assembly&quot;)
+python3 -IB &quot;$KIT/assembly.py&quot; &quot;${assembly[@]}&quot; --replay
+</code></pre>
+<p>Save the printed <code>report_sha256</code> separately. Supply that value as
+<code>REPORT_SHA256</code> when checking the retained files. This audit needs the
+original inputs, tools and replay directory. It checks the compiler&#39;s
+identity without invoking Clang.</p>
+<pre><code class="language-bash">python3 -IB &quot;$KIT/assembly.py&quot; &quot;${assembly[@]}&quot; --audit &quot;$REPORT_SHA256&quot;
+</code></pre>
+<p>For the <a href="#recheck-the-historical-pins">historical capture</a>, use
+<code>--abi-dir &quot;$LEDGERS&quot;</code> and add
+<code>--reference tools/ocore-runtime/validation/musl-function-abi-20270101.json</code>
+to both calls. Historical and current captures have different evidence
+for the original object selection.</p>
+<p>Require exit 0 and <code>REPLAY_BYTES_MATCH</code> on both calls. The original
+commands must reproduce all object bytes, including ELF class and
+machine. For each of the 12 <code>.S</code> inputs a separate run with
+<code>-save-temps=obj</code> also retains the preprocessed stage. The diagnostic
+compares that file with a separate <code>-E</code> result and reassembles it.
+All three objects must match the original. The report retains the raw
+hashes and command statuses. The earlier capture still lacks those 12
+intermediates. No target code runs during this check. All 151 assembly
+inputs still require lowering.</p>
 <h2>Recheck the historical pins</h2>
 <p>This mode requires the original retained captures, source paths, configure
 diagnostics and ABI ledgers. Their hashes include capture IDs and absolute

@@ -211,6 +211,44 @@ and a dictionary of diagnostics. The display substitutes build paths with
 variables. Numeric keys from Reader exceptions stay in the raw records.
 Review display files for local details before sharing them.
 
+## Check original assembly and save a separate replay
+
+After the [fresh capture](#fresh-capture-and-replay) has produced the
+five ABI ledgers and `trusted.json`, check all 151 original assembly
+commands with the same Clang 22.1.6 SDK. Use a new output directory.
+
+```bash
+export PATH="$MUSL_SDK/bin:$PATH"
+assembly=(--source "$MUSL_SOURCE" --abi-dir "$RUN/ledgers"
+          --trust "$RUN/trusted.json" --output "$RUN/assembly")
+python3 -IB "$KIT/assembly.py" "${assembly[@]}" --replay
+```
+
+Save the printed `report_sha256` separately. Supply that value as
+`REPORT_SHA256` when checking the retained files. This audit needs the
+original inputs, tools and replay directory. It checks the compiler's
+identity without invoking Clang.
+
+```bash
+python3 -IB "$KIT/assembly.py" "${assembly[@]}" --audit "$REPORT_SHA256"
+```
+
+For the [historical capture](#recheck-the-historical-pins), use
+`--abi-dir "$LEDGERS"` and add
+`--reference tools/ocore-runtime/validation/musl-function-abi-20270101.json`
+to both calls. Historical and current captures have different evidence
+for the original object selection.
+
+Require exit 0 and `REPLAY_BYTES_MATCH` on both calls. The original
+commands must reproduce all object bytes, including ELF class and
+machine. For each of the 12 `.S` inputs a separate run with
+`-save-temps=obj` also retains the preprocessed stage. The diagnostic
+compares that file with a separate `-E` result and reassembles it.
+All three objects must match the original. The report retains the raw
+hashes and command statuses. The earlier capture still lacks those 12
+intermediates. No target code runs during this check. All 151 assembly
+inputs still require lowering.
+
 ## Recheck the historical pins
 
 This mode requires the original retained captures, source paths, configure
