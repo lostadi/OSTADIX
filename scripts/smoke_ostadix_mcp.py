@@ -409,7 +409,7 @@ def _run_agent_surface_smoke(
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
     for topic in ("compiler", "musl", "musl-fnmatch", "musl-assembly", "musl-reimport", "musl-reimport-check",
-                  "ocorec", "ostadix-lsp"):
+                  "musl-atomic-controls", "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
         if json.loads(read_all(human_guide_job["job_id"], "stdout")) != guides[topic]:
@@ -420,6 +420,11 @@ def _run_agent_surface_smoke(
     if ("--audit" not in guides["musl-assembly"]["guide"]
             or "REPLAY_BYTES_MATCH" not in guides["musl"]["guide"]):
         raise SmokeError("musl assembly audit or replay result missing from discovery")
+    if ("--atomic-profile coherent-ram-v1" not in guides["musl-reimport"]["guide"]
+            or "coherent-ram-v1" not in guides["musl-atomic-controls"]["guide"]
+            or "NO_LLVM_ATOMIC_INSTRUCTIONS" not in guides["musl"]["guide"]
+            or "COMPILER_CONTROLS_MATCH" not in guides["musl"]["guide"]):
+        raise SmokeError("musl atomic profile, scan or compiler control result missing from discovery")
     ref = guides["ocorec"]
     help_call = {"tool":"o_cli", "arguments":{"command":"ocorec", "args":["--help"]}}
     if (ref.get("guide_topic") != "core" or ref.get("help", {}).get("mcp") != help_call
@@ -455,10 +460,12 @@ def _run_agent_surface_smoke(
     }), encoding="utf-8")
     replay_help = {
         "musl-reimport": ("--source", "--abi-dir", "--ocorec", "--llvm-library", "--llvm-sha256",
-                          "--output", "--reference", "--tls-profile", "--linux-syscall-profile"),
+                          "--output", "--reference", "--tls-profile", "--linux-syscall-profile",
+                          "--atomic-profile", "coherent-ram-v1"),
         "musl-reimport-check": ("run out", "--compare-default"),
     }
     catalog_help = {
+        "musl-atomic-controls": ("--pilot", "--ocorec", "--llvm-library", "compiler controls only"),
         "musl-assembly": ("--source", "--abi-dir", "--trust", "--reference", "--replay", "--audit REPORT_SHA256",
                           "No target program runs"),
         "musl-fnmatch": ("fnmatch", "locales", "--build-root", "--llvm-bin", "--qemu-bin",

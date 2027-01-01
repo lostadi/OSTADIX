@@ -371,6 +371,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("musl assembly help", "musl-assembly", ["--help"]),
             ("musl reimport help", "musl-reimport", ["--help"]),
             ("musl replay audit help", "musl-reimport-check", ["--help"]),
+            ("musl atomic controls help", "musl-atomic-controls", ["--help"]),
             ("lua frame help", "lua-frames", ["--help"]),
             ("lua provider help", "lua-provider-stage", ["--help"]),
             ("jump assembly help", "glibc-jump-asm", ["--help"]),
@@ -449,6 +450,9 @@ class PersistentBridgeTests(unittest.TestCase):
         replay = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--ocorec", "bin/ocorec",
                   "--llvm-library", "Rust/libLLVM.so", "--llvm-sha256", "56" * 32, "--trust", "trusted λ.json",
                   "--tls-profile", "linux-elf-static-nonpreemptive-v1", "--output", "new TLS"]
+        atomic = [*replay[:-4], "--atomic-profile", "coherent-ram-v1", "--probe", "--output", "pilot λ"]
+        controls = ["--pilot", "pilot λ", "--ocorec", "bin/ocorec", "--llvm-library", "Rust/libLLVM.so",
+                    "--output", "new controls"]
         audit = ["new TLS", "changes.json", "--trust", "trusted λ.json", "--compare-default", "first run"]
         calls = [
             (["--background", "--cli", "musl-fnmatch", *fnmatch], "o_cli",
@@ -461,6 +465,10 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="musl-assembly", args=["--audit", "bc" * 32, *assembly], cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport", *replay], "o_cli",
              dict(command="musl-reimport", args=replay, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-reimport", *atomic], "o_cli",
+             dict(command="musl-reimport", args=atomic, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-atomic-controls", *controls], "o_cli",
+             dict(command="musl-atomic-controls", args=controls, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport-check", *audit], "o_cli",
              dict(command="musl-reimport-check", args=audit, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-abi", *abi], "o_cli",
