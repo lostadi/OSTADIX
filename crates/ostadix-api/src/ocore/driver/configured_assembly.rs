@@ -198,11 +198,25 @@ pub fn select_configured_syntax(
     expected: &ArtifactIdentity,
     target: Target,
 ) -> Result<syntax::inventory::SelectedSyntaxFloor, Diagnostic> {
+    select_configured_syntax_with_object(configured, descriptor, expected, target, None)
+        .map(|(floor, _)| floor)
+}
+
+/// Consume an optional, independently pinned GNU object alongside the syntax
+/// inputs. The object must be absolute because generated files may live under
+/// a separate build root. Its bytes carry no native admission authority.
+pub fn select_configured_syntax_with_object(
+    configured: &Path,
+    descriptor: &Path,
+    expected: &ArtifactIdentity,
+    target: Target,
+    object: Option<&FloorFile>,
+) -> Result<(syntax::inventory::SelectedSyntaxFloor, Option<Vec<u8>>), Diagnostic> {
     #[cfg(unix)]
-    let result = native::select_syntax(configured, descriptor, expected, target);
+    let result = native::select_syntax(configured, descriptor, expected, target, object);
     #[cfg(not(unix))]
-    let result: Result<syntax::inventory::SelectedSyntaxFloor, String> = {
-        let _ = (configured, descriptor, expected, target);
+    let result: Result<_, String> = {
+        let _ = (configured, descriptor, expected, target, object);
         Err("configured syntax custody requires Unix openat/nofollow".into())
     };
     result.map_err(|message| Diagnostic {
@@ -1045,7 +1059,8 @@ mod native {
         descriptor: &Path,
         expected: &ArtifactIdentity,
         target: Target,
-    ) -> Result<syntax::inventory::SelectedSyntaxFloor, String> {
+        object: Option<&FloorFile>,
+    ) -> Result<(syntax::inventory::SelectedSyntaxFloor, Option<Vec<u8>>), String> {
         let mut held = Held::new();
         let result = syntax_floor(
             &mut held,
@@ -1055,7 +1070,19 @@ mod native {
             Some(expected),
             target,
         )
-        .map(|(_, floor)| floor);
+        .and_then(|(_, floor)| {
+            let bytes = match object {
+                None => None,
+                Some(file) => {
+                    if !file.path.is_absolute() {
+                        return Err("expected an absolute comparison object path".into());
+                    }
+                    let index = held.input(&file.path, Some(&file.identity))?;
+                    Some(held.inputs[index].raw.clone())
+                }
+            };
+            Ok((floor, bytes))
+        });
         finish(held, result)
     }
 

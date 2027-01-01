@@ -266,3 +266,30 @@ class AssemblyUnit(unittest.TestCase):
         self.assertFalse((marker / "report.json").exists())
         self.lower(self.fixture(), name="input/nested", status=1)
         self.assertFalse((self.owner / "nested").exists())
+
+    def test_requested_gnu_object_never_falls_back_to_source_only(self):
+        recipe = self.fixture()
+        recipe["sections"] = "gnu-elf-text"
+        # The source and ABI by themselves are valid for structural verification.
+        self.lower(recipe)
+        obj = self.root / "original.o"
+        obj.write_bytes(b"invalid object")
+        alias = self.root / "alias.o"
+        alias.symlink_to(obj.name)
+        selected = dict(path=str(obj), identity=file_identity(obj), symbol_table=18, symbol_index=55)
+        for i, change in enumerate((dict(path=obj.name), dict(path=str(alias)),
+                                    dict(identity=file_identity(self.owner / "flags")), {})):
+            with self.subTest(change=change):
+                bad = dict(recipe, gnu_rv64_object=dict(selected, **change))
+                out = self.lower(bad, name=f"wrong-object-{i}", status=1)
+                self.assertIsNotNone(out)
+                report = read(out / "report.json")
+                self.assertNotIn("gnu_rv64_object", report)
+                if change:
+                    self.assertNotIn("records", report)
+                else:
+                    self.assertIn("comparison failed", report["failures"][0])
+        for i, invalid in enumerate((None, {}, dict(selected, linked=True))):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(self.lower(dict(recipe, gnu_rv64_object=invalid),
+                                             name=f"invalid-object-{i}", status=1))

@@ -788,6 +788,47 @@ coverage relative to the supplied inputs. The person or build system
 selecting the recipe still has to establish its origin and completeness.
 This step runs no frontend or target code. The restored stack, branch,
 section layout, unwind state and complete provider remain open.</p>
+<h3>Compare the typed RV64 restore with the original GNU object</h3>
+<p>Use the original <code>jump-asm.json</code> and the corresponding syntax inspection.
+Retain the configured and reassembled object files. Set <code>CAPTURE_SHA256</code>
+and <code>SYNTAX_SHA256</code> from the independent records you kept at capture and
+inspection time. Both object options are required together. The original
+recipe without these options remains available.</p>
+<pre><code class="language-sh">capture=&quot;$RUN/glibc-jump-asm/jump-asm.json&quot;
+inspection=&quot;$RUN/glibc-jump-syntax&quot;
+owner=&quot;$inspection/riscv64-lp64d/__longjmp&quot;
+recipe=&quot;$RUN/rv64-compare.json&quot;
+unit=&quot;$RUN/rv64-compare&quot;
+o tool glibc-jump-rv64-recipe --syntax &quot;$inspection/syntax.json&quot; \
+  --syntax-sha256 &quot;$SYNTAX_SHA256&quot; --jump-asm &quot;$capture&quot; \
+  --jump-asm-sha256 &quot;$CAPTURE_SHA256&quot; --output &quot;$recipe&quot;
+o tool olangc &quot;$recipe&quot; --native-runtime --native-isa riscv64 \
+  --native-runtime-output machine-unit --native-runtime-source &quot;$owner&quot; -o &quot;$unit&quot;
+</code></pre>
+<p>Check <code>gnu_rv64_object</code> in <code>$unit/report.json</code> and use the replay command
+above with the new selection digest. The comparison binds the held object,
+symbol table and function index. The <a href="../validation/rv64-restore-object-driver-20270101.json">driver run</a>
+matched 29 instructions, including six compressed instructions, against
+144 lifted operations. The 104 function bytes start two bytes into
+<code>.text</code>. The leading alignment relocation remains a layout obligation.
+The machine-unit artifact was byte-identical with and without comparison.
+No supplied object is linked, executed or embedded in that artifact.</p>
+<p>The <a href="../validation/rv64-restore-object-binding-20270101.json">independent object checks</a>
+also cover altered instructions and source records. With the original
+guest report and digest exported as in the RV64 observation instructions,
+run both opt-in tests and require two passes.</p>
+<pre><code class="language-sh">cargo test --locked --bin olangc gnu_rv64_original -- --ignored --nocapture
+</code></pre>
+<p>The GNU unwind bytes change the canonical frame address register to the
+stack pointer without first defining an offset. The diagnostic leaves
+<code>established_cfa_offset</code> null. The strict decoder still rejects this
+initial rule. Final linked addresses, live stack transfer, unwinding and
+provider behavior remain unqualified.</p>
+<p>The <a href="../validation/glibc-jump-object-interfaces-20270101.json">paired CLI and MCP runs</a>
+cover both the RV64 comparison and the AArch64 ZA guest. For the latter,
+use <code>o tool glibc-jump-sme --jump-asm &quot;$capture&quot; --output &quot;$SME_OUT&quot;</code> with a
+fresh destination and the emulator prerequisites above. The compiler guide
+lists the matching <code>o_cli</code> argument arrays.</p>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

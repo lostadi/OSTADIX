@@ -54,6 +54,14 @@ mod object_inventory_tests;
 mod branch_protection_inventory;
 #[path = "native_runtime/exception_inventory.rs"]
 mod exception_inventory;
+
+#[cfg(test)]
+#[path = "native_runtime/gnu_rv64_cie_tests.rs"]
+mod gnu_rv64_cie_tests;
+
+#[path = "native_runtime/rv64_restore_object.rs"]
+mod rv64_restore_object;
+
 #[path = "native_runtime/module_symbol_inventory.rs"]
 mod module_symbol_inventory;
 

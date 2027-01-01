@@ -13,6 +13,10 @@ use o_lang::ocore::native_machine_ir::ArtifactIdentity;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "cie_gnu_rv64.rs"]
+mod gnu_rv64;
+pub(crate) use gnu_rv64::{inspect_gnu_rv64_elf64_le_rel, GnuRv64CieDiagnostic};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub(crate) struct SymbolKey {
     pub symbol_table: usize,
@@ -134,13 +138,7 @@ impl CheckedObjectFunctions {
         }
         Ok(())
     }
-    /// `expected` and `symbol` must be held independently before fresh evidence.
-    /// Comparing them establishes consistency, never authenticity of that choice.
-    pub(crate) fn selected_fde(
-        &self,
-        expected: &ArtifactIdentity,
-        symbol: SymbolKey,
-    ) -> Result<FdeKey> {
+    fn check_object_pin_and_symbols(&self, expected: &ArtifactIdentity) -> Result<()> {
         if expected.bytes
             != u64::try_from(self.raw_object.object_bytes)
                 .context("original object size exceeds identity representation")?
@@ -151,6 +149,17 @@ impl CheckedObjectFunctions {
         if let Some(error) = &self.symbol_error {
             bail!("original symbol inventory incomplete: {error}");
         }
+        Ok(())
+    }
+
+    /// `expected` and `symbol` must be held independently before fresh evidence.
+    /// Comparing them establishes consistency, never authenticity of that choice.
+    pub(crate) fn selected_fde(
+        &self,
+        expected: &ArtifactIdentity,
+        symbol: SymbolKey,
+    ) -> Result<FdeKey> {
+        self.check_object_pin_and_symbols(expected)?;
         let index = *self
             .function_index
             .get(&symbol)
@@ -392,6 +401,18 @@ fn fde_extent(
         .initial_location
         .as_ref()
         .context("FDE initial location absent")?;
+    encoded_extent(frame, pc, fde.address_range.as_ref(), symbols, sections)
+}
+
+// The original RV64 address-field arithmetic is independent of executing CFI.
+// Keep the strict raw-record check above for every authority-bearing path.
+fn encoded_extent(
+    frame: &RawFrameSection,
+    pc: &EncodedPointer,
+    address_range: Option<&EncodedPointer>,
+    symbols: &BTreeMap<SymbolKey, &SymbolRow>,
+    sections: &[Section],
+) -> Result<(FunctionExtent, Vec<usize>)> {
     if pc.encoding != 0x1b || pc.indirect || pc.application != 0x10 || pc.range.bytes.len() != 4 {
         bail!("RV64 FDE start requires direct pcrel sdata4 encoding");
     }
@@ -400,10 +421,7 @@ fn fde_extent(
         bail!("RV64 FDE start requires exactly one checked kind57 PC-relative relocation");
     }
     let (section, start) = symbol_location(pc_relocations[0].1, symbols, sections)?;
-    let range = fde
-        .address_range
-        .as_ref()
-        .context("FDE address range absent")?;
+    let range = address_range.context("FDE address range absent")?;
     if range.encoding != 0x0b
         || range.indirect
         || range.application != 0

@@ -1,0 +1,279 @@
+{
+  "schema": "ostadix.rv64-restore-object-driver/v1",
+  "status": "OBSERVED",
+  "scope": "The optional GNU RV64 comparison checked all 29 configured instructions against the held relocatable symbol. The source-only artifact remained byte-identical.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "driver_tree": "781ebeac2ddadec270dc7dbc7db39e2c69b0912a",
+  "compilers": {
+    "olangc": {
+      "bytes": 96342680,
+      "sha256": "3b0adea6229ee2a1dddf00ef6ce9783a5cf80205cbda024985e2135c974e1989"
+    },
+    "ocorec": {
+      "bytes": 44442864,
+      "sha256": "1a8a14ec023529afddc971677172a520e5f65e352358f3e2dd988314f10e4483"
+    }
+  },
+  "toolchain": "Rust 1.97.1 debug",
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "syntax": {
+    "bytes": 36395,
+    "sha256": "5e22c2397f015e1acacb9642d213c34472f0528cbc9bbe7987505d342db41251"
+  },
+  "recipe": {
+    "bytes": 8428,
+    "sha256": "120d5b82539cff25a1161a0be70cc53cf95d5ab3784cf62e0016a790b14e48a9"
+  },
+  "source_only_recipe": {
+    "bytes": 8083,
+    "sha256": "223fe8ed2b4f85eef42cf36df5ead20e8b05b099e29a566c0c92c3720ac09b64"
+  },
+  "object": {
+    "bytes": 5672,
+    "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+  },
+  "artifact": {
+    "bytes": 583195,
+    "sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce"
+  },
+  "comparison": {
+    "bytes": 37135,
+    "sha256": "89f9d47df308d684874573e6de3d55c44763285f0da6d09495af7563ff851b26"
+  },
+  "replay": {
+    "bytes": 1002488,
+    "sha256": "1afb7debfaff8e25d8ccac20fd8cc08df5583375e1bf7954e52238c656fb5819"
+  },
+  "review": {
+    "bytes": 17053,
+    "sha256": "b6fa533b14777f9689d1792fe6afc4c550b190006616f150aa172f5d09a1eaa8"
+  },
+  "frame": {
+    "schema": "ocore-gnu-rv64-rel-cie-observation-v1",
+    "symbol": {
+      "symbol_table": 18,
+      "symbol_index": 55
+    },
+    "function_name": [
+      95,
+      95,
+      108,
+      111,
+      110,
+      103,
+      106,
+      109,
+      112
+    ],
+    "extent": {
+      "section_index": 1,
+      "start": 2,
+      "size": 104
+    },
+    "fde": {
+      "frame_section_index": 15,
+      "fde_section_offset": 20
+    },
+    "register_update": 2,
+    "established_cfa_offset": null,
+    "initial_location": {
+      "encoding": 27,
+      "indirect": false,
+      "application": 16,
+      "range": {
+        "section_offset": 28,
+        "object_offset": 700,
+        "bytes": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "value": {
+        "kind": "signed",
+        "value": 0
+      },
+      "resolved_address": null
+    },
+    "address_range": {
+      "encoding": 11,
+      "indirect": false,
+      "application": 0,
+      "range": {
+        "section_offset": 32,
+        "object_offset": 704,
+        "bytes": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "value": {
+        "kind": "signed",
+        "value": 0
+      },
+      "resolved_address": null
+    },
+    "start_label": {
+      "symbol_table": 18,
+      "symbol_index": 5
+    },
+    "end_label": {
+      "symbol_table": 18,
+      "symbol_index": 35
+    },
+    "final_linked_addresses_verified": false,
+    "source_function_identity_verified": false
+  },
+  "strict_status": "The initial register update gives no prior CFA offset. The ordinary CIE and FDE checks still refuse the object.",
+  "controls": {
+    "wrong-symbol": [
+      "GNU RV64 configured source and symbol comparison failed: held function identity differs"
+    ],
+    "wrong-table": [
+      "GNU RV64 configured source and symbol comparison failed: held function identity differs"
+    ],
+    "missing-object": [
+      "nofollow openat missing.o: No such file or directory (os error 2)"
+    ],
+    "bad-digest": [
+      "selected bytes differ: GNU_OBJECT"
+    ],
+    "changed-record-114": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 114, function byte 0"
+    ],
+    "changed-record-115": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 115, function byte 4"
+    ],
+    "changed-record-116": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 116, function byte 6"
+    ],
+    "changed-record-117": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 117, function byte 8"
+    ],
+    "changed-record-118": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 118, function byte 12"
+    ],
+    "changed-record-119": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 119, function byte 16"
+    ],
+    "changed-record-120": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 120, function byte 20"
+    ],
+    "changed-record-121": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 121, function byte 24"
+    ],
+    "changed-record-122": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 122, function byte 28"
+    ],
+    "changed-record-123": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 123, function byte 32"
+    ],
+    "changed-record-124": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 124, function byte 36"
+    ],
+    "changed-record-125": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 125, function byte 40"
+    ],
+    "changed-record-126": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 126, function byte 44"
+    ],
+    "changed-record-127": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 127, function byte 48"
+    ],
+    "changed-record-128": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 128, function byte 52"
+    ],
+    "changed-record-129": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 129, function byte 54"
+    ],
+    "changed-record-130": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 130, function byte 56"
+    ],
+    "changed-record-131": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 131, function byte 60"
+    ],
+    "changed-record-132": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 132, function byte 64"
+    ],
+    "changed-record-133": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 133, function byte 68"
+    ],
+    "changed-record-134": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 134, function byte 72"
+    ],
+    "changed-record-135": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 135, function byte 76"
+    ],
+    "changed-record-136": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 136, function byte 80"
+    ],
+    "changed-record-137": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 137, function byte 84"
+    ],
+    "changed-record-138": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 138, function byte 88"
+    ],
+    "changed-record-139": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 139, function byte 92"
+    ],
+    "changed-record-140": [
+      "GNU RV64 configured source and symbol comparison failed: record 140 at function byte 96: unsupported RV64 restore word 0x0015b517"
+    ],
+    "changed-record-141": [
+      "GNU RV64 configured source and symbol comparison failed: RV64 instruction differs at record 141, function byte 100"
+    ],
+    "changed-record-142": [
+      "GNU RV64 configured source and symbol comparison failed: record 142 at function byte 102: unsupported compressed RV64 word 0x8086"
+    ]
+  },
+  "prior_harness": "The synthetic stale-pin test initially named a nonexistent options fixture. With the actual flags file all eight configured-input tests passed.",
+  "structural_report": {
+    "unresolved_rv64_continuations": [
+      {
+        "body": 0,
+        "stack_load": 127,
+        "transfer": 142,
+        "stack_pointer": 55,
+        "program_counter": 115
+      }
+    ],
+    "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-text-v1",
+    "target": "rv64gc",
+    "checked_records": 145,
+    "checked_symbols": 1,
+    "checked_initializers": 0,
+    "checked_relocations": 0,
+    "checked_bodies": 1,
+    "unresolved_external_symbols": 0,
+    "unresolved_layout_sections": 1,
+    "structural_coverage_relative_to_selected_inventory": true,
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "provider_qualified": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "isa_equivalence_qualified": false
+}

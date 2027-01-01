@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import importlib.util
+import ast
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import tomllib
 import unittest
 from pathlib import Path
@@ -25,6 +27,22 @@ SPEC.loader.exec_module(posture)
 
 
 class LocalCiPostureTests(unittest.TestCase):
+    def test_capture_fixture_pins_match_checkout(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        script = workflow.split("<<'PYNATIVE54'\n", 1)[1].split("\n          PYNATIVE54", 1)[0]
+        assignments = [
+            node.value
+            for node in ast.parse(textwrap.dedent(script)).body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "SOURCE_SHA256" for t in node.targets)
+        ]
+        self.assertEqual(len(assignments), 1)
+        pins = ast.literal_eval(assignments[0])
+        self.assertIn("tests/test_ocore_debian_source_origin.py", pins)
+        for name, expected in pins.items():
+            with self.subTest(source=name):
+                self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), expected)
+
     def run_posture(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["python3", "-B", str(SCRIPT), *arguments],

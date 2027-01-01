@@ -1,0 +1,279 @@
+{
+  "scope": "Paired catalog, CLI and stdio MCP diagnostics. The RV64 check reconstructs configured source and compares the held GNU object. The AArch64 SME check executes only GNU code under QEMU user mode.",
+  "source": {
+    "base": "35cec65ea501f5068470cab786830ca0a115476f",
+    "delta_sha256": "c3bec8755868156f9b716b2a22133378788e9242d0946e38801ba106068a24ba",
+    "catalog_sha256": "6694205c1d31e7ae869607789b6ddc3afc76170c03b3299d2afaf23d47c7b7ff",
+    "rustc": "1.97.1",
+    "profile": "dev, debug=0, incremental=0",
+    "producer_scripts_sha256": {
+      "rv64_longjmp_recipe.py": "34d0d87ac9a793b8f7608dddc6b4d14de034bda319d731fc1d265741b6db6fb9",
+      "aarch64_sme_oracle.py": "9aec18a53ca4fe9f60679ff916d58c923fcbdb8b7ade101d4b004ff2ad6331fd",
+      "aarch64_sme_observer.s": "4d065fde5dd26a073c8149e4fd570ff6cae02d7269ff35b02cf32a9ff1492bf7",
+      "aarch64_sme_transitions.s": "4bffc75bcb5af9d175d8a8b87757d3eefb67957cde3e200a14afdd070afc2fe6"
+    }
+  },
+  "checks": {
+    "catalog": 32,
+    "mcp_client": 68,
+    "dispatch": 33,
+    "recipe_helper": 6,
+    "sme_helper": 6,
+    "stdio_release_smoke": true,
+    "background_jobs_completed_and_drained": 5,
+    "command_help_matched": true,
+    "guide_and_capabilities_matched": true
+  },
+  "inputs": "Trusted capture and syntax report digests were checked before and after both runs. The SME test used a private app root referencing the identical original probe helper files at their recorded paths. Outputs used distinct directories.",
+  "results": {
+    "host": [
+      "Linux",
+      "x86_64",
+      "7.0.14-38-ostadix-native",
+      "3.14.4"
+    ],
+    "compiler_sha256": {
+      "ocorec": "1a8a14ec023529afddc971677172a520e5f65e352358f3e2dd988314f10e4483",
+      "olangc": "3b0adea6229ee2a1dddf00ef6ce9783a5cf80205cbda024985e2135c974e1989"
+    },
+    "frontend_invoked": false,
+    "provider_qualified": false,
+    "native_execution_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "assembly_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "aggregate_sha256": "1dd0128ab45d4fff393410bf8cf371d99b8a09f9b67d7a2d683ef50bf0f17954",
+    "selected_source_sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9",
+    "catalog_sha256": "6694205c1d31e7ae869607789b6ddc3afc76170c03b3299d2afaf23d47c7b7ff",
+    "helper_sha256": "34d0d87ac9a793b8f7608dddc6b4d14de034bda319d731fc1d265741b6db6fb9",
+    "o_cli_sha256": "a2f26b5792819a4afe6f77a3baa7f26f70afad3ce727e28ee02d476b32379307",
+    "mcp_sha256": "c4c00a1040dcc94988f48bd70a0eb8fd0a1018e7ea6ae861dd4f45a546c3ea5e",
+    "guides": {
+      "core": "12eed487bfa8c150cc9fe2b35fbf3b723156aac95009aaf10d276cfd0341219e",
+      "compiler": "ad07e07487a226f846e6d5093fa1440966dea780ce61d0b82bc9ae8dd70b7840"
+    },
+    "discovery": {
+      "assembly-syntax": [
+        "ocorec",
+        "glibc-jump-rv64-recipe"
+      ],
+      "machine-unit": [
+        "olangc",
+        "ocorec",
+        "glibc-jump-rv64-recipe"
+      ],
+      "RV64 GNU object jump-asm.json": [
+        "glibc-jump-asm",
+        "glibc-jump-rv64-recipe"
+      ],
+      "AArch64 SME ZA QEMU": [
+        "glibc-jump-sme"
+      ]
+    },
+    "results": {
+      "cli": {
+        "status": "RECONSTRUCTED",
+        "records": 145,
+        "bodies": 1,
+        "continuation": {
+          "body": 0,
+          "stack_load": 127,
+          "transfer": 142,
+          "stack_pointer": 55,
+          "program_counter": 115
+        },
+        "recipe_sha256": "c9cc3b6689574e5f4c34f74854708928292ccd8ae9de8fadc2235a37661824e6",
+        "syntax_sha256": "46e7564d15ab855d63936eb49e3008b4ecbacb91a439c624206d164e690a354a",
+        "typed_unit_sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796",
+        "artifact_sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce",
+        "replay_sha256": "f24152319cdc7dd92a6eb0563a327be54fb80adfe32834ff7ac3bb22d87f529c",
+        "report_sha256": "0544732b06dc03405530b04a791ffd79ed00573287d40528a13e3fd69933800f"
+      },
+      "mcp": {
+        "status": "RECONSTRUCTED",
+        "records": 145,
+        "bodies": 1,
+        "continuation": {
+          "body": 0,
+          "stack_load": 127,
+          "transfer": 142,
+          "stack_pointer": 55,
+          "program_counter": 115
+        },
+        "recipe_sha256": "c9cc3b6689574e5f4c34f74854708928292ccd8ae9de8fadc2235a37661824e6",
+        "syntax_sha256": "46e7564d15ab855d63936eb49e3008b4ecbacb91a439c624206d164e690a354a",
+        "typed_unit_sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796",
+        "artifact_sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce",
+        "replay_sha256": "54b9e6a0040fea30c8caf15512cde29f8dac800c401b23c9daecea8856779274",
+        "report_sha256": "dd9d721abb2c3c7835a19acca3d8d239f8620bcf26aed86016ade59f724d43d7"
+      }
+    },
+    "help_sha256": {
+      "glibc-jump-rv64-recipe": "fa8d2ee8724d56c34faf1ec5b9ed55284c7adac6ceed78b3e92cba1bf5c9a22f",
+      "glibc-jump-sme": "906d84c01d0ed65db2f2429884c48e6bcfb55f26d94eca6313c7744b0f49ffbc"
+    },
+    "object": {
+      "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726",
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 55
+      },
+      "extent": {
+        "section_index": 1,
+        "start": 2,
+        "size": 104
+      },
+      "code": {
+        "bytes": 104,
+        "sha256": "673e894fda953182d8a9fac824bb0b8f32cd33e140096e5c48a3bcdbb9bb27f4"
+      },
+      "instructions": 29,
+      "primitives": 144,
+      "initial_cfa_offset_resolved": false,
+      "linked_addresses_verified": false
+    },
+    "sme": {
+      "script_sha256": "9aec18a53ca4fe9f60679ff916d58c923fcbdb8b7ade101d4b004ff2ad6331fd",
+      "results": {
+        "cli": {
+          "report_sha256": "c059f7ccc9b00fea631c03499ba79e2b86a3a358bef1c54ba198293919ecaacd",
+          "executed_commands": 360
+        },
+        "mcp": {
+          "report_sha256": "1650e5c478b72ee481feee169e6d474595549cbcfde59b5baaf9b833bea79a7d",
+          "executed_commands": 360
+        }
+      },
+      "cases": 92,
+      "cases_sha256": "fe4a8b24cb311522794d0788b063a61c2bc376c700df4c2ca696d15da12538a3",
+      "control_cases": 4,
+      "control_cases_sha256": "5655819250e8761839293ce030209d9f4dc08262998738d0abcda8430937dd7a",
+      "schema": "aarch64-sme-probe/v1",
+      "status": "OBSERVED",
+      "target": "aarch64-linux-gnu",
+      "cpu": "max",
+      "execution": "qemu-user",
+      "named_encodings": 76355,
+      "comparisons": 276,
+      "differences": 46,
+      "streaming_switch_fpsr": 134217887,
+      "host": {
+        "system": "Linux",
+        "machine": "x86_64",
+        "kernel": "7.0.14-38-ostadix-native",
+        "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+        "python": "3.14.4"
+      },
+      "versions": {
+        "assembler": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+        "linker": "GNU ld (GNU Binutils for Ubuntu) 2.42",
+        "readelf": "GNU readelf (GNU Binutils for Ubuntu) 2.46",
+        "qemu": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+      },
+      "machine_body_admitted": false,
+      "native_execution_qualified": false,
+      "provider_qualified": false,
+      "generated_code_tested": false,
+      "runtime_accepted": false,
+      "all_isa_identity_qualified": false,
+      "tools_sha256": {
+        "assembler": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+        "linker": "0b6513efa05ae9549235afd4f2999ed21fdc715ecf8362e406ecd9f5f9809cb1",
+        "readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+        "qemu": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20"
+      },
+      "images_objects_and_traces_sha256": "4f36bbe98bba86a07aa1f249f2c4a52834016c49d1c74e31263c6afb311496a9"
+    }
+  },
+  "negative_controls": [
+    {
+      "test": "object_without_digest",
+      "command": "glibc-jump-rv64-recipe",
+      "exit": {
+        "cli": 2,
+        "mcp": 2
+      },
+      "error_contains": "supply --jump-asm and --jump-asm-sha256 together"
+    },
+    {
+      "test": "digest_without_object",
+      "command": "glibc-jump-rv64-recipe",
+      "exit": {
+        "cli": 2,
+        "mcp": 2
+      },
+      "error_contains": "supply --jump-asm and --jump-asm-sha256 together"
+    },
+    {
+      "test": "wrong_object_digest",
+      "command": "glibc-jump-rv64-recipe",
+      "exit": {
+        "cli": 2,
+        "mcp": 2
+      },
+      "error_contains": "jump-asm SHA-256 differs"
+    },
+    {
+      "test": "missing_sme_capture",
+      "command": "glibc-jump-sme",
+      "exit": {
+        "cli": 1,
+        "mcp": 1
+      },
+      "error_contains": "No such file or directory"
+    },
+    {
+      "test": "null",
+      "command": "olangc",
+      "exit": {
+        "cli": 1,
+        "mcp": 1
+      },
+      "error_contains": "expected struct GnuObject"
+    },
+    {
+      "test": "relative",
+      "command": "olangc",
+      "exit": {
+        "cli": 1,
+        "mcp": 1
+      },
+      "error_contains": "expected an absolute comparison object path"
+    },
+    {
+      "test": "stale",
+      "command": "olangc",
+      "exit": {
+        "cli": 1,
+        "mcp": 1
+      },
+      "error_contains": "selected bytes differ"
+    },
+    {
+      "test": "symbol",
+      "command": "olangc",
+      "exit": {
+        "cli": 1,
+        "mcp": 1
+      },
+      "error_contains": "held function identity differs"
+    },
+    {
+      "test": "table",
+      "command": "olangc",
+      "exit": {
+        "cli": 1,
+        "mcp": 1
+      },
+      "error_contains": "held function identity differs"
+    }
+  ],
+  "comparison": "All 29 instruction words were reassembled from observed little-endian words and compared directly to the 104 original symbol bytes. Both machine units and the complete object comparison agreed. For SME, hash the concatenated object, guest and trace SHA-256 bytes in target name order with trace order preserved. The two hashes agreed.",
+  "limitations": [
+    "Initial CFA offset and final linked addresses remain unresolved. The structural replay omits GNU object comparison.",
+    "No provider admission, native execution qualification, generated-code qualification or cross-ISA equivalence.",
+    "An initial private checker treated the SME case field as a count. It is a list. The fixed checker measured both list lengths on fresh runs. A private cleanup command used an unsupported --compact --stop combination and was corrected. The initial runs are excluded."
+  ],
+  "schema": "ostadix.jump-object-interfaces/v1",
+  "prior_checks": "One pilot client read the capability path from the wrong field. A later checker expected a count where the SME report gives the case list. Both harness errors were corrected before the recorded complete runs."
+}

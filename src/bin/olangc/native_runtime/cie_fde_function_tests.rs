@@ -678,3 +678,157 @@ fn known_pair_width_does_not_widen_personality_expression_policy() {
         .contains("overlaps CIE header/initial rules"));
     assert!(after.require_initial_rules_decoded().is_err());
 }
+
+// Convert the authored RV64 pair fixture to GNU's register-only CIE, still
+// independent of any retained libc function, label spelling or measured size.
+fn gnu_pair() -> (Fixture, SymbolKey) {
+    let mut f = fixture(243, &[(2, 0, 16)], true, 0, 1, false);
+    let bytes = &mut f.bytes;
+    let header = |n: usize| f.headers + n * 64;
+    put32(bytes, 48, 5);
+    put64(bytes, header(2) + 48, 4);
+    put64(bytes, header(3) + 8, 2);
+    put64(bytes, header(3) + 32, 40);
+    put64(bytes, header(3) + 48, 8);
+    let frame = &mut bytes[f.frame_at..f.frame_at + 40];
+    frame.fill(0);
+    frame[0] = 16;
+    frame[8..19].copy_from_slice(&[3, b'z', b'R', 0, 1, 0x7c, 1, 1, 0x1b, 0x0d, 2]);
+    frame[20] = 16;
+    frame[24] = 24;
+    f.fde_offsets[0] = 20;
+    // Keep both local labels before the global function in the symbol table.
+    let sym = u64::from_le_bytes(field(bytes, header(5) + 24).unwrap()) as usize;
+    bytes[sym + 24..sym + 96].rotate_left(24);
+    put32(bytes, header(5) + 44, 3);
+    put64(bytes, header(5) + 48, 8);
+    put64(bytes, header(6) + 8, 64);
+    put64(bytes, header(6) + 48, 8);
+    rewrite_rela(&mut f, 0, Some(28), Some(1), 0);
+    rewrite_rela(&mut f, 1, Some(32), Some(2), 0);
+    rewrite_rela(&mut f, 2, Some(32), Some(1), 0);
+    (
+        f,
+        SymbolKey {
+            symbol_table: 5,
+            symbol_index: 3,
+        },
+    )
+}
+
+#[test]
+fn gnu_cie_observation_is_not_a_strict_decoding_or_selection() {
+    let (f, symbol) = gnu_pair();
+    let expected = pin(&f);
+    let strict = inspect_elf64_le_rel(&f.bytes).unwrap();
+    let result = inspect_gnu_rv64_elf64_le_rel(&f.bytes, &expected, symbol).unwrap();
+    let report = serde_json::to_value(result).unwrap();
+    assert_eq!(
+        report["strict"],
+        serde_json::to_value(strict.raw_object()).unwrap()
+    );
+    assert_eq!(report["extent"]["size"], 16);
+    assert_eq!(report["extent"]["start"], 0);
+    assert!(report["established_cfa_offset"].is_null());
+    for gate in [
+        "fde_pc_verified",
+        "fde_rules_executed",
+        "object_provenance_verified",
+        "source_profile_admitted",
+        "unwind_execution_verified",
+    ] {
+        assert_eq!(report["strict"][gate], false);
+    }
+    assert_eq!(report["source_function_identity_verified"], false);
+    assert_eq!(report["final_linked_addresses_verified"], false);
+    assert!(strict.require_initial_rules_decoded().is_err());
+    assert!(strict.require_all_defined_functions_matched().is_err());
+    assert!(strict.selected_fde(&expected, symbol).is_err());
+    let other = fixture(243, &[(2, 0, 16)], true, 0, 1, false);
+    let ordinary = inspect_elf64_le_rel(&other.bytes).unwrap();
+    ordinary.selected_fde(&pin(&other), key()).unwrap();
+    assert!(inspect_gnu_rv64_elf64_le_rel(&other.bytes, &pin(&other), key()).is_err());
+}
+
+#[test]
+fn gnu_cie_requires_independent_object_and_function() {
+    let (f, symbol) = gnu_pair();
+    let mut wrong = pin(&f);
+    wrong.bytes -= 1;
+    assert!(inspect_gnu_rv64_elf64_le_rel(&f.bytes, &wrong, symbol).is_err());
+    let mut wrong = pin(&f);
+    wrong.sha256 = "0".repeat(64);
+    assert!(inspect_gnu_rv64_elf64_le_rel(&f.bytes, &wrong, symbol).is_err());
+    for key in [
+        key(),
+        SymbolKey {
+            symbol_table: 4,
+            ..symbol
+        },
+    ] {
+        assert!(inspect_gnu_rv64_elf64_le_rel(&f.bytes, &pin(&f), key).is_err());
+    }
+}
+
+#[test]
+fn gnu_cie_rejects_rebound_shape_fixups_and_extent_mismatches() {
+    let (mut f, symbol) = gnu_pair();
+    let hdr = f.headers;
+    let (sym, rel, cie) = (hdr + 5 * 64, hdr + 6 * 64, hdr + 3 * 64);
+    let offset = |header| u64::from_le_bytes(field(&f.bytes, header + 24).unwrap()) as usize;
+    let (labels, reloc) = (offset(sym), offset(rel));
+    let function = labels + 72;
+    for (at, replacement) in [
+        (7, 3),
+        (18, 183),
+        (24, 2),
+        (48, 4),
+        (hdr + 2 * 64 + 8, 4),
+        (cie + 8, 0),
+        (cie + 16, 4),
+        (cie + 48, 1),
+        (f.frame_at + 8, 1),
+        (f.frame_at + 13, 0x78),
+        (f.frame_at + 16, 3),
+        (f.frame_at + 18, 3),
+        (f.frame_at + 24, 23),
+        (f.frame_at + 28, 1),
+        (f.frame_at + 32, 1),
+        (f.frame_at + 39, 1),
+        (sym + 44, 2),
+        (labels + 24 + 4, 2),
+        (labels + 48 + 8, 14),
+        (labels + 48 + 6, 3),
+        (function + 4, 0x22),
+        (function + 5, 2),
+        (function + 8, 2),
+        (function + 16, 14),
+        (rel + 8, 0),
+        (rel + 32, 48),
+        (rel + 44, 2),
+        (reloc, 18),
+        (reloc + 8, 35),
+        (reloc + 16, 1),
+        (reloc + 24, 31),
+        (reloc + 32, 39),
+        (reloc + 48, 36),
+        (reloc + 60, 2),
+    ] {
+        let old = std::mem::replace(&mut f.bytes[at], replacement);
+        assert_ne!(old, replacement);
+        assert!(
+            inspect_gnu_rv64_elf64_le_rel(&f.bytes, &pin(&f), symbol).is_err(),
+            "byte {at}"
+        );
+        f.bytes[at] = old;
+    }
+    let code = hdr + 2 * 64 + 24;
+    let original = field::<8>(&f.bytes, code).unwrap();
+    put64(&mut f.bytes, code, f.frame_at as u64);
+    assert!(inspect_gnu_rv64_elf64_le_rel(&f.bytes, &pin(&f), symbol).is_err());
+    f.bytes[code..code + 8].copy_from_slice(&original);
+    // A rotated triple has identical addresses and an adjacent ADD/SUB pair,
+    // but not the exact ordering required by this observer.
+    f.bytes[reloc..reloc + 72].rotate_left(24);
+    assert!(inspect_gnu_rv64_elf64_le_rel(&f.bytes, &pin(&f), symbol).is_err());
+}

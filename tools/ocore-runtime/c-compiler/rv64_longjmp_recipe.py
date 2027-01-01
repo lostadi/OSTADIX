@@ -4,6 +4,8 @@
 Supply the trusted aggregate syntax.json from glibc-jump-syntax and its
 independently retained SHA-256. Keep the original directory intact. This
 pins one configured .s stream, its function and its external interface.
+To also select its original GNU object, supply both --jump-asm and
+--jump-asm-sha256 from that same capture. Retain its original paths.
 No target code runs. Provider and execution qualification remain open.
 """
 
@@ -44,7 +46,51 @@ def pinned(path, pin):
     return raw
 
 
-def select(path, digest):
+def gnu_object(path, digest, capture, files):
+    """Bind the reviewed object and symbol without invoking a saved command."""
+    asm = syntax.assembly
+    path = path.resolve(strict=True)
+    require(path.name == "jump-asm.json", "expected jump-asm.json")
+    raw = pinned(path, capture)
+    require(identity(raw)["sha256"] == digest, "jump-asm SHA-256 differs")
+    report = json.loads(raw)
+    expect(report, schema=asm.SCHEMA, scope=asm.SCOPE, status="BLOCKED", failures=[], **asm.GATES)
+    lane = report["lanes"][LANE]
+    expect(lane, arch="riscv64", machine=243, status="ASSEMBLY_CAPTURED")
+    action = lane["units"][SYMBOL]
+    manifest = asm.MANIFEST.read_bytes()
+    expect(report["manifest"], **identity(manifest))
+    lock = json.loads(manifest)
+    expect(lock, schema=asm.LOCK)
+    profile = lock["targets"][LANE][SYMBOL]
+    rel, source = asm.location("riscv64", SYMBOL)
+    expect(profile, source=str(source))
+    expect(action, status="REPRODUCED", source=str(source), action_sha256=profile["action_sha256"],
+           inputs_sha256=profile["inputs_sha256"], pipeline_sha256=profile["pipeline_sha256"])
+    base = path.parent / LANE
+    for field, name, role in (("preprocessed", "assembly/__longjmp.s", "configured"),
+                              ("macros", "assembly/__longjmp.macros", "build_configuration"),
+                              ("driver", "__longjmp-pipeline.stderr", "frontend_event")):
+        require(pinned(base / name, action[field]) == files[role], f"capture differs for {field}")
+    expect(action["macros"], sha256=profile["macros_sha256"])
+    original = base / "configured" / rel
+    obj = pinned(original, action["object"])
+    expect(action["object"], sha256=profile["object_sha256"])
+    require(obj == pinned(base / "replay" / rel, action["reproduced_object"]),
+            "GNU reassembly differs from the original object")
+    elf = asm.jump.cross_elf()(obj, 243, 1)
+    table = elf.index[".symtab"]
+    index, info, visibility, section, offset, size = elf.symbol(SYMBOL)
+    require((table, index, info, visibility, section, offset, size) == (18, 55, 18, 0, elf.index[".text"], 2, 104),
+            "unexpected GNU RV64 __longjmp symbol")
+    expect(action["elf"], definitions={SYMBOL: dict(binding="GLOBAL", offset=offset, bytes=size)},
+           text_sha256=identity(elf.data(section, 1))["sha256"], undefined=[])
+    return dict(path=str(original), identity=identity(obj), symbol_table=table, symbol_index=index)
+
+
+def select(path, digest, jump_asm=None, jump_asm_sha256=None):
+    require((jump_asm is None) == (jump_asm_sha256 is None),
+            "supply --jump-asm and --jump-asm-sha256 together")
     path = path.resolve(strict=True)
     raw = path.read_bytes()
     require(identity(raw)["sha256"] == digest, "aggregate syntax SHA-256 differs")
@@ -87,22 +133,27 @@ def select(path, digest):
                      (144, b".size __longjmp,.-__longjmp")):
         span = records[i]["span"]
         require(source[span["start"]:span["end"]] == token, f"unexpected declaration {i}")
-    return dict(schema="ocore-native-assembly-unit-recipe-v1",
+    result = dict(schema="ocore-native-assembly-unit-recipe-v1",
                 selection=dict(path="selection.json", identity=identity(descriptor)),
                 configured="__longjmp.s", sections="gnu-elf-text",
                 syntax_inventory=identity(observed["syntax_inventory_json"].encode("utf-8")),
                 bodies=[dict(id=0, symbol=SYMBOL, record_ids=list(range(112, 144)),
                              interface=interface())])
+    if jump_asm is not None:
+        result["gnu_rv64_object"] = gnu_object(jump_asm, jump_asm_sha256, root["capture"], files)
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--syntax", required=True, type=Path)
     parser.add_argument("--syntax-sha256", required=True)
+    parser.add_argument("--jump-asm", type=Path, help="trusted original jump-asm.json for object comparison")
+    parser.add_argument("--jump-asm-sha256", help="independently retained SHA-256 of jump-asm.json")
     parser.add_argument("--output", required=True, type=Path, help="new recipe JSON file")
     args = parser.parse_args()
     try:
-        recipe = select(args.syntax, args.syntax_sha256)
+        recipe = select(args.syntax, args.syntax_sha256, args.jump_asm, args.jump_asm_sha256)
         raw = (json.dumps(recipe, indent=2, allow_nan=False) + "\n").encode()
         with args.output.open("xb") as out:
             out.write(raw)

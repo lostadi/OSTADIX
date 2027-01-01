@@ -422,6 +422,8 @@ def _run_agent_surface_smoke(
         ("glibc-jumps", "glibc-jumps", ["--help"]),
         ("glibc-jump-asm", "glibc-jump-asm", ["--help"]),
         ("glibc-jump-syntax", "glibc-jump-syntax", ["--help"]),
+        ("glibc-jump-sme", "glibc-jump-sme", ["--help"]),
+        ("glibc-jump-rv64-recipe", "glibc-jump-rv64-recipe", ["--help"]),
         ("glibc-jump-csel", "glibc-jump-csel", ["--help"]),
         ("glibc-jump-rv64", "glibc-jump-rv64", ["--help"]),
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
@@ -439,7 +441,8 @@ def _run_agent_surface_smoke(
             raise SmokeError(f"missing read-only {key} recipe")
         argv = [str(pending) if arg == "RUN" else arg for arg in args]
         results = []
-        for name, tokens in ((command, argv), ("o", [command, *argv])):
+        front = ["tool", command] if key in ("glibc-jump-sme", "glibc-jump-rv64-recipe") else [command]
+        for name, tokens in ((command, argv), ("o", [*front, *argv])):
             job = call("o_cli", {"command": name, "args": tokens, "cwd": str(fixture), "background": True})
             wait_job(job["job_id"])
             results.append(read_all(job["job_id"], "stdout", limit=8192))
@@ -464,6 +467,14 @@ def _run_agent_surface_smoke(
             usage = " ".join(results[0].split())
             if not all(word in usage for word in (*required, "jump-asm.json", "--output", "BLOCKED", "Exit 2")):
                 raise SmokeError(f"missing {key} prerequisites or diagnostic limits")
+            continue
+        if key in ("glibc-jump-sme", "glibc-jump-rv64-recipe"):
+            required = (("AArch64", "SME", "QEMU", "-cpu max", "No O-core emission or admission")
+                        if key == "glibc-jump-sme" else
+                        ("RV64", "--syntax", "--syntax-sha256", "--jump-asm-sha256", "No target code runs"))
+            usage = " ".join(results[0].split())
+            if not all(word in usage for word in (*required, "--jump-asm", "--output", "trusted")):
+                raise SmokeError(f"missing {key} input requirements or diagnostic limits")
             continue
         if key in ("glibc-jump-csel", "glibc-jump-rv64"):
             required = (("AArch64", "qemu-aarch64", "cortex-a53", "OCORE_AARCH64_CSEL_REPORT")

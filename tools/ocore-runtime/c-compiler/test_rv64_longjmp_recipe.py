@@ -3,8 +3,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import struct
 import tempfile
 import unittest
+from unittest import mock
 
 
 spec = importlib.util.spec_from_file_location("recipe", Path(__file__).with_name("rv64_longjmp_recipe.py"))
@@ -57,7 +59,7 @@ class RecipeTests(unittest.TestCase):
                            coverage_relative_to_selected_inventory=True, syntax_supported=True,
                            required_syntax_features=[], label_uses=[], problems=[], **syntax.GATES)
 
-    def publish(self):
+    def publish(self, **extra):
         text = json.dumps(self.report["inventory"], indent=1)
         self.report.update(syntax_inventory_json=text, selected_inventory=syntax.identity(text.encode()))
         for folder in (self.owner, self.owner / "repeat"):
@@ -65,7 +67,7 @@ class RecipeTests(unittest.TestCase):
         self.unit.update(report=syntax.pin(self.owner / "syntax.json"),
                          repeat=dict(report=syntax.pin(self.owner / "repeat/syntax.json"), exit_code=0))
         root = dict(schema="ostadix.glibc-jump-assembly-syntax/v1", status="BLOCKED", failures=[],
-                    lanes={"riscv64-lp64d": {"__longjmp": self.unit}}, **syntax.GATES)
+                    lanes={"riscv64-lp64d": {"__longjmp": self.unit}}, **syntax.GATES, **extra)
         self.path.write_text(json.dumps(root), encoding="utf-8")
         return syntax.pin(self.path)["sha256"]
 
@@ -108,6 +110,91 @@ class RecipeTests(unittest.TestCase):
         self.report["inventory"]["records"][143]["kind"] = "instruction"
         with self.assertRaisesRegex(ValueError, "function inventory"):
             recipe.select(self.path, self.publish())
+
+    def test_object_request_needs_both_arguments(self):
+        for args in ((self.path, None), (None, "1"*64)):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "together"):
+                recipe.select(self.path, self.publish(), *args)
+
+    @staticmethod
+    def object_bytes(info=18):
+        # A synthetic ELF64 section/symbol inventory. No executable code.
+        raw = bytearray(64)
+        names = bytearray(b"\0")
+        sections = [bytes(64)]
+
+        def add(name, kind, data, flags=0, link=0, first=0, width=0):
+            sections.append(struct.pack("<IIQQQQIIQQ", len(names), kind, flags, 0,
+                                        len(raw), len(data), link, first, 1, width))
+            names.extend(name.encode() + b"\0")
+            raw.extend(data)
+
+        add(".text", 1, bytes(108), flags=6)
+        for i in range(16):
+            add(f".padding{i}", 1, b"")
+        sym = struct.pack("<IBBHQQ", 1, info, 0, 1, 2, 104)
+        add(".symtab", 2, bytes(55*24) + sym, link=19, first=55, width=24)
+        add(".strtab", 3, b"\0__longjmp\0")
+        add(".shstrtab", 3, bytes(names) + b".shstrtab\0")
+        struct.pack_into("<16sHHIQQQIHHHHHH", raw, 0, b"\x7fELF\x02\x01\x01", 1, 243, 1, 0,
+                         0, len(raw), 5, 64, 0, 0, 64, len(sections), 20)
+        return bytes(raw) + b"".join(sections)
+
+    def captured(self, *, info=18, mismatch=None):
+        asm = syntax.assembly
+        base = self.path.parent / "capture" / recipe.LANE
+        obj = self.object_bytes(info)
+
+        def artifact(name, data):
+            path = base / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data + (b"x" if mismatch == name else b""))
+            return syntax.pin(path)
+
+        profile = dict(source="sysdeps/riscv/__longjmp.S", action_sha256="1"*64,
+                       inputs_sha256="2"*64, pipeline_sha256="3"*64)
+        entry = dict(**profile, status="REPRODUCED",
+                     preprocessed=artifact("assembly/__longjmp.s", (self.owner / "__longjmp.s").read_bytes()),
+                     macros=artifact("assembly/__longjmp.macros", b"test"),
+                     driver=artifact("__longjmp-pipeline.stderr", b"event"),
+                     object=artifact("configured/setjmp/__longjmp.os", obj),
+                     reproduced_object=artifact("replay/setjmp/__longjmp.os", obj),
+                     elf=dict(definitions={"__longjmp": dict(binding="GLOBAL", offset=2, bytes=104)},
+                              undefined=[], text_sha256=syntax.identity(bytes(108))["sha256"]))
+        profile.update(macros_sha256=entry["macros"]["sha256"], object_sha256=syntax.identity(obj)["sha256"])
+        lock = dict(schema=asm.LOCK, targets={recipe.LANE: {recipe.SYMBOL: profile}})
+        manifest = artifact("manifest.json", json.dumps(lock).encode())
+        lane = dict(arch="riscv64", machine=243, status="ASSEMBLY_CAPTURED", units={recipe.SYMBOL: entry})
+        report = dict(schema=asm.SCHEMA, scope=asm.SCOPE, status="BLOCKED", failures=[], manifest=manifest,
+                      lanes={recipe.LANE: lane}, **asm.GATES)
+        path = base.parent / "jump-asm.json"
+        path.write_bytes(json.dumps(report).encode())
+        pin = syntax.pin(path)
+        digest = self.publish(capture=pin)
+        with mock.patch.object(asm, "MANIFEST", Path(manifest["path"])):
+            return recipe.select(self.path, digest, path, pin["sha256"])
+
+    def test_gnu_object_only_adds_a_pinned_symbol(self):
+        selected = self.captured()
+        expected = self.path.parent / "capture/riscv64-lp64d/configured/setjmp/__longjmp.os"
+        self.assertEqual(selected.pop("gnu_rv64_object"), dict(path=str(expected),
+                         identity=syntax.identity(expected.read_bytes()), symbol_table=18, symbol_index=55))
+        digest = syntax.pin(self.path)["sha256"]
+        self.assertEqual(selected, recipe.select(self.path, digest))
+        path = self.path.parent / "capture/jump-asm.json"
+        with self.assertRaisesRegex(ValueError, "jump-asm SHA-256"):
+            recipe.select(self.path, digest, path, "0"*64)
+        path.write_bytes(path.read_bytes() + b" ")
+        with self.assertRaises(ValueError):
+            recipe.select(self.path, digest, path, syntax.pin(path)["sha256"])
+
+    def test_resealed_object_or_source_mismatch(self):
+        for name in ("assembly/__longjmp.s", "assembly/__longjmp.macros", "__longjmp-pipeline.stderr",
+                     "configured/setjmp/__longjmp.os", "replay/setjmp/__longjmp.os"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.captured(mismatch=name)
+        with self.assertRaisesRegex(ValueError, "symbol"):
+            self.captured(info=17)
 
 
 if __name__ == "__main__":
