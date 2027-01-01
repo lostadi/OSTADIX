@@ -197,12 +197,18 @@ def attempt(args, item):
         target = isa + "-unknown-none"
         original = reader_stage(args, path, base, result)
         mir = base / "module.mir"
+        profile = None
         if isa in audit_ilp32.LAYOUTS:
             result["id"] = item["entry"]
             settings = SimpleNamespace(**dict(vars(args), isa=isa, output=base.parent))
             result["ilp32_diagnostic"] = audit_ilp32.attempt(result, settings)
             result["import"] = result.pop("target_probe")
         else:
+            profile = args.linux_syscall_profile
+            options = []
+            if profile:
+                result["linux_syscall_profile"] = profile
+                options = ["--linux-syscall-profile", profile]
             result["import"] = run(
                 [
                     str(args.ocorec),
@@ -217,6 +223,7 @@ def attempt(args, item):
                     str(args.llvm_library),
                     "--llvm-sha256",
                     args.llvm_sha256,
+                    *options,
                     "-o",
                     str(mir),
                 ],
@@ -245,7 +252,8 @@ def attempt(args, item):
         require(
             data["provenance"]["input_sha256"] == ir["sha256"]
             and data["target"]["triple"] == ir["target_triple"]
-            and data["target"]["data_layout"] == ir["data_layout"],
+            and data["target"]["data_layout"] == ir["data_layout"]
+            and data["target"].get("linux_syscall_profile") == ("linux_user_raw_v1" if profile else None),
             "native module identity changed",
         )
         if original is not None:
@@ -264,7 +272,9 @@ def attempt(args, item):
             return result
         check = read(verification)
         require(
-            check["verified"] is True and check["module_sha256"] == result["module"]["sha256"],
+            check["verified"] is True
+            and check["module_sha256"] == result["module"]["sha256"]
+            and check["target"] == data["target"],
             "wrong verification receipt",
         )
         result["receipt"] = info(verification)
@@ -322,13 +332,23 @@ def summary(rows):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("source", "abi-dir", "output", "ocorec", "llvm-library", "trust", "reference"):
         parser.add_argument("--" + name, type=lambda x: Path(x).resolve(), required=name != "reference")
     parser.add_argument("--llvm-sha256", required=True)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--probe", action="store_true")
+    parser.add_argument(
+        "--linux-syscall-profile",
+        choices=["linux-user-raw-v1"],
+        action="append",
+        help="Import every registered Linux target with the raw syscall profile. Never run target code.",
+    )
     args = parser.parse_args()
+    if args.linux_syscall_profile:
+        if len(args.linux_syscall_profile) != 1:
+            parser.error("choose the syscall profile once")
+        args.linux_syscall_profile = args.linux_syscall_profile[0]
     args.output.mkdir(parents=True, exist_ok=False)
     require(args.jobs > 0, "positive worker count required")
     require(
@@ -351,6 +371,8 @@ def main():
         runtime_accepted=False,
         status="RUNNING",
     )
+    if args.linux_syscall_profile:
+        meta["linux_syscall_profile"] = args.linux_syscall_profile
     write(args.output / "inputs.json", meta)
     all_results = []
     for isa in PROFILES:
@@ -363,7 +385,9 @@ def main():
                 in ("src/stdio/fopencookie.c", "src/complex/conjl.c", "src/stdlib/abs.c", "crt/crt1.c")
             ]
             require(len(subset) == 4 and len({r["source"] for r in subset}) == 4, "unexpected pilot source set")
-            subset += [next(r for r in rows if r["kind"] == "assembly")]
+            if args.linux_syscall_profile:
+                subset.append(next(r for r in rows if r["source"] == "src/stat/umask.c"))
+            subset.append(next(r for r in rows if r["kind"] == "assembly"))
             rows = subset
         meta["lanes"][isa] = dict(receipts, required=len(rows))
         directory = args.output / isa

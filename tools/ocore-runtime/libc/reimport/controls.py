@@ -16,6 +16,7 @@ class Checks(unittest.TestCase):
     def setUpClass(cls):
         cls.top = check.read(run / "inputs.json")
         cls.report = check.read(run / "report.json")
+        cls.profile = check.run_profile(cls.top)
         cls.lane = check.read(run / "x86_64/inputs.json")
         cls.profiles = check.read(root)["profiles"]
         cls.abi = Path(cls.lane["receipts"]["roles.json"]["path"]).parent
@@ -40,6 +41,8 @@ class Checks(unittest.TestCase):
             dict(target_program_executed=True),
             dict(probe=False),
             dict(tools_stable=False),
+            dict(counts={}),
+            dict(units=0),
             dict(argv=[]),
         ]:
             with self.subTest(change=change), self.assertRaises(ValueError):
@@ -58,13 +61,120 @@ class Checks(unittest.TestCase):
             with self.subTest(item=item), self.assertRaises(ValueError):
                 check.check_lane_inputs(self.lane, "x86_64", dict(pin, **{item: "0" * 64}), llvm)
 
+    def test_profile_is_explicit(self):
+        profile = "linux-user-raw-v1"
+        flag = "--linux-syscall-profile"
+        record = dict(linux_syscall_profile=profile, argv=["reimport.py", flag, profile])
+        self.assertEqual(check.run_profile(record), profile)
+        for argv in [[], [flag], [flag, "wrong"], [flag, profile, flag, profile]]:
+            with self.assertRaises(ValueError):
+                check.run_profile(dict(record, argv=argv))
+        with self.assertRaises(ValueError):
+            check.run_profile(dict(argv=record["argv"]))
+        row = dict(self.row, linux_syscall_profile=profile)
+        self.assertEqual(check.unit_profile(row, "x86_64", profile), profile)
+        for isa, item, selected in (
+            ("x86_64", row, None),
+            ("aarch64", {"kind": "c"}, profile),
+            ("i686", row, profile),
+            ("armv7", row, profile),
+            ("x86_64", dict(row, kind="assembly"), profile),
+        ):
+            with self.assertRaises(ValueError):
+                check.unit_profile(item, isa, selected)
+
+    def test_comparison_requires_the_same_tools_and_source(self):
+        base = dict(self.top, probe=False)
+        selected = "linux-user-raw-v1"
+        if self.profile:
+            del base["linux_syscall_profile"]
+        base["argv"] = [
+            a
+            for a in base["argv"]
+            if a not in ("--probe", "--linux-syscall-profile", selected, "--linux-syscall-profile=" + selected)
+        ]
+        opt = dict(base, linux_syscall_profile=selected, argv=[*base["argv"], "--linux-syscall-profile", selected])
+        check.compare_inputs(opt, base)
+        for i in (0, 1, 2, 9, 13):
+            tools = list(base["tools"])
+            tools[i] = dict(tools[i], sha256="0" * 64)
+            with self.subTest(tool=i), self.assertRaises(ValueError):
+                check.compare_inputs(opt, dict(base, tools=tools))
+        for option in ("--source", "--abi-dir"):
+            argv = list(base["argv"])
+            argv[argv.index(option) + 1] = "other"
+            with self.assertRaises(ValueError):
+                check.compare_inputs(opt, dict(base, argv=argv))
+        with self.assertRaises(ValueError):
+            check.compare_inputs(opt, dict(base, probe=True))
+
+    def test_platform_obligations(self):
+        # In the optional pilot, umask is an original production C input.
+        for isa in ("x86_64", "aarch64", "riscv64"):
+            lane = run / isa
+            if self.profile:
+                item = next(r for r in check.rows(lane / "results.jsonl") if r["source"] == "src/stat/umask.c")
+                self.assertEqual(item["status"], "VERIFIED")
+                root = lane / item["entry"]
+            else:
+                item = self.row
+                root = run / "x86_64" / item["entry"]
+            module = check.read(root / "module.mir")
+            receipt = check.read(root / "verification.json")
+            digest = item["module"]["sha256"]
+            check.check_verification(receipt, module, digest)
+            if not self.profile:
+                with self.assertRaises(ValueError):
+                    check.check_verification(dict(receipt, required_platform_interfaces=[]), module, digest)
+                break
+            (interface,) = receipt["required_platform_interfaces"]
+            (site,) = interface["sites"]
+            self.assertFalse(receipt["platform_resource_closure_complete"])
+            self.assertEqual(interface["architecture"], isa)
+            self.assertEqual(site["function"], "umask")
+            self.assertEqual(site["arity"], 1)
+            self.assertIsInstance(site["constant_number"], str)
+            for field, altered in (
+                ("profile", "linux-user-raw-v1"),
+                ("architecture", "unsupported"),
+                ("privilege", "kernel"),
+                ("execution_environment", "other"),
+                ("sites", []),
+                ("sites", [dict(site, constant_number=None)]),
+                ("sites", [dict(site, arity=True)]),
+                ("sites", [dict(site, block=77)]),
+                ("sites", [dict(site, instruction=77)]),
+            ):
+                mutant = dict(receipt, required_platform_interfaces=[dict(interface, **{field: altered})])
+                with self.subTest(isa=isa, field=field), self.assertRaises(ValueError):
+                    check.check_verification(mutant, module, digest)
+            target = dict(receipt["target"])
+            del target["linux_syscall_profile"]
+            for bad in (
+                dict(receipt, target=target),
+                dict(receipt, platform_resource_closure_complete=True),
+                {k: v for k, v in receipt.items() if k != "required_platform_interfaces"},
+            ):
+                with self.assertRaises(ValueError):
+                    check.check_verification(bad, module, digest)
+            # A dynamic syscall number has no claimed constant.
+            function = next(fn for fn in module["functions"] if fn["name"] == "umask")
+            op = function["blocks"][0]["instructions"][site["instruction"]]["operation"]
+            op["number"] = {"kind": "int", "bits": None}
+            with self.assertRaises(ValueError):
+                check.syscall_requirement(module)
+            op["number"] = {"kind": "value", "id": 0}
+            self.assertIsNone(check.syscall_requirement(module)["sites"][0]["constant_number"])
+            with self.assertRaises(ValueError):
+                check.check_verification(receipt, module, digest)
+
     def test_pilot(self):
         with (run / "x86_64/results.jsonl").open() as stream:
             sites = {r["entry"]: r for r in map(json.loads, stream)}
-        self.assertEqual(check.pilot_set(sites), set(sites))
+        self.assertEqual(check.pilot_set(sites, self.profile), set(sites))
         sites[self.row["entry"]]["source"] = "unrelated.c"
         with self.assertRaises(ValueError):
-            check.pilot_set(sites)
+            check.pilot_set(sites, self.profile)
 
     def test_preservation_and_receipt(self):
         root = run / "x86_64" / self.row["entry"]

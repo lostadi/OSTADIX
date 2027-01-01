@@ -8,7 +8,19 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check import check_lane_inputs, check_meta, object_status, valid, read, require, info, canonical, PROFILES
+from check import (
+    run_profile,
+    unit_profile,
+    check_lane_inputs,
+    check_meta,
+    object_status,
+    valid,
+    read,
+    require,
+    info,
+    canonical,
+    PROFILES,
+)
 
 
 def main():
@@ -54,6 +66,10 @@ def main():
         tools=tools,
         profiles={},
     )
+
+    selected = run_profile(before)
+    if selected:
+        summary["linux_syscall_profile"] = selected
 
     def clean(text, substitutions):
         for a, b in substitutions:
@@ -122,6 +138,9 @@ def main():
                         )
                         if k in item
                     }
+                    applied = unit_profile(item, isa, selected)
+                    if applied:
+                        result["linux_syscall_profile"] = applied
                     result["raw_row_sha256"] = sha256(line).hexdigest()
                     result["object_status"] = object_status(
                         item, objects.get(item.get("object_artifact", {}).get("sha256"))
@@ -179,6 +198,11 @@ def main():
                                             ]
                                         except (ValueError, KeyError):
                                             key = raw.splitlines()[0]
+                                            if applied:
+                                                key = next(
+                                                    (s[7:] for s in raw.splitlines() if s.startswith("cause: ")),
+                                                    key,
+                                                )
                                         causes[(stage, clean(key, repl))] += 1
                     outcomes[result["object_status"]] += 1
                     stream.write(canonical(result))

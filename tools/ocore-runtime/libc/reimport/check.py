@@ -78,6 +78,74 @@ def identity_check(row, site, isa):
         )
 
 
+def run_profile(meta):
+    """The input command must explicitly request this distinct import policy."""
+    flag = "--linux-syscall-profile"
+    argv = meta["argv"]
+    require(not argv or argv[-1] != flag, "missing Linux syscall profile value")
+    selected = [
+        v.partition("=")[2] if "=" in v else argv[i + 1]
+        for i, v in enumerate(argv)
+        if v == flag or v.startswith(flag + "=")
+    ]
+    if not selected:
+        require("linux_syscall_profile" not in meta, "unrequested Linux syscall profile")
+        return None
+    require(
+        selected == ["linux-user-raw-v1"] and meta.get("linux_syscall_profile") == selected[0],
+        "changed or duplicate Linux syscall profile",
+    )
+    return selected[0]
+
+
+def unit_profile(row, isa, selected):
+    # Never apply the opt-in to unsupported assembly or an unregistered target.
+    applied = selected if row["kind"] == "c" and isa not in ("i686", "armv7") else None
+    if applied:
+        require(
+            applied == "linux-user-raw-v1" and row.get("linux_syscall_profile") == applied,
+            "missing Linux syscall import profile",
+        )
+    else:
+        require("linux_syscall_profile" not in row, "unexpected Linux syscall import profile")
+    return applied
+
+
+def syscall_requirement(module):
+    """Independently reconstruct the platform obligation, including dynamic calls."""
+    sites = []
+    for fn in module["functions"]:
+        for block in fn["blocks"]:
+            for position, ins in enumerate(block["instructions"]):
+                op = ins["operation"]
+                if op["op"] != "linux_syscall":
+                    continue
+                number = op["number"]
+                literal = number["bits"] if number["kind"] == "int" else None
+                require(number["kind"] != "int" or isinstance(literal, str), "invalid syscall number")
+                sites.append(
+                    dict(
+                        function=fn["name"],
+                        block=block["id"],
+                        instruction=position,
+                        arity=len(op["arguments"]),
+                        constant_number=literal,
+                    )
+                )
+    if not sites:
+        return None
+    target = module["target"]
+    require(target.get("linux_syscall_profile") == "linux_user_raw_v1", "syscall without target profile")
+    return dict(
+        schema="ocore.linux-provider-requirement/v1",
+        architecture=target["triple"].split("-", 1)[0],
+        profile="linux_user_raw_v1",
+        execution_environment="linux_compatible_user_process_v1",
+        privilege="user_mode_only",
+        sites=sites,
+    )
+
+
 def check_verification(rec, module, digest):
     functions = [
         dict(
@@ -98,6 +166,10 @@ def check_verification(rec, module, digest):
         global_count=len(module["globals"]),
         functions=functions,
     )
+    obligation = syscall_requirement(module)
+    if obligation is not None:
+        expected["required_platform_interfaces"] = [obligation]
+        expected["platform_resource_closure_complete"] = False
     require(canonical(rec) == canonical(expected), "module verification receipt mismatch")
 
 
@@ -138,7 +210,8 @@ def check_preservation(proven, inventory, module):
     )
 
 
-def row_check(row, site, isa, base, pins):
+def row_check(row, site, isa, base, pins, selected=None):
+    profile = unit_profile(row, isa, selected)
     identity_check(row, site, isa)
     require(row == read(base / "result.json"), "stream and result disagree")
     actual = [info(path) for path in sorted(base.iterdir()) if path.is_file() and path.name != "result.json"]
@@ -153,6 +226,8 @@ def row_check(row, site, isa, base, pins):
     source = Path(ir["path"])
     module = base / "module.mir"
     options = ["--llvm-library", llvm["path"], "--llvm-sha256", llvm["sha256"]]
+    if profile:
+        options.extend(["--linux-syscall-profile", profile])
     argv = [cc, source, "--input-kind", "llvm-ir", "--emit", "mir", "--target", machine, *options, "-o", module]
     if probe:
         target = attest_stage(row, base, "import", "target", argv, D, {2})
@@ -208,7 +283,8 @@ def row_check(row, site, isa, base, pins):
     require(
         m["provenance"]["input_sha256"] == ir["sha256"]
         and m["target"]["triple"] == ir["target_triple"]
-        and m["target"]["data_layout"] == ir["data_layout"],
+        and m["target"]["data_layout"] == ir["data_layout"]
+        and m["target"].get("linux_syscall_profile") == ("linux_user_raw_v1" if profile else None),
         "MIR input, triple or layout changed",
     )
     receipt = base / "verification.json"
@@ -273,6 +349,7 @@ def check_meta(before, report, output, permit_probe):
         and before["probe"] == permit_probe,
         "invalid input scope or probe",
     )
+    run_profile(before)
     argv = before["argv"]
     require(
         ("--probe" in argv) == permit_probe
@@ -293,6 +370,11 @@ def check_meta(before, report, output, permit_probe):
         report["lanes"].keys() == PROFILES.keys() and canonical(report) == canonical(expected),
         "altered report scope or status",
     )
+    require(
+        counts == dict(sum((Counter(row["counts"]) for row in report["lanes"].values()), Counter())),
+        "aggregate drift",
+    )
+    require(report["units"] == sum(row["required"] for row in report["lanes"].values()), "missing unit")
 
 
 def check_lane_inputs(inputs, isa, approval, llvm):
@@ -336,8 +418,10 @@ def object_status(item, elf):
     return "ELF_CHECKED"
 
 
-def pilot_set(sites):
+def pilot_set(sites, selected=None):
     planned = {"src/stdio/fopencookie.c", "src/complex/conjl.c", "src/stdlib/abs.c", "crt/crt1.c"}
+    if selected:
+        planned.add("src/stat/umask.c")
     wanted = {s["entry"] for s in sites.values() if s["source"] in planned and s["kind"] == "c"}
     require(
         len(wanted) == len(planned) and {sites[k]["source"] for k in wanted} == planned, "incomplete pilot scope"
@@ -353,6 +437,7 @@ def rows(path):
 
 
 def inspect(args, isa, meta):
+    selected = run_profile(meta)
     folder = args.run / isa
     inputs = read(folder / "inputs.json")
     summary = read(folder / "summary.json")
@@ -368,7 +453,7 @@ def inspect(args, isa, meta):
         sites = {site["entry"]: site for site in map(json.loads, stream)}
     names = {p.name for p in folder.glob("native-source-*") if p.is_dir()}
     require(
-        len(names) == inputs["required"] and names == (pilot_set(sites) if meta["probe"] else set(sites)),
+        len(names) == inputs["required"] and names == (pilot_set(sites, selected) if meta["probe"] else set(sites)),
         "missing original unit",
     )
     stats = Counter()
@@ -379,7 +464,7 @@ def inspect(args, isa, meta):
         src = sites[item["entry"]]
         names.remove(item["entry"])
         case = folder / item["entry"]
-        elf = row_check(item, src, isa, case, meta["tools"])
+        elf = row_check(item, src, isa, case, meta["tools"], selected)
         outcomes[object_status(item, elf)] += 1
         if elf:
             objects.append(elf)
@@ -408,6 +493,66 @@ def inspect(args, isa, meta):
     }
 
 
+def compare_inputs(before, baseline):
+    """Allow only the standalone replay script to live at a separate revision."""
+    require(
+        run_profile(before) == "linux-user-raw-v1" and run_profile(baseline) is None,
+        "expected a syscall replay and an original default run",
+    )
+    require(
+        before["source_revision"] == baseline["source_revision"] == MUSL_COMMIT
+        and not before["probe"]
+        and not baseline["probe"],
+        "full original inputs required",
+    )
+    for meta in (before, baseline):
+        tools = meta["tools"]
+        require(
+            Path(tools[3]["path"]).name == "reimport.py"
+            and Path(meta["argv"][0]).resolve() == Path(tools[3]["path"]),
+            "unexpected replay driver",
+        )
+    require(
+        before["tools"][:3] == baseline["tools"][:3] and before["tools"][4:] == baseline["tools"][4:],
+        "compiler or source tool pins differ",
+    )
+    for option in ("--source", "--abi-dir"):
+        a, b = before["argv"], baseline["argv"]
+        require(a[a.index(option) + 1] == b[b.index(option) + 1], "changed baseline command inputs")
+
+
+def compare_default(current, baseline, previous, isa):
+    """Compare decisions without substituting one lane's successful results for another."""
+    require(
+        read(current / isa / "inputs.json") == read(baseline / isa / "inputs.json"),
+        "different source or ABI ledger",
+    )
+    prior = previous["lanes"][isa]
+    require(prior == read(baseline / isa / "summary.json"), "changed baseline summary")
+    valid(prior["results"], baseline / isa / "results.jsonl")
+    changes = []
+    counts = Counter()
+    for old, new in zip(rows(baseline / isa / "results.jsonl"), rows(current / isa / "results.jsonl"), strict=True):
+        require(
+            all(
+                old[k] == new[k]
+                for k in ("isa", "entry", "source", "abi_row_sha256", "event_sha256", "source_sha256")
+            ),
+            "paired ledger input differs",
+        )
+        counts[old["status"]] += 1
+        if old["status"] != new["status"]:
+            changes.append(
+                dict(entry=old["entry"], source=old["source"], default=old["status"], selected=new["status"])
+            )
+    require(all(count == prior["counts"][key] for key, count in counts.items()), "changed baseline counts")
+    return dict(
+        report_sha256=info(baseline / "report.json")["sha256"],
+        results_sha256=prior["results"]["sha256"],
+        status_changes=changes,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("run", type=Path)
@@ -415,6 +560,12 @@ def main():
     parser.add_argument("isa", nargs="*")
     parser.add_argument("--trust", required=True, type=Path)
     parser.add_argument("--probe", action="store_true")
+    parser.add_argument(
+        "--compare-default",
+        type=Path,
+        metavar="RUN",
+        help="Also audit a matching complete default run and report every status change.",
+    )
     args = parser.parse_args()
     args.run = args.run.resolve()
     args.trust = read(args.trust)
@@ -424,9 +575,20 @@ def main():
     require(info(Path(independent.__file__)) in before["tools"], "wrong independent Reader")
     for pin in before["tools"]:
         valid(pin, Path(pin["path"]))
+    if args.compare_default:
+        baseline = args.compare_default.resolve()
+        earlier = read(baseline / "inputs.json")
+        previous = read(baseline / "report.json")
+        check_meta(earlier, previous, baseline, False)
+        compare_inputs(before, earlier)
+        valid(earlier["tools"][3], Path(earlier["tools"][3]["path"]))
+        require(not args.isa and not args.probe, "comparison requires two full runs")
     result = {}
     for isa in args.isa or PROFILES:
         result[isa] = inspect(args, isa, before)
+        if args.compare_default:
+            inspect(argparse.Namespace(run=baseline, trust=args.trust), isa, earlier)
+            result[isa]["compared_with_default"] = compare_default(args.run, baseline, previous, isa)
         print(isa, result[isa]["counts"], result[isa]["elf_count"], flush=True)
     if not args.isa:
         report = read(args.run / "report.json")
@@ -435,11 +597,6 @@ def main():
         require(
             all(report["lanes"][isa] == read(args.run / isa / "summary.json") for isa in PROFILES), "lane drift"
         )
-        require(
-            report["counts"] == dict(sum((Counter(row["counts"]) for row in result.values()), Counter())),
-            "aggregate drift",
-        )
-        require(report["units"] == sum(report["lanes"][isa]["required"] for isa in PROFILES), "missing unit")
     with args.out.open("x") as stream:
         stream.write(json.dumps(result, sort_keys=True, indent=2) + "\n")
 

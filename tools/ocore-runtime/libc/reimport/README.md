@@ -65,7 +65,7 @@ Reader outcomes. The table retains the original errors.
 
 ## What was rechecked
 
-The full measurement used the original driver whose SHA-256 starts with
+The first measurement used the original driver whose SHA-256 starts with
 `dd1722a5`. Its compiler sources and imported helpers match commit
 `d73f473dbadeb139d8a1230df26695cb34cb8bdb`. The validation record identifies
 the original compiler input tree, tools and files by digest. The command
@@ -204,3 +204,51 @@ To recheck existing results without running the compiler again, invoke
 `check.py` in the original unchanged compiler checkout. Point `KIT` at
 the current helper directory and pass the retained run and matching trust
 record. Choose a fresh audit output path.
+
+## Compare the Linux syscall profile
+
+The default import command leaves the Linux syscall profile unset.
+Use the opt-in below to recheck every original C input for x86-64,
+AArch64 and RV64 under `linux-user-raw-v1`. Keep a separate output
+directory for each run. The opt-in can reject inputs that the default
+accepted, including certain strict floating-point operations and by-value
+arguments. Never combine passing subsets into a single profile.
+
+After the fresh default replay, reuse `options`, `RUN` and `KIT` in the same
+shell. The optional pilot adds `src/stat/umask.c` to each target. Its
+control tests check the three 64-bit syscall receipts. All assembly
+entries stay unsupported. The i686 and ARMv7 C entries keep the original
+unsupported-target and direct importer probes without a syscall profile.
+
+```bash
+raw=(--linux-syscall-profile linux-user-raw-v1)
+python3 -IB "$KIT/reimport.py" "${options[@]}" "${raw[@]}" \
+  --probe --output "$RUN/linux-pilot"
+python3 -IB "$KIT/check.py" "$RUN/linux-pilot" "$RUN/linux-pilot.checked.json" \
+  --trust "$RUN/trusted.json" --probe
+python3 -IB "$KIT/controls.py" "$RUN/linux-pilot" "$RUN/trusted.json" \
+  "$RUN/x86_64/probe-check/diagnostic.json" -v
+status=0
+python3 -IB "$KIT/reimport.py" "${options[@]}" "${raw[@]}" \
+  --output "$RUN/linux" > "$RUN/linux.log" 2>&1 || status=$?
+echo "$status" > "$RUN/linux.exit"
+python3 -IB "$KIT/check.py" "$RUN/linux" "$RUN/linux.checked.json" \
+  --trust "$RUN/trusted.json" --compare-default "$RUN/full"
+python3 -IB "$KIT/portable.py" "$RUN/linux" "$RUN/linux.checked.json" \
+  "$RUN/trusted.json" "$RUN/linux-display"
+```
+
+For retained captures, repeat the historical command above with
+`"${raw[@]}"` and a new output path. Keep the same `--reference`, trusted
+file, compiler checkout and source paths for both runs. The comparison
+audits both complete ledgers. Only the standalone replay script can have
+a different tool digest. For each ISA,
+`compared_with_default.status_changes` in the audit lists every changed
+status with its source and entry ID.
+
+The audit checks the import command and MIR target for each input.
+For each module with typed syscall operations, it reconstructs every
+required interface site from the MIR and checks its verification
+receipt, including the distinction between constant and dynamic syscall
+numbers. These interfaces remain unresolved. The replay stops at object
+emission and never executes a target syscall.
