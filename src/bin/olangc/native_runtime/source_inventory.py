@@ -1307,6 +1307,7 @@ class Reader:
     def fs_rotate_inputs(self, positions, rotates, params, values):
         """Recognize only a direct same-block XOR of an FS read and a pointer formal."""
         ordered = list(positions)
+        formals = set(params)
         for index, rotate in enumerate(ordered):
             if rotate not in rotates or positions[rotate]["source_instruction"] < 4:
                 continue
@@ -1318,7 +1319,7 @@ class Reader:
                 continue
             formal = self.GetOperand(cast, 0)
             operands = [self.GetOperand(mix, i) for i in (0, 1)]
-            if (formal not in params or self.GetTypeKind(self.TypeOf(formal)) != 12
+            if (formal not in formals or self.GetTypeKind(self.TypeOf(formal)) != 12
                     or self.GetPointerAddressSpace(self.TypeOf(formal)) != 0
                     or self.GetPointerAddressSpace(self.TypeOf(self.GetOperand(load, 0))) != 257
                     or set(operands) != {cast, load} or self.GetOperand(pointer, 0) != mix
@@ -3090,6 +3091,12 @@ def check_inventory(source, module):
                 "intrinsic_bindings": [], "intrinsic_sites": [], "initializer_references": [], "function_references": [],
                 "indirect_control_flow": [], "declaration_extension_vectors": [], "ordinary_direct_call_extensions": [], "call_target_constraints": [],
                 "function_source_abi_witnesses": [], "fast_float_source_edges": [], "opaque_external_declarations": []}
+    # Only visit each source declaration and rotate once to index them.
+    intrinsic_names = {symbol for symbol, item in source["functions"].items() if item["intrinsic_id"]}
+    ordinary_names = source["functions"].keys() - intrinsic_names
+    rotations = {}
+    for row in source.get("x86_pointer_rotates", []):
+        rotations.setdefault(row["site"]["function"], []).append(row)
     for category in ("functions", "globals", "aliases"):
         native = {item["name"]: item for item in module.get(category, [])}
         require(len(native) == len(module.get(category, [])), f"duplicate native {category}")
@@ -3119,7 +3126,6 @@ def check_inventory(source, module):
                 check_fp_register_barrier_sites(original, translated, types)
                 check_vector_sites(original, translated, types)
                 calls, consumed_calls, candidates = check_direct_call_extensions(original, translated, types)
-                ordinary_names = {symbol for symbol, item in source["functions"].items() if not item["intrinsic_id"]}
                 for block_id, index, result, operation in candidates:
                     callee = operation["callee"]
                     if callee.get("kind") == "symbol" and callee.get("name") in ordinary_names:
@@ -3137,8 +3143,7 @@ def check_inventory(source, module):
 
                 require(normalized_control_effects(translated.get("control_effects", {})) == original["control_effects"],
                         f"function control effects changed: {name}")
-                check_control_call_sites(original, translated, types,
-                    {symbol for symbol, item in source["functions"].items() if item["intrinsic_id"]})
+                check_control_call_sites(original, translated, types, intrinsic_names)
 
                 call_proofs = check_call_target_constraints(original, translated, types)
                 mappings["call_target_constraints"].append({"function": name, "ssa_call_sites": call_proofs})
@@ -3254,18 +3259,17 @@ def check_inventory(source, module):
                                 "integer_population_count", "vector_reduce_add", "constrained_float_binary"}:
                             require((block["id"], index) in consumed,
                                     f"unaccounted scalar intrinsic operation: {name}")
-                if any(row["site"]["function"] == name for row in source.get("x86_pointer_rotates", [])) or any(
+                if name in rotations or any(
                        site["name"].startswith("llvm.usub.sat.i")
                        or re.fullmatch(r"llvm\.bswap\.i(?:16|32|48|64|128)", site["name"])
                        or re.fullmatch(r"llvm\.(floor|ceil|trunc)\.f(32|64|128)", site["name"])
                        or funnel_width(site["name"]) is not None
                        for site in original["intrinsic_sites"]):
                     expected_counts = Counter(original["primitive_graph_counts"])
-                    for rotate in source.get("x86_pointer_rotates", []):
-                        if rotate["site"]["function"] == name:
-                            expected_counts.update({"freeze":1, "binary:shl":1, "binary:l_shr":1, "binary:or":1})
-                            if rotate["profile"] == "x86_64_linux_rol17_ptr_v1":
-                                expected_counts.update({"cast:ptr_to_int":1, "cast:int_to_ptr":1})
+                    for rotate in rotations.get(name, ()):
+                        expected_counts.update({"freeze":1, "binary:shl":1, "binary:l_shr":1, "binary:or":1})
+                        if rotate["profile"] == "x86_64_linux_rol17_ptr_v1":
+                            expected_counts.update({"cast:ptr_to_int":1, "cast:int_to_ptr":1})
                     expected_counts.update(original["gep_offset_graph_counts"])
                     definitions = {i["result"]["id"]: i for b in translated["blocks"]
                                    for i in b["instructions"] if i.get("result")}
@@ -3307,7 +3311,6 @@ def check_inventory(source, module):
                                 actual_counts[operation["op"]] += 1
                     require(actual_counts == expected_counts,
                             f"integer intrinsic graph primitive inventory changed: {name}")
-                intrinsic_names = {symbol for symbol, item in source["functions"].items() if item["intrinsic_id"]}
                 original_refs = set(original["symbol_references"]) - intrinsic_names
                 native_refs, pending = set(), [translated["blocks"], translated.get("exception_handling")]
                 while pending:

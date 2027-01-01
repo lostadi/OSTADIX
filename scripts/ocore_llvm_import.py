@@ -3624,17 +3624,18 @@ class Importer:
         site = self.source_sites[value]
         # A witnessed rotate may expand one source instruction into four or six.
         # No other operation may shift a segmented access within its block.
-        extra = 0
-        for rotate in self.x86_rotates:
+        start, extra = self.fs_rotate_prefix
+        for index in range(start, len(self.x86_rotates)):
+            rotate = self.x86_rotates[index]
             origin = rotate["site"]
-            if (origin["function"], origin["block"]) != (site["function"], site["block"]):
-                continue
-            if (origin["source_instruction"] >= site["source_instruction"]
+            if ((origin["function"], origin["block"]) != (site["function"], site["block"])
+                    or origin["source_instruction"] >= site["source_instruction"]
                     or rotate["instruction"] != origin["source_instruction"] + extra):
                 self.reject("unordered x86 FS rotate prefix")
             extra += 3 if rotate["profile"] == "x86_64_linux_ror17_i64_v1" else 5
         if site["instruction"] != site["source_instruction"] + extra:
             self.reject("x86 FS access requires a witnessed source instruction ordinal")
+        self.fs_rotate_prefix = (len(self.x86_rotates), extra)
         access = "store_ptr" if store else "load_ptr" if pointer else "load64"
         record = {"profile": f"x86_64_linux_fs_{access}_v1",
                   "site": {key: site[key] for key in ("function", "block", "source_instruction")},
@@ -4219,6 +4220,8 @@ class Importer:
         imported = []
         debug_blocks = []
         for block in blocks:
+            # Only validate new rotate witnesses since the previous FS access in this block.
+            self.fs_rotate_prefix = (len(self.x86_rotates), 0)
             terminator = a.GetBasicBlockTerminator(block)
             instructions = []
             debug_instructions = []

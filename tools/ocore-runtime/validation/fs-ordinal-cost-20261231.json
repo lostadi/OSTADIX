@@ -1,0 +1,469 @@
+{
+  "schema": "ostadix.x86-fs-ordinal-cost/v1",
+  "date": "2026-12-31",
+  "benchmark": {
+    "scope": "Python importer and independent source reader only. No execution of the imported bodies or qualification of a runtime or provider. Timing is an observation on one shared host.",
+    "tree": "a08454cd0a7d9fa8da47a6ee8a36ce5ea1a01993",
+    "python_patch_sha256": "48973403c9c292d30cab76d143688ec829e17752d8c7ed77934afff020c41033",
+    "host": {
+      "isa": "x86_64",
+      "kernel": "Linux 7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4",
+      "llvm_sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+    },
+    "versions": [
+      "before",
+      "after"
+    ],
+    "importer_sha256": [
+      "195f9afc19659ce5d1c1c3c7399d8a05280d035587b92a47ff489ba24839426b",
+      "2d5172bb68b32c57fab0717345eb0d030ec59ae59bd31e6b10155aa4bf9ccf2b"
+    ],
+    "inventory_sha256": [
+      "34a68647da63aa423d991734dfc90c8cd72cb290d3641ba4c79e834713e3b637",
+      "ac8d5de83956ab018480aa8d72cb0cef1508a7618664438f0cb916c5716503e9"
+    ],
+    "method": "Each group imports a pointer load and store through FS+760, ROR17 on i64, and an i64 load through FS+48. One group per function or all in one block. Three uninstrumented before/after pairs in AB, BA, AB order. A separate counting-list pass counts visits to rotate provenance records during import.",
+    "columns_ms": [
+      "import_module",
+      "Reader.read",
+      "check_inventory"
+    ],
+    "hashes_order": [
+      "imported_MIR",
+      "independent_source_inventory",
+      "preservation_report"
+    ],
+    "equality": "All three SHA-256 hashes of compact sorted-key JSON were unchanged in every run. Both callback inputs also reproduce the prior MIR for the same input filename.",
+    "cases": [
+      {
+        "shape": "functions",
+        "rotations": 200,
+        "source_sha256": "a300e5bf226fb8e2ff3bb5eb882abbd39f6969f77bde02da51a284ca0be8b9a8",
+        "visits": [
+          59900,
+          200
+        ],
+        "medians_ms": [
+          [
+            211.01,
+            71.38,
+            50.88
+          ],
+          [
+            208.47,
+            68.68,
+            40.55
+          ]
+        ],
+        "times_ms": [
+          [
+            [
+              211.01,
+              71.38,
+              50.88
+            ],
+            [
+              210.94,
+              70.78,
+              48.45
+            ],
+            [
+              266.92,
+              108.22,
+              59.54
+            ]
+          ],
+          [
+            [
+              203.76,
+              68.68,
+              40.55
+            ],
+            [
+              208.47,
+              68.5,
+              40.5
+            ],
+            [
+              307.3,
+              73.86,
+              42.38
+            ]
+          ]
+        ],
+        "hashes": [
+          "ec9d9623d267e3ad6ff3f110304c1a77d5ade922ea554736e1da388025228ceb",
+          "1b6bcb2cd935b1d1a3f1725221cf6fb12d344386a26170b782c10c445217d178",
+          "f844f405b01df8fd374ef89097c5eb27bcdcf9b0119201aabd6adae1ba74684c"
+        ]
+      },
+      {
+        "shape": "one_block",
+        "rotations": 200,
+        "source_sha256": "80c730359bde3dc7f905fc4758a68ea3454f1e27d835876dea3851c16b969461",
+        "visits": [
+          59900,
+          200
+        ],
+        "medians_ms": [
+          [
+            176.01,
+            52.02,
+            29.4
+          ],
+          [
+            164.58,
+            50.68,
+            30.48
+          ]
+        ],
+        "times_ms": [
+          [
+            [
+              174.26,
+              52.02,
+              28.66
+            ],
+            [
+              176.33,
+              53.38,
+              29.4
+            ],
+            [
+              176.01,
+              50.38,
+              32.25
+            ]
+          ],
+          [
+            [
+              159.23,
+              49.93,
+              29.15
+            ],
+            [
+              164.58,
+              50.68,
+              30.48
+            ],
+            [
+              165.36,
+              56.89,
+              36.2
+            ]
+          ]
+        ],
+        "hashes": [
+          "2985d92ea594242b0cf6382f9a650899ffefdeb148d381ba57708fa7fc6b0674",
+          "fd9c9d3c38e38357d30743a2e1e342795e12c29061a1647d91fab1f20cf82377",
+          "c99ad8d82c54c5f87d85fddffcd4ffc5dcf481bd9a8157f59cfc87178420dcec"
+        ]
+      },
+      {
+        "shape": "functions",
+        "rotations": 600,
+        "source_sha256": "b69e89e7d526d0983bba47822425cda32fe56b3c5bfe01cf9308f35fae160721",
+        "visits": [
+          539700,
+          600
+        ],
+        "medians_ms": [
+          [
+            512.9,
+            222.12,
+            245.48
+          ],
+          [
+            400.64,
+            243.72,
+            164.18
+          ]
+        ],
+        "times_ms": [
+          [
+            [
+              489.81,
+              210.51,
+              203.89
+            ],
+            [
+              659.77,
+              222.12,
+              261.16
+            ],
+            [
+              512.9,
+              255.23,
+              245.48
+            ]
+          ],
+          [
+            [
+              400.24,
+              212.93,
+              130.73
+            ],
+            [
+              400.64,
+              243.72,
+              164.18
+            ],
+            [
+              439.56,
+              306.31,
+              167.51
+            ]
+          ]
+        ],
+        "hashes": [
+          "a7dfaca0fd69c2e80a89421ff5c374c9a8df435a1c8b7e4b55c95437b45db0f9",
+          "1f2b76b9f02768b7602cca06306574e7ba22bc4bb9beba27e4bdf3eef0620c99",
+          "960f205348590c887b5d8fd7a3277c28d398a3c9e999826c54f85377cbaea8ae"
+        ]
+      },
+      {
+        "shape": "one_block",
+        "rotations": 600,
+        "source_sha256": "768beaf3a7a6c3a7e42cceabb2db4e65fb15938a9cfa7f8174e724f7613ae9ef",
+        "visits": [
+          539700,
+          600
+        ],
+        "medians_ms": [
+          [
+            467.77,
+            171.3,
+            112.48
+          ],
+          [
+            315.25,
+            175.0,
+            100.36
+          ]
+        ],
+        "times_ms": [
+          [
+            [
+              483.68,
+              171.3,
+              99.31
+            ],
+            [
+              467.77,
+              178.22,
+              112.48
+            ],
+            [
+              466.39,
+              171.08,
+              191.52
+            ]
+          ],
+          [
+            [
+              303.84,
+              160.35,
+              100.36
+            ],
+            [
+              315.25,
+              175.0,
+              100.04
+            ],
+            [
+              727.96,
+              288.22,
+              157.85
+            ]
+          ]
+        ],
+        "hashes": [
+          "c04fa6e5852f4ede667a09b2bce69cef338c5328e819276dd51e9ebe8cb42969",
+          "5ae8dc08746d1e0666c435aa7d3c7a683642bd8bac86be87fca0966c37133228",
+          "b8092174e85b05e30d71bcdf8a58381f5df5f12ca6dc08e10bde08050c8a5015"
+        ]
+      },
+      {
+        "shape": "functions",
+        "rotations": 1200,
+        "source_sha256": "590a6a15da5e77c201ad69f6bcaef96a29236b35b9151cbc545a4d4ea00bab1c",
+        "visits": [
+          2159400,
+          1200
+        ],
+        "medians_ms": [
+          [
+            1128.6,
+            455.01,
+            624.78
+          ],
+          [
+            746.41,
+            471.98,
+            268.75
+          ]
+        ],
+        "times_ms": [
+          [
+            [
+              1006.89,
+              412.48,
+              596.08
+            ],
+            [
+              1128.6,
+              460.69,
+              624.78
+            ],
+            [
+              1207.13,
+              455.01,
+              628.63
+            ]
+          ],
+          [
+            [
+              794.01,
+              596.57,
+              268.75
+            ],
+            [
+              746.41,
+              471.98,
+              271.52
+            ],
+            [
+              712.44,
+              429.0,
+              264.67
+            ]
+          ]
+        ],
+        "hashes": [
+          "2dec01f5f907605789e66f5d5c0ba686e7090b37f6df5a062aaa172c3e761aad",
+          "c2f563dd500817ad8001e3f505ec50746874661715ab642523c5b5886e7193d0",
+          "b11eb33d80f8ad4642d87ebc6bdd739ce2d818e5242f64e10a7f36a49332bc0f"
+        ]
+      },
+      {
+        "shape": "one_block",
+        "rotations": 1200,
+        "source_sha256": "103b633c7b4bcc64dad02410c02948ff552f8698874c942892e5e8f4d73e217b",
+        "visits": [
+          2159400,
+          1200
+        ],
+        "medians_ms": [
+          [
+            991.49,
+            306.24,
+            214.33
+          ],
+          [
+            461.56,
+            311.61,
+            207.69
+          ]
+        ],
+        "times_ms": [
+          [
+            [
+              1101.01,
+              440.25,
+              303.73
+            ],
+            [
+              959.57,
+              293.39,
+              210.58
+            ],
+            [
+              991.49,
+              306.24,
+              214.33
+            ]
+          ],
+          [
+            [
+              475.34,
+              331.26,
+              249.64
+            ],
+            [
+              425.02,
+              292.09,
+              203.59
+            ],
+            [
+              461.56,
+              311.61,
+              207.69
+            ]
+          ]
+        ],
+        "hashes": [
+          "9bd4d192ff057452739994e6739ad0ee57981cd3a6039441fa7b38212a13522a",
+          "0cacf3e7915349b791e572395151bd255d8809aa7311749fb85e5613eff0832c",
+          "06bf7f7b8721afc3f7f96af4bbe26864d85b5f517756074da294170fe86e6bfa"
+        ]
+      }
+    ],
+    "callback_controls": [
+      {
+        "input": "cleanup",
+        "source_sha256": "a244db9207ddc976f6327e65d8450a2b83a16393f2dd778e9a5036d3d3f316a9",
+        "mir": "a090386cd88b02e8ff82e6616127174114f129220cfa5a1e9d1f3ffc7e2e1378",
+        "inventory": "7816baa2ec2c07d5b5fc96dff0a31bd8b19ad57f3c61ca1595b1974a4c35eea3",
+        "proof": "e546830d360e01fce7a3781fe4881214e76eca97bd88506f64ce601003536ece"
+      },
+      {
+        "input": "no-fs",
+        "source_sha256": "914782f3d6a857a5be5e5b53a0ade30f7b2774443817f469b7eab3436e6a6f75",
+        "mir": "884e06717721022ecbc3d90e9fb42359f1aa4b3245c9178f7780760e05010986",
+        "inventory": "eef74d1b642bd074271acd3db75de455298b22348acc9513b5fee7653ef2d6ac",
+        "proof": "1ed29a47d4367be72d39ca990c4298f464009df551f5007f2cd11b656ef54f03"
+      }
+    ],
+    "controls": {
+      "both_versions": {
+        "synthetic": 15,
+        "bitcode": 4,
+        "negative_source": 27,
+        "negative_import": 27,
+        "negative_profile": 3,
+        "negative_saved_module": 61,
+        "additional_matched_fixtures": 2,
+        "additional_saved_mutations_rejected": 232
+      },
+      "candidate_python_suites": [
+        "test_ocore_llvm_x86_fs",
+        "test_ocore_llvm_protection_inventory",
+        "test_ocore_native_record_callback",
+        "test_ocore_linux_platform_custody",
+        "test_ocore_provider_group_source_closure"
+      ],
+      "passed": 43,
+      "skips": 0,
+      "baseline_binaries_sha256": {
+        "ocorec": "a4bae82f89792a2d8f4a6b9841161de8f0366e7c1deb779a219747f232fa111d",
+        "olangc": "6e95b4250e6f77699c31177e42de9cf35b15cd18283abe2844824ce0a09b9ee3"
+      }
+    }
+  },
+  "review": {
+    "scope": "A separate reviewer permuted a GEP with a formal index, both rotation directions, FS read and write, and a block boundary. The original and updated Python pipelines agreed in all 720 orders.",
+    "identical_success": 360,
+    "identical_unwitnessed_shift_rejection": 240,
+    "identical_unordered_prefix_rejection": 120,
+    "finding": "The initial Rust cursor assumed sorted rotation sites. A later site could hide an earlier one from a standalone platform query. Full graph verification already rejected that order.",
+    "resolution": "Require strictly increasing native and source positions before using the cursor in each block. Five altered orderings exercise the standalone check. The independent reviewer rechecked the fix.",
+    "platform_tests": 9,
+    "platform_test_log_sha256": "111da5d631f804f410fabd0db07b638211f1f9be01cad08674ce81cbd84aa0cd",
+    "native_platform_sha256": "0c94545ddec82edbf1e0aa5f2a354b220f60400380a117e0e8a2c1d9e51122e7"
+  },
+  "runtime_accepted": false,
+  "provider_qualified": false,
+  "all_isa_identity_qualified": false
+}

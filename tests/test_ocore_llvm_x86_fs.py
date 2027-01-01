@@ -12,6 +12,8 @@ LOAD = "load i64, " + POINTER + ", align 16"
 TLS = "linux-elf-static-nonpreemptive-v1"
 SLOT = "ptr addrspace(257) inttoptr (i64 760 to ptr addrspace(257))"
 STORE = "store ptr %arg, " + SLOT + ", align 8"
+ROR17 = ('tail call i64 asm "ror $$2*8+1, $0", "=r,0,~{dirflag},~{fpsr},~{flags}"'
+         '(i64 %bits) nounwind strictfp memory(none)')
 EXCHANGE = f"""define ptr @exchange(ptr %arg, ptr %other) {{
   %old = load ptr, {SLOT}, align 8
   {STORE}
@@ -341,6 +343,46 @@ done:
             bad["provenance"][name][pos]["instruction"] = changed
             with self.subTest(name=name, pos=pos), self.assertRaisesRegex(InventoryMismatch, "x86 FS"):
                 check_inventory(original, bad)
+
+    def test_repeated_fs_accesses_resume_the_prefix_in_each_block_and_function(self):
+        lines, metadata, expected = [], [], []
+        for name in ("left", "right"):
+            lines.append(f"define ptr @{name}(ptr %arg, i64 %bits) strictfp {{")
+            for block in (0, 1):
+                if block:
+                    lines += ["  br label %next", "next:"]
+                for i in range(8):
+                    n = len(metadata)
+                    lines += [f"  %p{n} = load ptr, {SLOT}, align 8",
+                              f"  %r{n} = {ROR17}, !srcloc !{n}",
+                              f"  {STORE}", f"  %v{n} = {LOAD}"]
+                    metadata.append(f"!{n} = !{{i64 {2149275674 + n}}}")
+                    # Four source instructions produce seven native instructions.
+                    expected += [(name, block, 4 * i + raw, 7 * i + emitted)
+                                 for raw, emitted in ((0, 0), (2, 5), (3, 6))]
+            lines += ["  ret ptr %arg", "}"]
+        path = self.write("\n".join(lines + metadata) + "\n", layout=LAYOUT)
+        original, module = self.reader.read(path), self.candidate(path, tls_profile=TLS)
+        check_inventory(original, module)
+        self.assertEqual(len(original["x86_pointer_rotates"]), 32)
+        sites = original["x86_fs_reads"] + original["x86_fs_stores"]
+        self.assertEqual(sorted((s["site"]["function"], s["site"]["block"],
+                                 s["site"]["source_instruction"], s["instruction"]) for s in sites),
+                         expected)
+
+    def test_fs_prefix_rejects_other_expansions_only_before_an_access_in_the_block(self):
+        # A dynamic i64 index adds synthetic arithmetic, never a rotate witness.
+        gep = "  %p = getelementptr i64, ptr %arg, i64 %bits\n"
+        rotate = f"  %r = {ROR17}, !srcloc !0\n"
+        start = "define ptr @walk(ptr %arg, i64 %bits) strictfp {\n  " + STORE + "\n"
+        end = f"  %v = {LOAD}\n  ret ptr %arg\n}}\n!0 = !{{i64 2149275674}}\n"
+        for middle, reason in ((gep + rotate, "unordered x86 FS rotate prefix"),
+                               (rotate + gep, "x86 FS access requires a witnessed source instruction ordinal")):
+            path = self.write(start + middle + end, layout=LAYOUT)
+            with self.subTest(reason=reason), self.assertRaisesRegex(baseline.importer.ImportFailure, reason):
+                self.candidate(path, tls_profile=TLS)
+        path = self.write(start + gep + rotate + "  br label %next\nnext:\n" + end, layout=LAYOUT)
+        check_inventory(self.reader.read(path), self.candidate(path, tls_profile=TLS))
 
     def test_relocatable_keeps_the_ordered_reads_and_external_context(self):
         """Inspect the x86-64 object without loading it into a process."""

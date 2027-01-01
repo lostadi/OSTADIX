@@ -182,27 +182,45 @@ fn linux_context(module: &NativeModule) -> Result<Option<PlatformRequirement<'_>
     }))
 }
 
-// Source ordinals are independent of synthesized shifts. A segmented access
-// may move only by the exact length of preceding verified rotate expansions.
-fn fs_ordinal(module: &NativeModule, site: &LlvmMetadataSourceSite) -> Option<usize> {
-    let mut extra = 0usize;
-    for rotate in &module.provenance.x86_pointer_rotates {
-        let origin = &rotate.site;
-        if origin.function != site.function
-            || origin.block != site.block
-            || origin.source_instruction >= site.source_instruction
-        {
-            continue;
-        }
-        if origin.source_instruction.checked_add(extra)? != rotate.instruction {
-            return None;
-        }
-        extra = extra.checked_add(match rotate.profile {
-            X86PointerRotateProfile::Rol17 => 5,
-            X86PointerRotateProfile::Ror17I64 => 3,
-        })?;
+// Advance once through each block's source-ordered rotate expansions.
+// Only a rotate before the current access can shift its native index.
+struct FsOrdinals<'a> {
+    rotations: &'a [X86PointerRotate],
+    extra: usize,
+}
+
+impl<'a> FsOrdinals<'a> {
+    fn take_block(rotations: &mut &'a [X86PointerRotate], function: &str, block: BlockId) -> Self {
+        let count = rotations
+            .iter()
+            .take_while(|r| r.site.function == function && r.site.block == block)
+            .count();
+        let (current, rest) = rotations.split_at(count);
+        *rotations = rest;
+        Self { rotations: current, extra: 0 }
     }
-    site.source_instruction.checked_add(extra)
+
+    fn advance(&mut self, source: usize) -> Option<usize> {
+        while let Some((rotate, rest)) = self.rotations.split_first() {
+            let start = rotate.site.source_instruction;
+            if start >= source {
+                // The two source operations cannot occupy the same site.
+                if start == source || rotate.instruction <= source.checked_add(self.extra)? {
+                    return None;
+                }
+                break;
+            }
+            if start.checked_add(self.extra)? != rotate.instruction {
+                return None;
+            }
+            self.extra = self.extra.checked_add(match rotate.profile {
+                X86PointerRotateProfile::Rol17 => 5,
+                X86PointerRotateProfile::Ror17I64 => 3,
+            })?;
+            self.rotations = rest;
+        }
+        source.checked_add(self.extra)
+    }
 }
 
 fn verify_fs_access(module: &NativeModule) -> Result<()> {
@@ -237,8 +255,18 @@ fn verify_fs_access(module: &NativeModule) -> Result<()> {
     }
     let mut reads = module.provenance.x86_fs_reads.iter();
     let mut stores = module.provenance.x86_fs_stores.iter();
+    let mut rotations = module.provenance.x86_pointer_rotates.as_slice();
     for (f, function) in module.functions.iter().enumerate() {
         for (b, block) in function.blocks.iter().enumerate() {
+            let mut ordinals = FsOrdinals::take_block(&mut rotations, &function.name, block.id);
+            // The public platform query can precede full graph verification.
+            // A future witness must never conceal an earlier rotation.
+            if ordinals.rotations.windows(2).any(|pair| {
+                pair[0].site.source_instruction >= pair[1].site.source_instruction
+                    || pair[0].instruction >= pair[1].instruction
+            }) {
+                return Err(error_diagnostic("unordered x86 FS rotate sites"));
+            }
             for (index, item) in block.instructions.iter().enumerate() {
                 let (site, ordinal, offset, alignment, opcode) = match &item.operation {
                     Operation::X86FsLoad64 { offset, alignment }
@@ -298,7 +326,7 @@ fn verify_fs_access(module: &NativeModule) -> Result<()> {
                 }
                 if site.function != function.name
                     || site.block != block.id
-                    || fs_ordinal(module, site) != Some(index)
+                    || ordinals.advance(site.source_instruction) != Some(index)
                     || ordinal != index
                     || offset == 0
                     || offset > i32::MAX as u32
@@ -322,6 +350,9 @@ fn verify_fs_access(module: &NativeModule) -> Result<()> {
                 }
             }
         }
+    }
+    if !rotations.is_empty() {
+        return Err(error_diagnostic("missing or reordered x86 FS rotate block"));
     }
     if reads.next().is_some() || stores.next().is_some() {
         return Err(error_diagnostic("unused x86 FS source site"));
@@ -565,6 +596,56 @@ mod tests {
             alignment: 16,
         });
         m
+    }
+
+    #[test]
+    fn fs_ordinals_consume_rotate_prefixes_once_and_reset_by_block() {
+        use X86PointerRotateProfile::*;
+        let witness = |f: &str, block, source_instruction, instruction, profile| X86PointerRotate {
+            site: LlvmMetadataSourceSite { function: f.into(), block, source_instruction },
+            instruction,
+            profile,
+            input: 0,
+            result: 1,
+            srcloc: 1,
+        };
+        let sites = [
+            witness("one", 9, 1, 1, Ror17I64),
+            witness("one", 9, 4, 7, Rol17),
+            witness("one", 2, 0, 0, Rol17),
+            witness("two", 2, 0, 0, Ror17I64),
+        ];
+        let mut pending = sites.as_slice();
+        let mut first = FsOrdinals::take_block(&mut pending, "one", 9);
+        assert_eq!(first.advance(0), Some(0));
+        assert_eq!(first.advance(2), Some(5));
+        assert_eq!(first.rotations.len(), 1);
+        assert_eq!(first.advance(3), Some(6));
+        assert_eq!(first.advance(5), Some(13));
+        assert!(first.rotations.is_empty());
+        assert_eq!(first.advance(usize::MAX), None);
+        let mut empty = FsOrdinals::take_block(&mut pending, "one", 0);
+        assert_eq!(empty.advance(1), Some(1));
+        let mut next = FsOrdinals::take_block(&mut pending, "one", 2);
+        assert_eq!(next.advance(1), Some(6));
+        let mut last = FsOrdinals::take_block(&mut pending, "two", 2);
+        assert_eq!(last.advance(1), Some(4));
+        assert!(pending.is_empty());
+
+        for (source, native) in [(0, 0), (5, 6), (6, 5), (4, 6), (6, 4)] {
+            let mut m = fs_module();
+            m.provenance.x86_pointer_rotates = vec![
+                witness("raw0", 0, 5, 5, Ror17I64),
+                witness("raw0", 0, source, native, Rol17),
+            ];
+            assert!(platform_requirement(&m).is_err());
+        }
+
+        for (source, native, access) in [(0, 1, 2), (2, 0, 1), (1, 1, 1)] {
+            let bad = [witness("one", 9, source, native, Ror17I64)];
+            let mut ordinals = FsOrdinals::take_block(&mut bad.as_slice(), "one", 9);
+            assert_eq!(ordinals.advance(access), None);
+        }
     }
 
     #[test]
