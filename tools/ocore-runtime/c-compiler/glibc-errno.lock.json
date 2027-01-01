@@ -1,0 +1,50 @@
+{
+  "schema": "ostadix.glibc-errno-actions/v1",
+  "targets": {
+    "x86_64-sysv": {
+      "gcc": {
+        "source": "csu/errno.c",
+        "action_sha256": "2290f9a9a3fbf496bfba955f29482c35be65c4042f561e76ba21f3a4f808b123",
+        "content_sha256": "1731e5aa6998a25895df97d448790296a85b55c0b6bc96544ce8a0ae1074c671"
+      },
+      "generated_headers": [
+        "cpu-features-offsets",
+        "features-offsets",
+        "link-defines",
+        "rtld-offsets",
+        "rtld-sizes",
+        "tcb-offsets",
+        "tlsdesc",
+        "ucontext_i"
+      ],
+      "llvm_sha256": "a153f9ed7c2f128d9b3aaa7a618dd1bf0d5c7508c45ad419d3c055f608e2aec2",
+      "headers_sha256": "39f332dc0611b0358878eace81af0728f8e0f075b8f2e7d30569f4b6ead566a1"
+    },
+    "aarch64-aapcs64": {
+      "gcc": {
+        "source": "csu/errno.c",
+        "action_sha256": "18f990827f428fa6ec4f12f58b5985eb3a5c5d8f6f3d7560a15bb4d9b0c4dcbe",
+        "content_sha256": "230307cd3111cfb3eb8df879fc1cfc8ea02dfbc5cb459b460e9c7b2393104381"
+      },
+      "generated_headers": [
+        "rtld-global-offsets",
+        "rtld-sizes",
+        "tlsdesc"
+      ],
+      "source_sha256": "25a81ab1a12b6ff132722c13b3d33dabd540010d693d2a1272db8d8ec4137ecd",
+      "header_sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+    },
+    "riscv64-lp64d": {
+      "gcc": {
+        "source": "csu/errno.c",
+        "action_sha256": "cddc2f8b7cb51c8f1f417a4aae0aeff11862fc28495eb0ea17179f6a69c5cf31",
+        "content_sha256": "38a6183467537c1a489e5edf920cdc571e7be64d4d43c389346c67ebe5287819"
+      },
+      "generated_headers": [
+        "rtld-sizes"
+      ],
+      "source_sha256": "25a81ab1a12b6ff132722c13b3d33dabd540010d693d2a1272db8d8ec4137ecd",
+      "header_sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+    }
+  }
+}

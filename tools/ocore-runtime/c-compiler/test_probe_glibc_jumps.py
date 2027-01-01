@@ -167,6 +167,103 @@ class JumpInventoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.collect(self.events)
 
+    def test_errno_requires_the_complete_four_action_journal(self):
+        self.make_events(jump.inventory.WITH_ERRNO)
+        self.recipe["name"] = jump.inventory.ERRNO_GROUP + jump.lock.KEY
+        self.assertEqual([u["id"] for u in self.collect(self.events)["units"]],
+                         ["original-sigjmp", "original-longjmp", "original-errno", "original-sigprocmask"])
+        for changes in (dict(cwd=str(self.source / "signal")), dict(build_step=self.events[3]["build_step"]),
+                        dict(outputs=self.events[1]["outputs"]), dict(units=[])):
+            with self.assertRaises(ValueError):
+                self.collect([*self.events[:2], dict(self.events[2], **changes), self.events[3]])
+        for omitted in range(4):
+            with self.assertRaises(ValueError):
+                self.collect(self.events[:omitted] + self.events[omitted + 1:])
+        # The failed frontend journal ends early, but the manifest must still require sigprocmask.
+        stopped = [*self.events[:2], dict(self.events[2], exit_code=1, units=[], outputs=[])]
+        path = "sysdeps/unix/sysv/linux/sigprocmask.c"
+        self.recipe["coverage"]["required_units"][-1]["source"] = path
+        self.recipe["commands"][-1].update(cwd="{source}/signal",
+                                          argv=["{cc}", "../" + path, "-c", "-o", "{build}/signal/sigprocmask.os"])
+
+        def captured(recipe):
+            return [r[0] for r in jump.inventory.journal(recipe, self.source, self.build, stopped, stopped_at_errno=True)]
+
+        self.assertEqual(captured(self.recipe), ["sigjmp", "longjmp", "errno"])
+        for key, changes in (("commands", dict(argv=[])), ("commands", dict(name="other")),
+                             ("coverage", dict(source="elsewhere.c")), ("coverage", dict(role="skipped")),
+                             ("commands", None), ("coverage", None)):
+            bad = deepcopy(self.recipe)
+            rows = bad["coverage"]["required_units"] if key == "coverage" else bad["commands"]
+            if changes is None:
+                rows.pop()
+            else:
+                rows[-1].update(changes)
+            with self.assertRaises(ValueError):
+                captured(bad)
+
+    def test_errno_template_and_elf_alias(self):
+        module = dict(functions=[], initial_exec_tls_aliases=["__libc_errno"], types=[dict(kind="int", bits=32)],
+                      target=dict(tls_profile=jump.TLS.replace("-", "_"), strict_fp_profile="integer_only_v1"),
+                      aliases=[dict(name="__libc_errno", aliasee="errno", linkage="external", visibility="hidden", ty=0)],
+                      globals=[dict(name="errno", linkage="external", visibility="default", thread_local=True, ty=0,
+                                    initializer=dict(bytes=[0] * 4, relocations=[]), constant=False,
+                                    tls_model="initial_exec", alignment=4, comdat=None)])
+        jump.check_module(module, "errno", True)
+        for key, changes in (("aliases", dict(visibility="default")), ("aliases", dict(ty=False)),
+                             ("aliases", dict(offset=4)), ("aliases", dict(comdat="fake")),
+                             ("types", dict(bits=64)), ("globals", dict(tls_model="local_exec")),
+                             ("globals", dict(thread_local=1)), ("globals", dict(ty=False)),
+                             ("globals", dict(constant=True)), ("globals", dict(initializer=None))):
+            bad = deepcopy(module)
+            bad[key][0].update(changes)
+            with self.assertRaises(ValueError):
+                jump.check_module(bad, "errno", True)
+        table = "1: 0000 4 TLS GLOBAL DEFAULT 1 errno\n2: 0000 4 TLS GLOBAL HIDDEN 1 __libc_errno"
+        jump.symbols(table, "errno", True, False)
+        for row in ("3: 0000 16 FUNC GLOBAL DEFAULT 3", "3: 0010 4 OBJECT GLOBAL DEFAULT 4 unused",
+                    "3: 0010 4 TLS GLOBAL DEFAULT 4"):
+            with self.assertRaises(ValueError):
+                jump.symbols(table + "\n" + row, "errno", True, False)
+        for old, new in (("HIDDEN 1", "HIDDEN 2"), ("HIDDEN", "DEFAULT"), ("2: 0000", "2: 0004"),
+                         ("TLS", "OBJECT"), ("4 TLS", "8 TLS"), ("GLOBAL", "WEAK")):
+            with self.assertRaises(ValueError):
+                jump.symbols(table.replace(old, new), "errno", True, False)
+
+    def test_errno_selected_template_and_signal_references(self):
+        ids = dict(errno="storage", sigprocmask="signal")
+        wrapper = dict(definitions=["__GI___sigprocmask"], entry_aliases={"sigprocmask": (), "__sigprocmask": ()})
+        symbol = "__libc_errno"
+        contract = dict(kind="global", type=dict(kind="int", bits=32), constant=False, thread_local=True)
+        access = dict(kind="static_nonpreemptive_tls_realization", profile=jump.TLS.replace("-", "_"),
+                      source_access_model="initial_exec", native_access_model="local_exec",
+                      static_image_binding_required=True, tls_platform_execution_qualified=False)
+        declaration = dict(symbol=symbol, unit="signal", contract=contract, resolved_unit="storage",
+                           compatible=True, abi_adaptation=access, storage_refinement=None)
+        refs = [dict(symbol=symbol, unit="signal", resolved_unit="storage", resolved=True, builtin=False, definition=k)
+                for k in ["__GI___sigprocmask", "__sigprocmask", "sigprocmask"]]
+        table = dict(declarations=[declaration], definition_references=refs, definitions=[], export_resolutions=[],
+                     image_visibility=dict(errno="default", __libc_errno="hidden"))
+        for name, alias in (("errno", None), (symbol, "errno")):
+            entry = dict(linkage="external", alignment=4, unit="storage", contract=contract, comdat=None,
+                         retained_group=True, alias_of=alias)
+            table["definitions"].append(dict(symbol=name, storage_layout=dict(size=4, abi_alignment=4), **entry))
+            table["export_resolutions"].append(dict(symbol=name, selected_unit="storage", selected_linkage="external",
+                                                    candidates=[dict(ordinal=0, **entry)], compatible=True,
+                                                    rule="strong definition overrides weak definitions"))
+        self.assertFalse(jump.errno_resolution(table, ids, wrapper)["tls_platform_execution_qualified"])
+        for key, changes in (("definitions", dict(alias_of=None)), ("definitions", dict(storage_layout=None)),
+                             ("export_resolutions", dict(candidates=[])), ("declarations", dict(compatible=1)),
+                             ("declarations", dict(abi_adaptation=dict(access, tls_platform_execution_qualified=True))),
+                             ("declarations", dict(abi_adaptation=dict(access, static_image_binding_required=False))),
+                             ("definition_references", dict(resolved_unit="other"))):
+            bad = deepcopy(table)
+            bad[key][-1].update(changes)
+            with self.assertRaises(ValueError):
+                jump.errno_resolution(bad, ids, wrapper)
+        with self.assertRaises(ValueError):
+            jump.errno_resolution(dict(table, definition_references=refs[:2]), ids, wrapper)
+
     def test_signal_declaration_and_definition_abi(self):
         abi = dict(target_cpu="x86-64", target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
         integer, pointer = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)

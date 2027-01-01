@@ -695,6 +695,49 @@ captures as `CAPTURED_ONLY`, identifies the failed third action and points
 to the original log. The [three-action run](../validation/glibc-signal-actions-20261231.json)
 remains `BLOCKED`. No target image was linked or run.
 
+### Add glibc's thread-local errno storage
+
+Pass `--with-errno` in place of `--with-sigprocmask` and supply a fresh
+output directory. This selects both jump actions, the
+[pinned original `csu/errno.os` rule](glibc-errno.lock.json) and the
+signal-mask wrapper. All four actions are required in this mode.
+
+In the [four-action run](../validation/glibc-errno-actions-20261231.json),
+all four x86-64 units passed independent readmission. The wrapper and its
+two aliases resolve `__libc_errno` to the same four-byte TLS storage as
+`errno`. This adaptation from initial-exec to local-exec requires a static,
+nonpreemptive image. The probe verifies the binding and object symbols.
+It leaves TLS initialization and execution unqualified. Four declarations
+still need providers, including `__GI___pthread_sigmask`.
+
+GCC built all four original actions on AArch64 and RV64GC. On both,
+Clang stopped at `errno.c` with the same `strtod` header error. The report
+retains both prior captures and marks the later signal-mask action
+`NOT_ATTEMPTED`. This run remains `BLOCKED` on all targets.
+
+### Compare thread-local error handling
+
+Use a trusted local four-action report from `o glibc-jumps --with-errno`.
+Keep the whole run in place. On x86-64 Linux, run the following with the
+same tools manifest and a new directory where you can execute binaries.
+This check needs a static host C library and pthread support.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/check_glibc_errno.py \
+  --jumps "$RUN/glibc-jumps-errno/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/glibc-errno-traces"
+```
+
+The check pairs each GCC, Clang and O-core storage object with each
+signal-mask wrapper. Three threads call all three entry names. A test
+provider supplies the return codes. The check reads both the original
+error slot and a second slot before and after a thread barrier.
+In the negative control, the linker redirects the wrapper to that
+second slot. The [recorded comparison](../validation/glibc-errno-traces-20261231.json)
+covers 252 observations for each of nine pairs and each redirected pair.
+The host provides thread startup. This diagnostic does not establish
+signal delivery, a complete libc link or cross-target behavior.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

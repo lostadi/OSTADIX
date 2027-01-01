@@ -165,22 +165,26 @@ def readmission(item, folder, tools):
             "readmitted module changed")
 
 
-def paired(lane, root, arch, selected, runner):
-    """Join the six fixed paths back to the original source, object and readmission pins."""
+def paired(lane, root, arch, selected, runner, *, with_errno=False):
+    """Join fixed action paths back to original source, object and readmission pins."""
+    names = jump.inventory.WITH_ERRNO if with_errno else jump.UNITS
+    require(set(selected) == set(names) == set(lane["units"]) == set(lane["gcc"]),
+            "changed action inventory")
     pairs = {k: [] for k in ("gcc", "clang", "owned")}
     product = root / "product"
     expect(lane, lowering=pin(product / "lowered/coverage.json"))
     coverage = read(lane["lowering"])
-    expect(coverage, unit_lowering_complete=True, captured_unit_count=2, **jump.GATES)
-    require(len(coverage["units"]) == 2, "wrong lowered unit count")
-    for name in jump.UNITS:
+    expect(coverage, unit_lowering_complete=True, captured_unit_count=len(names), **jump.GATES)
+    require(len(coverage["units"]) == len(names), "wrong lowered unit count")
+    for name in names:
         item, gcc = lane["units"][name], lane["gcc"][name]
         source = product / "capture/source-origin/source" / selected[name]["gcc"]["source"]
         pos, row = p.one((i, u) for i, u in enumerate(coverage["units"]) if u["id"] == item["id"])
         folder = product / "lowered" / f"unit-{pos:06}"
-        expect(gcc, object=pin(root / "configured/setjmp" / (name + ".os")), **selected[name]["gcc"])
+        subdir = jump.inventory.folder(name) if with_errno else "setjmp"
+        expect(gcc, object=pin(root / "configured" / subdir / (name + ".os")), **selected[name]["gcc"])
         expect(item, status="UNIT_READMITTED", source=pin(source), consumed_llvm=pin(folder / "original-input.ll"),
-               reference_object=pin(product / "build/setjmp" / (name + ".os")), object=pin(folder / "module.o"),
+               reference_object=pin(product / "build" / subdir / (name + ".os")), object=pin(folder / "module.o"),
                claimed_module=pin(folder / "module.native-ir.json"), verification=pin(folder / "verification.json"))
         expect(item, metadata=pin(folder / "llvm-metadata-diagnostics.json"))
         expect(item["clang"], original_llvm=item["consumed_llvm"])
@@ -198,7 +202,8 @@ def paired(lane, root, arch, selected, runner):
                 checked(item["readmission"]["fresh_owned_diagnostic_object"]).read_bytes(), "changed unit bytes")
         module = read(item["claimed_module"])
         expect(item, **jump.check_module(module, name, arch == "x86_64"))
-        check_abi(module, arch)
+        if name in jump.UNITS:
+            check_abi(module, arch)
         for key, obj in (("gcc", gcc["object"]), ("clang", item["reference_object"]), ("owned", item["object"])):
             text = p.elf_table(runner, key + "-" + name, checked(obj), "-s")
             expect(item["symbol_evidence"], **{key: jump.symbols(text, name, arch == "x86_64", key == "gcc")})

@@ -11,14 +11,20 @@ UNITS = ("sigjmp", "longjmp")
 SIGNAL = "sigprocmask"
 GROUP = (*UNITS, SIGNAL)
 GROUP_NAME = "glibc-shared-jump-signal-actions-"
+ERRNO = "errno"
+WITH_ERRNO = (*UNITS, ERRNO, SIGNAL)
+ERRNO_GROUP = "glibc-shared-jump-errno-actions-"
 
 
 def folder(name):
-    return "signal" if name == SIGNAL else "setjmp"
+    return {SIGNAL: "signal", ERRNO: "csu"}.get(name, "setjmp")
 
 
 def actions(recipe):
-    return GROUP if recipe.get("name", "").startswith(GROUP_NAME) else UNITS
+    name = recipe.get("name", "")
+    if name.startswith(ERRNO_GROUP):
+        return WITH_ERRNO
+    return GROUP if name.startswith(GROUP_NAME) else UNITS
 
 
 def check(ok, reason):
@@ -31,9 +37,25 @@ def pin(path):
     return dict(path=str(path), bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
-def journal(recipe, source, build, events):
+def journal(recipe, source, build, events, *, stopped_at_errno=False):
     names = actions(recipe)
     expected = recipe["coverage"]["required_units"]
+    if stopped_at_errno:
+        check(names == WITH_ERRNO and [r["id"] for r in expected] == list(WITH_ERRNO),
+              "missing required action after errno")
+        step = "build-" + SIGNAL
+        check(expected[-1] == dict(id=SIGNAL, source="sysdeps/unix/sysv/linux/sigprocmask.c", kind="clang",
+                                   role="runtime", build_step=step), "changed unattempted source rule")
+        commands = recipe["commands"]
+        check(len(commands) > len(names) and commands[len(names)].get("name") == step,
+              "missing unattempted signal action")
+        command = commands[len(names)]
+        argv = command.get("argv", [])
+        check(command.get("cwd") == "{source}/signal" and argv[:1] == ["{cc}"]
+              and "../" + expected[-1]["source"] in argv and "-c" in argv
+              and "-o" in argv and argv[argv.index("-o") + 1:argv.index("-o") + 2] == ["{build}/signal/sigprocmask.os"],
+              "changed unattempted signal command")
+        expected, names = expected[:-1], names[:-1]
     check(len(expected) == len(events) == len(names), "missing or extra shared action")
     check(len({event["id"] for event in events}) == len(names), "duplicate compiler invocation")
     for index, (name, rule) in enumerate(zip(names, expected), 1):
@@ -76,7 +98,7 @@ def inventory(recipe, source, build, events):
         units.append(dict(rule, id="original-" + name))
         outputs.append(obj)
     return dict(schema="ocore-runtime-unit-inventory-v1", complete=True,
-                scope=("three" if actions(recipe) == GROUP else "two")
+                scope={UNITS: "two", GROUP: "three", WITH_ERRNO: "four"}[actions(recipe)]
                       + " selected glibc shared C actions, excluding assembly and dependency closure",
                 units=units, runtime_outputs=outputs, non_lowering_units=[])
 

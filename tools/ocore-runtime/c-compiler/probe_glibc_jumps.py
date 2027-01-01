@@ -29,13 +29,16 @@ pin, checked, read, require, exact = p.pin, p.checked, p.read, p.require, p.exac
 HELPER = Path(__file__).with_name("jump_inventory.py").resolve()
 MANIFEST = HELPER.with_name("glibc-jump.lock.json")
 inventory = p.imp.load(HELPER)
-UNITS, SIGNAL = inventory.UNITS, inventory.SIGNAL
+UNITS, SIGNAL, ERRNO = inventory.UNITS, inventory.SIGNAL, inventory.ERRNO
 SIGNAL_MANIFEST = HELPER.with_name("glibc-sigprocmask.lock.json")
+ERRNO_MANIFEST = HELPER.with_name("glibc-errno.lock.json")
 TLS = "linux-elf-static-nonpreemptive-v1"
 
 
 def action_names(selected):
     names = inventory.GROUP if SIGNAL in selected else UNITS
+    if ERRNO in selected:
+        names = inventory.WITH_ERRNO
     require(set(selected) == set(names), "missing selected original actions")
     return names
 
@@ -114,20 +117,22 @@ def original_make(lane, directory, roots, held, spec, selected):
         require(row["status"] == 0, f"{label} failed")
         return checked(row["stdout"]).read_text().splitlines()
 
-    if spec["id"] == lock.KEY:
-        # The x86 Linux wrapper also includes pthreadP.h.
-        make("csu", "constants", build / "sem_t-align.h")
-    lane["gcc"] = {}
-    # A second Make run would consume and rewrite the first .os.dt.
-    targets = [build / "setjmp" / (name + ".os") for name in UNITS]
-    lines = make("setjmp", "make-jumps", *targets)
     names = action_names(selected)
-    additional = []
+    lane["gcc"] = {}
+    additional, lines = [], []
+    targets = {name: build / inventory.folder(name) / (name + ".os") for name in names}
+    if ERRNO in names:
+        # The original csu rule also generates the host sem_t-align.h.
+        lines += make("csu", "make-errno", targets[ERRNO])
+        additional.append(Path("csu"))
+    elif spec["id"] == lock.KEY:
+        make("csu", "constants", build / "sem_t-align.h")
+    # A second Make run in setjmp would consume and rewrite the first .os.dt.
+    lines += make("setjmp", "make-jumps", *(targets[name] for name in UNITS))
     if SIGNAL in names:
         additional.append(Path("signal"))
-        targets.append(build / "signal" / (SIGNAL + ".os"))
-        lines += make("signal", "make-signal", targets[-1])
-    for name, target in zip(names, targets):
+        lines += make("signal", "make-signal", targets[SIGNAL])
+    for name, target in targets.items():
         argv = p.one(shlex.split(line) for line in lines if f"-o {target} " in line)
         require(pin(argv[0]) == held["producer"], "changed GCC driver")
         record = lane["gcc"][name] = gcc_unit(roots, mirror, name, argv)
@@ -136,7 +141,11 @@ def original_make(lane, directory, roots, held, spec, selected):
     headers = ["jmp_buf-macros"]
     if spec["id"] == lock.KEY:
         headers += ["jmp_buf-ssp", "sem_t-align"]
+    if ERRNO in names:
+        headers.extend(selected[ERRNO]["generated_headers"])
     new = {Path(name + suffix) for name in headers for suffix in (".h", ".h.d")}
+    if ERRNO in names:
+        new.add(Path("csu/abi-tag.h"))
     new.update(Path(inventory.folder(name), name + suffix) for name in names for suffix in (".os", ".os.dt"))
     lane["generated"] = lock.generated_files(build, mirror, Path("setjmp"), new, *additional)
     lane["private_build"] = tree(mirror)
@@ -157,6 +166,8 @@ def recipe(lane, roots, directory, spec, config, package):
     names = action_names(lane["gcc"])
     if SIGNAL in names:
         steps[0]["argv"].append("{build}/signal")
+    if ERRNO in names:
+        steps[0]["argv"].append("{build}/csu")
     for name in names:
         record = lane["gcc"][name]
         # Preserve the original source spelling, flag order and dependencies.
@@ -170,6 +181,8 @@ def recipe(lane, roots, directory, spec, config, package):
     steps.append(dict(name="inventory", argv=[sys.executable, "-IB", str(HELPER), "{recipe_dir}/recipe.json",
                                                "{source}", "{build}", "{output}"]))
     prefix = inventory.GROUP_NAME if SIGNAL in names else "glibc-shared-jump-actions-"
+    if ERRNO in names:
+        prefix = inventory.ERRNO_GROUP
     return dict(schema="ocore-runtime-recipe-v1", name=prefix + key,
                 source=package, toolchain=dict(llvm_version="22.1.6"), intended_targets=[spec["target"]],
                 source_inventory_helper=pin(HELPER), commands=steps,
@@ -240,6 +253,19 @@ def direct_calls(module, symbol, signature):
 
 
 def check_module(module, name, host):
+    if name == ERRNO:
+        expect(module, functions=[], initial_exec_tls_aliases=["__libc_errno"])
+        expect(module["target"], tls_profile=TLS.replace("-", "_"), strict_fp_profile="integer_only_v1")
+        alias, = module["aliases"]
+        storage, = module["globals"]
+        ty = storage["ty"]
+        require(exact(source_type(module, ty)) == exact(dict(kind="int", bits=32)), "wrong errno type")
+        template = dict(name="errno", ty=ty, linkage="external", visibility="default", thread_local=True,
+                        initializer={"bytes": [0, 0, 0, 0], "relocations": []}, constant=False,
+                        tls_model="initial_exec", alignment=4, comdat=None)
+        expected = dict(name="__libc_errno", aliasee="errno", linkage="external", visibility="hidden", ty=ty)
+        require(exact(storage) == exact(template) and exact(alias) == exact(expected), "changed errno template")
+        return dict(definitions=["errno"], entry_aliases={"__libc_errno": ("errno", "external")})
     defs = {f["name"] for f in module["functions"] if f["entry"] is not None}
     expected = {"__sigjmp_save"} if name == "sigjmp" else {"__libc_siglongjmp"}
     aliases = {}
@@ -287,6 +313,26 @@ def check_module(module, name, host):
 def symbols(table, name, host, gcc):
     """Check entry binding and alias addresses in each relocatable object."""
     rows = [line.split() for line in table.splitlines() if len(line.split()) == 8]
+    if name == ERRNO:
+        # Include the unnamed null symbol. The glibc headers also emit
+        # undefined NOTYPE references, but no executable or data providers.
+        for record in map(str.split, table.splitlines()):
+            if not record or not record[0].endswith(":") or not record[0][:-1].isdigit():
+                continue
+            require(len(record) in (7, 8) and (record[3] in ("FILE", "SECTION")
+                    or (record[3] == "NOTYPE" and record[6] == "UND")
+                    or (record[3] == "TLS" and len(record) == 8)), "unexpected errno symbol")
+        require(sorted(r[7] for r in rows if r[3] == "TLS") == ["__libc_errno", "errno"],
+                "unexpected TLS entries")
+        entries = {}
+        for symbol, visibility in (("errno", "DEFAULT"), ("__libc_errno", "HIDDEN")):
+            row = p.one(r for r in rows if r[7] == symbol)
+            require(row[3:6] == ["TLS", "GLOBAL", visibility] and int(row[6]) > 0
+                    and int(row[2]) == 4 and int(row[1], 16) == 0, "wrong errno storage")
+            entries[symbol] = (int(row[6]), 0, 4)
+        require(entries["errno"] == entries["__libc_errno"], "errno alias occupies distinct storage")
+        return dict(entries=entries, bindings={"errno": ("GLOBAL", "DEFAULT"),
+                                              "__libc_errno": ("GLOBAL", "HIDDEN")}, required_references={})
     functions = {"__sigjmp_save": ("GLOBAL", "DEFAULT")}
     # GCC and Clang differ on this unresolved reference. Preserve both.
     undefined = {"__GI___sigprocmask": "DEFAULT" if gcc else "HIDDEN"}
@@ -379,6 +425,38 @@ def signal_edges(modules):
                 provider_qualified=False)
 
 
+def errno_resolution(table, ids, consumer):
+    """One initial-exec TLS declaration, three direct or alias references, one template."""
+    owner, caller = ids[ERRNO], ids[SIGNAL]
+    symbol = "__libc_errno"
+    contract = dict(kind="global", type=dict(kind="int", bits=32), constant=False, thread_local=True)
+    entry = dict(unit=owner, linkage="external", alignment=4, contract=contract, retained_group=True, comdat=None)
+    selections = []
+    for name in (ERRNO, symbol):
+        require(table["image_visibility"][name] == ("hidden" if name == symbol else "default"),
+                "changed errno visibility")
+        expected = dict(entry, alias_of=ERRNO if name == symbol else None)
+        definition, = [r for r in table["definitions"] if r["symbol"] == name]
+        expect(definition, storage_layout={"size": 4, "abi_alignment": 4}, **expected)
+        selected, = [r for r in table["export_resolutions"] if r["symbol"] == name]
+        expect(selected, selected_unit=owner, selected_linkage="external", compatible=True,
+               candidates=[dict(ordinal=0, **expected)], rule="strong definition overrides weak definitions")
+        selections.append(selected)
+    declaration, = [r for r in table["declarations"] if r["symbol"] == symbol]
+    realization = dict(kind="static_nonpreemptive_tls_realization", profile=TLS.replace("-", "_"),
+                       source_access_model="initial_exec", native_access_model="local_exec",
+                       static_image_binding_required=True, tls_platform_execution_qualified=False)
+    expect(declaration, unit=caller, contract=contract, resolved_unit=owner, compatible=True,
+           abi_adaptation=realization, storage_refinement=None)
+    refs = [r for r in table["definition_references"] if r["symbol"] == symbol]
+    require(sorted(r["definition"] for r in refs) == sorted([*consumer["definitions"], *consumer["entry_aliases"]]),
+            "changed signal references to errno")
+    for row in refs:
+        expect(row, unit=caller, resolved=True, builtin=False, resolved_unit=owner)
+    return dict(resolved_unit=owner, declaration=declaration, references=refs, selections=selections,
+                tls_platform_execution_qualified=False)
+
+
 def signal_resolution(coverage, units):
     """Require actual same-group symbol resolution, including the three restore aliases."""
     symbol = "__GI___sigprocmask"
@@ -414,10 +492,15 @@ def signal_resolution(coverage, units):
     for row in references:
         expect(row, resolved=True, builtin=False, resolved_unit=owner)
     missing = sorted(r["symbol"] for r in table["declarations"] if r["compatible"] is False)
-    require(missing == sorted(["__GI___pthread_sigmask", "__libc_errno", "__longjmp", "__longjmp_cancel",
-                               "_longjmp_unwind"]), "changed outstanding declarations")
-    return dict(resolved_unit=owner, selection=selection, declarations=declarations,
-                references=references, outstanding=missing)
+    result = dict(resolved_unit=owner, selection=selection, declarations=declarations,
+                  references=references, outstanding=missing)
+    expected = ["__GI___pthread_sigmask", "__longjmp", "__longjmp_cancel", "_longjmp_unwind"]
+    if ERRNO in units:
+        result[ERRNO] = errno_resolution(table, ids, units[SIGNAL])
+    else:
+        expected.append("__libc_errno")
+    require(missing == sorted(expected), "changed outstanding declarations")
+    return result
 
 
 def cross_signal_failure(lane, product, selected, roots, config, spec):
@@ -436,7 +519,8 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
                     (product / "lowered/coverage.json", build / "unit-inventory.json",
                      build / "signal/sigprocmask.os")), "unexpected output from failed signal build")
     recipe_doc = read(lane["recipe"])
-    require(inventory.actions(recipe_doc) == inventory.GROUP and len(cap["build_steps"]) == 4
+    has_errno = ERRNO in selected
+    require(inventory.actions(recipe_doc) == action_names(selected) and len(cap["build_steps"]) == 4
             and len(cap["units"]) == len(UNITS), "changed failed build actions")
     compiler = config["tools"][spec["frontend_tools"]["--native-runtime-cc"]]
     expect(cap["tools"]["clang"], **compiler)
@@ -445,6 +529,16 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
     require(isinstance(issues, list) and "required build did not complete successfully" in issues
             and "required build output missing: signal/sigprocmask.os" in issues,
             "missing signal build failure")
+    if has_errno:
+        # No event exists for the later signal action. Compare its command
+        # and the complete coverage manifest with the original Make inputs.
+        original = recipe(lane, roots, product.parent, spec, config, recipe_doc["source"])
+        expect(recipe_doc, coverage=original["coverage"])
+        require(exact(recipe_doc["commands"][:-1]) == exact(original["commands"][:-1]),
+                "changed original actions after failed errno capture")
+        output = build / "csu/errno.os"
+        require("required build output missing: csu/errno.os" in issues
+                and not output.exists() and not output.is_symlink(), "unexpected errno build output")
     expect(cap["build_steps"][0], cwd=str(build),
            argv=[arg.format(build=build) for arg in recipe_doc["commands"][0]["argv"]])
     files, units, required = [], {}, []
@@ -453,7 +547,8 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
         expect(step, name=recipe_doc["commands"][i]["name"], log=log["path"], log_artifact=log,
                exit_code=int(i == 3))
         files.append(log)
-    for name, rule, event, src in inventory.journal(recipe_doc, source, build, cap["invocations"]):
+    journal = inventory.journal(recipe_doc, source, build, cap["invocations"], stopped_at_errno=has_errno)
+    for name, rule, event, src in journal:
         expect(event, frontend=cap["tools"]["clang"], capture_worker=cap["capture_worker"]["artifact"])
         step = cap["build_steps"][event["build_step"]["index"]]
         expect(step, argv=[str(capture / "wrappers/cc"), *event["argv"]], cwd=event["cwd"])
@@ -462,7 +557,7 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
         files.extend((src, saved))
         expected = selected[name]
         expect(src, path=str(source / expected["gcc"]["source"]))
-        if name != SIGNAL:
+        if name in UNITS:
             obj = inventory.completed(name, event, src, build)
             unit, = event["units"]
             expect(verifier.native_source_output(event, event["outputs"][0]), native_source_owned=True,
@@ -487,7 +582,17 @@ def cross_signal_failure(lane, product, selected, roots, config, spec):
         diagnostic = "cannot apply asm label to function after its first use"
         require_signal_diagnostic(checked(log).read_text(), diagnostic)
         units[name] = dict(status="FRONTEND_REJECTED", source=src, header=header, log=log, diagnostic=diagnostic)
-    expect(cap, required_units=required, failed_required_units=required[-1:])
+    if has_errno:
+        # The original ordered build stops at errno. Its later signal-mask
+        # action is still required and cannot count as attempted or lowered.
+        source_file = selected[SIGNAL]["gcc"]["source"]
+        src = pin(source / source_file)
+        expect(src, sha256=selected[SIGNAL]["source_sha256"])
+        files.append(src)
+        required.append(dict(id=SIGNAL, source=source_file, kind="clang", role="runtime",
+                             build_step="build-" + SIGNAL, captured_unit_ids=[], complete=False, failed_invocation_ids=[]))
+        units[SIGNAL] = dict(status="NOT_ATTEMPTED", source=src)
+    expect(cap, required_units=required, failed_required_units=required[len(UNITS):])
     lane.update(status="FRONTEND_BLOCKED", units=units, capture_inputs=files, remaining_issues=cap["issues"])
 
 
@@ -589,7 +694,7 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
     if SIGNAL in names:
         require(complete, "missing member of the signal group")
         lane["signal_resolution"] = signal_resolution(coverage, lane["units"])
-        lane["signal_calls"] = signal_edges({k: read(v["claimed_module"]) for k, v in lane["units"].items()})
+        lane["signal_calls"] = signal_edges({k: read(lane["units"][k]["claimed_module"]) for k in inventory.GROUP})
     else:
         require(any("__GI___sigprocmask" in issue for issue in coverage["issues"]), "signal dependency disappeared")
     lane["remaining_issues"] = coverage["issues"]
@@ -669,6 +774,12 @@ def observe(out, directory, archives):
         for key, selected in frozen["targets"].items():
             require(set(selected) == set(UNITS), "changed original jump action set")
             selected[SIGNAL] = signal["targets"][key]
+    if "errno_manifest" in out:
+        storage = read(out["errno_manifest"])
+        expect(storage, schema="ostadix.glibc-errno-actions/v1")
+        require(storage["targets"].keys() == context["targets"].keys(), "uncovered errno target")
+        for key, selected in frozen["targets"].items():
+            selected[ERRNO] = storage["targets"][key]
     previous = {}
     for key, spec in context["targets"].items():
         lane = out["lanes"][key] = dict(status="FAILED", commands=[])
@@ -698,6 +809,8 @@ def observe(out, directory, archives):
         checked(item)
     if "signal_manifest" in out:
         checked(out["signal_manifest"])
+    if "errno_manifest" in out:
+        checked(out["errno_manifest"])
     p.gcc.recheck_logs(out["commands"])
     if not out["failures"]:
         out["status"] = "BLOCKED"
@@ -711,6 +824,8 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--with-sigprocmask", action="store_true",
                         help="include original sigprocmask.c under the static Linux TLS profile")
+    parser.add_argument("--with-errno", action="store_true",
+                        help="include sigprocmask.c and its original csu/errno.c TLS storage provider")
     args = parser.parse_args()
     directory = args.output.resolve()
     directory.mkdir()
@@ -718,9 +833,11 @@ def main():
                selected_units_readmitted=False, **LIMITS)
     try:
         out.update(provider=pin(args.provider), toolchain=pin(args.tools), manifest=pin(MANIFEST))
-        if args.with_sigprocmask:
+        if args.with_sigprocmask or args.with_errno:
             out.update(schema="ostadix.glibc-jump-signal-probe/v1", signal_manifest=pin(SIGNAL_MANIFEST),
                        tls_profile=TLS)
+        if args.with_errno:
+            out.update(schema="ostadix.glibc-jump-errno-probe/v1", errno_manifest=pin(ERRNO_MANIFEST))
         observe(out, directory, dict(host=args.host_archives, cross=args.cross_archives))
     except Exception as error:
         out["failures"].append(f"{type(error).__name__}: {error}")
