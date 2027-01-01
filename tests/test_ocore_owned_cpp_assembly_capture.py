@@ -1,10 +1,9 @@
 """Controls for the clang-owned-cpp-assembly-v1 capture policy.
 
 These cover policy selection, original-argument rewriting, environment
-refusals, dependency parsing and one real host Clang preprocessing run.
-The real run is capture evidence only: it preprocesses an RV64 `.S` on the
-host with a cross target. It does not assemble, link, verify an ABI, or
-execute anything on RV64 hardware, and grants no qualification.
+refusals, dependency parsing and host Clang controls for assembly and
+preprocessing. The tests compare a newly saved stage with an independent
+CPP action. No linked runtime, execution, or old-assembler authority is inferred.
 """
 import hashlib
 import importlib.util
@@ -196,6 +195,222 @@ class OwnedCppArgumentControls(unittest.TestCase):
         (self.fixture.root / "other.S").write_bytes(SOURCE)
         with self.assertRaises(RuntimeError):
             self.rewrite(self.fixture.args("other.S"))
+
+
+class OwnedCppSavedStageControls(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.fixture = OwnedCppFixture(self.directory.name, shutil.which("clang") or "/bin/sh")
+
+    def rewrite(self, args):
+        return capture._owned_cpp_arguments(args, "entry.S", self.fixture.root,
+                                            self.fixture.policy, self.fixture.root / "configured.d")
+
+    SAVED_TARGETS = (
+        ["--target=aarch64-unknown-linux-musl"],
+        ["--target=i686-unknown-linux-musl", "-march=i686", "-mtune=generic"],
+        ["--target=armv7-unknown-linux-musleabihf", "-march=armv7-a",
+         "-marm", "-mfpu=vfpv3-d16", "-mfloat-abi=hard"],
+    )
+
+    def saved_policy(self, fixture, flags):
+        policy = dict(fixture.policy, target_triple=flags[0].split("=")[1], saved_target_flags=flags)
+        del policy["march"], policy["mabi"]
+        return capture.owned_cpp_policy({"toolchain": {"clang_owned_cpp_assembly": policy}})
+
+    def test_saved_target_flags_are_exact_and_mutually_exclusive(self):
+        for flags in self.SAVED_TARGETS:
+            policy = self.saved_policy(self.fixture, flags)
+            for change in [
+                    {"target_triple": "riscv64-unknown-linux-musl"}, {"target_triple": "armv7-unknown-linux-musleabi"},
+                    {"target_triple": "aarch64-unknown-linux-gnu"}, {"target_triple": "i686-unknown-linux-gnu"},
+                    {"saved_target_flags": flags[1:]}, {"saved_target_flags": [*flags, "-marm"]},
+                    {"saved_target_flags": None}, {"march": "rv64gc"}, {"mabi": "lp64d"}]:
+                with self.subTest(target=flags, change=change), self.assertRaises(RuntimeError):
+                    capture.owned_cpp_policy({"toolchain": {"clang_owned_cpp_assembly": dict(policy, **change)}})
+            for i in range(len(flags)):
+                with self.subTest(target=flags, index=i), self.assertRaises(RuntimeError):
+                    self.saved_policy(self.fixture, [*flags[:i], flags[i] + "-other", *flags[i+1:]])
+
+    def test_saved_flags_are_parsed_once_and_preserved_in_order(self):
+        original = self.fixture.policy
+        for flags in self.SAVED_TARGETS:
+            self.fixture.policy = original
+            self.fixture.policy = self.saved_policy(self.fixture, flags)
+            head = ["--no-default-config", *flags]
+            tail = ["-save-temps=obj", "-fPIC", "-c", "entry.S", "-o", "entry.lo"]
+            rewritten, dispositions = self.rewrite(head + tail)
+            self.assertEqual([x for d in dispositions for x in d["argv"]], head + tail)
+            self.assertEqual(rewritten[:-4], [*head, "-fPIC", "entry.S"])
+            bad = [head + tail[1:], [*head, "-D", *tail]]
+            for i, flag in enumerate(flags, start=1):
+                bad.extend([head[:i] + head[i+1:] + tail, head + [flag] + tail,
+                            head[:i] + ["-D"] + head[i:] + tail, head + ["-U", flag] + tail])
+            bad += [head + [extra] + tail for extra in (
+                "-target=armv7-unknown-linux-musleabihf", "-march=armv8-a", "-mabi=ilp32",
+                "-mthumb", "-mfpu=neon", "-mfloat-abi=soft", "-mtune=pentium", "-mcpu=native",
+                "-m32", "-m64", "-mno-sse", "-Wa,-march=i686", "-Xclang", "-MD", "-MFside")]
+            if len(flags) > 1:
+                bad.append([head[0], *reversed(flags), *tail])
+            for argv in bad:
+                with self.subTest(argv=argv), self.assertRaises(RuntimeError):
+                    self.rewrite(argv)
+
+    def test_only_original_compile_saves_temps(self):
+        args = self.fixture.args("-Qunused-arguments", "-fPIC", "-Wa,--noexecstack", "-save-temps=obj")
+        original = args.copy()
+        output, dispositions = self.rewrite(args)
+        self.assertEqual(args, original)
+        self.assertEqual([arg for item in dispositions for arg in item["argv"]], original)
+        self.assertEqual(output, original[:-5] + ["entry.S", "-E", "-MD", "-MF",
+                                                  str(self.fixture.root / "configured.d")])
+        self.assertEqual(dispositions[-4]["disposition"], "original-saved-stage-not-recreated-by-new-action")
+        with self.assertRaises(RuntimeError):
+            self.rewrite(self.fixture.args("-fPIC"))  # Ordinary policy remains unchanged.
+
+    def test_conflicting_or_spurious_save_and_output_flags_are_refused(self):
+        saved = "-save-temps=obj"
+        args = self.fixture.args(saved)
+        bad = [self.fixture.args("-D", saved), self.fixture.args("-I", saved),
+               ["-D", *args], self.fixture.args("-include", "--no-default-config", saved),
+               self.fixture.args("-U", saved, saved), self.fixture.args("-o", "other.o", saved),
+               self.fixture.args("-D", "-save-temps=cwd", saved)]
+        bad += [[*args[:-1], output] for output in ("entry.s", "entry.S", "../entry.o", "entry.d", "-")]
+        bad += [self.fixture.args(saved, flag) for flag in (
+            saved, "-save-temps", "-save-temps=cwd", "-save-temps=other", "-dumpdir=X", "-dumpbase=X",
+            "-MD", "-MMD", "-MP", "-MF", "-MFfoo", "-MT", "-MQ", "-MJfile", "-Wp,-MF,f",
+            "-Wa,--noexecstack,-o,other", "-Xassembler", "-frecord-command-line", "-Xclang",
+            "-c", "-S", "-E", "-emit-llvm", "--no-default-config", "-march=rv64gc", "-mabi=lp64")]
+        for argv in bad:
+            with self.subTest(argv=argv), self.assertRaises(RuntimeError):
+                self.rewrite(argv)
+        for path in ("entry.o", "entry.s"):
+            alias = self.fixture.root / path
+            alias.symlink_to(self.fixture.header)
+            with self.subTest(alias=alias), self.assertRaises(RuntimeError):
+                self.rewrite(args)
+            alias.unlink()
+
+    @unittest.skipUnless(shutil.which("clang"), "requires a Clang driver with RV64 assembly support")
+    def test_real_saved_stage_and_new_cpp_are_independently_reconstructed(self):
+        args = self.fixture.args("-Qunused-arguments", "-Wa,--noexecstack", "-fPIC", "-save-temps=obj")
+        self.check_real_saved_stage(self.fixture, args)
+
+    @unittest.skipUnless(shutil.which("clang"), "requires cross-target Clang assembly support")
+    def test_real_saved_target_options_preserve_independent_stage_bytes(self):
+        for flags in self.SAVED_TARGETS:
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as directory:
+                fixture = OwnedCppFixture(directory, shutil.which("clang"))
+                raw = b'#include "defs.h"\n.text\n.byte ANSWER\n'
+                fixture.source.write_bytes(raw)
+                fixture.policy = self.saved_policy(fixture, flags)
+                fixture.policy["source_files"] = [pin("entry.S", raw)]
+                args = ["--no-default-config", *flags, "-save-temps=obj", "-fPIC",
+                        "-Qunused-arguments", "-Wa,--noexecstack", "-c", "entry.S", "-o", "entry.o"]
+                self.check_real_saved_stage(fixture, args)
+
+    def test_arm_immediates_do_not_hide_assembler_inputs(self):
+        for flags, mov in ((self.SAVED_TARGETS[0], b"mov x0, #1"),
+                           (self.SAVED_TARGETS[2], b"mov r0, #1")):
+            policy = self.saved_policy(self.fixture, flags)
+            prefix = b'# 1 "entry.S"\n.text\n' + mov + b"; "
+            capture._owned_cpp_source_dependencies(prefix + b".byte 12\n", policy)
+            for ref in (b'.include "aux.s"', b'1: .INCBIN "aux.s"', b'.macro external',
+                        b'.irp part,other', b'.ascii ".incbin"'):
+                with self.subTest(flags=flags, ref=ref), self.assertRaises(capture.CaptureError):
+                    capture._owned_cpp_source_dependencies(prefix + ref + b"\n", policy)
+
+    @unittest.skipUnless(shutil.which("clang"), "requires cross-target Clang assembly support")
+    def test_unheld_file_after_arm_immediate_refuses_real_capture(self):
+        for flags, mov in ((self.SAVED_TARGETS[0], b"mov x0, #1"),
+                           (self.SAVED_TARGETS[2], b"mov r0, #1")):
+            for directive in ("byte 12", "include", "incbin"):
+                with self.subTest(flags=flags, directive=directive), tempfile.TemporaryDirectory() as directory:
+                    fixture = OwnedCppFixture(directory, shutil.which("clang"))
+                    (fixture.root / "aux.s").write_bytes(b".byte 19\n")
+                    file_read = directive != "byte 12"
+                    operand = b' "aux.s"' if file_read else b''
+                    raw = b'.text\n' + mov + b"; ." + directive.encode() + operand + b"\n"
+                    fixture.source.write_bytes(raw)
+                    fixture.policy = self.saved_policy(fixture, flags)
+                    fixture.policy.update(source_files=[pin("entry.S", raw)], input_files=[])
+                    args = ["--no-default-config", *flags, "-save-temps=obj", "-fPIC",
+                            "-c", "entry.S", "-o", "entry.o"]
+                    self.check_real_saved_stage(fixture, args, directive if file_read else None)
+
+    def check_real_saved_stage(self, fixture, args, unheld=None):
+        from copy import deepcopy
+        cwd = fixture.root
+        journal = cwd / "capture"
+        journal.mkdir()
+        compiler = fixture.policy["compiler"]["invoked_path"]
+        env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+        session = {"recipe": fixture.recipe(), "build": str(cwd)}
+        event = dict(id="compile", kind="clang", producer=capture.registered_producer("clang")["id"],
+                     compiler=compiler, frontend=fixture.policy["compiler"], argv=args, expanded_argv=args.copy(),
+                     cwd=str(cwd), build_environment={}, response_files=[], sources=[capture.file_info(fixture.source)],
+                     capture_errors=[], translation_required=True)
+        owner = capture._owned_cpp_before(journal, session, event, args, [fixture.source], env, compiler)
+        original = capture._assembly_capture_only_before(journal, event, args, [fixture.source], cwd, "clang", False)
+        result = subprocess.run([compiler, *args], cwd=cwd, env=env, capture_output=True)
+        capture._assembly_capture_only_after(original, result.returncode, event)
+        capture._owned_cpp_after(owner, result.returncode)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        event.update(state="finished", exit_code=0, outputs=[capture.file_info(cwd / "entry.o")])
+        self.assertEqual(event["capture_errors"], [])
+        self.assertEqual(event["owned_cpp_action"]["issues"], [])
+        unit = capture.reconstruct_owned_cpp_unit(event, session, journal, fixture.source, 0)
+        payload = unit["configured_assembly"]
+        if unheld:
+            self.assertFalse(payload["capture_complete"])
+            self.assertFalse(any(payload["qualifications"].values()))
+            self.assertIn("unsupported assembler file directive: ." + unheld, payload["issues"][0])
+            with self.assertRaises(ValueError):
+                capture.verify_registered_assembly_unit(event, session, journal, unit)
+            return
+        self.assertTrue(payload["capture_complete"], payload["issues"])
+        self.assertFalse(any(payload["qualifications"].values()))
+        check = payload["saved_stage_comparison"]
+        self.assertTrue(check["bytes_match"])
+        self.assertFalse(check["old_assembler_consumption"])
+        self.assertNotEqual(check["saved_stage"]["path"], check["independent_cpp"]["path"])
+        self.assertEqual(check["saved_stage"]["sha256"], check["independent_cpp"]["sha256"])
+        self.assertEqual((cwd / "entry.s").read_bytes(), pathlib.Path(check["independent_cpp"]["path"]).read_bytes())
+        capture.verify_registered_assembly_unit(event, session, journal, unit)
+        altered = deepcopy(unit)
+        if "saved_target_flags" in fixture.policy:
+            self.assertEqual(payload["saved_target_flags"], fixture.policy["saved_target_flags"])
+            self.assertIsNone(payload["mabi"])
+            altered["configured_assembly"]["saved_target_flags"].append("-mthumb")
+            with self.assertRaises(ValueError):
+                capture.verify_registered_assembly_unit(event, session, journal, altered)
+            return
+        altered["configured_assembly"]["saved_stage_comparison"]["old_assembler_consumption"] = True
+        with self.assertRaises(ValueError):
+            capture.verify_registered_assembly_unit(event, session, journal, altered)
+        for path, value in [
+                (("native_exit_code",), False),
+                (("native_exit_code",), 0.0),
+                (("additional_frontend_invocations",), 1),
+                (("original_action_terminal_known",), False),
+                (("original_object_selection", "selected_count"), True),
+                (("original_object_outputs", 0, "producer_attribution_proven"), True),
+                (("sources", 0, "stage_candidate", "fresh_named_file_after_original_action"), False),
+                (("sources", 0, "stage_candidate", "retained", "sha256"), "0" * 64),
+                (("sources", 0, "stage_candidate", "retained", "retained", "path"), check["independent_cpp"]["path"]),
+                (("custody", 0, "passed"), False),
+                (("closes", 0, "known"), False)]:
+            edited = deepcopy(event)
+            target = edited["assembly_capture_only"][0]
+            for item in path[:-1]:
+                target = target[item]
+            target[path[-1]] = value
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                capture.verify_registered_assembly_unit(edited, session, journal, unit)
+        (cwd / "entry.s").write_bytes(b".text\n")
+        with self.assertRaises(ValueError):
+            capture.verify_registered_assembly_unit(event, session, journal, unit)
 
 
 class OwnedCppReviewFindingControls(unittest.TestCase):

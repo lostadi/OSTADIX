@@ -1,0 +1,292 @@
+{
+  "assembly_actions": 151,
+  "assembly_lowered": false,
+  "build_inventory_sha256": "aeba176a9180094ecadc541c91521521b8153ce89cf074a2bf3df9a0a1cbdb57",
+  "c_units": 6736,
+  "capture_complete": false,
+  "clang_22_1_6_sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "lanes": {
+    "aarch64": {
+      "abi_sha256": "4a65bc51b780f04f7c087b28acd4431b2446508c4ea1264e945d462043c6c794",
+      "build_report_sha256": "8b6111430b0a73a6df2f4e8130ea6d85f0b794fc37affca5a1400524e65b3b36",
+      "changes": [],
+      "counts": {
+        "assembly_actions": 16,
+        "assembly_records_passing_retention": 14,
+        "c_ir_units": 1334,
+        "production_actions": 1350
+      },
+      "exit": 1,
+      "frontend_report_sha256": "0047608aa36a7108e214fa19a7c920d92a02e9866b60ac0f64524aa92786384b",
+      "inventory_sha256": "710008d7321644edabbe9ab70f8a56fc6097052518685e54fdba99442787279c",
+      "missing_stages": [
+        "src/string/aarch64/memcpy.S",
+        "src/string/aarch64/memset.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "7a01ced94f4395863d86614ace9fbc2dd2929ade4a7f78d4e96ec41dddd8c631",
+      "paired": {
+        "ordinary_frontend_error": "expected ocore-runtime-capture-v1",
+        "ordinary_frontend_exit": 1,
+        "reassembly_comparisons": 4,
+        "receipt_sha256": "5fcd8eb984eb10eb4fae47bdd09bc89df6b5b02344a9441995a2880855ebaddc",
+        "scoped_capture_complete": true,
+        "stages": [
+          {
+            "event_sha256": "3e555e2b82f7d54b5506ca320d30cce6124823ffcf9e571d3b57d0cd3307d81a",
+            "object_sha256": "dbde085a2f18d1413465bcacc1103eee4c45b1de236013f561c9a8a301225d55",
+            "source": "src/string/aarch64/memcpy.S",
+            "source_sha256": "1ead3716276e8a58e2e015e89fd565d9f33c10b2bc482c303b68b90c9d0f7cef",
+            "stage_sha256": "4615611e406c07a06aafa7fcd9e07c0864bdece407d916a81925e5c10a6123b6"
+          },
+          {
+            "event_sha256": "1fb984bcfa567e0eace109578a4e43a49d68e784bb4d84bc732c6f7b2563d986",
+            "object_sha256": "14ca234c75fe5c239dec361609a9276a48e141a4134b7d5bf1f07302cae48303",
+            "source": "src/string/aarch64/memset.S",
+            "source_sha256": "4eacce5e57f178a284fd5a48925f4398d593df6cb2b6f727bb495a78fd3cbabf",
+            "stage_sha256": "69490d7ae33050dead6990c8c678f21b70ff95b223ce5b3cbc7ff02282edb9f1"
+          }
+        ],
+        "target": "aarch64-unknown-linux-musl",
+        "worker_report_sha256": "78591d3296a283b01befcaea1dcae96e8e6c9a45e992265caa1481da8948bad5"
+      },
+      "recipe_sha256": "706de9bbebfad4f42f2691217b3023a89a617468036b1db7edebac53fc9db4a1",
+      "roles_sha256": "d41d7295a5885dfb7c9b3417777b7f63f714f63e017d877d206e3712cd60cb79",
+      "source_objects_and_ir_sha256": "3399db7beeb0ca2fe7e2cf847472af3362a50a659f6d858409145d4566696fb9",
+      "target": "aarch64-unknown-linux-musl"
+    },
+    "armv7": {
+      "abi_sha256": "f5ae8ac23e1583d6eb192503d0238cdc3ef35947a739fabf1d5a7ae6c2cfe9ba",
+      "build_report_sha256": "ee1e07a49bb975eb4d329719ab9c089894447e8b80d3df12992b0dcce88d0afc",
+      "changes": [],
+      "counts": {
+        "assembly_actions": 19,
+        "assembly_records_passing_retention": 13,
+        "c_ir_units": 1402,
+        "production_actions": 1421
+      },
+      "exit": 1,
+      "frontend_report_sha256": "a6aff6f0850fddfaf39ce586637e8c1d33f4af0f5215ca307153c3c895838d7e",
+      "inventory_sha256": "ebccc6b87d48c0af1555b200bcd356b4b17918e1d07ebd576aa67e02cc9078e8",
+      "missing_stages": [
+        "src/fenv/arm/fenv-hf.S",
+        "src/ldso/arm/dlsym_time64.S",
+        "src/ldso/arm/tlsdesc.S",
+        "src/setjmp/arm/longjmp.S",
+        "src/setjmp/arm/setjmp.S",
+        "src/string/arm/memcpy.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "7df987971362e43769b1d31ce5463af005da079ec83a70d0f7dec7d546da04e5",
+      "paired": {
+        "ordinary_frontend_error": "expected ocore-runtime-capture-v1",
+        "ordinary_frontend_exit": 1,
+        "reassembly_comparisons": 12,
+        "receipt_sha256": "c8fd3896f67ef39f9ffc7d9b1776ba3cbe321aa1d758d7e0cb2337b87f420308",
+        "scoped_capture_complete": true,
+        "stages": [
+          {
+            "event_sha256": "a9ba12b9ddeefd6d1211a55aad44b28b96d03fc85ac64e788e371ca8af4ff5d3",
+            "object_sha256": "38ec65243e47ec6d6eec8c1830906729c4a171c5db88b2ca38002ac3fbee553e",
+            "source": "src/fenv/arm/fenv-hf.S",
+            "source_sha256": "77d9bd415abc4d7162e50abd7df7a0e99a3092f6d87bb468966c48c670d12650",
+            "stage_sha256": "14870658dbc73a55ee362ad98844c84ac7f577683095a1ff551c07321634a851"
+          },
+          {
+            "event_sha256": "1518e277ec1196eb1fb92b8e63ffebd5daf4526073aeaee82059834939a27e63",
+            "object_sha256": "2fc32104fb3895e778cbce2d47ecf2363a41bd0a25ff24f586f6fc10a2c532dc",
+            "source": "src/ldso/arm/dlsym_time64.S",
+            "source_sha256": "ab051f3d0aa8d8a92f2db46f57c676e7283cb7f24c6c5028c5df42c4c533b5e0",
+            "stage_sha256": "0813ec92da33ef5f3525f5a645f0f596f99cad889defc76664005c50275c441a"
+          },
+          {
+            "event_sha256": "56620287f6697ebf3eccfa884cf779ae5e9e7291832227728537d9b0b03ccb5a",
+            "object_sha256": "06cf3c07989932d8e0117849fb977d6a069eb522248cac375059d6feef267978",
+            "source": "src/ldso/arm/tlsdesc.S",
+            "source_sha256": "1283b43b5f169bc0d967f1181af0a93af30064c932d54460dc38a5aeed29c944",
+            "stage_sha256": "8e17cfb05ab14388e61e4ece87af2f2e7fd6e4f2797b6512b214fb9aec5dac56"
+          },
+          {
+            "event_sha256": "c834d91695e98999761c3e7f2c0e273961be6dd37b8980cdb17fa17729431df2",
+            "object_sha256": "25f055ae355378cdd574eb6471d1a891e9001fc61c1cd30a6aaeaa585e2374d1",
+            "source": "src/setjmp/arm/longjmp.S",
+            "source_sha256": "66cb6db4c6b578db354e5d726f7237214ff8b85628b368c9fd5cca1d301491e2",
+            "stage_sha256": "db013e9dd82a3ea17d2f898ae3ee393de8056816f1a42fef532d013d10cede51"
+          },
+          {
+            "event_sha256": "3be69a641d00a0572f36741de7e1cc8bf2023a8e47ce037606a4ea57fe372711",
+            "object_sha256": "377fc00b479652ed8fa46ccb5dc6fae4071cd87057326f1bbf588890fdd84f13",
+            "source": "src/setjmp/arm/setjmp.S",
+            "source_sha256": "ba34b07e27293500904959e57023d1ee72e639cc25d9056da03268c18c2de42e",
+            "stage_sha256": "bb7e708a6f3c31c9f70589c7f6927dffa2b4e7af5276bb970dd54f652dabe33f"
+          },
+          {
+            "event_sha256": "72d335a007c980c449e76762cdb2863350fdc80dc17241124c131741a427c064",
+            "object_sha256": "d23ec489146432d13b251b1ddd2a65d3647b7af47316e2f1521858c38dc117f6",
+            "source": "src/string/arm/memcpy.S",
+            "source_sha256": "f963aa07a7e5296c62dbe892b9e3e8383a95683bb282e68d75a3c0553ba184ee",
+            "stage_sha256": "7c854f221cf93c3745a372252f4d6e025f6393d5bad28f04e86c8665204eca46"
+          }
+        ],
+        "target": "armv7-unknown-linux-musleabihf",
+        "worker_report_sha256": "8d571e13320fbbbe9f3e1d47c3d2e493b6f20d4532794b16b3ea5d5d59404cc0"
+      },
+      "recipe_sha256": "65858c814a8b93dfef3a79e3c06ef11cb6af2ff624e9e4ea2b7ffb80d1ffe3e5",
+      "roles_sha256": "9c7edffbc1d6861910731cd39b8d73c8851ae53406116a57f8b589293a3f54d1",
+      "source_objects_and_ir_sha256": "26247386e3b39a4b36688da33bf53c01a362d7a935f4da6d491a3811db66f1d7",
+      "target": "armv7-unknown-linux-musleabihf"
+    },
+    "i686": {
+      "abi_sha256": "2a8d870c30fb2fd4ec7125d3433c40a3ad5c77ea7b87de4eb31bc77dad390b95",
+      "build_report_sha256": "f744b1a14e05587c5b16e56481453daf37905f53d5be838b3fe511fe9db2afa3",
+      "changes": [],
+      "counts": {
+        "assembly_actions": 72,
+        "assembly_records_passing_retention": 71,
+        "c_ir_units": 1343,
+        "production_actions": 1415
+      },
+      "exit": 1,
+      "frontend_report_sha256": "eee16f338d4c7423cbc6ce69b072ce4867a49e6485c712a2d534d65c97db93f2",
+      "inventory_sha256": "d34c92019a92c7d81a1f574eb84e38d776e2ee3f4a5438bf5b840608956f23d9",
+      "missing_stages": [
+        "src/ldso/i386/dlsym_time64.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "73de7a3cdb69c3569738b3691bb3567e7d86b91ba8bf91e682e63d20ad436132",
+      "paired": {
+        "ordinary_frontend_error": "expected ocore-runtime-capture-v1",
+        "ordinary_frontend_exit": 1,
+        "reassembly_comparisons": 2,
+        "receipt_sha256": "f76c9acd31503828be64a57fee6372e7789a14cbcc5deac567b8478cd1823779",
+        "scoped_capture_complete": true,
+        "stages": [
+          {
+            "event_sha256": "8039a13b653c488ea8203ec255242442d91b63746cca938ca6cf6c3b569984c9",
+            "object_sha256": "e65176a5d5e9029ceaad20833f8841b2628e88446cd96585c3fcb4973ef688fc",
+            "source": "src/ldso/i386/dlsym_time64.S",
+            "source_sha256": "ab051f3d0aa8d8a92f2db46f57c676e7283cb7f24c6c5028c5df42c4c533b5e0",
+            "stage_sha256": "bae08e0bd3766da3c007dfa2dec2d78de745afc7ee48809c2251e208422f6092"
+          }
+        ],
+        "target": "i686-unknown-linux-musl",
+        "worker_report_sha256": "ea229c98a62b72ddedadc446b3e01502b3188b462624e875981f415787ca47a4"
+      },
+      "recipe_sha256": "f0211a3e1b2d12cf1d1c35c166c755edf9dd2180aea69f94217497cd571d5c06",
+      "roles_sha256": "380e0ae725d25e3f8b26d73751887ceafb765fce31371c53c1af5ff372e4dffb",
+      "source_objects_and_ir_sha256": "88442c06d56506e8d652019d3ec24c23d9a90f6181d8935b8d951cc92ac003be",
+      "target": "i686-unknown-linux-musl"
+    },
+    "riscv64": {
+      "abi_sha256": "beba519508ceb48816a099dd9f23104efb022fa45a6147b5d3f2ffd493a47818",
+      "build_report_sha256": "3d612eb789bd9eff62f79ecfffecacee415b4743a58ecbde6df7403fed651364",
+      "changes": [],
+      "counts": {
+        "assembly_actions": 12,
+        "assembly_records_passing_retention": 9,
+        "c_ir_units": 1339,
+        "production_actions": 1351
+      },
+      "exit": 1,
+      "frontend_report_sha256": "f378ba8e94d9c65bc546d92d75857d35798a3db07cb675624ebc2b80558d76cd",
+      "inventory_sha256": "1bd42008dbaf87610bb55407606a7b0a7ae89c00df49e7d804696653258c2c29",
+      "missing_stages": [
+        "src/fenv/riscv64/fenv.S",
+        "src/setjmp/riscv64/longjmp.S",
+        "src/setjmp/riscv64/setjmp.S"
+      ],
+      "original_commands_match": true,
+      "original_report_sha256": "8bb66cf280768bb11edb53ba2b0fe78af0b424c6d7ce8b38b36d462634008430",
+      "paired": {
+        "ordinary_frontend_error": "expected ocore-runtime-capture-v1",
+        "ordinary_frontend_exit": 1,
+        "reassembly_comparisons": 6,
+        "receipt_sha256": "9d7fc6c683639bfb49fb2d89e2da0dac7e2fbedb88cbf486cee7025ae2625b69",
+        "scoped_capture_complete": true,
+        "stages": [
+          {
+            "event_sha256": "72987b47b168a6ca23c626c2ae7bce4dccf50bb7d66cd4f326e35639732a34c2",
+            "object_sha256": "2665dd25ff99cf84237b714dbd919cdd0ec4acc3bec9ac6ddfed7547af96782a",
+            "source": "src/fenv/riscv64/fenv.S",
+            "source_sha256": "de937b58273fc7752986c222000d7f86fd65a34381d481e379f64077a86b7c09",
+            "stage_sha256": "f6b6d317dfd456dc65d6178af044f137dc712c95feb6c832520536c039a9beb5"
+          },
+          {
+            "event_sha256": "7493035a2bcc09872f4e20b4434fdc40421ad84768e11cfcfa117930991c1883",
+            "object_sha256": "29e9219519008dd160848b0e185b835f59de2346a41229898758a9c131ed8220",
+            "source": "src/setjmp/riscv64/longjmp.S",
+            "source_sha256": "6a1caa8ac715acf78677ac7ffcb9869198f2f0ebe8317fc0b9b22b07ff58b195",
+            "stage_sha256": "4a3385c4b6ba861500f7db62510286c157b0b04b4749450fa392dad34f7920de"
+          },
+          {
+            "event_sha256": "a28f3979cbd25ec2c06fdf33c47d154daccf0af1a9fee6725cdd2ca67291ce7f",
+            "object_sha256": "5b7377e14fd67fa90b4372e26916cb804f0516427ee4b4ad9a19d159e1b9a900",
+            "source": "src/setjmp/riscv64/setjmp.S",
+            "source_sha256": "0d6afb1040742c02e01c5c122f0c20d083faf447ee0c75be939c93e6c96d5a66",
+            "stage_sha256": "a03b7126b572b6a900feea5ecdc6bbae7bc6a17f7aa5dbea12316b84d36ae517"
+          }
+        ],
+        "target": "riscv64-unknown-linux-musl",
+        "worker_report_sha256": "ce6048189042feeabbb761d7dbe447175eb39bc0c05a174c3c480e283266e489"
+      },
+      "recipe_sha256": "c36e85ca324bfcfb1db2ff6d719e4d082de9be847a7b4f40611e75661f892b4b",
+      "roles_sha256": "296fcc19a3c69c83b2b21f2a92d9e4b17bb37e531777edf93bed9c6552807334",
+      "source_objects_and_ir_sha256": "94efd6683819e3dd9f6ea49ab8917a5274d7d9d7397850bf2333d939bc7e0a17",
+      "target": "riscv64-unknown-linux-musl"
+    },
+    "x86_64": {
+      "abi_sha256": "1b03cb08a987bcc577a3c9776e6d43c4d96f154807d7d0634d7c67e8ef8e2cb2",
+      "build_report_sha256": "fa2ae8ea96c048b24e8631fde94348c9244fedab8d1ca6a187e6b17e2e69d3fe",
+      "changes": [],
+      "counts": {
+        "assembly_actions": 32,
+        "assembly_records_passing_retention": 32,
+        "c_ir_units": 1318,
+        "production_actions": 1350
+      },
+      "exit": 1,
+      "frontend_report_sha256": "9ca7370bc9a5ad2acf9467dbbb3b28762cfa60b42216df006f1d97828e67b299",
+      "inventory_sha256": "eddb06ed5b3394505f00867a8f249eadfb4c735c05b94ba4b5161bd541845fbb",
+      "missing_stages": [],
+      "original_commands_match": true,
+      "original_report_sha256": "c38444bfb50da7cbf2fbd2c909deac4295c4f332e81e311f36263a7b43ed460a",
+      "recipe_sha256": "b1a1b0f7cac1b94078af8a810acf01474117f0d74e1459e719205d2e9ac1ed50",
+      "roles_sha256": "a694de6addfa8d3a18970d8d079e1352042286165c137b9a1ebedffc84e5c7b2",
+      "source_objects_and_ir_sha256": "cde30db3f92aec96ac513ff5a5973ec9a39212d11314e29f8e4e1ecbc35d91a2",
+      "target": "x86_64-unknown-linux-musl"
+    }
+  },
+  "native_execution_qualified": false,
+  "olangc_sha256": "b2a714f33e76ee6035c1f523a9b6db33a2da52ec4d16f1574d6f986fed6927c0",
+  "old_assembler_consumption": false,
+  "ordinary_replay": {
+    "actions": 151,
+    "assembly_lowered": false,
+    "audit": true,
+    "capture_complete": false,
+    "replay_only_stages": 12,
+    "report_sha256": "1e8838d7e05c0b457f2a926dd4d986a8f3ca7d6459aaccf948f992594a12b2c8",
+    "runtime_accepted": false,
+    "status": "REPLAY_BYTES_MATCH"
+  },
+  "paired_stages": 12,
+  "plain_retained": 139,
+  "producer_attribution_proven": false,
+  "review": [
+    "The first parser treated ARM immediate operands as comments. Updated statement checks and original fixtures cover constants followed by directives.",
+    "A separate reconstruction matched all twelve saved stages and reassembled objects. Source-specific ARM floating point variants remain distinct.",
+    "Independent five-profile review reproduced all source, object and C IR identities, command arrays and 70 build products. All 62 CI capture controls passed after refreshing three fixture pins."
+  ],
+  "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "runtime_accepted": false,
+  "schema": "ocore.musl-paired-assembly-diagnostic/v1",
+  "scope": "Fresh full build plus separate paired diagnostics on the twelve preprocessed assembly inputs. No replacement of original journals.",
+  "total_actions": 6887,
+  "worker_sha256": "1ef8bbd6a1613e5e02c76bf7d5e40208205f02b8146f223dc0d14aae168fb9f5"
+}

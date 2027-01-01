@@ -144,6 +144,28 @@ same file, `STAGE_ALIASES_OBJECT` prevents the worker from counting
 the object as assembly. These checks establish byte retention only.
 Assembly lowering and target execution remain unqualified.
 
+### Compare preprocessed assembly separately
+
+The [paired assembly report](../validation/musl-paired-assembly-20270101.json)
+records fresh production builds for all five target profiles. All 6,887
+source and object identities and all 6,736 C IR files matched the earlier
+capture. The 12 preprocessed assembly inputs still lack a saved stage in
+the ordinary build. The original build records remain incomplete.
+
+A separate diagnostic compared a Clang `-save-temps=obj` output and a fresh
+preprocessing pass for each original command with `--no-default-config`.
+The comparison preserves target options and the order of defines, includes
+and assembler arguments. Two AArch64, six ARMv7, one i686 and three RV64
+inputs matched. Reassembling both files reproduced the original objects
+in all 24 comparisons. The worker rejects changed target flags, ambiguous
+output paths and untracked assembler inputs. An ARM immediate operand
+does not end the line, so later statements are checked too.
+
+At this checkpoint the worker reconstructed four scoped version 2 reports.
+The ordinary version 1 frontend declined all four. These observations
+establish neither which bytes the original assembler read nor who produced
+them. Assembly lowering and runtime acceptance remain open.
+
 ## Reconstruct an archive report
 
 The capture worker checks the tool recorded for each archive member.

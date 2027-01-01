@@ -3105,7 +3105,7 @@ def _identity_consumed(record):
         os.close(descriptor)
 
 
-def _identity_source(raw, forbidden_directives=None):
+def _identity_source(raw, forbidden_directives=None, *, hash_comments=True):
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -3140,7 +3140,7 @@ def _identity_source(raw, forbidden_directives=None):
             block = True
             index += 2
             continue
-        if value == "#":
+        if hash_comments and value == "#":
             while index < len(text) and text[index] != "\n":
                 index += 1
             continue
@@ -3837,6 +3837,26 @@ OWNED_CPP_POLICY = 'clang-owned-cpp-assembly-v1'
 OWNED_CPP_FORMAT = 'configured-assembly-preprocessed-source-v1'
 
 
+# These are exact original driver selections for the saved-stage diagnostic.
+# Do not invent an explicit ABI or architecture option for a target where
+# Clang selected it implicitly. Target admission remains separate.
+_OWNED_CPP_SAVED_FLAGS = {
+    'aarch64-unknown-linux-musl': (),
+    'i686-unknown-linux-musl': ('-march=i686', '-mtune=generic'),
+    'armv7-unknown-linux-musleabihf': ('-march=armv7-a', '-marm', '-mfpu=vfpv3-d16', '-mfloat-abi=hard'),
+}
+
+
+def _owned_cpp_saved_flags(policy):
+    target = policy.get('target_triple')
+    if not isinstance(target, str) or target not in _OWNED_CPP_SAVED_FLAGS:
+        raise RuntimeError('unsupported saved CPP target')
+    expected = ['--target=' + target, *_OWNED_CPP_SAVED_FLAGS[target]]
+    if policy.get('saved_target_flags') != expected:
+        raise RuntimeError('saved CPP policy target flags differ')
+    return expected
+
+
 def owned_cpp_policy(recipe, registry=None):
     import re
     toolchain = recipe.get('toolchain') if isinstance(recipe, dict) else None
@@ -3845,8 +3865,9 @@ def owned_cpp_policy(recipe, registry=None):
         return None
     if toolchain.get('clang_assembly_capture') is not None:
         raise RuntimeError('owned CPP and identity assembly capture cannot both be selected')
-    keys = {'schema', 'policy', 'compiler', 'source_root', 'target_triple',
-            'march', 'mabi', 'source_files', 'input_files'}
+    keys = {'schema', 'policy', 'compiler', 'source_root', 'target_triple', 'source_files', 'input_files'}
+    saved_target = isinstance(policy, dict) and 'saved_target_flags' in policy
+    keys.update({'saved_target_flags'} if saved_target else {'march', 'mabi'})
     if not isinstance(policy, dict) or set(policy) != keys or policy['schema'] != 'ocore-clang-owned-cpp-assembly-policy-v1' or policy['policy'] != OWNED_CPP_POLICY:
         raise RuntimeError('unsupported owned CPP policy')
     selected = registered_producer('clang', registry=registry)['capture']['policies'].get(OWNED_CPP_POLICY)
@@ -3855,10 +3876,13 @@ def owned_cpp_policy(recipe, registry=None):
     root = Path(policy['source_root'])
     if not root.is_absolute() or root.is_symlink() or not root.is_dir() or root.resolve(strict=True) != root:
         raise RuntimeError('owned CPP source root is not physical')
-    if not isinstance(policy['target_triple'], str) or not re.fullmatch(r'riscv64[^ /]*', policy['target_triple']):
-        raise RuntimeError('owned CPP first profile requires original RV64 target')
-    if not isinstance(policy['march'], str) or not re.fullmatch(r'rv64[a-z0-9_]+', policy['march']) or policy['mabi'] not in ('lp64', 'lp64d'):
-        raise RuntimeError('unsupported owned CPP ISA/ABI profile')
+    if saved_target:
+        _owned_cpp_saved_flags(policy)
+    else:
+        if not isinstance(policy['target_triple'], str) or not re.fullmatch(r'riscv64[^ /]*', policy['target_triple']):
+            raise RuntimeError('owned CPP first profile requires original RV64 target')
+        if not isinstance(policy['march'], str) or not re.fullmatch(r'rv64[a-z0-9_]+', policy['march']) or policy['mabi'] not in ('lp64', 'lp64d'):
+            raise RuntimeError('unsupported owned CPP ISA/ABI profile')
     compiler = policy['compiler']
     if not isinstance(compiler, dict) or set(compiler) != {'path', 'invoked_path', 'bytes', 'sha256'}:
         raise RuntimeError('invalid owned CPP compiler selection')
@@ -3898,6 +3922,15 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
     output = []
     dispositions = []
     seen_source = seen_compile = seen_output = 0
+    # Separate, opt-in dual observation. Only an actual driver flag can
+    # request a saved stage. Never use a token swallowed by a paired option.
+    saved = '-save-temps=obj' in args
+    saved_flags = _owned_cpp_saved_flags(policy) if 'saved_target_flags' in policy else []
+    parsed_flags = []
+    if saved_flags and not saved:
+        raise RuntimeError('saved CPP target requires -save-temps=obj')
+    seen_save = seen_config = 0
+    original_output = None
     profiles = {'target_triple': [], 'march': [], 'mabi': []}
     pairs = {'-I', '-D', '-U', '-isystem', '-iquote', '-idirafter',
              '-include', '-imacros', '--sysroot', '-isysroot', '-MT', '-MQ'}
@@ -3906,6 +3939,26 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
              '-w', '-Wall', '-Wextra', '-Werror', '-g', '-g0', '-O0',
              '-O1', '-O2', '-O3', '-Os', '-Oz', '--no-default-config'}
     index = 0
+    if saved:
+        if saved_flags and policy['target_triple'] in ('aarch64-unknown-linux-musl', 'armv7-unknown-linux-musleabihf'):
+            plain.add('-fno-stack-protector')
+        # Exact side-effect-free driver options observed in static
+        # builds. Keep all of them on the new action, including -fPIC.
+        plain.update({
+            '-Qunused-arguments', '-fuse-ld=lld', '-std=c99', '-ffreestanding',
+            '-fexcess-precision=standard', '-frounding-math', '-fno-strict-aliasing',
+            '-Wa,--noexecstack', '-fno-align-functions', '-fomit-frame-pointer',
+            '-fno-unwind-tables', '-fno-asynchronous-unwind-tables',
+            '-ffunction-sections', '-fdata-sections', '-fPIC',
+            '-Wno-pointer-to-int-cast', '-Werror=implicit-function-declaration',
+            '-Werror=implicit-int', '-Werror=pointer-sign', '-Werror=pointer-arith',
+            '-Werror=int-conversion', '-Werror=incompatible-pointer-types', '-Waddress',
+            '-Warray-bounds', '-Wchar-subscripts', '-Wduplicate-decl-specifier',
+            '-Winit-self', '-Wreturn-type', '-Wsequence-point', '-Wstrict-aliasing',
+            '-Wunused-function', '-Wunused-label', '-Wunused-variable',
+        })
+        if any(arg in ('-MD', '-MMD', '-MP', '-MF', '-MT', '-MQ') for arg in args):
+            raise RuntimeError('saved CPP forbids original dependency side files')
     if any(arg.startswith('@') for arg in args):
         raise RuntimeError('owned CPP refuses response files; their contents are not held')
     if '--no-default-config' not in args:
@@ -3915,12 +3968,19 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
         arg = args[index]
         index += 1
         disposition = 'preserved-for-new-cpp'
-        if arg == '-c':
+        if arg == '--no-default-config':
+            seen_config += 1
+            output.append(arg)
+        elif arg == '-save-temps=obj':
+            seen_save += 1
+            disposition = 'original-saved-stage-not-recreated-by-new-action'
+        elif arg == '-c':
             seen_compile += 1
             disposition = 'original-compile-mode-replaced-in-new-action'
         elif arg == '-o':
             if index == len(args) or not args[index] or args[index] == '-':
                 raise RuntimeError('owned CPP original output is absent/stdout')
+            original_output = Path(args[index])
             index += 1
             seen_output += 1
             disposition = 'original-object-output-not-used-by-new-action'
@@ -3931,6 +3991,9 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
                 raise RuntimeError('owned CPP original dependency output invalid')
             index += 1
             disposition = 'original-dependency-output-not-used-by-new-action'
+        elif arg in saved_flags:
+            parsed_flags.append(arg)
+            output.append(arg)
         elif arg in ('--target', '-target', '-march', '-mabi'):
             if index == len(args) or not args[index]:
                 raise RuntimeError('owned CPP target operand absent')
@@ -3986,9 +4049,23 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
                              'disposition': disposition})
     if (seen_source, seen_compile, seen_output) != (1, 1, 1):
         raise RuntimeError('owned CPP requires one original source/-c/-o')
-    for key, values in profiles.items():
-        if values != [policy[key]]:
-            raise RuntimeError('owned CPP original target selection differs: ' + key)
+    if saved:
+        save_flags = [arg for arg in args if arg == '-save-temps' or arg.startswith('-save-temps=')]
+        if (seen_save != 1 or save_flags != ['-save-temps=obj'] or
+                seen_config != 1 or args.count('--no-default-config') != 1):
+            raise RuntimeError('saved CPP requires a single parsed save flag and config guard')
+        obj = cwd / original_output
+        if (obj.suffix not in ('.o', '.lo') or obj.resolve() != obj or cwd not in obj.parents
+                or obj.with_suffix('.s').resolve() != obj.with_suffix('.s')):
+            raise RuntimeError('saved CPP requires distinct physical build outputs')
+    if saved_flags:
+        raw = [arg for arg in args if arg.startswith(('--target', '-target', '-m'))]
+        if parsed_flags != saved_flags or raw != saved_flags or any(profiles.values()):
+            raise RuntimeError('saved CPP original target flags differ')
+    else:
+        for key, values in profiles.items():
+            if values != [policy[key]]:
+                raise RuntimeError('owned CPP original target selection differs: ' + key)
     output.extend(('-E', '-MD', '-MF', str(dependency)))
     return output, dispositions
 
@@ -4705,7 +4782,23 @@ def _owned_cpp_checked_inputs(policy, action, spool, expected):
     return rows
 
 
-def _owned_cpp_checked_outputs(action, spool, cwd, expected):
+def _owned_cpp_source_dependencies(raw, policy):
+    # ARM uses '#' for immediates. Treating one as a line comment can hide
+    # another statement after a semicolon. Preprocessor line markers are
+    # harmless here because they never begin with a directive or a label.
+    if 'saved_target_flags' in policy:
+        # Reject ambiguous assembler file references even in comments and
+        # strings on these diagnostic targets. CPP dependency files cannot
+        # establish which additional files the assembler consumed.
+        directive = re.search(rb'\.(?:include|incbin)\b', raw, re.IGNORECASE)
+        if directive:
+            raise CaptureError('unsupported assembler file directive: ' + directive[0].decode('ascii'))
+        _identity_source(raw, hash_comments=policy['target_triple'] == 'i686-unknown-linux-musl')
+    else:
+        _identity_source(raw, forbidden_directives=("include", "incbin"))
+
+
+def _owned_cpp_checked_outputs(action, spool, cwd, expected, policy):
     import os
     paths = {"output": spool / "configured.s", "stderr": spool / "stderr",
              "dependency_file": spool / "configured.d"}
@@ -4754,10 +4847,84 @@ def _owned_cpp_checked_outputs(action, spool, cwd, expected):
         os.close(fd)
     _owned_cpp_same(configured_pin, action["output"], "CPP output bytes changed during reconstruction")
     try:
-        _identity_source(configured_raw, forbidden_directives=("include", "incbin"))
+        _owned_cpp_source_dependencies(configured_raw, policy)
     except CaptureError as error:
         raise ValueError("owned CPP output: " + str(error)) from error
     return action["output"]
+
+
+def _owned_cpp_saved_stage(event, session, directory, cwd, configured):
+    """Compare two separately produced intermediates, without granting consumption authority."""
+    original = event['argv']
+    compiler = session['recipe']['toolchain']['clang_owned_cpp_assembly']['compiler']
+    _owned_cpp_same({key: event['frontend'][key] for key in compiler}, compiler,
+                    'saved CPP frontend differs from original compiler pin')
+    modes, outputs = _assembly_capture_object_options(original, capture_only=True)
+    if modes != {'-c'} or len(outputs) != 1 or Path(session['build']) != cwd:
+        raise ValueError('saved CPP requires a single compile in the original build directory')
+    index, filename = outputs[0]
+    obj = cwd / filename
+    stage = obj.with_suffix('.s')
+    source = _identity_pin(event['sources'][0])
+    [out] = event['outputs']
+    if out['path'] != str(obj) or event['expanded_argv'] != original or event['response_files']:
+        raise ValueError('saved CPP object, expanded argv or response file differs')
+    [raw] = event['assembly_capture_only']
+    [held] = raw['sources']
+    [candidate] = raw['original_object_outputs']
+    stage_candidate = held['stage_candidate']
+    container = Path(held['source_retention']['retained']['path']).parent
+    if (container.parent != _owned_cpp_root(directory) / 'assembly-capture-only'
+            or not re.fullmatch('[0-9a-f]{32}', container.name)):
+        raise ValueError('saved CPP retained namespace differs')
+    custody, closes = [], []
+    cpp_bytes, _ = _identity_consumed(configured)
+
+    def copy(role, path, pin, recorded, name):
+        retained = dict(pin, path=str(container / name))
+        original_bytes, native = _identity_consumed(dict(pin, path=str(path)))
+        retained_bytes, snapshot = _identity_consumed(retained)
+        if original_bytes != retained_bytes or (role == 'stage-output-candidate' and retained_bytes != cpp_bytes):
+            raise ValueError('saved CPP retained bytes differ')
+        expected = dict(source_path=str(path), bytes=pin['bytes'], sha256=pin['sha256'],
+                        identity=native, retained=dict(retained, identity=snapshot))
+        _owned_cpp_same(recorded, expected, 'saved CPP retained pin or native identity differs')
+        for label, item in ((role, str(path)), ('retained-' + role, retained['path'])):
+            custody.append(dict(role=label, path=item, full_hash_attempted=True, passed=True))
+            closes.append(dict(path=item, known=True))
+        return retained
+
+    copy('original-source', source['path'], source, held['source_retention'], 'source-000000.S')
+    # The new CPP digest is the expected digest for both original stage names.
+    saved = copy('stage-output-candidate', stage, configured, stage_candidate['retained'], 'stage-000000.s')
+    obj_copy = copy('original-object-output-candidate', obj, _identity_pin(out),
+                    candidate['retained'], 'object-000000.native')
+    closes.extend(dict(path=str(path), known=True) for path in (container, container.parent, container.parent.parent))
+    common = dict(before_identity=None, eligible=True, fresh_named_file_after_original_action=True,
+                  producer_attribution_proven=False)
+    naming = 'separate-explicit-output-v1'
+    selector = dict(schema='ocore-original-assembly-object-selector-v1', original_event_id=event['id'],
+                    source_path=source['path'], output_path=str(obj), naming_profile=naming,
+                    explicit_output_argv_index=index)
+    expected = dict(schema='ocore-original-assembly-action-capture-only-v1', original_event_id=event['id'],
+        original_argv=original, expanded_argv=original, cwd=str(cwd), response_files=[],
+        compiler=event['compiler'], frontend=event['frontend'], declared_build_environment_subset=event['build_environment'],
+        full_native_environment_captured=False, original_command_replayed=False, additional_frontend_invocations=0,
+        compiler_source_consumption_proven=False, include_incbin_generated_header_toolchild_closure_complete=False,
+        target_abi_profile_admitted=False, capture_complete=False, import_available=False, admission=False,
+        qualification=False, problems=[], custody=custody, closes=closes, retention_passed=True,
+        original_action_terminal_known=True, native_exit_code=0, original_object_bytes_retained=True,
+        original_object_selection=dict(required=True, profile=naming, selected_count=1, selection_complete=True,
+                                        argv_grammar='paired-options-and-explicit-no-operand-flags-v1'),
+        sources=[dict(source_path=source['path'], source_retention=held['source_retention'], suffix='.S',
+                      stage_candidate=dict(common, path=str(stage), selection='save-temps=obj-location-candidate',
+                                           retained=stage_candidate['retained']))],
+        original_object_outputs=[dict(common, selector=selector, path=str(obj), format_validated=False,
+                                      target_abi_profile_admitted=False, producer_source_consumption_proven=False,
+                                      retained=candidate['retained'])])
+    _owned_cpp_same(raw, expected, 'saved CPP retention evidence differs')
+    return dict(saved_stage=saved, independent_cpp=configured, original_object=obj_copy,
+                bytes_match=True, producer_attribution_proven=False, old_assembler_consumption=False)
 
 
 def reconstruct_owned_cpp_unit(event, session, directory, source, index,
@@ -4777,9 +4944,17 @@ def reconstruct_owned_cpp_unit(event, session, directory, source, index,
     try:
         policy, action, spool, cwd, expected = _owned_cpp_frame(
             event, session, directory, source, index, require_finished, reference_code)
-        payload.update(target_triple=policy["target_triple"], march=policy["march"], mabi=policy["mabi"])
+        payload["target_triple"] = policy["target_triple"]
+        if "saved_target_flags" in policy:
+            flags = _owned_cpp_saved_flags(policy)
+            payload["saved_target_flags"] = flags
+            payload["march"] = next((arg[7:] for arg in flags if arg.startswith("-march=")), None)
+        else:
+            payload.update(march=policy["march"], mabi=policy["mabi"])
         rows = _owned_cpp_checked_inputs(policy, action, spool, expected)
-        configured = _owned_cpp_checked_outputs(action, spool, cwd, expected)
+        configured = _owned_cpp_checked_outputs(action, spool, cwd, expected, policy)
+        if '-save-temps=obj' in event['argv']:
+            payload['saved_stage_comparison'] = _owned_cpp_saved_stage(event, session, directory, cwd, configured)
         payload.update(configured=configured, configuration=action["configuration"],
                        frontend_event=copy.deepcopy(action), inputs=copy.deepcopy(rows),
                        dependencies=list(action["dependencies"]), capture_complete=True)
