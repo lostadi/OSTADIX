@@ -320,7 +320,6 @@ impl MixedCaptureStage {
     pub(crate) fn raw_context(&self) -> &[u8] {
         &self.owner.policy.context_raw
     }
-    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn receipt(&self) -> &Value {
         &self.owner.receipt
     }

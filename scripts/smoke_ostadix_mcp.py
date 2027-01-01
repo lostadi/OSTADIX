@@ -408,7 +408,7 @@ def _run_agent_surface_smoke(
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
-    for topic in ("compiler", "musl", "musl-fnmatch", "musl-memcpy", "musl-assembly", "musl-reimport", "musl-reimport-check",
+    for topic in ("compiler", "musl", "musl-fnmatch", "musl-memcpy", "musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check",
                   "musl-atomic-controls", "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
@@ -425,6 +425,9 @@ def _run_agent_surface_smoke(
     if ("--audit" not in guides["musl-assembly"]["guide"]
             or "REPLAY_BYTES_MATCH" not in guides["musl"]["guide"]):
         raise SmokeError("musl assembly audit or replay result missing from discovery")
+    if ("--olangc-sha256" not in guides["musl-paired"]["guide"]
+            or "SAVED_STAGES_MATCH" not in guides["musl"]["guide"]):
+        raise SmokeError("musl saved-stage compiler pin or result missing from discovery")
     if ("--atomic-profile coherent-ram-v1" not in guides["musl-reimport"]["guide"]
             or "coherent-ram-v1" not in guides["musl-atomic-controls"]["guide"]
             or "NO_LLVM_ATOMIC_INSTRUCTIONS" not in guides["musl"]["guide"]
@@ -464,10 +467,12 @@ def _run_agent_surface_smoke(
         "native_execution_qualified": False, "error": "missing frontend",
     }), encoding="utf-8")
     replay_help = {
+        "musl-paired": ("--source", "--abi-dir", "--olangc", "--olangc-sha256", "--output", "--reference",
+                        "saved-stage diagnostic"),
         "musl-reimport": ("--source", "--abi-dir", "--ocorec", "--llvm-library", "--llvm-sha256",
                           "--output", "--reference", "--tls-profile", "--linux-syscall-profile",
-                          "--atomic-profile", "coherent-ram-v1"),
-        "musl-reimport-check": ("run out", "--compare-default", "--summary {text,json}"),
+                          "--atomic-profile", "coherent-ram-v1", "--probe"),
+        "musl-reimport-check": ("run out", "--compare-default", "--summary {text,json}", "--probe"),
     }
     catalog_help = {
         "musl-atomic-controls": ("--pilot", "--ocorec", "--llvm-library", "compiler controls only"),
@@ -553,7 +558,7 @@ def _run_agent_surface_smoke(
             continue
         if key in replay_help:
             usage = " ".join(results[0].split())
-            if not all(word in usage for word in (*replay_help[key], "--trust", "--probe")):
+            if not all(word in usage for word in (*replay_help[key], "--trust")):
                 raise SmokeError(f"missing {key} replay options")
             continue
         if key in catalog_help:

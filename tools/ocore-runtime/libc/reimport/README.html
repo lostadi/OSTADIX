@@ -408,6 +408,51 @@ All three objects must match the original. The report retains the raw
 hashes and command statuses. The earlier capture still lacks those 12
 intermediates. No target code runs during this check. All 151 assembly
 inputs still require lowering.</p>
+<h2>Verify saved assembly stages through olangc</h2>
+<p>Use the five ledgers and trust record from the
+<a href="#fresh-capture-and-replay">fresh capture</a>. Select an absolute path to
+a freshly built <code>OLANGC</code> and supply its trusted digest as <code>OLANGC_SHA256</code>.
+Keep the corresponding source checkout and Clang 22.1.6 SDK available.
+The driver checks all five original inventories, including the 151 assembly
+actions, before running new commands.</p>
+<pre><code class="language-bash">export PATH=&quot;$MUSL_SDK/bin:$PATH&quot;
+paired=(--source &quot;$MUSL_SOURCE&quot; --abi-dir &quot;$RUN/ledgers&quot;
+        --trust &quot;$RUN/trusted.json&quot; --olangc &quot;$OLANGC&quot;
+        --olangc-sha256 &quot;$OLANGC_SHA256&quot;)
+o musl-paired &quot;${paired[@]}&quot; --output &quot;$RUN/paired-cli&quot;
+</code></pre>
+<p>Run from the checkout root. For a remote MCP session, use the paths
+visible to that server. Call <code>o_cli</code> with <code>command</code> set to <code>musl-paired</code>
+and pass the same options and values in <code>args</code>. Set <code>cwd</code> to the checkout
+root. For a background job, retain its ID and check the final exit code.
+Both <code>o guide musl</code> and <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;musl&quot;}</code> show this call.</p>
+<p>To route each compiler invocation through the local OSTADIX MCP bridge, set
+<code>O_LANG_ROOT</code> to the matching checkout and <code>OSTADIX_MCP</code> to the installed
+server. The driver checks that <code>o_capabilities</code> resolves <code>olangc</code> to the
+same executable before dispatching <code>o_cli</code>. Use a fresh output directory.</p>
+<pre><code class="language-bash">o musl-paired &quot;${paired[@]}&quot; --mcp --output &quot;$RUN/paired-mcp&quot;
+</code></pre>
+<p>Require exit 0 and <code>SAVED_STAGES_MATCH</code> with 12 comparisons. The x86-64
+inventory contains no <code>.S</code> actions. AArch64 has two, RV64 has three,
+i686 has one and ARMv7 has six. Each of these four recipes selects
+<code>paired-capture-diagnostic-worker-only</code> and the registered Clang
+preprocessing policy. The driver adds <code>--no-default-config</code> and
+<code>-save-temps=obj</code> to each original command. It checks the saved bytes
+against an independent preprocessing action and the existing stage pins.
+The resulting ELF object must match the original object byte for byte.</p>
+<p>Inspect <code>report.json</code> and each target&#39;s <code>diagnostic/source-recipe.json</code>.
+The <code>frontend-diagnostic</code> route records <code>saved_stages_verified</code> and
+<code>scoped_capture_complete</code> only for the declared commands and the exact
+generated inventory. Generic capture, lowering and runtime completion
+remain false. These comparisons cannot recover the original missing
+stages or establish what the earlier assembler consumed. The driver
+executes no target programs.</p>
+<p>The <a href="../../validation/musl-paired-frontends-20270101.json">three runs</a>
+matched 17,541 bytes of saved assembly on each route. Independent review
+found that the driver could accept an edited journal or inventory, or a
+build file linked to the retained copy. It now rechecks every event,
+the inventory, the scope and each distinct file before accepting a match.
+All 25 altered cases failed. The original capture remains incomplete.</p>
 <h2>Recheck the historical pins</h2>
 <p>This mode requires the original retained captures, source paths, configure
 diagnostics and ABI ledgers. Their hashes include capture IDs and absolute

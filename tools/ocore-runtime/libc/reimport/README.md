@@ -337,6 +337,62 @@ hashes and command statuses. The earlier capture still lacks those 12
 intermediates. No target code runs during this check. All 151 assembly
 inputs still require lowering.
 
+## Verify saved assembly stages through olangc
+
+Use the five ledgers and trust record from the
+[fresh capture](#fresh-capture-and-replay). Select an absolute path to
+a freshly built `OLANGC` and supply its trusted digest as `OLANGC_SHA256`.
+Keep the corresponding source checkout and Clang 22.1.6 SDK available.
+The driver checks all five original inventories, including the 151 assembly
+actions, before running new commands.
+
+```bash
+export PATH="$MUSL_SDK/bin:$PATH"
+paired=(--source "$MUSL_SOURCE" --abi-dir "$RUN/ledgers"
+        --trust "$RUN/trusted.json" --olangc "$OLANGC"
+        --olangc-sha256 "$OLANGC_SHA256")
+o musl-paired "${paired[@]}" --output "$RUN/paired-cli"
+```
+
+Run from the checkout root. For a remote MCP session, use the paths
+visible to that server. Call `o_cli` with `command` set to `musl-paired`
+and pass the same options and values in `args`. Set `cwd` to the checkout
+root. For a background job, retain its ID and check the final exit code.
+Both `o guide musl` and `o_guide` with `{"topic":"musl"}` show this call.
+
+To route each compiler invocation through the local OSTADIX MCP bridge, set
+`O_LANG_ROOT` to the matching checkout and `OSTADIX_MCP` to the installed
+server. The driver checks that `o_capabilities` resolves `olangc` to the
+same executable before dispatching `o_cli`. Use a fresh output directory.
+
+```bash
+o musl-paired "${paired[@]}" --mcp --output "$RUN/paired-mcp"
+```
+
+Require exit 0 and `SAVED_STAGES_MATCH` with 12 comparisons. The x86-64
+inventory contains no `.S` actions. AArch64 has two, RV64 has three,
+i686 has one and ARMv7 has six. Each of these four recipes selects
+`paired-capture-diagnostic-worker-only` and the registered Clang
+preprocessing policy. The driver adds `--no-default-config` and
+`-save-temps=obj` to each original command. It checks the saved bytes
+against an independent preprocessing action and the existing stage pins.
+The resulting ELF object must match the original object byte for byte.
+
+Inspect `report.json` and each target's `diagnostic/source-recipe.json`.
+The `frontend-diagnostic` route records `saved_stages_verified` and
+`scoped_capture_complete` only for the declared commands and the exact
+generated inventory. Generic capture, lowering and runtime completion
+remain false. These comparisons cannot recover the original missing
+stages or establish what the earlier assembler consumed. The driver
+executes no target programs.
+
+The [three runs](../../validation/musl-paired-frontends-20270101.json)
+matched 17,541 bytes of saved assembly on each route. Independent review
+found that the driver could accept an edited journal or inventory, or a
+build file linked to the retained copy. It now rechecks every event,
+the inventory, the scope and each distinct file before accepting a match.
+All 25 altered cases failed. The original capture remains incomplete.
+
 ## Recheck the historical pins
 
 This mode requires the original retained captures, source paths, configure

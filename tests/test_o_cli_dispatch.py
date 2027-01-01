@@ -109,6 +109,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("musl-fnmatch", "--reader-root"),
             ("musl-memcpy", "--event-sha256"),
             ("musl-assembly", "--audit REPORT_SHA256"),
+            ("musl-paired", "--olangc-sha256"),
             ("musl-reimport", "--tls-profile"),
             ("musl-atomic-controls", "--pilot"),
             ("musl-reimport-check", "--compare-default"),
@@ -156,7 +157,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         )
         output = Path(self.temporary.name) / "new output"
         for command in ("musl-abi", "musl-cookie", "musl-errno", "musl-fnmatch", "musl-memcpy",
-                        "musl-assembly", "musl-reimport", "musl-reimport-check", "musl-atomic-controls"):
+                        "musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-atomic-controls"):
             with self.subTest(command=command):
                 help_text = self.run_cli("help", command, environment=environment)
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
@@ -182,6 +183,19 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                 result = self.run_cli("musl-assembly", *args, *common, environment=environment)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("--audit", result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_musl_paired_rejects_a_missing_checkout_before_output(self) -> None:
+        environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT))
+        source = Path(self.temporary.name) / "missing musl λ"
+        output = Path(self.temporary.name) / "new results"
+        args = ("--source", str(source), "--abi-dir", "ledgers", "--trust", "trusted.json",
+                "--olangc", "compiler bin/olangc", "--olangc-sha256", "0" * 64, "--output", str(output))
+        for prefix in (["musl-paired"], ["tool", "musl-paired"]):
+            with self.subTest(prefix=prefix):
+                result = self.run_cli(*prefix, *args, environment=environment)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(str(source), result.stderr)
                 self.assertFalse(output.exists())
 
     def test_musl_atomic_profile_requires_a_separate_replay(self) -> None:
@@ -215,7 +229,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT), O_LANG_OCLI_BIN=cli)
         caller = Path(self.temporary.name) / "outside checkout"
         caller.mkdir()
-        for command in ("musl-assembly", "musl-reimport", "musl-reimport-check", "musl-atomic-controls"):
+        for command in ("musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-atomic-controls"):
             expected = self.run_cli(command, "--help", environment=environment)
             self.assertEqual(expected.returncode, 0, expected.stderr)
             for args in ([command, "--help"], ["tool", command, "-h"], ["help", command]):
@@ -515,7 +529,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment["O_LANG_LINK_BIN"] = str(self.fake)
         for name, topic in (("o-link", "projects"), ("ocorec", "core"), ("musl-abi", "musl"),
                             ("musl-errno", "musl"), ("musl-fnmatch", "musl"), ("musl-memcpy", "musl"),
-                            ("musl-assembly", "musl"), ("musl-reimport", "musl"), ("musl-reimport-check", "musl"),
+                            ("musl-assembly", "musl"), ("musl-paired", "musl"),
+                            ("musl-reimport", "musl"), ("musl-reimport-check", "musl"),
                             ("musl-atomic-controls", "musl"), ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):
             with self.subTest(command=name):
                 result = self.run_cli("guide", name, "--json", environment=environment)

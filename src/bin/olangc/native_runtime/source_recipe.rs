@@ -7,6 +7,9 @@
 use super::*;
 use std::path::Component;
 
+#[path = "frontend_saved_stage.rs"]
+mod frontend_saved_stage;
+
 pub(super) const RECIPE_FORMAT: &str = "ocore-runtime-recipe-v1";
 pub(super) const FRONTEND_DIAGNOSTIC: &str = "frontend-diagnostic";
 const RECEIPT_SCHEMA: &str = "ocore-native-source-recipe-v1";
@@ -616,6 +619,21 @@ pub(super) fn compile_impl(
         fs::write(&helper, RUST_PAYLOAD.as_bytes())?;
         let log = output.join("capture.log");
         let log_file = fs::File::create(&log)?;
+        let paired = frontend_only
+            && source_recipe["capture_profile"] == "paired-capture-diagnostic-worker-only";
+        let plan = if paired {
+            receipt["schema"] = json!("ocore-source-frontend-saved-stage-diagnostic-v1");
+            receipt["scoped_capture_complete"] = json!(false);
+            receipt["scope"] = json!("Declared Clang assembly actions only. Comparison of saved and independently preprocessed bytes confers no source consumption, O-core import, ABI, native artifact or runtime authority.");
+            Some(frontend_saved_stage::Plan::hold(
+                recipe_bytes,
+                &source,
+                target,
+                selected_python,
+            )?)
+        } else {
+            None
+        };
         let invocation = SourceCaptureInvocation::new(
             SourceCapturePaths {
                 recipe: &recipe,
@@ -631,7 +649,9 @@ pub(super) fn compile_impl(
             &source_recipe,
             &options,
             jobs,
-            selected_python,
+            plan.as_ref()
+                .map(|held| held.python.as_path())
+                .or(selected_python),
             (target, output_kind),
         )?;
         receipt["capture_process"] = json!({"program":invocation.program,
@@ -644,7 +664,7 @@ pub(super) fn compile_impl(
         if report.is_file() {
             let captured = read_capture_summary(&report, &mut receipt["capture_report"])?;
             receipt["worker_capture_complete"] = json!(captured.capture_complete);
-            if frontend_only {
+            if frontend_only && plan.is_none() {
                 receipt["frontend"] = frontend_summary(&captured.units, target);
             }
             if materialized_source_origin_kind(&captured.source).is_some() {
@@ -676,20 +696,29 @@ pub(super) fn compile_impl(
         if frontend_only {
             receipt["stage"] = json!("capture_verification");
             write_receipt(&output, &receipt)?;
-            let captured: Value = serde_json::from_slice(&report_bytes)?;
-            capture_admission(&captured)?;
-            if receipt["frontend"]["matches_requested_target"] != true {
-                bail!("captured LLVM units must all match the exact requested triple and one data layout");
+            if let Some(held) = plan {
+                held.verify(&report_bytes, &output, &mut receipt)?;
+            } else {
+                let captured: Value = serde_json::from_slice(&report_bytes)?;
+                capture_admission(&captured)?;
+                if receipt["frontend"]["matches_requested_target"] != true {
+                    bail!("captured LLVM units must all match the exact requested triple and one data layout");
+                }
+                reverify_capture_with_python(&report, &report_bytes, &output, &invocation.program)?;
+                receipt["capture_verification"] =
+                    artifact_record(&output.join("capture-reverification.json"))?;
             }
-            reverify_capture_with_python(&report, &report_bytes, &output, &invocation.program)?;
             immutable_driver(&recipe, recipe_bytes, &worker, &helper, &registry)?;
             if artifact_record(&report)? != receipt["capture_report"] {
                 bail!("capture report changed during verification");
             }
-            receipt["capture_verification"] =
-                artifact_record(&output.join("capture-reverification.json"))?;
-            receipt["capture_complete"] = json!(true);
-            receipt["stage"] = json!("capture_verified");
+            if paired {
+                receipt["scoped_capture_complete"] = json!(true);
+                receipt["stage"] = json!("saved_stages_verified");
+            } else {
+                receipt["capture_complete"] = json!(true);
+                receipt["stage"] = json!("capture_verified");
+            }
             receipt["success"] = json!(true);
             return Ok(());
         }
@@ -773,7 +802,12 @@ pub(super) fn compile_impl(
     } else {
         result?;
     }
-    if frontend_only {
+    if receipt["stage"] == "saved_stages_verified" {
+        eprintln!(
+            "olangc: paired saved assembly stages verified for diagnostics only. Receipt {}",
+            output.join("source-recipe.json").display()
+        );
+    } else if frontend_only {
         eprintln!(
             "olangc: frontend capture verified without lowering. Receipt {}",
             output.join("source-recipe.json").display()

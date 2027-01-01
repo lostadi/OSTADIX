@@ -370,6 +370,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("musl fnmatch help", "musl-fnmatch", ["--help"]),
             ("musl memcpy help", "musl-memcpy", ["--help"]),
             ("musl assembly help", "musl-assembly", ["--help"]),
+            ("musl paired help", "musl-paired", ["--help"]),
             ("musl reimport help", "musl-reimport", ["--help"]),
             ("musl replay audit help", "musl-reimport-check", ["--help"]),
             ("musl atomic controls help", "musl-atomic-controls", ["--help"]),
@@ -449,6 +450,8 @@ class PersistentBridgeTests(unittest.TestCase):
         memcpy = ["--lane", "capture λ/x86_64", "--event-sha256", "ab" * 32]
         assembly = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--trust", "trusted λ.json",
                     "--reference", "historical ABI.json", "--output", "saved assembly λ"]
+        paired = [*assembly[:6], "--olangc", "compiler bin/olangc", "--olangc-sha256", "de" * 32,
+                  "--output", "paired stages λ"]
         replay = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--ocorec", "bin/ocorec",
                   "--llvm-library", "Rust/libLLVM.so", "--llvm-sha256", "56" * 32, "--trust", "trusted λ.json",
                   "--tls-profile", "linux-elf-static-nonpreemptive-v1", "--output", "new TLS"]
@@ -472,6 +475,8 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="musl-assembly", args=["--replay", *assembly], cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-assembly", "--audit", "bc" * 32, *assembly], "o_cli",
              dict(command="musl-assembly", args=["--audit", "bc" * 32, *assembly], cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-paired", *paired], "o_cli",
+             dict(command="musl-paired", args=paired, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport", *replay], "o_cli",
              dict(command="musl-reimport", args=replay, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport", *atomic], "o_cli",

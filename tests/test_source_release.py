@@ -4556,6 +4556,13 @@ class SourceReleaseTests(unittest.TestCase):
         self._assert_missing_required_paths("missing-native-scalar.zip", paths)
 
     def test_native_registry_and_inventory_source_closure_is_required(self) -> None:
+        self.assertLessEqual({
+            "tools/ocore-runtime/libc/reimport/paired.py",
+            "tools/ocore-runtime/acceptance/check_runtime.py",
+            "tools/ocore-runtime/libc/reimport/assembly.py",
+            "tools/ocore-runtime/libc/test_paired_stages.py",
+        }, release.NATIVE_FOUNDATION_RELEASE_PATHS)
+        self.assertIn("scripts/ostadix_mcp_client.py", release.REQUIRED_RELEASE_PATHS)
         paths = sorted(release.NATIVE_FOUNDATION_RELEASE_PATHS)
         self._commit()
         self._git("rm", *paths)

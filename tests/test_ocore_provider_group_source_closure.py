@@ -30,7 +30,7 @@ def closure(root=ENTRY):
 class ProviderGroupSourceClosureTests(unittest.TestCase):
     def test_new_rust_and_python_dependencies_are_in_actual_compiler_closure(self):
         files=closure()
-        for name in ['object_routing.rs','provider_group.rs','whole_artifact.rs','artifact.rs','source_recipe.rs','source_inventory.py']:
+        for name in ['object_routing.rs','provider_group.rs','whole_artifact.rs','artifact.rs','source_recipe.rs','frontend_saved_stage.rs','source_inventory.py']:
             self.assertIn('src/bin/olangc/native_runtime/'+name,files)
     def test_omitted_production_python_asset_is_detected(self):
         files=closure();self.assertIn(ASSET,files)
