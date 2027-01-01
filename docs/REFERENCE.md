@@ -3974,18 +3974,31 @@ let a = now($cached)
 let b = now($effect)
 ```
 
-- `{lazy}` is accepted only for backends marked pure. Its forced result is
-  cached by the request fingerprint.
-- `{defer}` is accepted for any backend. It is never result-cached and runs
-  again each time it is forced.
+- `{lazy}` requires a backend marked pure in the registry. The Rust evaluator
+  can reuse the result for the same inputs.
+- `{defer}` runs the backend each time you force the request. Structural O
+  blocks, `quote` and `nix_expr` cannot be forced as backend requests.
 - `lazy(expr)` evaluates its argument under the lazy policy.
 - `now(value)` forces a Request or coordination Group.
-- Splicing a `{lazy}` Request forces it before rendering. Splicing a `{defer}`
-  Request is rejected because an implicit splice must not silently repeat an
-  effect; use `now()` when that force is intentional.
+- Splicing a `{lazy}` Request forces it before rendering. Use `now()` to
+  force a `{defer}` Request explicitly. Splicing it would risk repeating
+  an effect, so the evaluator rejects it.
 
-Purity is centralized in the backend registry rather than inferred from the
-language name at every call site.
+The Rust evaluator checks the backend, authority and captured source before
+reading the cache. It uses the backend and environment, permissions, authority,
+body and typed dependencies to decide when a result can be reused. A shim
+can return two requests with the same fingerprint and different bodies.
+Forcing the second request then evaluates its own body. A live value such as
+a System in the dependencies or result prevents reuse, even inside a Group.
+A strict read reports a cache miss if the result is unavailable.
+
+Rust embedders using `AutonomousScheduler::execute_batch` must supply the
+evaluation callback on every batch containing an Eval request. Keep its
+semantics consistent for the scheduler's lifetime. Two different Eval
+requests with the same fingerprint in one batch are ambiguous because the
+result map has one slot per fingerprint. The scheduler rejects that batch.
+It keeps reusable callback results in memory and checks the full request.
+`cache_get` looks up Nix results only.
 
 ### Backend authority is ambient by default
 

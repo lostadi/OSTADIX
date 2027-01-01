@@ -226,7 +226,7 @@ impl Default for ImmediateExecutor {
 
 impl ImmediateExecutor {
     /// Inject a pre-computed result into the cache. Used in tests to avoid
-    /// shelling out to Nix or spawning real shims for `RequestKind::Eval`.
+    /// shelling out to Nix.
     #[cfg(test)]
     pub fn seed_cache(&mut self, fingerprint: String, value: OValue) {
         self.cache.insert(fingerprint, value);
@@ -258,15 +258,16 @@ impl ImmediateExecutor {
             ),
         };
 
-        // STEP-3.5: for non-cacheable Eval ({defer}) we MUST skip the cache
-        // and re-run on every force.
-        // STEP-4: Activate is never cached — a stale System reference would
-        // lie about live state, and re-running an activation is the whole
-        // point when the user explicitly asks for it.
+        // Eval needs the evaluator's live authority and process registry.
+        // Reject it before consulting the Nix cache or forcing its source.
         let consult_cache = match &kind {
-            RequestKind::Eval { cacheable, .. } => *cacheable,
+            RequestKind::Eval { .. } => bail!(
+                "ImmediateExecutor cannot perform RequestKind::Eval directly — \
+                 it lacks a ProcessRegistry. The Evaluator dispatches Eval \
+                 via force_request → exec_eval."
+            ),
             RequestKind::Activate { .. } => false,
-            _ => true,
+            _ => !crate::scheduler::contains_eval(&source),
         };
         if consult_cache {
             if let Some(hit) = self.cache.get(&fingerprint) {
@@ -309,16 +310,7 @@ impl ImmediateExecutor {
                     .as_ref()
                     .context("realise request has no perform-time Nix authority")?,
             )?,
-            // STEP-3.5: Eval fires the shim through the ProcessRegistry. The
-            // ImmediateExecutor doesn't currently have access to a registry,
-            // so we bail with a clear message. The real wiring is provided
-            // by Evaluator::exec_eval, which the Evaluator dispatches to
-            // directly via force_request.
-            RequestKind::Eval { .. } => bail!(
-                "ImmediateExecutor cannot perform RequestKind::Eval directly — \
-                 it lacks a ProcessRegistry. The Evaluator dispatches Eval \
-                 via force_request → exec_eval."
-            ),
+            RequestKind::Eval { .. } => unreachable!("rejected before source resolution"),
             // STEP-4: dry activation is safe to dispatch through this executor.
             // Real activation stays on the Evaluator thread so nested sources
             // and optional embedding guards are resolved in one local context.
@@ -333,10 +325,6 @@ impl ImmediateExecutor {
             ),
         };
 
-        // STEP-3.5: only cache the result when cacheable (true for {lazy} and
-        // for the Nix family). For {defer}, the !consult_cache check above
-        // already short-circuited the cache lookup; here we also skip insert
-        // so the cache stays clean.
         if consult_cache {
             self.cache.insert(fingerprint, result.clone());
         }
@@ -357,6 +345,35 @@ fn forced_batch_member_failure(error: anyhow::Error) -> Result<String> {
     } else {
         Err(error)
     }
+}
+
+/// Request and Thunk fingerprints are supplied by the wire protocol. Preserve
+/// them for public identity, but derive in-process reuse from the operands.
+fn eval_cache_key(kind: &RequestKind, body: &str, deps: &[OValue]) -> Result<[u8; 32]> {
+    use crate::value::CanonicalEncode;
+    use sha2::{Digest, Sha256};
+
+    let mut encoded = Vec::new();
+    kind.encode_canonical(&mut encoded)?;
+    let mut hash = Sha256::new();
+    hash.update(encoded.as_slice());
+    hash.update((body.len() as u64).to_be_bytes());
+    hash.update(body.as_bytes());
+
+    // Preserve Thunk's dependency multiset semantics. Nested values retain
+    // their full typed contents and ordering, even with stale fingerprints.
+    let mut identities = Vec::with_capacity(deps.len());
+    for dep in deps {
+        encoded.clear();
+        dep.encode_canonical(&mut encoded)?;
+        identities.push(Sha256::digest(&encoded));
+    }
+    identities.sort_unstable();
+    hash.update((identities.len() as u64).to_be_bytes());
+    for identity in identities {
+        hash.update(identity);
+    }
+    Ok(hash.finalize().into())
 }
 
 pub struct Evaluator {
@@ -380,12 +397,8 @@ pub struct Evaluator {
     /// live authority can be checked. Swappable via with_executor for tests.
     executor: Box<dyn Executor>,
 
-    /// STEP-3.5: cache for `RequestKind::Eval { cacheable: true }` ({lazy}).
-    /// Keyed by the Request's fingerprint, which composes from the Thunk's
-    /// body + dep identities and the kind metadata (lang, env_id, cacheable).
-    /// Non-cacheable ({defer}) Eval Requests bypass this on both read and
-    /// write — each force re-runs the shim.
-    eval_cache: HashMap<String, OValue>,
+    /// Evaluator-local lazy results. Deferred requests bypass reads and writes.
+    eval_cache: HashMap<[u8; 32], OValue>,
 
     /// STEP-4: the autonomous scheduler. Always present; only actively used
     /// when policy == Policy::Autonomous. Holds the two-level cache (L1
@@ -1492,7 +1505,7 @@ impl Evaluator {
             ),
         };
         match kind {
-            RequestKind::Eval { .. } => self.exec_eval(req),
+            RequestKind::Eval { .. } => self.exec_eval(req, CacheMode::Fresh),
             RequestKind::Activate { dry_run: false, .. } => self.exec_activate(req),
             _ if self.policy == Policy::Autonomous => self.scheduler.execute(req),
             _ => self.executor.execute(req),
@@ -1569,29 +1582,6 @@ impl Evaluator {
         Ok(())
     }
 
-    /// Resolve a Request value from the scheduler or eval cache without
-    /// going back to the executor. Returns `None` if the fingerprint is not
-    /// in any cache (i.e. the request was never executed).
-    ///
-    /// Used by the `autonomous(expr)` builtin to resolve the return value
-    /// after the buffer has been flushed: the result is already cached, so
-    /// we can avoid a second execution.
-    fn resolve_from_cache(&mut self, v: &OValue) -> Option<OValue> {
-        match v {
-            OValue::Request {
-                fingerprint, kind, ..
-            } => {
-                // For Eval requests, check eval_cache.
-                if matches!(kind, RequestKind::Eval { .. }) {
-                    return self.eval_cache.get(fingerprint).cloned();
-                }
-                // For Nix-family requests, check the scheduler's two-level cache.
-                self.scheduler.cache_get(fingerprint)
-            }
-            _ => None,
-        }
-    }
-
     /// Resolve a value returned from an autonomous body AFTER the buffer has
     /// been flushed through the scheduler.
     ///
@@ -1606,23 +1596,7 @@ impl Evaluator {
                 let (mode, members) = (*mode, members.clone());
                 self.resolve_group(mode, &members, CacheMode::Strict)
             }
-            v if Self::is_schedulable_request(v) => match self.resolve_from_cache(v) {
-                Some(result) => Ok(result),
-                None => {
-                    let fp = match v {
-                        OValue::Request { fingerprint, .. } => fingerprint_preview(fingerprint),
-                        _ => "?",
-                    };
-                    // after an autonomous flush every planned node is cached,
-                    // so a miss here can only come from a scheduler bug; no
-                    // document can force one, which is why the batch test is
-                    // unit-level (strict_cache_miss_inside_batch_is_fatal).
-                    Err(crate::eval_core::StrictCacheMiss {
-                        fingerprint: fp.to_string(),
-                    }
-                    .into())
-                }
-            },
+            v if Self::is_schedulable_request(v) => self.resolve_member(v, CacheMode::Strict),
             _ => Ok(value),
         }
     }
@@ -1687,14 +1661,24 @@ impl Evaluator {
     /// recurse with the same mode. Other values are returned as-is.
     fn resolve_member(&mut self, m: &OValue, mode: CacheMode) -> Result<OValue> {
         match m {
+            OValue::Request {
+                kind: RequestKind::Eval { .. },
+                ..
+            } => self.exec_eval(m, mode),
             OValue::Request { fingerprint, .. } => match mode {
                 CacheMode::Fresh => self.force_request(m),
-                CacheMode::Strict => self.resolve_from_cache(m).ok_or_else(|| {
-                    crate::eval_core::StrictCacheMiss {
+                CacheMode::Strict => {
+                    // No generic Nix cache entry proves a nested Eval.
+                    if !crate::scheduler::contains_eval(m) {
+                        if let Some(hit) = self.scheduler.cache_get(fingerprint) {
+                            return Ok(hit);
+                        }
+                    }
+                    Err(crate::eval_core::StrictCacheMiss {
                         fingerprint: fingerprint_preview(fingerprint).to_string(),
                     }
-                    .into()
-                }),
+                    .into())
+                }
             },
             OValue::Group {
                 mode: gmode,
@@ -1798,6 +1782,11 @@ impl Evaluator {
                         for m in members {
                             match self.resolve_member(m, cache_mode) {
                                 Ok(v) => return Ok(v),
+                                // A missing scheduler result is an invariant
+                                // failure, never a failed alternative.
+                                Err(e) if e.is::<crate::eval_core::StrictCacheMiss>() => {
+                                    return Err(e)
+                                }
                                 Err(e) => last_err = Some(e),
                             }
                         }
@@ -2047,43 +2036,41 @@ impl Evaluator {
         }
     }
 
-    ///
-    /// For cacheable Eval ({lazy}), checks/populates an internal cache keyed
-    /// by the Request's fingerprint. For non-cacheable Eval ({defer}), the
-    /// cache is skipped on both read and write — each force re-runs.
-    fn exec_eval(&mut self, req: &OValue) -> Result<OValue> {
-        let (kind, source, fingerprint) = match req {
-            OValue::Request {
-                kind,
-                source,
-                fingerprint,
-            } => (kind.clone(), source.as_ref().clone(), fingerprint.clone()),
-            other => bail!("exec_eval expected Request, got {}", other.type_name()),
+    /// Fresh and strict reads share validation, including live authority.
+    /// Strict never executes the request, even when the cache is empty.
+    fn exec_eval(&mut self, req: &OValue, mode: CacheMode) -> Result<OValue> {
+        let OValue::Request {
+            kind,
+            source,
+            fingerprint,
+        } = req
+        else {
+            bail!("exec_eval expected Request, got {}", req.type_name());
         };
-        let (lang, env_id, cacheable, authority, permissions) = match kind {
-            RequestKind::Eval {
-                lang,
-                env_id,
-                cacheable,
-                authority,
-                permissions,
-            } => (lang, env_id, cacheable, authority, permissions),
-            other => bail!("exec_eval expected RequestKind::Eval, got {:?}", other),
+        let RequestKind::Eval {
+            lang,
+            env_id,
+            cacheable,
+            authority,
+            permissions,
+        } = kind
+        else {
+            bail!("exec_eval expected RequestKind::Eval, got {:?}", kind);
         };
 
-        let backend = BackendRegistry::global().interface_for(&lang);
+        let backend = BackendRegistry::global().interface_for(lang);
         // A cacheable Eval can only be created for a pure backend, but a
         // Request can also arrive through scope (imports, host bindings,
         // wire values) without passing that creation check. Re-check here so
         // an impure backend is never memoized in `eval_cache`.
-        if cacheable && !backend.pure {
+        if *cacheable && !backend.pure {
             bail!(
                 "cacheable Eval request for `{}` is invalid because it is not a \
                  pure backend; refusing to force or cache it",
                 backend.canonical
             );
         }
-        let sandbox = self.backend_sandbox_policy_from_permissions(&backend, &permissions);
+        let sandbox = self.backend_sandbox_policy_from_permissions(&backend, permissions);
         match authority.as_deref() {
             Some(identity) => self
                 .backend_authorities
@@ -2095,36 +2082,54 @@ impl Evaluator {
             }
         }
 
-        // {lazy} cache: consult before doing work.
-        if cacheable {
-            if let Some(hit) = self.eval_cache.get(&fingerprint) {
-                return Ok(hit.clone());
-            }
-        }
-
-        // The Request's source is a Thunk carrying (body, deps).
-        let body = match &source {
-            OValue::Thunk { body, .. } => body.clone(),
-            other => bail!(
+        let OValue::Thunk { body, deps, .. } = source.as_ref() else {
+            bail!(
                 "exec_eval's Request source must be a Thunk, got {}",
-                other.type_name()
+                source.type_name()
+            );
+        };
+        let inline: Option<fn(String) -> OValue> = match backend.execution {
+            ExecutionMode::InlineValue => Some(match backend.canonical.as_str() {
+                "html" => OValue::html,
+                "markdown" | "text" | "latex" => OValue::str_,
+                other => bail!("inline OIR backend `{other}` cannot execute an Eval request"),
+            }),
+            ExecutionMode::InlineAst => bail!(
+                "structural OIR backend `{}` cannot be captured as an Eval request",
+                backend.canonical
             ),
+            ExecutionMode::Shim => None,
         };
 
-        let result = match backend.execution {
-            ExecutionMode::InlineValue => match backend.canonical.as_str() {
-                "html" => OValue::html(body),
-                "markdown" | "text" | "latex" => OValue::str_(body),
-                other => bail!("inline OIR backend `{other}` cannot execute an Eval request"),
-            },
-            ExecutionMode::Shim => {
+        // A live dependency must not become reusable just because the
+        // outer thunk renders through a pure backend.
+        let key = (*cacheable && source.is_cache_safe())
+            .then(|| eval_cache_key(kind, body, deps))
+            .transpose()?;
+        if let Some(hit) = key
+            .as_ref()
+            .and_then(|key| self.eval_cache.get(key))
+            .filter(|hit| hit.is_cache_safe())
+        {
+            return Ok(hit.clone());
+        }
+        if mode == CacheMode::Strict {
+            return Err(crate::eval_core::StrictCacheMiss {
+                fingerprint: fingerprint_preview(fingerprint).to_string(),
+            }
+            .into());
+        }
+
+        let result = match inline {
+            Some(render) => render(body.clone()),
+            None => {
                 let runtime_lang = backend.canonical.as_str();
                 if let Some(contract) = self.registry.morphism_contract() {
                     contract
                         .validate_bindings(runtime_lang, &HashMap::new())
                         .map_err(anyhow::Error::msg)?;
                 }
-                let environment = EnvironmentRefV2::from_encoded(env_id);
+                let environment = EnvironmentRefV2::from_encoded(*env_id);
                 let runtime_env_id = environment.runtime_env_id();
                 let shim =
                     BackendRegistry::global().resolve_shim_path(&self.shim_dir, runtime_lang);
@@ -2145,7 +2150,7 @@ impl Evaluator {
                     .exec(
                         runtime_lang,
                         runtime_env_id,
-                        &body,
+                        body,
                         HashMap::new(),
                         BackendLaunchContext {
                             shim_path: &shim,
@@ -2165,14 +2170,10 @@ impl Evaluator {
                     result?
                 }
             }
-            ExecutionMode::InlineAst => bail!(
-                "structural OIR backend `{}` cannot be captured as an Eval request",
-                backend.canonical
-            ),
         };
 
-        if cacheable {
-            self.eval_cache.insert(fingerprint, result.clone());
+        if let Some(key) = key.filter(|_| result.is_cache_safe()) {
+            self.eval_cache.insert(key, result.clone());
         }
         Ok(result)
     }
@@ -8359,6 +8360,215 @@ mod tests {
         assert!(err.contains("Known attributes"));
     }
 
+    fn seeded_eval_key(req: &OValue) -> [u8; 32] {
+        let OValue::Request { kind, source, .. } = req else {
+            panic!("expected Eval request")
+        };
+        let OValue::Thunk { body, deps, .. } = source.as_ref() else {
+            panic!("expected Thunk")
+        };
+        eval_cache_key(kind, body, deps).unwrap()
+    }
+
+    fn wire_eval(lang: &str, body: &str) -> OValue {
+        serde_json::from_value(serde_json::json!({
+            "t": "request", "fingerprint": "request",
+            "kind": {"eval": {"lang": lang, "env_id": 0, "cacheable": true,
+                              "authority": null, "permissions": []}},
+            "source": {"t": "thunk", "fingerprint": "source", "body": body, "deps": []}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn wire_eval_cache_uses_actual_contents_and_reuses_equal_inputs() {
+        let mut e = Evaluator::new("/tmp".into());
+        let first = wire_eval("text", "first");
+        assert_eq!(e.force_request(&first).unwrap(), OValue::str_("first"));
+        let second = wire_eval("text", "second");
+        let batch = OValue::group(GroupMode::Batch, vec![first.clone(), second.clone()]);
+        let miss = e.resolve_after_flush(batch).unwrap_err();
+        assert!(miss.is::<crate::eval_core::StrictCacheMiss>());
+        assert_eq!(e.force_request(&second).unwrap(), OValue::str_("second"));
+        assert_eq!(
+            e.force_request(&wire_eval("html", "first")).unwrap(),
+            OValue::html("first")
+        );
+        assert_eq!(e.eval_cache.len(), 3);
+
+        // An equivalent locally constructed request has different wire IDs.
+        let OValue::Request { kind, .. } = &first else {
+            unreachable!()
+        };
+        let local = OValue::request(kind.clone(), OValue::thunk("first", vec![]));
+        assert_ne!(local.content_identity(), first.content_identity());
+        e.eval_cache.insert(seeded_eval_key(&first), OValue::int(9));
+        for mode in [CacheMode::Fresh, CacheMode::Strict] {
+            assert_eq!(e.resolve_member(&local, mode).unwrap(), OValue::int(9));
+        }
+    }
+
+    #[test]
+    fn wire_eval_cache_binds_execution_parameters_and_nested_values() {
+        let first = wire_eval("text", "first");
+        let OValue::Request { kind, .. } = &first else {
+            unreachable!()
+        };
+        let original = seeded_eval_key(&first);
+        for field in ["env_id", "permissions", "authority", "cacheable"] {
+            let mut changed = first.clone();
+            let OValue::Request {
+                kind:
+                    RequestKind::Eval {
+                        env_id,
+                        permissions,
+                        authority,
+                        cacheable,
+                        ..
+                    },
+                ..
+            } = &mut changed
+            else {
+                unreachable!()
+            };
+            match field {
+                "env_id" => *env_id = 1,
+                "permissions" => permissions.push(BackendAuthority::Network),
+                "authority" => *authority = Some("explicit".into()),
+                _ => *cacheable = false,
+            }
+            assert_ne!(seeded_eval_key(&changed), original, "{field}");
+        }
+        let key = |deps: &[OValue]| eval_cache_key(kind, "first", deps).unwrap();
+        let second = wire_eval("text", "second");
+        let a = [first.clone(), second.clone()];
+        let b = [second, first.clone()];
+        assert_eq!(key(&a), key(&b));
+        assert_ne!(key(&a), key(&[first.clone(), first.clone()]));
+        assert_ne!(key(&a), key(std::slice::from_ref(&first)));
+        assert_ne!(
+            key(&[OValue::list(a.into())]),
+            key(&[OValue::list(b.into())])
+        );
+    }
+
+    #[test]
+    fn wire_eval_cache_checks_source_backend_and_authority_before_hits() {
+        let mut e = Evaluator::new("/tmp".into());
+        let valid = wire_eval("text", "value");
+        e.force_request(&valid).unwrap();
+        let mut malformed = valid.clone();
+        if let OValue::Request { source, .. } = &mut malformed {
+            **source = OValue::int(1);
+        }
+        let unsupported = wire_eval("nix_expr", "value");
+        e.eval_cache
+            .insert(seeded_eval_key(&unsupported), OValue::int(1));
+        for (request, message) in [
+            (&malformed, "must be a Thunk"),
+            (&unsupported, "cannot execute an Eval request"),
+        ] {
+            for mode in [CacheMode::Fresh, CacheMode::Strict] {
+                let err = e.resolve_member(request, mode).unwrap_err();
+                assert!(err.to_string().contains(message), "{err}");
+            }
+        }
+
+        let explicit = e
+            .issue_backend_execution_capability("text", [BackendAuthority::Network])
+            .unwrap();
+        let OValue::Capability { identity, .. } = &explicit else {
+            unreachable!()
+        };
+        let mut restricted = valid.clone();
+        if let OValue::Request {
+            kind:
+                RequestKind::Eval {
+                    authority,
+                    permissions,
+                    ..
+                },
+            ..
+        } = &mut restricted
+        {
+            *authority = Some(identity.clone());
+            permissions.push(BackendAuthority::Network);
+        }
+        e.force_request(&restricted).unwrap();
+        e.revoke_backend_execution_capability(&explicit).unwrap();
+        let default = OValue::capability(
+            CapabilityKind::BackendExecution,
+            e.default_backend_authority.clone(),
+            HashMap::new(),
+        );
+        e.revoke_backend_execution_capability(&default).unwrap();
+        for mode in [CacheMode::Fresh, CacheMode::Strict] {
+            for request in [&valid, &restricted] {
+                let err = e.resolve_member(request, mode).unwrap_err();
+                assert!(format!("{err:#}").contains("revoked"), "{err}");
+            }
+        }
+        let mut executor = ImmediateExecutor::new();
+        executor.seed_cache("request".into(), OValue::int(1));
+        let err = executor.execute(&valid).unwrap_err();
+        assert!(err.to_string().contains("cannot perform RequestKind::Eval"));
+    }
+
+    #[test]
+    fn wire_eval_skips_live_dependencies_and_cached_live_results() {
+        let mut e = Evaluator::new("/tmp".into());
+        let live = OValue::group(GroupMode::Batch, vec![OValue::system("/live")]);
+        let clean = wire_eval("text", "body");
+        let mut dependent = clean.clone();
+        if let OValue::Request { source, .. } = &mut dependent {
+            **source = OValue::thunk("body", vec![live.clone()]);
+        }
+        let dep_key = seeded_eval_key(&dependent);
+        e.eval_cache.insert(dep_key, OValue::int(1));
+        e.eval_cache.insert(seeded_eval_key(&clean), live);
+        for request in [&dependent, &clean] {
+            let miss = e.resolve_member(request, CacheMode::Strict).unwrap_err();
+            assert!(miss.is::<crate::eval_core::StrictCacheMiss>());
+            assert_eq!(e.force_request(request).unwrap(), OValue::str_("body"));
+        }
+        assert_eq!(e.eval_cache[&dep_key], OValue::int(1));
+        assert_eq!(
+            e.resolve_member(&clean, CacheMode::Strict).unwrap(),
+            OValue::str_("body")
+        );
+    }
+
+    #[test]
+    fn wire_eval_cannot_hide_under_a_cached_nix_parent() {
+        let mut e = Evaluator::new("/tmp".into());
+        let mut immediate = ImmediateExecutor::new();
+        let mut parent = wire_eval("text", "value");
+        for kind in [RequestKind::Instantiate, RequestKind::Realise] {
+            parent = OValue::request(kind, parent);
+            let fp = parent.content_identity();
+            immediate.seed_cache(fp.clone(), OValue::int(1));
+            e.scheduler.mem_cache.insert(fp, OValue::int(1));
+            let err = immediate.execute(&parent).unwrap_err();
+            assert!(err.to_string().contains("RequestKind::Eval"));
+            let miss = e.resolve_member(&parent, CacheMode::Strict).unwrap_err();
+            assert!(miss.is::<crate::eval_core::StrictCacheMiss>());
+            let fallback = OValue::group(GroupMode::Any, vec![parent.clone(), OValue::int(3)]);
+            let miss = e.resolve_after_flush(fallback).unwrap_err();
+            assert!(miss.is::<crate::eval_core::StrictCacheMiss>());
+            assert!(e.eval_cache.is_empty());
+        }
+
+        let ordinary = OValue::request(RequestKind::Instantiate, OValue::nix_expr("1", vec![]));
+        let fp = ordinary.content_identity();
+        immediate.seed_cache(fp.clone(), OValue::int(2));
+        e.scheduler.mem_cache.insert(fp, OValue::int(2));
+        assert_eq!(immediate.execute(&ordinary).unwrap(), OValue::int(2));
+        assert_eq!(
+            e.resolve_member(&ordinary, CacheMode::Strict).unwrap(),
+            OValue::int(2)
+        );
+    }
+
     /// now() on a {lazy} Eval request returns the cached value. We seed the
     /// cache directly to verify the cache-hit path.
     #[test]
@@ -8373,15 +8583,10 @@ mod tests {
             body: vec![ONode::RawText("3 + 4".into())],
         };
         let req = e.eval_node(&block, &scope).unwrap();
-        let fp = if let OValue::Request { fingerprint, .. } = &req {
-            fingerprint.clone()
-        } else {
-            panic!("expected Request");
-        };
+        let fp = seeded_eval_key(&req);
 
-        // Seed the Evaluator's own eval_cache so force_request hits it
-        // instead of trying to spawn a nix shim.
-        e.eval_cache.insert(fp.clone(), OValue::int(7));
+        // An uncached execution would return the HTML body.
+        e.eval_cache.insert(fp, OValue::int(7));
 
         let forced = e.force_request(&req).unwrap();
         assert_eq!(
@@ -8430,12 +8635,8 @@ mod tests {
             },
             other => panic!("expected Eval Request, got {}", other.type_name()),
         };
-        let fp = match &forged {
-            OValue::Request { fingerprint, .. } => fingerprint.clone(),
-            _ => unreachable!(),
-        };
-        e.eval_cache
-            .insert(fp.clone(), OValue::str_("seeded impure cache"));
+        let fp = seeded_eval_key(&forged);
+        e.eval_cache.insert(fp, OValue::str_("seeded impure cache"));
         let before = e.eval_cache.len();
 
         let err = e.force_request(&forged).unwrap_err().to_string();
@@ -8479,17 +8680,15 @@ mod tests {
             body: vec![ONode::RawText("1".into())],
         };
         let req = e.eval_node(&block, &scope).unwrap();
-        let fp = if let OValue::Request { fingerprint, .. } = &req {
-            fingerprint.clone()
-        } else {
-            panic!("expected Request");
-        };
+        let fp = seeded_eval_key(&req);
 
-        // Even with a value seeded under the {defer} request's fingerprint,
+        // Even with a value seeded under the {defer} request's key,
         // the executor must not consult the cache for non-cacheable Eval —
         // it tries to actually spawn the shim, which fails (no shim_dir).
         e.eval_cache.insert(fp, OValue::str_("hypothetical cached"));
 
+        let miss = e.resolve_member(&req, CacheMode::Strict).unwrap_err();
+        assert!(miss.is::<crate::eval_core::StrictCacheMiss>());
         let err = e.force_request(&req).unwrap_err().to_string();
         // The shim path doesn't exist; force should attempt to fire it.
         // (Any error here means we got past the cache lookup. The specific
@@ -8510,7 +8709,7 @@ mod tests {
         let mut scope = HashMap::new();
 
         // Construct a {lazy} block on a cache-safe inline backend, find its
-        // fingerprint, seed the cache.
+        // local key, seed the cache.
         let lazy_block = ONode::TypedExpr {
             lang: "text".into(),
             env_id: u32::MAX,
@@ -8518,11 +8717,7 @@ mod tests {
             body: vec![ONode::RawText("123".into())],
         };
         let req = e.eval_node(&lazy_block, &scope).unwrap();
-        let fp = if let OValue::Request { fingerprint, .. } = &req {
-            fingerprint.clone()
-        } else {
-            panic!();
-        };
+        let fp = seeded_eval_key(&req);
         e.eval_cache.insert(fp, OValue::int(123));
         scope.insert("lz".into(), req);
 
@@ -9343,13 +9538,10 @@ python[0]^(O.eval($q, $captured))_python[0]
             attr: Some("lazy".into()),
             body: vec![ONode::RawText("1 + 2".into())],
         };
-        // First, collect the fingerprint to seed the eval_cache.
+        // Seed the evaluator's local cache.
         let req = e.eval_node(&lazy_block, &scope).unwrap();
-        let fp = match &req {
-            OValue::Request { fingerprint, .. } => fingerprint.clone(),
-            _ => panic!(),
-        };
-        e.eval_cache.insert(fp.clone(), OValue::int(3));
+        let fp = seeded_eval_key(&req);
+        e.eval_cache.insert(fp, OValue::int(3));
 
         // Now call autonomous() wrapping another {lazy} block for the same expression.
         let call = ONode::Call {

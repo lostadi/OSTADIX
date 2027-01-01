@@ -2830,6 +2830,7 @@ impl OValue {
                     && source.is_cache_safe()
             }
             OValue::Request { source, .. } => source.is_cache_safe(),
+            OValue::Group { members, .. } => members.iter().all(OValue::is_cache_safe),
             OValue::List { v } | OValue::Seq { items: v, .. } | OValue::Set { items: v, .. } => {
                 v.iter().all(OValue::is_cache_safe)
             }
@@ -2873,6 +2874,7 @@ impl OValue {
                 ..
             } => authority.is_none() && permissions.is_empty() && source.is_replay_safe(),
             OValue::Request { source, .. } => source.is_replay_safe(),
+            OValue::Group { members, .. } => members.iter().all(OValue::is_replay_safe),
             OValue::List { v } | OValue::Seq { items: v, .. } | OValue::Set { items: v, .. } => {
                 v.iter().all(OValue::is_replay_safe)
             }
@@ -2916,6 +2918,7 @@ impl OValue {
                 ..
             } => authority.is_none() && permissions.is_empty() && source.is_boot_persistable(),
             OValue::Request { source, .. } => source.is_boot_persistable(),
+            OValue::Group { members, .. } => members.iter().all(OValue::is_boot_persistable),
             OValue::List { v } | OValue::Seq { items: v, .. } | OValue::Set { items: v, .. } => {
                 v.iter().all(OValue::is_boot_persistable)
             }
@@ -4747,7 +4750,8 @@ mod tests {
             list.clone(),
         );
 
-        for value in [list, object, entries_map, request] {
+        let group = OValue::group(GroupMode::Batch, vec![capability]);
+        for value in [list, object, entries_map, request, group] {
             assert!(!value.is_cache_safe());
             assert!(!value.is_replay_safe());
             assert!(!value.is_boot_persistable());

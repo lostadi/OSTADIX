@@ -3591,18 +3591,30 @@ let a = now($cached)
 let b = now($effect)
 </code></pre>
 <ul>
-<li><code>{lazy}</code> is accepted only for backends marked pure. Its forced result is
-cached by the request fingerprint.</li>
-<li><code>{defer}</code> is accepted for any backend. It is never result-cached and runs
-again each time it is forced.</li>
+<li><code>{lazy}</code> requires a backend marked pure in the registry. The Rust evaluator
+can reuse the result for the same inputs.</li>
+<li><code>{defer}</code> runs the backend each time you force the request. Structural O
+blocks, <code>quote</code> and <code>nix_expr</code> cannot be forced as backend requests.</li>
 <li><code>lazy(expr)</code> evaluates its argument under the lazy policy.</li>
 <li><code>now(value)</code> forces a Request or coordination Group.</li>
-<li>Splicing a <code>{lazy}</code> Request forces it before rendering. Splicing a <code>{defer}</code>
-Request is rejected because an implicit splice must not silently repeat an
-effect; use <code>now()</code> when that force is intentional.</li>
+<li>Splicing a <code>{lazy}</code> Request forces it before rendering. Use <code>now()</code> to
+force a <code>{defer}</code> Request explicitly. Splicing it would risk repeating
+an effect, so the evaluator rejects it.</li>
 </ul>
-<p>Purity is centralized in the backend registry rather than inferred from the
-language name at every call site.</p>
+<p>The Rust evaluator checks the backend, authority and captured source before
+reading the cache. It uses the backend and environment, permissions, authority,
+body and typed dependencies to decide when a result can be reused. A shim
+can return two requests with the same fingerprint and different bodies.
+Forcing the second request then evaluates its own body. A live value such as
+a System in the dependencies or result prevents reuse, even inside a Group.
+A strict read reports a cache miss if the result is unavailable.</p>
+<p>Rust embedders using <code>AutonomousScheduler::execute_batch</code> must supply the
+evaluation callback on every batch containing an Eval request. Keep its
+semantics consistent for the scheduler&#39;s lifetime. Two different Eval
+requests with the same fingerprint in one batch are ambiguous because the
+result map has one slot per fingerprint. The scheduler rejects that batch.
+It keeps reusable callback results in memory and checks the full request.
+<code>cache_get</code> looks up Nix results only.</p>
 <h3>Backend authority is ambient by default</h3>
 <p>Hosted source runs as normal Ostadix-lang execution, so hosted backends receive every
 grantable backend right by default: <code>fs_read</code>, <code>fs_write</code>, <code>network</code>, and

@@ -6,6 +6,11 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>The Rust evaluator could reuse the first lazy result when a shim returned
+two requests with the same fingerprint but different contents. It now
+checks each request before reading the cache. Deferred requests always
+bypass it. The batch scheduler rejects conflicting Eval requests that
+would share a result slot and keeps callback results separate from Nix.</li>
 <li>C17 rejects evaluation requests returned by a shim for <code>nix_expr</code>, <code>quote</code>,
 <code>O</code> and <code>o</code>. Forcing one with <code>now()</code> or splicing a lazy request could
 previously start another shim. Inline text and HTML blocks now report an

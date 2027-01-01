@@ -9,6 +9,11 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- The Rust evaluator could reuse the first lazy result when a shim returned
+  two requests with the same fingerprint but different contents. It now
+  checks each request before reading the cache. Deferred requests always
+  bypass it. The batch scheduler rejects conflicting Eval requests that
+  would share a result slot and keeps callback results separate from Nix.
 - C17 rejects evaluation requests returned by a shim for `nix_expr`, `quote`,
   `O` and `o`. Forcing one with `now()` or splicing a lazy request could
   previously start another shim. Inline text and HTML blocks now report an

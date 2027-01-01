@@ -179,7 +179,19 @@ impl DiskCache {
 /// Terminates when the source is not a Request (NixExpr, Derivation, etc.).
 pub fn collect_transitive_requests(req: &OValue, out: &mut HashMap<String, OValue>) {
     let mut unused_order = Vec::new();
-    collect_transitive_requests_ordered(req, out, &mut unused_order);
+    // Historical inspection API collects the first request for each key.
+    let _ = collect_transitive_requests_ordered(req, out, &mut unused_order);
+}
+
+/// Follows only direct request dependencies, never values stored in a thunk.
+pub(crate) fn contains_eval(mut value: &OValue) -> bool {
+    while let OValue::Request { kind, source, .. } = value {
+        if matches!(kind, RequestKind::Eval { .. }) {
+            return true;
+        }
+        value = source;
+    }
+    false
 }
 
 // collect unique requests in deterministic post-order (dependencies before
@@ -189,20 +201,26 @@ fn collect_transitive_requests_ordered(
     req: &OValue,
     out: &mut HashMap<String, OValue>,
     order: &mut Vec<String>,
-) {
+) -> Option<String> {
     if let OValue::Request {
         fingerprint,
         source,
         ..
     } = req
     {
-        if out.contains_key(fingerprint) {
-            return; // already visited
+        if let Some(first) = out.get(fingerprint) {
+            // The public batch result cannot represent two different Eval
+            // inputs with one key, including beneath a repeated Nix parent.
+            return ((contains_eval(req) || contains_eval(first))
+                && req.canonical_bytes() != first.canonical_bytes())
+            .then(|| fingerprint.clone());
         }
         out.insert(fingerprint.clone(), req.clone());
-        collect_transitive_requests_ordered(source, out, order);
+        let conflict = collect_transitive_requests_ordered(source, out, order);
         order.push(fingerprint.clone());
+        return conflict;
     }
+    None
 }
 
 /// Build a dependency graph from a fingerprint-indexed request map.
@@ -277,6 +295,8 @@ pub struct AutonomousScheduler {
     /// L1 in-memory cache (fingerprint → result). Survives the lifetime of
     /// the Evaluator; wiped when the Evaluator is dropped.
     pub(crate) mem_cache: HashMap<String, OValue>,
+    /// Callback results never share the Nix fingerprint or disk namespace.
+    eval_results: HashMap<[u8; 32], OValue>,
     /// L2 persistent on-disk cache. `None` if the cache directory could not be
     /// created (read-only filesystem, running in a container without a home
     /// directory, etc.).
@@ -305,6 +325,7 @@ impl AutonomousScheduler {
         let disk_cache = DiskCache::new(DiskCache::default_dir()).ok();
         Self {
             mem_cache: HashMap::new(),
+            eval_results: HashMap::new(),
             disk_cache,
             parallelism,
             #[cfg(test)]
@@ -320,6 +341,7 @@ impl AutonomousScheduler {
             .unwrap_or(4);
         Ok(Self {
             mem_cache: HashMap::new(),
+            eval_results: HashMap::new(),
             disk_cache: Some(DiskCache::new(dir)?),
             parallelism,
             #[cfg(test)]
@@ -339,6 +361,7 @@ impl AutonomousScheduler {
     pub fn no_disk() -> Self {
         Self {
             mem_cache: HashMap::new(),
+            eval_results: HashMap::new(),
             disk_cache: None,
             parallelism: 2,
             nix_lease_capture: capture_shared_nix_lease,
@@ -347,7 +370,8 @@ impl AutonomousScheduler {
 
     // ── Cache access ──────────────────────────────────────────────────────────
 
-    /// Look up `fingerprint` in L1 then L2. Promotes L2 hits into L1.
+    /// Look up a Nix fingerprint in L1 then L2. Eval results are only
+    /// returned by `execute_batch` with a supplied callback.
     pub fn cache_get(&mut self, fingerprint: &str) -> Option<OValue> {
         if let Some(v) = self.mem_cache.get(fingerprint) {
             return Some(v.clone());
@@ -386,7 +410,10 @@ impl AutonomousScheduler {
     ///
     /// `eval_fn` is `None` in the common case where the batch contains no Eval
     /// requests. If Eval requests are encountered and `eval_fn` is None, the
-    /// method returns an error (rather than silently skipping them).
+    /// method returns an error, including on cache hits. The callback owns
+    /// dispatch and purity policy. For cacheable values, use the same callback
+    /// semantics throughout this scheduler's lifetime. The callback can observe
+    /// the entire request, so all its canonical bytes participate in reuse.
     pub fn execute_batch(
         &mut self,
         roots: &[OValue],
@@ -397,30 +424,52 @@ impl AutonomousScheduler {
         let mut all: HashMap<String, OValue> = HashMap::new();
         let mut canonical_order: Vec<String> = Vec::new();
         for root in roots {
-            collect_transitive_requests_ordered(root, &mut all, &mut canonical_order);
+            if let Some(fp) =
+                collect_transitive_requests_ordered(root, &mut all, &mut canonical_order)
+            {
+                bail!(
+                    "ambiguous Eval fingerprint in batch: {}",
+                    fingerprint_preview(&fp)
+                );
+            }
         }
         if all.is_empty() {
             return Ok(HashMap::new());
         }
 
-        // 2. Pre-populate from caches (skipping non-cacheable Eval requests so
-        //    impure evals are never satisfied from L1/L2 across batches).
+        // 2. Eval requires an explicit callback even when the request is cached.
+        // Keep authority-bearing requests and unsafe dependencies on the live
+        // callback path. A Nix parent cannot reuse a generic fingerprint hit
+        // in place of an Eval dependency's result.
         let mut resolved: HashMap<String, OValue> = HashMap::new();
+        let mut eval_keys = HashMap::new();
         for fp in &canonical_order {
-            let is_cacheable = !matches!(
-                all.get(fp),
-                Some(OValue::Request {
-                    kind: RequestKind::Eval {
-                        cacheable: false,
-                        ..
-                    },
-                    ..
-                })
-            );
-            if is_cacheable {
-                if let Some(v) = self.cache_get(fp) {
-                    resolved.insert(fp.clone(), v);
+            let req = &all[fp];
+            let result = if let OValue::Request {
+                kind: RequestKind::Eval { .. },
+                source,
+                ..
+            } = req
+            {
+                if eval_fn.is_none() {
+                    bail!("autonomous scheduler: Eval request requires an eval_fn callback");
                 }
+                if !matches!(source.as_ref(), OValue::Thunk { .. }) {
+                    bail!("autonomous scheduler: Eval source must be a Thunk");
+                }
+                if !req.is_cache_safe() {
+                    continue;
+                }
+                let key: [u8; 32] = Sha256::digest(req.canonical_bytes()).into();
+                eval_keys.insert(fp, key);
+                self.eval_results.get(&key).cloned()
+            } else if contains_eval(req) {
+                None
+            } else {
+                self.cache_get(fp)
+            };
+            if let Some(value) = result {
+                resolved.insert(fp.clone(), value);
             }
         }
 
@@ -573,7 +622,9 @@ impl AutonomousScheduler {
                     if let Some(outcome) = wave_outcomes.remove(fp) {
                         match outcome {
                             Ok(value) => {
-                                self.cache_put(fp, value.clone());
+                                if !contains_eval(&all[fp]) {
+                                    self.cache_put(fp, value.clone());
+                                }
                                 resolved.insert(fp.clone(), value);
                             }
                             Err(error) => {
@@ -596,7 +647,7 @@ impl AutonomousScheduler {
             //
             // `eval_fn` is an independent mutable reference from the caller and
             // does not borrow from `self`, so it can be reborrowed here while
-            // `self` is used for cache_put / mem_cache.insert below.
+            // `self` is used for memory cache updates below.
             if let Some(fp) = serial.into_iter().next() {
                 let req = all[&fp].clone();
                 let result = if let Some(ref mut ef) = eval_fn {
@@ -610,17 +661,11 @@ impl AutonomousScheduler {
                         fingerprint_preview(&fp)
                     )
                 };
-                // Only cache Eval results in mem_cache when explicitly marked
-                // cacheable (`{lazy}`); non-cacheable Eval requests must re-run
-                // on subsequent batches while still resolving within this batch.
-                let is_cacheable = match &req {
-                    OValue::Request {
-                        kind: RequestKind::Eval { cacheable, .. },
-                        ..
-                    } => *cacheable,
-                    _ => true,
-                };
-                if is_cacheable {
+                if let Some(key) = eval_keys.get(&fp) {
+                    if result.is_cache_safe() {
+                        self.eval_results.insert(*key, result.clone());
+                    }
+                } else if !contains_eval(&req) {
                     self.mem_cache.insert(fp.clone(), result.clone());
                 }
                 resolved.insert(fp.clone(), result);
@@ -647,9 +692,11 @@ impl AutonomousScheduler {
             ),
         };
 
-        // Fast path: cache hit — no graph traversal needed.
-        if let Some(v) = self.cache_get(&fp) {
-            return Ok(v);
+        // Generic hits cannot satisfy Eval or any of its dependents.
+        if !contains_eval(req) {
+            if let Some(v) = self.cache_get(&fp) {
+                return Ok(v);
+            }
         }
 
         let results = self.execute_batch(std::slice::from_ref(req), None)?;
@@ -1055,8 +1102,134 @@ mod tests {
         assert!(err.to_string().contains("Request"));
     }
 
+    fn callback_request(body: &str) -> OValue {
+        OValue::Request {
+            kind: RequestKind::Eval {
+                lang: "python".into(),
+                env_id: 0,
+                cacheable: true,
+                authority: None,
+                permissions: vec![],
+            },
+            source: Box::new(OValue::Thunk {
+                body: body.into(),
+                deps: vec![],
+                fingerprint: "source".into(),
+            }),
+            fingerprint: "request".into(),
+        }
+    }
+
     #[test]
-    fn execute_batch_only_caches_eval_in_mem_cache_when_cacheable() {
+    fn eval_callback_keys_do_not_alias_other_batches_or_the_nix_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sched = AutonomousScheduler::with_cache_dir(dir.path().to_owned()).unwrap();
+        let first = callback_request("first");
+        let second = callback_request("second");
+        sched.cache_put("request", OValue::int(7));
+        sched.mem_cache.clear();
+
+        let mut calls = 0;
+        let mut callback = |_: &OValue| {
+            calls += 1;
+            Ok(OValue::int(calls))
+        };
+        for (request, value) in [(&first, 1), (&second, 2), (&first, 1)] {
+            let results = sched
+                .execute_batch(std::slice::from_ref(request), Some(&mut callback))
+                .unwrap();
+            assert_eq!(results["request"], OValue::int(value));
+        }
+        assert_eq!(calls, 2);
+        assert_eq!(sched.cache_get("request"), Some(OValue::int(7)));
+        for result in [
+            sched.execute(&first),
+            sched.execute_batch(&[first], None).map(|_| OValue::Null),
+        ] {
+            assert!(result.unwrap_err().to_string().contains("eval_fn"));
+        }
+    }
+
+    #[test]
+    fn eval_callback_requires_valid_unambiguous_inputs_before_dispatch() {
+        let mut sched = AutonomousScheduler::no_disk();
+        let first = callback_request("first");
+        let second = callback_request("second");
+        let mut malformed = first.clone();
+        if let OValue::Request { source, .. } = &mut malformed {
+            **source = OValue::Null;
+        }
+        let mut callback = |_: &OValue| -> Result<OValue> { panic!("must not dispatch") };
+        let err = sched
+            .execute_batch(&[malformed], Some(&mut callback))
+            .unwrap_err();
+        assert!(err.to_string().contains("Thunk"));
+
+        let outer = |source| OValue::request(RequestKind::Instantiate, source);
+        for batch in [
+            vec![first.clone(), second.clone()],
+            vec![outer(first.clone()), outer(second.clone())],
+        ] {
+            let err = sched
+                .execute_batch(&batch, Some(&mut callback))
+                .unwrap_err();
+            assert!(err.to_string().contains("ambiguous Eval fingerprint"));
+        }
+        let nested = outer(first);
+        let OValue::Request { fingerprint, .. } = &nested else {
+            unreachable!()
+        };
+        sched.cache_put(fingerprint, OValue::int(7));
+        assert!(sched
+            .execute(&nested)
+            .unwrap_err()
+            .to_string()
+            .contains("eval_fn"));
+    }
+
+    #[test]
+    fn eval_callback_rechecks_live_inputs_and_results() {
+        use crate::value::GroupMode;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut sched = AutonomousScheduler::with_cache_dir(dir.path().to_owned()).unwrap();
+        let live = OValue::group(GroupMode::Batch, vec![OValue::system("/live")]);
+        let mut authority_request = callback_request("value");
+        if let OValue::Request {
+            kind: RequestKind::Eval { authority, .. },
+            ..
+        } = &mut authority_request
+        {
+            *authority = Some("explicit".into());
+        }
+        let mut dependent = callback_request("value");
+        if let OValue::Request { source, .. } = &mut dependent {
+            **source = OValue::thunk("value", vec![live.clone()]);
+        }
+        for request in [authority_request, dependent, callback_request("value")] {
+            let mut calls = 0;
+            let mut callback = |_: &OValue| {
+                calls += 1;
+                Ok(if request.is_cache_safe() {
+                    live.clone()
+                } else {
+                    OValue::int(calls)
+                })
+            };
+            for _ in 0..2 {
+                sched
+                    .execute_batch(std::slice::from_ref(&request), Some(&mut callback))
+                    .unwrap();
+            }
+            assert_eq!(calls, 2);
+            assert!(sched.eval_results.is_empty());
+            assert!(sched.mem_cache.is_empty());
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        }
+    }
+
+    #[test]
+    fn execute_batch_only_caches_safe_eval_in_private_memory() {
         let mut sched = AutonomousScheduler::no_disk();
 
         let impure_req = OValue::request(
@@ -1084,6 +1257,7 @@ mod tests {
                 .execute_batch(std::slice::from_ref(&impure_req), Some(&mut eval_fn))
                 .unwrap();
             assert_eq!(first[&impure_fp], OValue::int(1));
+            assert!(sched.eval_results.is_empty());
             assert!(
                 !sched.mem_cache.contains_key(&impure_fp),
                 "non-cacheable Eval must not populate mem_cache"
@@ -1121,9 +1295,10 @@ mod tests {
                 .execute_batch(std::slice::from_ref(&cacheable_req), Some(&mut eval_fn))
                 .unwrap();
             assert_eq!(first[&cacheable_fp], OValue::int(99));
+            assert_eq!(sched.eval_results.len(), 1);
             assert!(
-                sched.mem_cache.contains_key(&cacheable_fp),
-                "cacheable Eval must populate mem_cache"
+                !sched.mem_cache.contains_key(&cacheable_fp),
+                "Eval must never populate the generic Nix cache"
             );
 
             let second = sched
