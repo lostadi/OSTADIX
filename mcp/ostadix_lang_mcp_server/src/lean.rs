@@ -143,21 +143,21 @@ fn validate_names(names: &[String], label: &str) -> Result<(), String> {
 }
 
 fn prepare_source(
+    root: &Path,
     source: Option<String>,
     path: Option<String>,
     cwd: Option<String>,
 ) -> Result<PreparedSource, String> {
-    let root = super::resolve_lang_root();
     let (text, cwd, display_path, source_kind) = match (source, path) {
         (Some(_), Some(_)) | (None, None) => {
             return Err("supply exactly one of source or path".to_string())
         }
         (Some(text), None) => {
-            let cwd = super::resolve_directory(&root, cwd.as_deref(), "Lean cwd")?;
+            let cwd = super::resolve_directory(root, cwd.as_deref(), "Lean cwd")?;
             (text, cwd, "<inline>".to_string(), "inline")
         }
         (None, Some(path)) => {
-            let (source_path, cwd) = super::resolve_run_target(&root, &path, cwd.as_deref())?;
+            let (source_path, cwd) = super::resolve_run_target(root, &path, cwd.as_deref())?;
             let bytes = std::fs::read(&source_path)
                 .map_err(|error| format!("read Lean source {}: {error}", source_path.display()))?;
             let text = String::from_utf8(bytes)
@@ -446,7 +446,7 @@ async fn check_inner(
     runtime_search: &super::RuntimeSearchPath,
 ) -> Result<(Value, bool), Failure> {
     let timeout = timeout_secs(args.timeout_secs);
-    let prepared = prepare_source(args.source, args.path, args.cwd)?;
+    let prepared = prepare_source(&runtime_search.root, args.source, args.path, args.cwd)?;
     let (mut result, code, stdout, stderr) = compile(&prepared, runtime_search, timeout).await?;
     let checked = code == 0;
     result["schema"] = "ostadix.lean-check/v1".into();
@@ -623,7 +623,7 @@ async fn verify_inner(
         .iter()
         .map(String::as_str)
         .collect::<BTreeSet<_>>();
-    let mut prepared = prepare_source(args.source, args.path, args.cwd)?;
+    let mut prepared = prepare_source(&runtime_search.root, args.source, args.path, args.cwd)?;
     for declaration in &args.declarations {
         if capture_propositions {
             prepared.text.push_str(&format!("\n#check {declaration}\n"));

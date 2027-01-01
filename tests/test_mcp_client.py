@@ -146,6 +146,18 @@ class InstallationConfigurationTests(unittest.TestCase):
         self.assertEqual(self.configuration(O_BACKENDS_DIR=str(explicit / "backends")).backends,
                          explicit / "backends")
 
+    def test_explicit_app_skips_discovery_and_rejects_an_empty_root(self):
+        app = self.home / "app"
+        (app / "backends").mkdir(parents=True)
+        link = self.home / "active"
+        link.symlink_to(app, target_is_directory=True)
+        with patch.object(client, "_default_root", side_effect=AssertionError("unexpected discovery")):
+            config = self.configuration(O_LANG_ROOT=str(link))
+            self.assertEqual(config.root, app.resolve())
+            self.assertEqual(config.backends, (app / "backends").resolve())
+            with self.assertRaisesRegex(client.BridgeError, "O_LANG_ROOT"):
+                self.configuration(O_LANG_ROOT="")
+
     def test_canonical_home_root_precedes_legacy_and_bad_metadata_falls_back(self):
         canonical, _legacy = self.root("OSTADIX"), self.root("Ostadix-lang")
         (self.binary.parent / "ostadix-install.json").write_text("invalid json")
@@ -200,6 +212,29 @@ class PersistentBridgeTests(unittest.TestCase):
         self.assertEqual(first_value["pid"], second_value["pid"])
         self.assertEqual(second_value["jobs"], ["retained"])
         self.assertEqual((self.root / "launches").read_text().count("\n"), 1)
+
+    def test_moved_app_keeps_existing_jobs_status_and_stop_accessible(self):
+        app = self.root / "app"
+        (app / "backends").mkdir(parents=True)
+        self.config = replace(self.config, root=app, backends=app / "backends")
+        started = self.invoke_client("background", '{"job_id":"retained"}')
+        self.assertEqual(started.returncode, 0, started.stderr)
+        pid = json.loads(started.stdout)["structuredContent"]["pid"]
+        app.rename(self.root / "moved")
+        status = self.invoke_client("--status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertEqual(json.loads(status.stdout)["root"], str(app))
+        self.assertEqual(json.loads(status.stdout)["mcp_pid"], pid)
+        retained = self.invoke_client("echo", "{}")
+        self.assertEqual(retained.returncode, 0, retained.stderr)
+        self.assertEqual(json.loads(retained.stdout)["structuredContent"]["jobs"], ["retained"])
+        stopped = self.invoke_client("--stop")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+        self.assertEqual(json.loads(stopped.stdout)["mcp_pid"], pid)
+        missing = self.invoke_client("echo", "{}")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("O_LANG_ROOT", json.loads(missing.stdout)["error"])
+        self.assertEqual((self.root / "launches").read_text().splitlines(), [str(pid)])
 
     def test_simultaneous_startup_launches_only_one_mcp(self) -> None:
         with ThreadPoolExecutor(max_workers=4) as executor:

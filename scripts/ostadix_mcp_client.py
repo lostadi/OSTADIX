@@ -143,7 +143,15 @@ class Configuration:
         located = shutil.which(requested) if os.sep not in requested else requested
         binary = Path(located or requested).expanduser().absolute()
         metadata = _installation_metadata(binary)
-        root = Path(os.environ.get("O_LANG_ROOT", _default_root(metadata, Path.cwd(), home))).expanduser().resolve()
+        configured = os.environ.get("O_LANG_ROOT")
+        if configured is None:
+            root = _default_root(metadata, Path.cwd(), home).resolve()
+        elif not configured:
+            raise BridgeError("O_LANG_ROOT must name an existing directory")
+        else:
+            # Validate directories only when launching a new server. A moved
+            # app must not prevent access to an existing session and its jobs.
+            root = Path(configured).expanduser().resolve()
         default_backends = root / "backends"
         installed_root, installed_backends = metadata.get("repo_root"), metadata.get("backends_dir")
         if (isinstance(installed_root, str) and Path(installed_root).resolve() == root

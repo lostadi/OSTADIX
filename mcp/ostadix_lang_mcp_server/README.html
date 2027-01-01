@@ -611,6 +611,9 @@ root. Set <code>OSTADIX_MCP_CLIENT_DIR</code> to a private directory you own wit
 0700. The default is <code>/tmp/ostadix-mcp-client-&lt;uid&gt;</code>. The directory itself
 must not be a symlink. Lock and log files use mode 0600.</p>
 <p>Use the same directory, binary, root and backends to reconnect to a job.
+If the app moves or a symlink changes, set both overrides to the original
+absolute paths from <code>--status</code>. You can still read existing jobs and use
+<code>--status</code> or <code>--stop</code>. Starting a new bridge requires both directories.
 On Linux, socket paths of 104 bytes or more work when the process can
 access <code>/proc/self/fd</code>. The socket stays in your directory and <code>--status</code>
 shows its full path. On systems without this support, choose a shorter
@@ -870,14 +873,17 @@ the absolute <code>OSTADIX_MCP_MESH_PEER_ROOT</code> environment path. In that c
 mode the adapter disables LAN discovery, keeps the registry path out of model
 arguments, requires remote placement, and attaches the engine-produced mesh
 trace (including dispatched node identities) to the structured tool response.</p>
-<p>The checked-in <code>.mcp.json</code> contains no shell expressions. The server prefers an
-explicit <code>O_LANG_ROOT</code>, then the root in <code>ostadix-install.json</code> beside its
-executable. It validates candidate checkouts using the root Cargo package,
-Python shim and hello example. Remaining candidates are the working directory
-and ancestors, <code>/usr/src/ostadix</code>, <code>~/OSTADIX</code>, then the legacy
-<code>~/Ostadix-lang</code> and <code>~/O-lang</code> locations. This lets an installed binary launched
-outside the checkout find the installation recorded by setup. Explicit backend
-configuration wins; metadata backends are used only for the selected root.</p>
+<p>The checked-in <code>.mcp.json</code> contains no shell expressions. Set <code>O_LANG_ROOT</code>
+to an existing directory to select an app or checkout. A partial app needs
+no example program. Missing scripts are reported under that app. An empty,
+missing or non-directory override fails startup. The server resolves the
+root and backends once at startup for stdio and all HTTP sessions.</p>
+<p>With <code>O_LANG_ROOT</code> unset, the server checks <code>ostadix-install.json</code> beside its
+executable, then the working directory and ancestors, <code>/usr/src/ostadix</code>,
+<code>~/OSTADIX</code>, <code>~/Ostadix-lang</code> and <code>~/O-lang</code>. Discovery looks for <code>Cargo.toml</code>,
+<code>backends/python_shim.py</code> and <code>examples/hello.O</code>, defaulting to <code>~/OSTADIX</code>
+if no checkout matches. An existing <code>O_BACKENDS_DIR</code> takes precedence over
+metadata backends, which apply only to the selected root.</p>
 <p>Catalog command <code>o</code> resolves the compiled native front door, retaining
 <code>scripts/o-cli.sh</code> as a compatibility fallback. Evaluator discovery recognizes
 installed <code>ostadix-evaluator</code> when checkout binaries are absent; this stable

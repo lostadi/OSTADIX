@@ -601,8 +601,8 @@ impl OstadixMcp {
                     .ok_or("timeout_secs exceeds the supported clock range")
             })
             .transpose()?;
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let input = Input::resolve(&root, &args)?;
         if let Some(node) = &args.node {
             if input.project {

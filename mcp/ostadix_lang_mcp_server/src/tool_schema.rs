@@ -73,8 +73,12 @@ mod tests {
     }
     #[test]
     fn every_advertised_tool_has_a_normalized_schema_and_retains_its_route() {
-        let runtime =
-            crate::RuntimeSearchPath::new(crate::RuntimePathMode::InheritedOnly, vec![]).unwrap();
+        let runtime = crate::RuntimeSearchPath::new(
+            std::path::Path::new("."),
+            crate::RuntimePathMode::InheritedOnly,
+            vec![],
+        )
+        .unwrap();
         let server = crate::OstadixMcp::new(runtime);
         let original = crate::OstadixMcp::tool_router();
         assert_eq!(server.tool_router.map.len(), original.map.len());

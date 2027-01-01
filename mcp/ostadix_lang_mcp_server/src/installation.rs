@@ -13,14 +13,22 @@ pub(crate) fn root(
     executable: Option<&Path>,
     current: Option<&Path>,
     home: &Path,
-) -> PathBuf {
+) -> anyhow::Result<PathBuf> {
+    // An explicit application root can be a partial deployment. Only inferred
+    // checkouts require the repository markers.
+    if let Some(path) = configured {
+        return super::canonical_directory(path).ok_or_else(|| {
+            anyhow::anyhow!(
+                "O_LANG_ROOT must name an existing directory: {}",
+                path.display()
+            )
+        });
+    }
     let installed = executable
         .and_then(metadata)
         .and_then(|value| value["repo_root"].as_str().map(PathBuf::from));
-    let candidates = configured
+    let candidates = installed
         .into_iter()
-        .map(Path::to_path_buf)
-        .chain(installed)
         .chain(
             current
                 .into_iter()
@@ -35,10 +43,10 @@ pub(crate) fn root(
         ]);
     for candidate in candidates {
         if super::is_lang_root(&candidate) {
-            return candidate.canonicalize().unwrap_or(candidate);
+            return Ok(candidate.canonicalize().unwrap_or(candidate));
         }
     }
-    home.join("OSTADIX")
+    Ok(home.join("OSTADIX"))
 }
 
 pub(crate) fn backends(root: &Path, executable: &Path) -> Option<PathBuf> {
@@ -69,11 +77,11 @@ mod tests {
         std::fs::write(bin.parent().unwrap().join("ostadix-install.json"),
             serde_json::to_vec(&serde_json::json!({"schema":1,"repo_root":installed.0,"backends_dir":external_backends})).unwrap()).unwrap();
         assert_eq!(
-            root(None, Some(&bin), Some(&working.0), &working.0),
+            root(None, Some(&bin), Some(&working.0), &working.0).unwrap(),
             installed.0.canonicalize().unwrap()
         );
         assert_eq!(
-            root(Some(&explicit.0), Some(&bin), Some(&working.0), &working.0),
+            root(Some(&explicit.0), Some(&bin), Some(&working.0), &working.0).unwrap(),
             explicit.0.canonicalize().unwrap()
         );
         assert_eq!(
@@ -87,9 +95,35 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            root(None, Some(&bin), Some(&working.0), &working.0),
+            root(None, Some(&bin), Some(&working.0), &working.0).unwrap(),
             working.0.canonicalize().unwrap()
         );
+    }
+
+    #[test]
+    fn explicit_application_root_needs_no_checkout_markers() {
+        let checkout = Fixture::new();
+        let app = checkout.0.join("app");
+        std::fs::create_dir(&app).unwrap();
+        let alias = checkout.0.join("active");
+        std::os::unix::fs::symlink(&app, &alias).unwrap();
+        let select =
+            |configured: Option<&Path>| root(configured, None, Some(&app), &checkout.0).unwrap();
+        assert_eq!(select(Some(&alias)), app.canonicalize().unwrap());
+        assert_eq!(select(None), checkout.0.canonicalize().unwrap());
+    }
+
+    #[test]
+    fn invalid_explicit_root_does_not_fall_back_to_a_checkout() {
+        let checkout = Fixture::new();
+        for path in [
+            PathBuf::new(),
+            checkout.0.join("missing"),
+            checkout.0.join("Cargo.toml"),
+        ] {
+            let error = root(Some(&path), None, Some(&checkout.0), &checkout.0).unwrap_err();
+            assert!(error.to_string().contains("O_LANG_ROOT"));
+        }
     }
 
     #[test]
@@ -104,7 +138,7 @@ mod tests {
             }
         }
         assert_eq!(
-            root(None, None, None, &home.0),
+            root(None, None, None, &home.0).unwrap(),
             home.0.join("OSTADIX").canonicalize().unwrap()
         );
     }
@@ -114,7 +148,7 @@ mod tests {
         let home = Fixture::new();
         let current = Path::new("/nonexistent-ostadix-mcp-working-directory");
         assert_eq!(
-            root(None, None, Some(current), &home.0),
+            root(None, None, Some(current), &home.0).unwrap(),
             home.0.join("OSTADIX")
         );
     }

@@ -159,7 +159,7 @@ impl OstadixMcp {
         if let Err(error) = args.validate() {
             return structured_failure(error);
         }
-        let root = resolve_lang_root();
+        let root = self.runtime_search.root.clone();
         let (cwd, path) = match resolve_input(&root, &args) {
             Ok(input) => input,
             Err(error) => return structured_failure(error),

@@ -313,7 +313,7 @@ fn is_lang_root(path: &Path) -> bool {
         && path.join("examples/hello.O").is_file()
 }
 
-fn resolve_lang_root() -> PathBuf {
+fn resolve_lang_root() -> anyhow::Result<PathBuf> {
     installation::root(
         std::env::var_os("O_LANG_ROOT").as_deref().map(Path::new),
         std::env::current_exe().ok().as_deref(),
@@ -466,16 +466,25 @@ struct RuntimePathEntry {
 
 #[derive(Clone, Debug)]
 struct RuntimeSearchPath {
+    // Resolve once at startup for both stdio and every HTTP session.
+    root: PathBuf,
+    backends: PathBuf,
     mode: RuntimePathMode,
     entries: Vec<RuntimePathEntry>,
     encoded: OsString,
 }
 
 impl RuntimeSearchPath {
-    fn new(mode: RuntimePathMode, entries: Vec<RuntimePathEntry>) -> anyhow::Result<Self> {
+    fn new(
+        root: &Path,
+        mode: RuntimePathMode,
+        entries: Vec<RuntimePathEntry>,
+    ) -> anyhow::Result<Self> {
         let encoded = std::env::join_paths(entries.iter().map(|entry| &entry.directory))
             .map_err(|error| anyhow::anyhow!("cannot encode runtime search PATH: {error}"))?;
         Ok(Self {
+            root: root.to_path_buf(),
+            backends: resolve_backends(root),
             mode,
             entries,
             encoded,
@@ -622,7 +631,7 @@ fn runtime_search_path_with_mode_and_manager_environment(
         }
     }
 
-    RuntimeSearchPath::new(mode, entries)
+    RuntimeSearchPath::new(root, mode, entries)
 }
 
 /// Add Termux's package prefix without relying on the launcher's PATH. Android
@@ -2170,8 +2179,8 @@ impl OstadixMcp {
         if let Err(error) = validate_child_input(&args.args, &args.env) {
             return structured_failure(error);
         }
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let cwd = match resolve_directory(&root, args.cwd.as_deref(), "working directory") {
             Ok(cwd) => cwd,
             Err(error) => return structured_failure(error),
@@ -2595,7 +2604,7 @@ impl OstadixMcp {
         Parameters(args): Parameters<CapabilityArgs>,
     ) -> Result<CallToolResult, McpError> {
         structured_result(capabilities::catalog(
-            &resolve_lang_root(),
+            &self.runtime_search.root,
             args.query.as_deref(),
         ))
     }
@@ -2898,8 +2907,8 @@ impl OstadixMcp {
         &self,
         Parameters(_args): Parameters<EmptyArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let o_bin = resolve_o_bin(&root);
         let olangc = resolve_olangc(&root);
         let shim = backends.join("python_shim.py");
@@ -2926,7 +2935,7 @@ impl OstadixMcp {
         &self,
         Parameters(_args): Parameters<EmptyArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
+        let root = self.runtime_search.root.clone();
         text_ok(discover_runtimes(&self.runtime_search, &root).to_text())
     }
 
@@ -2956,7 +2965,7 @@ impl OstadixMcp {
             ));
         }
 
-        let root = resolve_lang_root();
+        let root = self.runtime_search.root.clone();
         let state = match resolve_information_state(&root, &args.state) {
             Ok(state) => state,
             Err(error) => return text_err(error),
@@ -3005,8 +3014,8 @@ impl OstadixMcp {
         &self,
         Parameters(_args): Parameters<EmptyArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let o_bin = resolve_o_bin(&root);
         if !backends.join("python_shim.py").is_file() {
             return text_err(format!(
@@ -3043,8 +3052,8 @@ impl OstadixMcp {
     }
 
     async fn execute_legacy_o_run(&self, args: RunOArgs) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let o_cli = resolve_o_cli(&root);
         let (path, cwd, _staged) = match (&args.path, &args.source) {
             (Some(_), Some(_)) | (None, None) => {
@@ -3300,8 +3309,8 @@ impl OstadixMcp {
         &self,
         args: AnalyzeIntentArgs,
     ) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let olangc = resolve_olangc(&root);
         let (program, cwd) = match resolve_run_target(&root, &args.path, args.cwd.as_deref()) {
             Ok(target) => target,
@@ -3415,8 +3424,8 @@ impl OstadixMcp {
             Ok(lease) => lease,
             Err(error) => return text_err(error),
         };
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let o_bin = resolve_o_bin(&root);
         let (program, cwd) = match resolve_run_target(&root, &args.path, args.cwd.as_deref()) {
             Ok(target) => target,
@@ -3476,8 +3485,8 @@ impl OstadixMcp {
     }
 
     async fn execute_legacy_o_olangc(&self, args: OlangcArgs) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let olangc = resolve_olangc(&root);
         let path = match resolve_file(&root, &args.path, "program") {
             Ok(path) => path,
@@ -3573,8 +3582,8 @@ impl OstadixMcp {
         &self,
         Parameters(args): Parameters<DoctorArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let o_bin = resolve_o_bin(&root);
         let olangc = resolve_olangc(&root);
         let timeout = args.timeout_secs.unwrap_or(5);
@@ -3648,8 +3657,8 @@ impl OstadixMcp {
         &self,
         args: SearchRunArgs,
     ) -> Result<CallToolResult, McpError> {
-        let root = resolve_lang_root();
-        let backends = resolve_backends(&root);
+        let root = self.runtime_search.root.clone();
+        let backends = self.runtime_search.backends.clone();
         let o_bin = resolve_o_bin(&root);
         let (work, corpus, _) = match resolve_search_corpus(&root, args.work.as_deref()) {
             Ok(paths) => paths,
@@ -3770,7 +3779,7 @@ Never pass the literal string O_BACKENDS_DIR; never put $VAR inside .O sources (
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, McpError> {
         let text = if request.uri == "ostadix://capabilities" {
-            capabilities::catalog(&resolve_lang_root(), None).to_string()
+            capabilities::catalog(&self.runtime_search.root, None).to_string()
         } else if let Some(value) = watcher_resources::read_resource(&request.uri) {
             value.to_string()
         } else if let Some(topic) = request.uri.strip_prefix("ostadix://guide/") {
@@ -3798,7 +3807,7 @@ async fn main() -> anyhow::Result<()> {
     // GUI/MCP clients often launch with a system-only PATH. Restore known
     // local runtime locations once so discovery and every child backend see
     // the same executable universe.
-    let root = resolve_lang_root();
+    let root = resolve_lang_root()?;
     let runtime_search = runtime_search_path(&root)?;
     std::env::set_var("PATH", &runtime_search.encoded);
 
@@ -3910,7 +3919,7 @@ mod provenance_contract_tests {
         )
         .is_err());
         let server = OstadixMcp::new(
-            RuntimeSearchPath::new(RuntimePathMode::InheritedOnly, vec![]).unwrap(),
+            RuntimeSearchPath::new(Path::new("."), RuntimePathMode::InheritedOnly, vec![]).unwrap(),
         );
         for timeout in [0, 11, u64::MAX] {
             let response = server
@@ -4302,7 +4311,7 @@ mod tests {
     #[test]
     fn runtime_inventory_output_exposes_profiles_with_an_explicit_nonclaim() {
         let fixture = Fixture::new();
-        let search = RuntimeSearchPath::new(RuntimePathMode::InheritedOnly, Vec::new())
+        let search = RuntimeSearchPath::new(&fixture.0, RuntimePathMode::InheritedOnly, Vec::new())
             .expect("empty inherited runtime search path");
         let output = discover_runtimes(&search, &fixture.0).to_text();
         assert!(output.contains("runtime-catalog-schema=ostadix.backend-catalog/v6\n"));
@@ -4981,7 +4990,7 @@ mod tests {
     #[tokio::test]
     async fn rejected_subcommand_returns_safe_help_without_replaying_input() {
         let server = OstadixMcp::new(
-            RuntimeSearchPath::new(RuntimePathMode::InheritedOnly, vec![]).unwrap(),
+            RuntimeSearchPath::new(Path::new("."), RuntimePathMode::InheritedOnly, vec![]).unwrap(),
         );
         for command in ["check", "o check", "eval", "plan", "run", "sh"] {
             let args = serde_json::from_value(serde_json::json!({
@@ -5018,8 +5027,9 @@ mod tests {
 
     #[test]
     fn dropped_intent_reservation_releases_in_progress_capacity() {
-        let runtime_search = super::RuntimeSearchPath::new(RuntimePathMode::InheritedOnly, vec![])
-            .expect("construct empty runtime search path");
+        let runtime_search =
+            super::RuntimeSearchPath::new(Path::new("."), RuntimePathMode::InheritedOnly, vec![])
+                .expect("construct empty runtime search path");
         let server = OstadixMcp::new(runtime_search);
         {
             let _reservation = IntentReservation::acquire(

@@ -286,6 +286,35 @@ def background_job(client: Client, marker: Path, timeout: float) -> tuple[str, i
     return job["job_id"], pid, backend_pid
 
 
+def require_pinned_app(binary: Path, root: Path, fixture: Path, token_file: Path,
+                       token: str, timeout: float) -> None:
+    """A new HTTP session shares the server's original app, even after a symlink switch."""
+    app = fixture.resolve() / "app"
+    (app / "backends").mkdir(parents=True)
+    active = fixture / "active"
+    active.symlink_to(app, target_is_directory=True)
+    server = Server(binary, active, ["--token-file", os.fspath(token_file)], timeout)
+    try:
+        url = server.ready()
+        for target in (app, root):
+            if target != app:
+                active.unlink()
+                active.symlink_to(target, target_is_directory=True)
+            client = Client(url, token, timeout)
+            client.initialize(VERSIONS[-1])
+            catalog = content_object(client.tool("o_capabilities"))
+            require(catalog.get("root") == str(app), "catalog switched away from the explicit app")
+            resource = client.rpc("resources/read", {"uri": "ostadix://capabilities"})
+            require(json.loads(resource["contents"][0]["text"]) == catalog,
+                    "capabilities resource disagrees with the app catalog")
+            environment = content_text(client.tool("o_env")).splitlines()
+            require(f"O_LANG_ROOT={app}" in environment and f"O_BACKENDS_DIR={app / 'backends'}" in environment,
+                    "server changed its app root or backend directory")
+            client.delete()
+    finally:
+        server.stop()
+
+
 def run_smoke(root: Path, binary: Path, timeout: float) -> None:
     with tempfile.TemporaryDirectory(prefix="ostadix-http-smoke-") as temporary:
         fixture = Path(temporary)
@@ -293,6 +322,9 @@ def run_smoke(root: Path, binary: Path, timeout: float) -> None:
         token_file = fixture / "token"
         token_file.write_text(token + "\n", encoding="ascii")
         token_file.chmod(0o600)
+
+        require_pinned_app(binary, root, fixture, token_file, token, timeout)
+        print("HTTP explicit app across sessions and capabilities resource: PASS", flush=True)
 
         for arguments, reason in (
             ([], "HTTP startup without authentication"),

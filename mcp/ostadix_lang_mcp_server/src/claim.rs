@@ -62,11 +62,10 @@ fn count_excerpt(text: &str, excerpt: &str) -> Result<usize, String> {
     Ok(text.match_indices(excerpt).count())
 }
 
-fn citation_file(path: &str, cwd: Option<&str>) -> Result<PathBuf, String> {
-    let root = super::resolve_lang_root();
+fn citation_file(root: &Path, path: &str, cwd: Option<&str>) -> Result<PathBuf, String> {
     let input = Path::new(path);
     let base = if let Some(cwd) = cwd {
-        super::resolve_directory(&root, Some(cwd), "citation cwd")?
+        super::resolve_directory(root, Some(cwd), "citation cwd")?
     } else if input.is_absolute() {
         let parent = input
             .parent()
@@ -74,7 +73,7 @@ fn citation_file(path: &str, cwd: Option<&str>) -> Result<PathBuf, String> {
             .ok_or_else(|| format!("citation path has no parent directory: {}", input.display()))?;
         super::resolve_directory(parent, None, "citation cwd")?
     } else {
-        super::resolve_directory(&root, None, "citation cwd")?
+        super::resolve_directory(root, None, "citation cwd")?
     };
     let candidate = if input.is_absolute() {
         input.to_path_buf()
@@ -100,8 +99,13 @@ fn citation_file(path: &str, cwd: Option<&str>) -> Result<PathBuf, String> {
     Ok(candidate)
 }
 
-fn read_citation(path: &str, cwd: Option<&str>, excerpt: &str) -> Result<Citation, String> {
-    let file = citation_file(path, cwd)?;
+fn read_citation(
+    root: &Path,
+    path: &str,
+    cwd: Option<&str>,
+    excerpt: &str,
+) -> Result<Citation, String> {
+    let file = citation_file(root, path, cwd)?;
     let bytes = std::fs::read(&file)
         .map_err(|error| format!("read citation {}: {error}", file.display()))?;
     let text =
@@ -177,7 +181,7 @@ pub(crate) async fn judge(
     match mode {
         Mode::Bare => bare(args),
         Mode::Formal => formal(args, runtime_search).await,
-        Mode::Citation => citation(args),
+        Mode::Citation => citation(&runtime_search.root, args),
     }
 }
 
@@ -262,7 +266,7 @@ async fn formal(
     }
 }
 
-fn citation(args: ClaimArgs) -> Result<CallToolResult, McpError> {
+fn citation(root: &Path, args: ClaimArgs) -> Result<CallToolResult, McpError> {
     if args.source.is_some()
         || args.declarations.is_some()
         || args.allowed_axioms.is_some()
@@ -282,7 +286,7 @@ fn citation(args: ClaimArgs) -> Result<CallToolResult, McpError> {
             "citation mode requires an exact excerpt".to_string(),
         );
     };
-    match read_citation(path, args.cwd.as_deref(), excerpt) {
+    match read_citation(root, path, args.cwd.as_deref(), excerpt) {
         Ok(citation) if citation.occurrences > 0 => {
             let mut value = envelope(
                 &args.statement,
@@ -341,15 +345,16 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let file = directory.join("note.txt");
         std::fs::write(&file, "Keep the cited sentence intact.").unwrap();
-        let found = read_citation(file.to_str().unwrap(), None, "cited sentence").unwrap();
+        let found = read_citation(&directory, "note.txt", None, "cited sentence").unwrap();
         assert_eq!(found.occurrences, 1);
         assert_eq!(found.bytes, "Keep the cited sentence intact.".len());
-        let missing = read_citation(file.to_str().unwrap(), None, "missing sentence").unwrap();
+        let missing =
+            read_citation(&directory, file.to_str().unwrap(), None, "missing sentence").unwrap();
         assert_eq!(missing.occurrences, 0);
 
         let link = directory.join("alias.txt");
         std::os::unix::fs::symlink(&file, &link).unwrap();
-        assert!(read_citation(link.to_str().unwrap(), None, "cited sentence").is_err());
+        assert!(read_citation(&directory, link.to_str().unwrap(), None, "cited sentence").is_err());
         let _ = std::fs::remove_dir_all(&directory);
     }
 
