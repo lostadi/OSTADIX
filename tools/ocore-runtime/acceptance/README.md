@@ -130,6 +130,22 @@ Each action gives fixed guidance and the recorded evidence behind it.
 Use `--details` separately for full diagnostics. An incomplete checkpoint
 does not show whether a job is running. Check the original job before any retry.
 
+When there are open actions, the text view includes commands for
+inspecting saved results. In JSON, `examples.inspect` pairs each `cli`
+argument list with its `mcp` tool and arguments. The templates use the
+literal placeholder `RUN`. Supply the same path you passed to the viewer.
+The templates never copy commands or filenames from the saved report.
+
+For Lua runs with an open `ldo.c`, try the suggested
+`o runtime-report RUN --trace lua_pcallk`. The viewer can also show a
+separate `examples.replay` suggestion when the run finished with stable
+inputs and saved profile, compiler and lowering digests. The target list
+must match the recorded profiles. Every body must have been checked,
+with only `ldo.c` still open on each target. **Replay runs the compiler.** Only use a trusted report in
+its original checkout. Replace `NEW_DIR` with a fresh output directory.
+A suggestion cannot tell whether the tools and typed frame receipts
+are still available. See [Lua frame checks](../lua/README.md) for details.
+
 To find the compiler error log for a target, look under
 `olangc_owned_source_pipeline`. The viewer shows the index in the saved
 `commands` array, the exit code and the stderr path relative to the run

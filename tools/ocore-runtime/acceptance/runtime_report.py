@@ -1325,7 +1325,8 @@ REPORT_MODES = {
     "frames.json": ("with --frames", ("ostadix.chibicc-cc1-frames/v1", "ostadix.chibicc-cc1-frames/v2",
                                         "ostadix.chibicc-cc1-frames/v3")),
 }
-LUA_FRAME_NOTE = "Lua jump_frames.py uses a separate format. For Lua control paths use runtime-check report.json and --trace."
+LUA_FRAME_NOTE = ("Lua jump_frames.py uses a separate format. For Lua control paths use the original "
+                  "runtime-check report.json and --trace lua_pcallk. For replay instructions use o lua-frames --help.")
 
 
 def saved_input(path, requested, *, leaves=False):
@@ -1468,7 +1469,24 @@ def source_command(report, target, commands):
         return None  # Older and unfinished checkpoints can lack command evidence.
 
 
-def summarize(path, details=False, trace=None):
+def replay_inventory(report, summary):
+    """Check the saved metadata only. Do not open any pinned file."""
+    profiles = report.get("isa_coverage", {}).get("profile_rows")
+    tools = report.get("tools_before")
+    targets = report["targets"]
+    return (isinstance(profiles, list) and len(profiles) == len(targets)
+            and all(isinstance(row, dict) and isinstance(row.get("target_id"), str)
+                    and isinstance(row.get("isa"), str) for row in profiles)
+            and {row["target_id"] for row in profiles} == {t["id"] for t in targets}
+            and {row["isa"] for row in profiles} == set(summary["implemented_isa_ids"])
+            and saved_object_pin(report.get("profile"))
+            and isinstance(tools, dict)
+            and all(saved_object_pin(tools.get(tool)) for tool in ("olangc", "ocorec", "llvm_library"))
+            and all(saved_object_pin(t.get("lowering"))
+                    and all(u["status"] in ("GREEN", "RED") for u in t["units"]) for t in targets))
+
+
+def summarize(path, details=False, trace=None, *, suggestions=False):
     inspect = details or trace is not None
     path, data, report = saved_input(path, "report.json")
     if report["schema"] != "ocore-original-runtime-acceptance-result-v1":
@@ -1547,6 +1565,8 @@ def summarize(path, details=False, trace=None):
         raise ValueError("mixed nonlocal frame evidence versions")
     if trace is not None:
         result["trace_symbol"] = trace
+    if suggestions and report["name"] == "complete-original-lua":
+        result["replay_inventory"] = replay_inventory(report, result)
     return result
 
 
@@ -1577,6 +1597,37 @@ STAGE_GUIDANCE = {
     "jit_invalidation": "Check that the records cover invalidation of every published code version.",
     "original_sources_unchanged": "Compare the original checkout and recipe identities before and after the run.",
 }
+
+
+def next_examples(report):
+    """Fixed argument templates only. Report fields never become arguments."""
+    def inspect(*flags):
+        return dict(cli=["o", "runtime-report", "RUN", *flags],
+                    mcp=dict(tool="o_cli", arguments=dict(command="runtime-report",
+                                                         args=["RUN", *flags, "--json"])))
+
+    examples = {"inspect": [inspect("--details")]}
+    targets = report["targets"]
+    if report["name"] != "complete-original-lua" or not any(
+            u["source"] == "ldo.c" for t in targets for u in t["open_units"]):
+        return examples
+    examples["inspect"].append(inspect("--trace", "lua_pcallk"))
+    # A complete set of saved input rows still says nothing about availability
+    # of the compiler, typed frame receipts or the original checkout today.
+    if (report.get("replay_inventory") is True and report["reported_status"] == "RED"
+            and report["checkpoint"] == "finished" and report["failures"] == []
+            and report["tools_stable"] is True and report["isa_inputs_stable"] is True
+            and all(t["reported_status"] == "RED"
+                    and t["required_units"] == t["recorded_units"] == t["independently_checked_bodies"]
+                    and [u["source"] for u in t["open_units"]] == ["ldo.c"] for t in targets)):
+        args = ["RUN", "--output", "NEW_DIR"]
+        examples["replay"] = dict(
+            cli=["o", "lua-frames", *args],
+            mcp=dict(tool="o_cli", arguments=dict(command="lua-frames", args=args, background=True)),
+            inspection_only=False, requires_trusted_run=True,
+            guidance="Runs the compiler. Use a trusted run from this checkout and an unused output directory. "
+                     "Typed frame evidence is required. A match leaves runtime acceptance open.")
+    return examples
 
 
 def next_actions(report):
@@ -1641,6 +1692,8 @@ def next_actions(report):
     if not actions and report["reported_status"] != "GREEN":
         add("report", "No recorded open stage explains this result. Inspect the original report and runner log.",
             status=report["reported_status"])
+    if actions:
+        result["examples"] = next_examples(report)
     return result
 
 
@@ -1691,6 +1744,14 @@ def render_actions(report):
         else:
             label = item["kind"]
         print(f"  {display(label)}  {item['guidance']}")
+    if examples := report.get("examples"):
+        print("\nInspect saved results (replace RUN with the directory or report.json)")
+        for example in examples["inspect"]:
+            print("  " + " ".join(example["cli"]))
+        if replay := examples.get("replay"):
+            print("\nOptional frame check")
+            print("  " + replay["guidance"])
+            print("  " + " ".join(replay["cli"]))
 
 
 def display(value):
@@ -2976,7 +3037,7 @@ For direct Python use, replace o runtime-report with
         result = (inspect_leaves(args.run, args.source, args.function, args.details, args.selection) if args.leaves
                   else inspect_frames(args.run, args.source, args.function) if args.frames
                   else inspect_assembly(args.run, args.source) if args.assembly
-                  else summarize(args.run, args.details, args.trace))
+                  else summarize(args.run, args.details, args.trace, suggestions=args.next))
         if args.next:
             result = next_actions(result)
         if args.json:

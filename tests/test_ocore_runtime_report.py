@@ -115,6 +115,78 @@ class ReportViewer(unittest.TestCase):
         self.assertIn("artifact manifest", text)
         self.assertIn("armv7", text)
 
+    def lua_example(self):
+        pin = self.data["targets"][0]["capture"]
+        self.data.update(name="complete-original-lua", profile=pin,
+                         tools_before=dict(olangc=pin, ocorec=pin, llvm_library=pin))
+        self.data["targets"][0]["lowering"] = pin
+        self.data["isa_coverage"]["profile_rows"] = [{"target_id": "native", "isa": "x86_64"}]
+
+    def test_next_keeps_lua_replay_separate_from_read_only_examples(self):
+        self.lua_example()
+        self.data["targets"][0]["units"][0]["lowering_failure"] = "untrusted --flag\nrun this"
+        self.write()
+        self.assertFalse((self.root / "NEW_DIR").exists())
+        result = self.invoke(self.root, "--next", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("untrusted", result.stdout)
+        plan = json.loads(result.stdout)
+        self.assertIs(plan["inspection_only"], True)
+        examples = plan["examples"]
+        self.assertEqual(len(examples["inspect"]), 2)
+        for item, options in zip(examples["inspect"], (["--details"], ["--trace", "lua_pcallk"])):
+            self.assertEqual(item["cli"], ["o", "runtime-report", "RUN", *options])
+            self.assertEqual(item["mcp"], dict(tool="o_cli", arguments=dict(
+                command="runtime-report", args=["RUN", *options, "--json"])))
+        replay = examples["replay"]
+        self.assertIs(replay["inspection_only"], False)
+        self.assertIs(replay["requires_trusted_run"], True)
+        self.assertEqual(replay["cli"], ["o", "lua-frames", "RUN", "--output", "NEW_DIR"])
+        self.assertEqual(replay["mcp"], dict(tool="o_cli", arguments=dict(
+            command="lua-frames", args=["RUN", "--output", "NEW_DIR"], background=True)))
+        output = self.invoke(self.report, "--next").stdout
+        self.assertIn("o runtime-report RUN --trace lua_pcallk", output)
+        self.assertIn("Runs the compiler", output)
+        self.assertIn("o lua-frames RUN --output NEW_DIR", output)
+        self.assertFalse((self.root / "NEW_DIR").exists())
+
+    def test_next_omits_replay_for_incomplete_or_ambiguous_input(self):
+        self.lua_example()
+        self.write()
+        summary = viewer.summarize(self.root, suggestions=True)
+        self.assertIn("replay", viewer.next_actions(summary)["examples"])
+        for change in (dict(profile=None), dict(tools_before={}), dict(failures=False),
+                       dict(isa_coverage={}), dict(isa_coverage=dict(
+                           self.data["isa_coverage"], profile_rows=[
+                               {"target_id": "native", "isa": "x86_64"},
+                               {"target_id": "missing", "isa": "aarch64"}]))):
+            with self.subTest(change=change):
+                self.write({**self.data, **change})
+                examples = viewer.next_actions(viewer.summarize(self.root, suggestions=True))["examples"]
+                self.assertNotIn("replay", examples)
+                self.assertEqual(len(examples["inspect"]), 2)
+        for change in (dict(status="GREEN"), dict(lowering=None), dict(lowering={"bytes": 0})):
+            self.write(dict(self.data, targets=[{**self.data["targets"][0], **change}]))
+            examples = viewer.next_actions(viewer.summarize(self.root, suggestions=True))["examples"]
+            self.assertNotIn("replay", examples)
+        for key, value in (("checkpoint", "incomplete"), ("tools_stable", False),
+                           ("isa_inputs_stable", None), ("failures", ["stale"]),
+                           ("name", "a different engine")):
+            with self.subTest(key=key):
+                examples = viewer.next_actions({**summary, key: value})["examples"]
+                self.assertNotIn("replay", examples)
+                self.assertEqual(len(examples["inspect"]), 1 if key == "name" else 2)
+        for change in (dict(recorded_units=0), dict(independently_checked_bodies=0),
+                       dict(required_units=None), dict(open_units=[])):
+            other = dict(summary["targets"][0], id="second", **change)
+            examples = viewer.next_actions(dict(summary, targets=summary["targets"]+[other]))["examples"]
+            self.assertNotIn("replay", examples)
+        summary["targets"][0]["open_units"][0]["source"] = "ldo.c --run"
+        examples = viewer.next_actions(summary)["examples"]
+        self.assertNotIn("replay", examples)
+        self.assertNotIn("ldo.c", str(examples))
+        self.assertEqual(len(examples["inspect"]), 1)
+
     def test_next_handles_incomplete_unknown_and_legacy_records(self):
         self.data.pop("finished_epoch")
         self.data.pop("isa_inputs_stable")
