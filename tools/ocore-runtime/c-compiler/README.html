@@ -502,6 +502,31 @@ machine-state restore, stack cleanup and signal providers still need
 separate work. The <a href="../validation/glibc-jump-actions-20261231.json">recorded run</a>
 leaves closure <code>BLOCKED</code> and exits 1. Exit 2 reports invalid evidence or
 a failed check. This probe never links or executes the target code.</p>
+<h3>Add the Linux signal-mask provider</h3>
+<p>Use the same package directories and configured builds. Choose a fresh
+output directory. This variant requests the original shared
+<code>signal/sigprocmask.os</code> rule alongside both jump actions.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/probe_glibc_jumps.py \
+  --provider &quot;$RUN/atexit-coherent/provider.json&quot; --tools &quot;$TOOLS&quot; \
+  --host-archives &quot;$HOST_PACKAGE_DIR&quot; --cross-archives &quot;$CROSS_PACKAGE_DIR&quot; \
+  --with-sigprocmask --output &quot;$RUN/glibc-jumps-signal&quot;
+</code></pre>
+<p>The <a href="glibc-sigprocmask.lock.json">additional source pins</a> identify the GCC
+actions and inputs. All three x86-64 units passed independent readmission.
+The three direct calls to <code>__GI___sigprocmask</code> resolve to the hidden
+definition in this group. The probe checks the
+<code>__sigprocmask</code> and <code>sigprocmask</code> entries and the thread-local address of
+<code>__libc_errno</code>. O-core uses the explicit <code>linux-elf-static-nonpreemptive-v1</code>
+TLS profile for these diagnostic objects. This profile requires a static
+image and cannot establish dynamic loading behavior. Both
+<code>__GI___pthread_sigmask</code> and <code>__libc_errno</code> still need providers, as do
+<code>__longjmp</code>, <code>__longjmp_cancel</code> and <code>_longjmp_unwind</code>.</p>
+<p>On AArch64 and RV64GC, GCC builds all three actions. Clang rejects the
+<code>strtod</code> assembly label after its first use in the pinned glibc 2.39
+headers. For each affected target <code>jumps.json</code> retains the first two
+captures as <code>CAPTURED_ONLY</code>, identifies the failed third action and points
+to the original log. The <a href="../validation/glibc-signal-actions-20261231.json">three-action run</a>
+remains <code>BLOCKED</code>. No target image was linked or run.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests

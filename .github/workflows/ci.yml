@@ -125,9 +125,9 @@ jobs:
                    "test_select_integer_leaves", "test_check_integer_leaves", "test_check_local_labels"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 257 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 262 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 257 hosted compiler controls must execute without skips")
+              raise SystemExit("all 262 hosted compiler controls must execute without skips")
           PYCROSS
       - name: Verify original Lua inventory and cross-toolchain controls
         run: |

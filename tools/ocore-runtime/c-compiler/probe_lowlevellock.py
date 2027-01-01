@@ -92,14 +92,18 @@ def generated(build, mirror):
     return generated_files(build, mirror, Path("nptl"), new)
 
 
-def generated_files(build, mirror, subdirectory, new):
+def generated_files(build, mirror, subdirectory, new, *additional):
     """Check the exact private Make outputs and all unchanged configured inputs."""
+    for name in additional:
+        path = mirror / name
+        require(path.is_dir() and path.resolve(strict=True) == path and not (build / name).exists(),
+                "unexpected generated directory")
     for path in new:
         output = mirror / path
         require(output.resolve(strict=True) == output and output.stat().st_nlink == 1 and output.is_file()
                 and not (build / path).exists(), "unexpected or linked Make output")
     original = {item.relative_to(build) for item in build.rglob("*")}
-    require({item.relative_to(mirror) for item in mirror.rglob("*")} == original | new | {subdirectory},
+    require({item.relative_to(mirror) for item in mirror.rglob("*")} == original | new | {subdirectory, *additional},
             "unexpected generated inputs")
     for path in original:
         before, after = build / path, mirror / path

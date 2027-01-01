@@ -614,6 +614,37 @@ separate work. The [recorded run](../validation/glibc-jump-actions-20261231.json
 leaves closure `BLOCKED` and exits 1. Exit 2 reports invalid evidence or
 a failed check. This probe never links or executes the target code.
 
+### Add the Linux signal-mask provider
+
+Use the same package directories and configured builds. Choose a fresh
+output directory. This variant requests the original shared
+`signal/sigprocmask.os` rule alongside both jump actions.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/probe_glibc_jumps.py \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --with-sigprocmask --output "$RUN/glibc-jumps-signal"
+```
+
+The [additional source pins](glibc-sigprocmask.lock.json) identify the GCC
+actions and inputs. All three x86-64 units passed independent readmission.
+The three direct calls to `__GI___sigprocmask` resolve to the hidden
+definition in this group. The probe checks the
+`__sigprocmask` and `sigprocmask` entries and the thread-local address of
+`__libc_errno`. O-core uses the explicit `linux-elf-static-nonpreemptive-v1`
+TLS profile for these diagnostic objects. This profile requires a static
+image and cannot establish dynamic loading behavior. Both
+`__GI___pthread_sigmask` and `__libc_errno` still need providers, as do
+`__longjmp`, `__longjmp_cancel` and `_longjmp_unwind`.
+
+On AArch64 and RV64GC, GCC builds all three actions. Clang rejects the
+`strtod` assembly label after its first use in the pinned glibc 2.39
+headers. For each affected target `jumps.json` retains the first two
+captures as `CAPTURED_ONLY`, identifies the failed third action and points
+to the original log. The [three-action run](../validation/glibc-signal-actions-20261231.json)
+remains `BLOCKED`. No target image was linked or run.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

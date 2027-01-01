@@ -1,0 +1,32 @@
+{
+  "schema": "ostadix.glibc-sigprocmask-actions/v1",
+  "targets": {
+    "x86_64-sysv": {
+      "gcc": {
+        "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+        "action_sha256": "fc30ba85ca8fbf0b30a480baa1fe25aaa2c568707acf99bf631d9b51d8cccd1c",
+        "content_sha256": "66e2dad612c1e60d14eeec1868b1b0e7586223e91c33a1428b606d83f659c655"
+      },
+      "llvm_sha256": "09500154caa5aa9479311295b164a4919ba5dd373e6e07b2198fef3672fcaf13",
+      "headers_sha256": "4c3ee7a0d7cc27c0fed0d11fac869effb3713226bd548501927b38cb656b3cbb"
+    },
+    "aarch64-aapcs64": {
+      "gcc": {
+        "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+        "action_sha256": "ae2ddd89723e4d278e348fab355ac2c481ce7a3bb4941ed9ed5a530d16d274f2",
+        "content_sha256": "33523e87e7d2d5b92a1885c1e9bdbd74703cb3716844dcc18f5e9669c0031b80"
+      },
+      "source_sha256": "913f4a33d7f8c4f13dda7a6140ab5096350637edf64b0383265f6ae16ec773e8",
+      "header_sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+    },
+    "riscv64-lp64d": {
+      "gcc": {
+        "source": "sysdeps/unix/sysv/linux/sigprocmask.c",
+        "action_sha256": "3139a5f5304a1685b4e9ff15745f43ad5bd1c0e5f29b4c07cfd48ae87fcf0883",
+        "content_sha256": "a11f5070d64127ca7126ea3fe1809bfe862137ae8af5cdcc0fe446fa28b43b6d"
+      },
+      "source_sha256": "913f4a33d7f8c4f13dda7a6140ab5096350637edf64b0383265f6ae16ec773e8",
+      "header_sha256": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831"
+    }
+  }
+}

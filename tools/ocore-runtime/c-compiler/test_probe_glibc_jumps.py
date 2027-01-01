@@ -30,16 +30,20 @@ class JumpInventoryTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.source, self.build = self.root / "source", self.root / "build"
-        for tree in (self.source, self.build):
-            (tree / "setjmp").mkdir(parents=True)
+        self.make_events(jump.UNITS)
+
+    def make_events(self, names):
+        for folder in {jump.inventory.folder(name) for name in names}:
+            for tree in (self.source, self.build):
+                (tree / folder).mkdir(parents=True, exist_ok=True)
         self.events = []
         rules, commands = [], [dict(name="prepare")]
-        for index, name in enumerate(jump.UNITS, 1):
+        for index, name in enumerate(names, 1):
             step, event_id = "build-" + name, str(index) * 32
-            path = self.source / "setjmp" / (name + ".c")
+            path = self.source / jump.inventory.folder(name) / (name + ".c")
             path.write_bytes(name.encode())
             source = jump.pin(path)
-            output = self.build / "setjmp" / (name + ".os")
+            output = self.build / jump.inventory.folder(name) / (name + ".os")
             output.write_bytes(step.encode())
             obj = jump.pin(output)
             argv = ["-fstack-protector-strong", "-c", path.name, "-o", obj["path"]]
@@ -145,6 +149,136 @@ class JumpInventoryTests(unittest.TestCase):
                 for digest in (values["llvm_sha256"], values["headers_sha256"],
                                values["gcc"]["content_sha256"], values["gcc"]["action_sha256"]):
                     self.assertRegex(digest, "^[0-9a-f]{64}$")
+
+
+    def test_signal_action_requires_an_explicit_third_journal_entry(self):
+        self.recipe["name"] = jump.inventory.GROUP_NAME + jump.lock.KEY
+        with self.assertRaises(ValueError):
+            self.collect(self.events)
+        self.make_events(jump.inventory.GROUP)
+        self.recipe["name"] = jump.inventory.GROUP_NAME + jump.lock.KEY
+        report = self.collect(self.events)
+        self.assertEqual([u["id"] for u in report["units"]][-1], "original-sigprocmask")
+        for changes in (dict(exit_code=1), dict(cwd=str(self.source / "setjmp")),
+                        dict(outputs=self.events[0]["outputs"]), dict(units=[])):
+            with self.assertRaises(ValueError):
+                self.collect([*self.events[:-1], dict(self.events[-1], **changes)])
+        self.recipe.pop("name")
+        with self.assertRaises(ValueError):
+            self.collect(self.events)
+
+    def test_signal_declaration_and_definition_abi(self):
+        abi = dict(target_cpu="x86-64", target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+        integer, pointer = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
+        modules = {}
+        for name, callers in (("sigjmp", ["__sigjmp_save"]), ("longjmp", ["__libc_longjmp", "__libc_siglongjmp"]),
+                              (jump.SIGNAL, [])):
+            num, ptr = (0, 1) if callers else (1, 0)
+            sig = dict(params=[num, ptr, ptr], result=num, abi="c", variadic=False, param_attributes=[[], [], []],
+                       return_storage=None, result_attributes=[])
+            decl = dict(name="__GI___sigprocmask", linkage="external", visibility="hidden", source_abi=abi,
+                        entry=None if callers else 0, signature=sig, blocks=[])
+            op = dict(op="call", callee=dict(name=decl["name"], kind="symbol", ty=ptr),
+                      signature=sig, args=[{}, {}, {}])
+            block = dict(instructions=[dict(operation=op)])
+            modules[name] = dict(types=[integer, pointer] if callers else [pointer, integer],
+                                 target=dict(triple="x86_64-unknown-linux-gnu", tls_profile=jump.TLS.replace("-", "_")),
+                                 functions=[decl, *(dict(name=f, blocks=[block]) for f in callers)])
+        self.assertEqual(len(jump.signal_edges(modules)["callers"]), 3)
+        for variant in range(9):
+            bad = deepcopy(modules)
+            provider = bad[jump.SIGNAL]["functions"][0]
+            if variant == 0:
+                provider["source_abi"] = dict(abi, target_cpu="other")
+            elif variant == 1:
+                provider["entry"] = None
+            elif variant == 2:
+                provider["signature"]["result"] = 0
+            elif variant == 3:
+                bad["longjmp"]["functions"].pop()
+            elif variant == 4:
+                bad["sigjmp"]["target"]["tls_profile"] = None
+            elif variant == 5:
+                provider["signature"]["result"] = True
+            else:
+                operation = bad["sigjmp"]["functions"][1]["blocks"][0]["instructions"][0]["operation"]
+                if variant == 6:
+                    operation["signature"] = {}
+                elif variant == 7:
+                    operation["args"] = []
+                else:
+                    operation["callee"]["ty"] = 0
+            with self.assertRaises(ValueError):
+                jump.signal_edges(bad)
+
+    def test_selected_signal_unit_and_aliases_must_resolve(self):
+        name = "__GI___sigprocmask"
+        units = {k: dict(id=k, definitions=[k], entry_aliases={}) for k in jump.inventory.GROUP}
+        units["longjmp"]["entry_aliases"]["_longjmp"] = ("longjmp", "weak")
+        provider = '["group","sigprocmask"]'
+        consumers = ['["group","sigjmp"]', '["group","longjmp"]']
+        integer, pointer = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
+        contract = dict(kind="function", params=[integer, pointer, pointer], result=integer, abi="c",
+                        variadic=False, param_attributes=[[], [], []], result_attributes=[], return_storage=None)
+        entry = dict(unit=provider, linkage="external", alignment=0, alias_of=None, contract=contract,
+                     retained_group=True, comdat=None)
+        declarations = [dict(symbol=name, unit=uid, compatible=True, resolved_unit=provider,
+                             abi_adaptation=None, storage_refinement=None, contract=contract) for uid in consumers]
+        references = [dict(symbol=name, unit=consumers[i], definition=fn, resolved_unit=provider,
+                           builtin=False, resolved=True)
+                      for i, fn in ((0, "sigjmp"), (1, "longjmp"), (1, "_longjmp"))]
+        table = dict(closed=False, inventory_complete=True, source_inventory_complete=True,
+                     image_visibility={name: "hidden"}, definition_references=references,
+                     definitions=[dict(symbol=name, storage_layout=None, **entry)],
+                     export_resolutions=[dict(symbol=name, selected_unit=provider,
+                                              selected_linkage="external", compatible=True,
+                                              candidates=[dict(ordinal=0, **entry)],
+                                              rule="strong definition overrides weak definitions")],
+                     declarations=declarations + [dict(symbol=n, compatible=False) for n in
+                         ("__GI___pthread_sigmask", "__libc_errno", "__longjmp", "__longjmp_cancel", "_longjmp_unwind")])
+        coverage = dict(name="group", symbol_inventory=table)
+        result = jump.signal_resolution(coverage, units)
+        self.assertEqual(result["resolved_unit"], provider)
+        for category, change in (("definitions", dict(alias_of="other")),
+                                 ("definitions", dict(retained_group=False)),
+                                 ("export_resolutions", dict(candidates=[])),
+                                 ("export_resolutions", dict(rule="weak")),
+                                 ("export_resolutions", dict(selected_unit=consumers[0])),
+                                 ("declarations", dict(compatible=1)), ("declarations", dict(contract="other")),
+                                 ("definition_references", dict(resolved_unit=consumers[0])),
+                                 ("definition_references", dict(builtin=True))):
+            crossed = deepcopy(coverage)
+            crossed["symbol_inventory"][category][0].update(change)
+            with self.assertRaises(ValueError):
+                jump.signal_resolution(crossed, units)
+        for category in ("declarations", "definition_references"):
+            missing = deepcopy(coverage)
+            missing["symbol_inventory"][category].pop()
+            with self.assertRaises(ValueError):
+                jump.signal_resolution(missing, units)
+
+    def test_signal_tls_and_alias_placement(self):
+        table = """1: 0000 38 FUNC GLOBAL HIDDEN 2 __GI___sigprocmask
+2: 0000 38 FUNC GLOBAL DEFAULT 2 __sigprocmask
+3: 0000 38 FUNC WEAK DEFAULT 2 sigprocmask
+4: 0000 0 NOTYPE GLOBAL HIDDEN UND __GI___pthread_sigmask
+5: 0000 0 TLS GLOBAL DEFAULT UND __libc_errno
+"""
+        jump.symbols(table, jump.SIGNAL, True, False)
+        for old, new in (("2: 0000", "2: 0004"), ("3: 0000", "3: 0001"), ("TLS", "NOTYPE"),
+                         ("38 FUNC WEAK", "38 FUNC GLOBAL"), ("HIDDEN UND", "DEFAULT UND")):
+            with self.assertRaises(ValueError):
+                jump.symbols(table.replace(old, new), jump.SIGNAL, True, False)
+        jump.symbols(table.replace("HIDDEN UND", "DEFAULT UND"), jump.SIGNAL, True, True)
+
+    def test_original_cross_signal_failure(self):
+        reason = "cannot apply asm label to function after its first use"
+        text = "../include/stdlib.h:272:20: error: " + reason + "\n  272 | libc_hidden_proto (strtod)\n"
+        jump.require_signal_diagnostic(text, reason)
+        for bad in ("", text + text, text + "fatal error: missing header", text.replace("strtod", "strtol"),
+                    text.replace("272:20", "271:20")):
+            with self.assertRaises(ValueError):
+                jump.require_signal_diagnostic(bad, reason)
 
 
 if __name__ == "__main__":
