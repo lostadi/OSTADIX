@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare_fnmatch as probe
 import fnmatch_cases as corpus
+import fnmatch_providers as providers
 
 
 class FnmatchCases(unittest.TestCase):
@@ -82,6 +83,48 @@ class FnmatchCases(unittest.TestCase):
                 probe.elf(guest, arch, 2)
                 with self.assertRaisesRegex(ValueError, "wrong ELF type or target"):
                     probe.observe(None, "x86_64", None, guest, None, None, None)
+
+
+class ProviderTests(unittest.TestCase):
+    def test_every_dependency_has_one_reachable_owner(self):
+        def graph():
+            return {
+                providers.ROOT: {"symbols": {"fnmatch": "T", "mbtowc": "U"}},
+                "mbtowc.lo": {"symbols": {"mbtowc": "T", "__fsmu8": "U"}},
+                "internal.lo": {"symbols": {"__fsmu8": "R"}},
+            }
+
+        units = graph()
+        providers.resolve(units)
+        self.assertEqual(units["mbtowc.lo"]["imports"], {"__fsmu8": "internal.lo"})
+        for symbols in ({}, {"other": "R"}, {"mbtowc": "T"}):
+            units = graph()
+            units["internal.lo"]["symbols"] = symbols
+            with self.subTest(symbols=symbols), self.assertRaises(ValueError):
+                providers.resolve(units)
+        with self.assertRaisesRegex(ValueError, "unreachable"):
+            providers.resolve({**graph(), "extra.lo": {"symbols": {"extra": "T"}}})
+
+    def test_hidden_symbols_cannot_fall_back_to_archive(self):
+        graph = {"internal.lo": {"symbols": {"__fsmu8": "R"}}, "memcpy.lo": {"symbols": {"memcpy": "T"}}}
+        roots = {"internal.lo": Path("new unit.o")}
+        text = (
+            "20 20 cc 16   new unit.o:(.rodata)\n20 20 cc 1     __fsmu8\n"
+            "f0 f0 32 4   old.a(memcpy.lo):(.text)\nf0 f0 0 1     memcpy\n"
+        )
+
+        def verify(value):
+            providers.check_map(value, graph, roots, Path("old.a"))
+
+        verify(text)
+        for bad in (
+            text.replace("new unit.o", "old.a(internal.lo)"),
+            text.replace("__fsmu8", "other"),
+            text + text,
+            text.replace("old.a(memcpy.lo)", "new unit.o"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify(bad)
 
 
 if __name__ == "__main__":

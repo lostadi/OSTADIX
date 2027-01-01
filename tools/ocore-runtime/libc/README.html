@@ -816,3 +816,64 @@ also exercised 8,452 additional cases.</p>
 <p>The <a href="../validation/fnmatch-inventory-20270101.json">compiler inventory</a>
 reports the separate Lua and chibicc replays. Hosted matches do not qualify
 the complete runtime or the compiler&#39;s generated programs.</p>
+<h3>Include the original C providers</h3>
+<p>Add <code>--with-providers</code> to the comparison and use a fresh output directory.
+This keeps the two baseline programs and builds a third on each target.
+The extra pins in <code>fnmatch_provider_pins.json</code> identify the original
+archive members, source records, LLVM bodies and O-core objects from the
+<a href="../validation/musl-reimport-tls-20270101.json">static TLS inventory</a>.</p>
+<pre><code class="language-bash">python3 -IB tools/ocore-runtime/libc/compare_fnmatch.py --with-providers \
+  --source &quot;$MUSL_SOURCE&quot; --build-root &quot;$RUN&quot; \
+  --llvm-bin &quot;$MUSL_SDK/bin&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; --qemu-bin &quot;$QEMU_BIN&quot; \
+  --ocorec &quot;$OCOREC&quot; --ocorec-sha256 &quot;$OCOREC_SHA256&quot; \
+  --output &quot;$RUN/fnmatch-providers&quot;
+</code></pre>
+<p>Starting at <code>fnmatch</code>, the seven direct imports lead to 23 other members
+through 30 symbol references. The runner recompiles each C source and
+requires an exact match with its original archive member. Every C module
+goes through O-core import, structural verification, independent source
+inventory checks and object emission. Object bytes must match the earlier
+verified providers. Each imported symbol must have exactly one owner
+within the selected members. Each selected member must be reachable.</p>
+<p>The third program links O-core objects for all these C units and removes
+their original members from the archive. The runner checks the defining
+input sections in all three linker maps, including hidden symbols such as
+<code>__fsmu8</code>. The remaining archive must supply exactly the expected members.
+The same locale, byte, error and pairwise checks apply to the third program.</p>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th align="right">O-core modules including fnmatch</th>
+<th>Original assembly for fnmatch</th>
+<th align="right">Remaining archive members for the hosted program</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x86-64</td>
+<td align="right">23</td>
+<td><code>src/string/x86_64/memcpy.s</code></td>
+<td align="right">66</td>
+</tr>
+<tr>
+<td>AArch64</td>
+<td align="right">23</td>
+<td><code>src/string/aarch64/memcpy.S</code></td>
+<td align="right">66</td>
+</tr>
+<tr>
+<td>RV64GC</td>
+<td align="right">24</td>
+<td>None</td>
+<td align="right">64</td>
+</tr>
+</tbody></table>
+<p>The <a href="../validation/musl-fnmatch-providers-20270101.json">recorded comparison</a>
+reached <code>MODULE_AND_C_PROVIDERS_MATCH</code>. All nine programs agreed. As a
+separate check, omitting each C provider in turn made 67 links fail.
+Restoring the untrimmed provider archive let those links succeed and
+the ownership check rejected every fallback. Inspect <code>report.json</code> for
+each lane&#39;s <code>with_providers.graph</code>, source identities, import edges,
+thread requirements, provider roles and remaining members. This hosted
+diagnostic uses the original startup and thread and locale services.
+The two assembly implementations of <code>memcpy</code> still need O-core lowering.</p>

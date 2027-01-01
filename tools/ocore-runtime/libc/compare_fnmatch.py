@@ -72,7 +72,7 @@ def inputs(args):
     )
 
 
-def reference(args, isa, work, build, pins):
+def compile_unit(args, isa, work, build, source, original_sha256, body_sha256):
     # Repeat both original compilation paths. Matching the object from the
     # build also catches codegen drift not visible in textual LLVM IR.
     src = args.source
@@ -109,19 +109,28 @@ def reference(args, isa, work, build, pins):
         "-fdata-sections",
         "-w",
         "-fPIC",
-        src / SOURCE,
+        *(["-O3"] if source.startswith("src/string/") else []),
+        *(["-fno-stack-protector"] if source == "src/string/memcpy.c" else []),
+        src / source,
     ]
-    original, ir = work / "reference.o", work / "fnmatch.ll"
+    original, ir = work / "reference.o", work / Path(source).with_suffix(".ll").name
     command(args, work / "compile", [*flags, "-c", "-o", original])
-    pin(original, pins["build"]["obj/src/regex/fnmatch.lo"])
+    pin(original, original_sha256)
     command(args, work / "capture", [*flags, "-S", "-emit-llvm", "-o", ir])
     # Clang puts the checkout path in the first two lines. Bind the rest byte for byte.
     ident, filename, body = ir.read_bytes().split(b"\n", 2)
     require(
-        ident == f"; ModuleID = '{src / SOURCE}'".encode()
-        and filename == f'source_filename = "{src / SOURCE}"'.encode()
-        and digest(body) == pins["ir_body"],
+        ident == f"; ModuleID = '{src / source}'".encode()
+        and filename == f'source_filename = "{src / source}"'.encode()
+        and digest(body) == body_sha256,
         "original IR drift",
+    )
+    return original, ir, cc
+
+
+def reference(args, isa, work, build, pins):
+    original, ir, cc = compile_unit(
+        args, isa, work, build, SOURCE, pins["build"]["obj/src/regex/fnmatch.lo"], pins["ir_body"]
     )
     probe = work / "probe.o"
     command(
@@ -152,7 +161,7 @@ def reference(args, isa, work, build, pins):
     return original, ir, probe, archive
 
 
-def check_thread(isa, module, proof, mir_sha256):
+def fnmatch_site(isa, module):
     target = module["target"]
     functions = {f["name"]: f for f in module["functions"]}
     expected = {"fnmatch", "fnmatch_internal", "pat_next", "str_next", "match_bracket"}
@@ -174,6 +183,26 @@ def check_thread(isa, module, proof, mir_sha256):
         "wrong thread-read helper or ABI",
     )
     block, result = (27, 86) if isa == "riscv64" else (28, 87)
+    return (fn["name"], block, 0, result)
+
+
+def check_thread(isa, module, proof, mir_sha256, source=SOURCE):
+    target = module["target"]
+    functions = {f["name"]: f for f in module["functions"]}
+    require(
+        len(functions) == len(module["functions"])
+        and target["tls_profile"] == "linux_elf_static_nonpreemptive_v1"
+        and target["triple"] == isa + "-unknown-linux-musl"
+        and target["little_endian"] is True
+        and target["pointer_bits"] == 64
+        and target.get("abi") == ("lp64d" if isa == "riscv64" else None),
+        "unexpected module identity or ABI",
+    )
+    sites = {
+        "src/errno/__errno_location.c": ("__errno_location", 0, 0, 0),
+        "src/multibyte/mbtowc.c": ("mbtowc", 6, 0, 11),
+    }
+    required = fnmatch_site(isa, module) if source == SOURCE else sites.get(source)
     reads = [
         (function["name"], b["id"], index, op["result"]["id"])
         for function in functions.values()
@@ -181,21 +210,24 @@ def check_thread(isa, module, proof, mir_sha256):
         for index, op in enumerate(b["instructions"])
         if op["operation"]["op"] == "linux_thread_read"
     ]
-    require(reads == [(fn["name"], block, 0, result)], "unexpected thread reads")
-    site = dict(function=fn["name"], block=block, source_instruction=0)
-    location = {"x86_64": "fs:0", "aarch64": "tpidr_el0", "riscv64": "tp"}[isa]
-    expected = dict(
-        schema="ocore.linux-thread-reads/v1",
-        architecture=isa,
-        execution_environment="linux_compatible_user_process_v1",
-        privilege="user_mode_only",
-        tls_profile=target["tls_profile"],
-        location=location,
-        stable_thread_pointer_required=True,
-        readable_self_word_bytes=8 if isa == "x86_64" else 0,
-        sites=[dict(site=site, result=result)],
-        provider_qualified=False,
-    )
+    require(reads == ([required] if required else []), "unexpected thread reads")
+    expected = None
+    if required:
+        function, block, index, result = required
+        site = dict(function=function, block=block, source_instruction=index)
+        location = {"x86_64": "fs:0", "aarch64": "tpidr_el0", "riscv64": "tp"}[isa]
+        expected = dict(
+            schema="ocore.linux-thread-reads/v1",
+            architecture=isa,
+            execution_environment="linux_compatible_user_process_v1",
+            privilege="user_mode_only",
+            tls_profile=target["tls_profile"],
+            location=location,
+            stable_thread_pointer_required=True,
+            readable_self_word_bytes=8 if isa == "x86_64" else 0,
+            sites=[dict(site=site, result=result)],
+            provider_qualified=False,
+        )
     receipt = dict(
         format="ocore-native-verification-v1",
         verifier="ocore-native-v1",
@@ -212,10 +244,10 @@ def check_thread(isa, module, proof, mir_sha256):
             )
             for f in functions.values()
         ],
-        global_count=0,
-        platform_resource_closure_complete=False,
-        required_platform_interfaces=[expected],
+        global_count=len(module["globals"]),
     )
+    if expected:
+        receipt.update(platform_resource_closure_complete=False, required_platform_interfaces=[expected])
     require(
         json.dumps(proof, sort_keys=True) == json.dumps(receipt, sort_keys=True),
         "unexpected verification or provider obligation",
@@ -223,7 +255,7 @@ def check_thread(isa, module, proof, mir_sha256):
     return expected
 
 
-def translate(args, isa, work, ir):
+def translate(args, isa, work, ir, source=SOURCE):
     import source_inventory as reader
 
     require(
@@ -253,7 +285,7 @@ def translate(args, isa, work, ir):
     command(args, work / "verify", [*common, "--verify-native", "--receipt", receipt])
     module, proof = read(mir), read(receipt)
     require(module["provenance"]["input_sha256"] == pin(ir), "stale source")
-    obligation = check_thread(isa, module, proof, pin(mir))
+    obligation = check_thread(isa, module, proof, pin(mir), source)
     inventory = reader.Reader(args.llvm_library, LLVM_SHA256).read(ir)
     write(work / "inventory.json", inventory)
     write(work / "preservation.json", reader.check_inventory(inventory, module))
@@ -268,15 +300,23 @@ def translate(args, isa, work, ir):
     )
 
 
-def check_map(text, obj, archive):
-    symbols = {"fnmatch": str(obj), **{symbol: f"{archive}({member})" for symbol, member in MEMBERS.items()}}
+def check_map(text, obj, archive, replacements=None):
+    direct = {
+        s: replacements[m] if replacements and m in replacements else f"{archive}({m})"
+        for s, m in MEMBERS.items()
+    }
+    symbols = {"fnmatch": str(obj), **{s: str(p) for s, p in direct.items()}}
     for name, owner in symbols.items():
         actual = [r[1] for line in text.splitlines() if len(r := line.split(None, 1)) == 2 and r[0] == name]
         require(actual == [owner], f"unexpected provider for {name}")
-    return {"fnmatch": obj.name, **MEMBERS}
+    return {
+        "fnmatch": obj.name,
+        **{s: "ocore/" + m if replacements and m in replacements else m for s, m in MEMBERS.items()},
+    }
 
 
-def link(args, work, isa, build, obj, probe, archive):
+def link(args, work, isa, build, obj, probe, archive, replacements=None):
+    replacements = replacements or {}
     work.mkdir()
     for path in (probe, obj):
         elf(path, isa, 1)
@@ -311,13 +351,14 @@ def link(args, work, isa, build, obj, probe, archive):
             lib / "crti.o",
             probe,
             obj,
+            *replacements.values(),
             archive,
             lib / "crtn.o",
             "-o",
             binary,
         ],
     )
-    providers = check_map(link_map.read_text(), obj, archive)
+    providers = check_map(link_map.read_text(), obj, archive, replacements)
     rows = [line.split("\t") for line in used.read_text().splitlines()]
     require(rows[0] == ["reference", "extracted", "symbol"], "missing archive map")
     members = []
@@ -325,7 +366,7 @@ def link(args, work, isa, build, obj, probe, archive):
         require(path.startswith(str(archive) + "(") and path.endswith(")"), "foreign provider")
         members.append(path[len(str(archive)) + 1 : -1])
     require(
-        "fnmatch.lo" not in members and set(MEMBERS.values()) <= set(members),
+        "fnmatch.lo" not in members and set(MEMBERS.values()) <= set(members) | replacements.keys(),
         "missing or substituted providers",
     )
     elf(binary, isa, 2)
@@ -406,7 +447,21 @@ def lane(args, isa, rows, wire):
             require(details["members"] == result["original"]["members"], "different provider closure")
         previous, outcome = observe(args, isa, path, guest, rows, wire, previous)
         result[label] = {**details, **outcome}
-    return result, previous
+    if not args.with_providers:
+        return result, previous, None
+
+    import fnmatch_providers as providers
+
+    directory = work / "providers"
+    trimmed, replacements, graph = providers.build(
+        args, isa, directory, archive, build, obj, compile_unit, translate
+    )
+    pair = directory / "paired"
+    guest, details = link(args, pair, isa, build, obj, probe, trimmed, replacements)
+    providers.check_programs(graph, archive, trimmed, replacements, work, details, result)
+    actual, outcome = observe(args, isa, pair, guest, rows, wire, previous)
+    result["with_providers"] = {**details, **outcome, "graph": graph, "archive": pin(trimmed)}
+    return result, previous, actual
 
 
 def main():
@@ -414,6 +469,11 @@ def main():
     for name in ("source", "build-root", "llvm-bin", "llvm-library", "qemu-bin", "ocorec", "output"):
         p.add_argument("--" + name, required=True, type=lambda s: Path(s).resolve())
     p.add_argument("--ocorec-sha256", required=True)
+    p.add_argument(
+        "--with-providers",
+        action="store_true",
+        help="also lower the original C dependencies of fnmatch and compare a third program",
+    )
     p.add_argument(
         "--reader-root",
         type=lambda s: Path(s).resolve(),
@@ -445,22 +505,43 @@ def main():
                 if s.startswith("model name")
             ),
         )
+        if args.with_providers:
+            import fnmatch_providers as providers
+
+            del report["provider_lowered"]
+            report.update(
+                schema="ostadix.musl.fnmatch-providers/v1",
+                provider_resolution_complete=False,
+                provider_inputs=providers.inputs(),
+                provider_pairs=[],
+                c_providers_lowered=False,
+                assembly_lowered=False,
+            )
         report["inputs"] = inputs(args)
         args.pins = read(PINS)
         rows = list(cases())
         wire = payload(rows)
         require(digest(wire) == args.pins["corpus"], "changed case set")
         (args.output / "cases.bin").write_bytes(wire)
-        owned = {}
+        owned, paired = {}, {}
         report["owned_pairs"] = []
         for isa in MACHINE:
-            report["lanes"][isa], actual = lane(args, isa, rows, wire)
+            report["lanes"][isa], actual, extended = lane(args, isa, rows, wire)
             for other, prior in owned.items():
                 compare(rows, actual, prior)
                 report["owned_pairs"].append([other, isa])
             owned[isa] = actual
+            if args.with_providers:
+                for other, prior in paired.items():
+                    compare(rows, extended, prior)
+                    report["provider_pairs"].append([other, isa])
+                paired[isa] = extended
         require(report["inputs"] == inputs(args), "trusted inputs changed")
-        report["status"] = "MODULE_MATCH"
+        if args.with_providers:
+            require(report["provider_inputs"] == providers.inputs(), "provider pins or script changed")
+            report.update(c_providers_lowered=True, status="MODULE_AND_C_PROVIDERS_MATCH")
+        else:
+            report["status"] = "MODULE_MATCH"
         print(report["status"], len(rows), "cases per locale, per variant, per ISA")
     finally:
         write(args.output / "report.json", report)

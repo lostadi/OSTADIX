@@ -1,0 +1,504 @@
+{
+  "all_normal_outputs_sha256": "e577f53d48e1452d70ee466ba6e3f2fc4e0b5fc15f30c0e9da9c31c4875afdd8",
+  "assembly_imported": false,
+  "assembly_lowered": false,
+  "baseline_images_unchanged": true,
+  "baseline_sha256": "ed3c16765301d62e9610ce0d87163f8ee5651f3d717918cb0775662a4ab7b110",
+  "c_providers_lowered": true,
+  "cases_per_program_per_locale": 26686,
+  "controls": {
+    "separate_fallbacks_rejected_by_symbol_owner_check": 67,
+    "separate_missing_provider_links_rejected": 67,
+    "separate_unmodified_archive_fallbacks_linked": 67,
+    "truncated_exit_13": 9,
+    "wrong_locale_exit_zero_detected": 9,
+    "wrong_locale_sha256": "5f377e6f9e0ef8ed6966b24c7e270fe00654557136f3a9338a37e18834019e51"
+  },
+  "counts_per_program": {
+    "C_matches": 5815,
+    "UTF8_EILSEQ": 1032,
+    "UTF8_EILSEQ_well_formed_inputs": 108,
+    "UTF8_matches": 5273,
+    "cases": 26686,
+    "locale_differences": 1988
+  },
+  "date": "2027-01-01",
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64"
+  },
+  "imports": {
+    "fnmatch.lo": {
+      "iswctype": "iswctype.lo",
+      "mbtowc": "mbtowc.lo",
+      "memcpy": "memcpy.lo",
+      "strnlen": "strnlen.lo",
+      "towlower": "towctrans.lo",
+      "towupper": "towctrans.lo",
+      "wctype": "iswctype.lo"
+    },
+    "iswalnum.lo": {
+      "iswalpha": "iswalpha.lo"
+    },
+    "iswblank.lo": {
+      "isblank": "isblank.lo"
+    },
+    "iswctype.lo": {
+      "iswalnum": "iswalnum.lo",
+      "iswalpha": "iswalpha.lo",
+      "iswblank": "iswblank.lo",
+      "iswcntrl": "iswcntrl.lo",
+      "iswgraph": "iswgraph.lo",
+      "iswlower": "iswlower.lo",
+      "iswprint": "iswprint.lo",
+      "iswpunct": "iswpunct.lo",
+      "iswspace": "iswspace.lo",
+      "iswupper": "iswupper.lo",
+      "iswxdigit": "iswxdigit.lo",
+      "strcmp": "strcmp.lo"
+    },
+    "iswgraph.lo": {
+      "iswprint": "iswprint.lo",
+      "iswspace": "iswspace.lo"
+    },
+    "iswlower.lo": {
+      "towupper": "towctrans.lo"
+    },
+    "iswspace.lo": {
+      "wcschr": "wcschr.lo"
+    },
+    "iswupper.lo": {
+      "towlower": "towctrans.lo"
+    },
+    "mbtowc.lo": {
+      "___errno_location": "__errno_location.lo",
+      "__fsmu8": "internal.lo"
+    },
+    "strnlen.lo": {
+      "memchr": "memchr.lo"
+    },
+    "wcschr.lo": {
+      "wcslen": "wcslen.lo"
+    }
+  },
+  "inputs": {
+    "cases": "6c1cfa756355621c784da51ce566a7b0e8f2d3d7f1f9eed3d485ad40c00c3595",
+    "import_python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "musl_commit": "0784374d561435f7c787a555aeab8ede699ed298",
+    "ocorec": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+    "pins_sha256": "ee2100d62de61f2969cd43c0584c49d9ff952478505c552615362aaf0eeb487d",
+    "python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "reader": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+    "script": "5c976649aed8cb15dbb1aff6c22d85968ae73a3adfc997505f1740e161b4681f",
+    "shared": "97a963ce771e5a4262cde799ea6a6faab6d8ebbab30a9cfe5ea0abe283b7ff34",
+    "source": "b6b0d4f973210b3c825100a3dd684a3147a588e7e61835919096b432334761fe"
+  },
+  "lanes": {
+    "aarch64": {
+      "assembly_members": {
+        "memcpy.lo": "src/string/aarch64/memcpy.S"
+      },
+      "binaries_sha256": {
+        "original": "a1a1757b5c586ffd31c1ec563700d0b84a62cbb78a4d1bfb70c0b7ed6e7aa3fc",
+        "owned": "be7a63443482cb8d6bb81735be8d47b56d480bf5051af9f9bea3d22e6fa5e842",
+        "with_providers": "4a5ed83b06a4e8e3cce5ba703d0443ac052c9752ec49cb30e8dad503e416a69e"
+      },
+      "execution": "QEMU Linux user -cpu max",
+      "extraction_sha256": "cf09cf93d6f06ee52b44e9bd80dbad759937ae46e1f882f50ec36bace4af9e85",
+      "link_map_sha256": "5f2036c6450fcb4196925c27374b411ee064546acfab3bd64b015ff7b2394faa",
+      "ocore_modules": 23,
+      "remaining_archive_sha256": "aefccbadc5bd0413402622dc3b072d517ed287086f89cec2636397eff9604bd5",
+      "remaining_members": [
+        "_Exit.lo",
+        "__ctype_get_mb_cur_max.lo",
+        "__environ.lo",
+        "__init_tls.lo",
+        "__libc_start_main.lo",
+        "__lock.lo",
+        "__lockfile.lo",
+        "__map_file.lo",
+        "__mo_lookup.lo",
+        "__set_thread_area.lo",
+        "__stdio_close.lo",
+        "__stdio_exit.lo",
+        "__stdio_read.lo",
+        "__stdio_seek.lo",
+        "__stdio_write.lo",
+        "__stdout_write.lo",
+        "__syscall_cp.lo",
+        "__timedwait.lo",
+        "__toread.lo",
+        "__towrite.lo",
+        "__uflow.lo",
+        "__unmapself.lo",
+        "__wait.lo",
+        "block.lo",
+        "c_locale.lo",
+        "calloc.lo",
+        "clock_gettime.lo",
+        "clone.lo",
+        "default_attr.lo",
+        "defsysinfo.lo",
+        "exit.lo",
+        "ferror.lo",
+        "fflush.lo",
+        "fgetc.lo",
+        "fread.lo",
+        "fstat.lo",
+        "fstatat.lo",
+        "fwrite.lo",
+        "getenv.lo",
+        "libc.lo",
+        "lite_malloc.lo",
+        "locale_map.lo",
+        "lseek.lo",
+        "memcmp.lo",
+        "memcpy.lo",
+        "memset.lo",
+        "mmap.lo",
+        "mprotect.lo",
+        "munmap.lo",
+        "newlocale.lo",
+        "ofl.lo",
+        "procfdname.lo",
+        "pthread_create.lo",
+        "pthread_join.lo",
+        "pthread_setcancelstate.lo",
+        "pthread_testcancel.lo",
+        "replaced.lo",
+        "stdin.lo",
+        "stdout.lo",
+        "strchrnul.lo",
+        "strlen.lo",
+        "strncmp.lo",
+        "syscall_ret.lo",
+        "uselocale.lo",
+        "vdso.lo",
+        "vmlock.lo"
+      ],
+      "thread_sites": {
+        "__errno_location.lo": [
+          {
+            "result": 0,
+            "site": {
+              "block": 0,
+              "function": "__errno_location",
+              "source_instruction": 0
+            }
+          }
+        ],
+        "fnmatch.lo": [
+          {
+            "result": 87,
+            "site": {
+              "block": 28,
+              "function": "fnmatch_internal",
+              "source_instruction": 0
+            }
+          }
+        ],
+        "mbtowc.lo": [
+          {
+            "result": 11,
+            "site": {
+              "block": 6,
+              "function": "mbtowc",
+              "source_instruction": 0
+            }
+          }
+        ]
+      }
+    },
+    "riscv64": {
+      "assembly_members": {},
+      "binaries_sha256": {
+        "original": "14985b53ade5a7a23ba1547f0f3cf3eaf7c5dc6c3d7f6072266a54963108b3f1",
+        "owned": "e6b3ee3a0656f26a8b693a2923663ce12847dddee2d35eb3e1d32e6d734ac5e6",
+        "with_providers": "3a6185d922cc0e45e6160f1a5e9e0bce40ceac7952da5b76d112e200fd2cc6e2"
+      },
+      "execution": "QEMU Linux user -cpu max",
+      "extraction_sha256": "3763dc44bd7145582ef5cf8db12112919e967cb41acfacab5aa533db6c51ab6c",
+      "link_map_sha256": "4a1ad0050f866059875e9c6e5701f210369785a2736e80ebf16f49cc3a1b9811",
+      "ocore_modules": 24,
+      "remaining_archive_sha256": "827c428d0efff0227de51f6bbbc8db386f117a8d6083b61e388c96573192dcc1",
+      "remaining_members": [
+        "_Exit.lo",
+        "__ctype_get_mb_cur_max.lo",
+        "__environ.lo",
+        "__init_tls.lo",
+        "__libc_start_main.lo",
+        "__lock.lo",
+        "__lockfile.lo",
+        "__map_file.lo",
+        "__mo_lookup.lo",
+        "__set_thread_area.lo",
+        "__stdio_close.lo",
+        "__stdio_exit.lo",
+        "__stdio_read.lo",
+        "__stdio_seek.lo",
+        "__stdio_write.lo",
+        "__stdout_write.lo",
+        "__syscall_cp.lo",
+        "__timedwait.lo",
+        "__toread.lo",
+        "__towrite.lo",
+        "__uflow.lo",
+        "__unmapself.lo",
+        "__wait.lo",
+        "block.lo",
+        "c_locale.lo",
+        "calloc.lo",
+        "clock_gettime.lo",
+        "clone.lo",
+        "default_attr.lo",
+        "defsysinfo.lo",
+        "exit.lo",
+        "ferror.lo",
+        "fflush.lo",
+        "fgetc.lo",
+        "fread.lo",
+        "fstat.lo",
+        "fstatat.lo",
+        "fwrite.lo",
+        "getenv.lo",
+        "libc.lo",
+        "lite_malloc.lo",
+        "locale_map.lo",
+        "lseek.lo",
+        "memcmp.lo",
+        "memset.lo",
+        "mmap.lo",
+        "mprotect.lo",
+        "munmap.lo",
+        "newlocale.lo",
+        "ofl.lo",
+        "procfdname.lo",
+        "pthread_create.lo",
+        "pthread_join.lo",
+        "pthread_setcancelstate.lo",
+        "pthread_testcancel.lo",
+        "replaced.lo",
+        "stdin.lo",
+        "stdout.lo",
+        "strchrnul.lo",
+        "strlen.lo",
+        "strncmp.lo",
+        "syscall_ret.lo",
+        "uselocale.lo",
+        "vmlock.lo"
+      ],
+      "thread_sites": {
+        "__errno_location.lo": [
+          {
+            "result": 0,
+            "site": {
+              "block": 0,
+              "function": "__errno_location",
+              "source_instruction": 0
+            }
+          }
+        ],
+        "fnmatch.lo": [
+          {
+            "result": 86,
+            "site": {
+              "block": 27,
+              "function": "fnmatch_internal",
+              "source_instruction": 0
+            }
+          }
+        ],
+        "mbtowc.lo": [
+          {
+            "result": 11,
+            "site": {
+              "block": 6,
+              "function": "mbtowc",
+              "source_instruction": 0
+            }
+          }
+        ]
+      }
+    },
+    "x86_64": {
+      "assembly_members": {
+        "memcpy.lo": "src/string/x86_64/memcpy.s"
+      },
+      "binaries_sha256": {
+        "original": "456e69ee09da81b528adc406a97e0ad7dc4976092de57bb8d34b21e1373c1cdc",
+        "owned": "9b3e7c603a0de63bfa60b67e479a17bf22d028fd91b77d40adcc304cb3e1fa0a",
+        "with_providers": "b4835e8a9cf819c579933924e3a7742978f32c2a8b308708c1511363612447b5"
+      },
+      "execution": "native Linux subprocess",
+      "extraction_sha256": "8851badbb62ec3829dafd54a3fc70ab9f01994bbe39533e31464a6bcb52f1c41",
+      "link_map_sha256": "1d8112f78d3bb98b0d1ae060ba50e0750d60bb8ee24d608b0e13f913b1973682",
+      "ocore_modules": 23,
+      "remaining_archive_sha256": "a4811c107c76366fd3c52ebf44288f40bfb04b3f8b0750ad952a1f2d765410d7",
+      "remaining_members": [
+        "_Exit.lo",
+        "__ctype_get_mb_cur_max.lo",
+        "__environ.lo",
+        "__init_tls.lo",
+        "__libc_start_main.lo",
+        "__lock.lo",
+        "__lockfile.lo",
+        "__map_file.lo",
+        "__mo_lookup.lo",
+        "__set_thread_area.lo",
+        "__stdio_close.lo",
+        "__stdio_exit.lo",
+        "__stdio_read.lo",
+        "__stdio_seek.lo",
+        "__stdio_write.lo",
+        "__stdout_write.lo",
+        "__syscall_cp.lo",
+        "__timedwait.lo",
+        "__toread.lo",
+        "__towrite.lo",
+        "__uflow.lo",
+        "__unmapself.lo",
+        "__wait.lo",
+        "block.lo",
+        "c_locale.lo",
+        "calloc.lo",
+        "clock_gettime.lo",
+        "clone.lo",
+        "default_attr.lo",
+        "defsysinfo.lo",
+        "exit.lo",
+        "ferror.lo",
+        "fflush.lo",
+        "fgetc.lo",
+        "fread.lo",
+        "fstat.lo",
+        "fstatat.lo",
+        "fwrite.lo",
+        "getenv.lo",
+        "libc.lo",
+        "lite_malloc.lo",
+        "locale_map.lo",
+        "lseek.lo",
+        "memcmp.lo",
+        "memcpy.lo",
+        "memset.lo",
+        "mmap.lo",
+        "mprotect.lo",
+        "munmap.lo",
+        "newlocale.lo",
+        "ofl.lo",
+        "procfdname.lo",
+        "pthread_create.lo",
+        "pthread_join.lo",
+        "pthread_setcancelstate.lo",
+        "pthread_testcancel.lo",
+        "replaced.lo",
+        "stdin.lo",
+        "stdout.lo",
+        "strchrnul.lo",
+        "strlen.lo",
+        "strncmp.lo",
+        "syscall_ret.lo",
+        "uselocale.lo",
+        "vdso.lo",
+        "vmlock.lo"
+      ],
+      "thread_sites": {
+        "__errno_location.lo": [
+          {
+            "result": 0,
+            "site": {
+              "block": 0,
+              "function": "__errno_location",
+              "source_instruction": 0
+            }
+          }
+        ],
+        "fnmatch.lo": [
+          {
+            "result": 87,
+            "site": {
+              "block": 28,
+              "function": "fnmatch_internal",
+              "source_instruction": 0
+            }
+          }
+        ],
+        "mbtowc.lo": [
+          {
+            "result": 11,
+            "site": {
+              "block": 6,
+              "function": "mbtowc",
+              "source_instruction": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  "mcp": {
+    "byte_identical": true,
+    "ocorec_replays": 210,
+    "replay_log_sha256": "5dfacb339e322f1f147b359372cc7644202ec81bedc1be2e1563b46b793fba1d",
+    "server_sha256": "5560566279c37150073dd591b08c2dfc3576606aaaca0931a26851db00055f73"
+  },
+  "normal_calls": 480348,
+  "observations": [
+    "Each O-core provider object matched the per-target digest in fnmatch_provider_pins.json, including the weak aliases and hidden names used by this profile.",
+    "For mbtowc the undefined hidden __fsmu8 reference is NOTYPE in Clang and OBJECT in O-core. Both bind to the same 204-byte hidden object in internal.lo.",
+    "Normal results and errno matched across all nine programs. EILSEQ remained observable even when the supplied byte strings were valid UTF-8.",
+    "Native execution used an x86-64 Linux subprocess. The AArch64 and RV64GC results are from QEMU user emulation. The remaining archive includes original native code on every target."
+  ],
+  "owned_pairs": [
+    [
+      "x86_64",
+      "aarch64"
+    ],
+    [
+      "x86_64",
+      "riscv64"
+    ],
+    [
+      "aarch64",
+      "riscv64"
+    ]
+  ],
+  "profile": "linux-elf-static-nonpreemptive-v1",
+  "provider_inputs": {
+    "pins": "46d5dfc8cb4128d722cbbe47822ba50ca5009a29cc26dd94d11cb68fcf130d31",
+    "script": "e3fce75c635b5da0e85e036b8b85e95565093057971006f16e4f491ed1d4476a",
+    "tls_audit_sha256": "f09101542dcdb4feed63ae08281c0d6539c6c5af121f26632bfbff7a0f347e3f"
+  },
+  "provider_pairs": [
+    [
+      "x86_64",
+      "aarch64"
+    ],
+    [
+      "x86_64",
+      "riscv64"
+    ],
+    [
+      "aarch64",
+      "riscv64"
+    ]
+  ],
+  "provider_resolution_complete": false,
+  "report_sha256": "18dd2923a6ac8529f655f016e4ccce4d96ecf5cc2a90591f85bdcd587e799eb3",
+  "review": {
+    "independent_checks_sha256": "0686cf8ab9dbde53ad98cd74859d151387781db0a1675304ed7da6fd9e41b558",
+    "independent_programs": 9,
+    "independent_report_sha256": "4ab19511199eac1040e202b1cc70079818357f678e8c33b07399b7a44752530a",
+    "native_execution_qualified": false,
+    "rejected_graph_edits": 337,
+    "rejected_map_edits": 1602,
+    "symbol_placements": 534
+  },
+  "runtime_accepted": false,
+  "schema": "ostadix.musl.fnmatch-provider-comparison-summary/v1",
+  "scope": "Hosted fnmatch and its direct and transitive C providers. Original startup, thread, locale and additional archive dependencies remain.",
+  "status": "MODULE_AND_C_PROVIDERS_MATCH",
+  "workload_sha256": "6947cc25b1874f006bfd61deea204cceaa7d6aea4a1e38614876f342ef14fd67"
+}
