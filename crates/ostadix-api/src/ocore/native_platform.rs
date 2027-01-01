@@ -102,6 +102,8 @@ pub enum PlatformRequirement<'a> {
         alignment: u64,
         guard_source: &'static str,
         failure_symbol: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        syscall: Option<LinuxProviderRequirement>,
         provider_qualified: bool,
     },
     ThreadPointer {
@@ -187,6 +189,7 @@ pub fn platform_requirement(module: &NativeModule) -> Result<Option<PlatformRequ
             alignment: guard.alignment,
             guard_source: if arch == LinuxArchitecture::X86_64 { "fs:40" } else { "__stack_chk_guard" },
             failure_symbol: "__stack_chk_fail_local",
+            syscall: syscall_requirement(module)?,
             provider_qualified: false,
         }));
     }
@@ -600,6 +603,46 @@ pub(super) fn x86_futex(module: &NativeModule, op: &Operation) -> bool {
         && (int(*timeout, 32) || int(*timeout, 64))
 }
 
+/// Retain the original glibc register and width contract. The operation
+/// operands are in Linux argument order, including on RV64 where the
+/// source lists the a0 input last. A separate check binds the SSA producers.
+pub(super) fn signal_mask(module: &NativeModule, op: &Operation) -> bool {
+    let Operation::LinuxSyscall { number, arguments, source } = op else { return false };
+    if !module.has_linux_stack_guard()
+        || module.target.linux_syscall_profile != Some(LinuxSyscallProfile::LinuxUserRawV1)
+        || source.tail_kind != 0 || !source.constant_ranges.is_empty()
+        || source.srcloc.is_none()
+        || source.attributes.len() != 2
+        || !source.attributes.iter().zip(["nounwind", "strictfp"]).all(|(attr, name)| {
+            attr.index == u32::MAX && attr.name == name && attr.value == 0
+        })
+        || !matches!(arguments.as_slice(), [Operand::Value { .. }, Operand::Value { .. },
+            Operand::Value { .. }, Operand::Int { bits, .. }] if bits == "8")
+    {
+        return false;
+    }
+    let (assembly, constraints, nr, bits): (&[u8], &[u8], &str, [_; 5]) = match module.target.triple.as_str() {
+        "x86_64-unknown-linux-gnu" => (
+            b"syscall\n\t", b"={ax},0,{rdi},{rsi},{rdx},{r10},~{memory},~{cc},~{r11},~{cx},~{dirflag},~{fpsr},~{flags}",
+            "14", [64, 32, 64, 64, 32]),
+        "aarch64-unknown-linux-gnu" => (
+            b"svc\t0\t// syscall SYS_ify(rt_sigprocmask)", b"={x0},{x8},{x0},{x1},{x2},{x3},~{memory}",
+            "135", [64; 5]),
+        "riscv64-unknown-linux-gnu" => (
+            b"scall\n\t", b"={x10},{x17},{x11},{x12},{x13},{x10},~{memory}",
+            "135", [64; 5]),
+        _ => return false,
+    };
+    let sig = &source.signature;
+    source.assembly == assembly && source.constraints == constraints
+        && matches!(number, Operand::Int { bits, .. } if bits == nr)
+        && matches!(module.types.get(sig.result), Some(Type::Int { bits: 64 }))
+        && sig.params.len() == bits.len()
+        && sig.params.iter().zip(bits).all(|(ty, width)| {
+            matches!(module.types.get(*ty), Some(Type::Int { bits }) if *bits == width)
+        })
+}
+
 pub fn verify(module: &NativeModule) -> Result<()> {
     thread_pointer_requirement(module)?;
     if module.has_x86_fs_access() {
@@ -624,6 +667,10 @@ pub fn verify(module: &NativeModule) -> Result<()> {
                     "ocore.llvm-linux-syscall-source/v2"
                 };
                 let futex = x86_futex(module, &instruction.operation);
+                let mask = signal_mask(module, &instruction.operation);
+                if mask && source.site.source_instruction != index {
+                    return Err(fail("changed signal mask call site"));
+                }
                 if futex {
                     if source.site.source_instruction != index
                         || module.target.data_layout !=
@@ -650,7 +697,7 @@ pub fn verify(module: &NativeModule) -> Result<()> {
                 if arguments.len() > 6 || source.schema != source_schema
                     || source.site.function != function.name || source.site.block != block.id
                     || !source_sites.insert((source.site.function.as_str(), source.site.block, source.site.source_instruction))
-                    || (!futex && (source.assembly != arch.assembly()
+                    || (!(futex || mask) && (source.assembly != arch.assembly()
                         || source.constraints != arch.constraints(arguments.len()).as_bytes()))
                     || !source.side_effects || source.align_stack || source.dialect != 0 || source.can_unwind
                     || source.calling_convention != 0 || !matches!(source.tail_kind, 0 | 1 | 3) {
@@ -659,7 +706,7 @@ pub fn verify(module: &NativeModule) -> Result<()> {
                 let signature = &source.signature;
                 if signature.variadic || signature.abi != "c" || signature.return_storage.is_some()
                     || signature.params.len() != arguments.len() + 1
-                    || (!futex && signature.params.iter().chain(std::iter::once(&signature.result))
+                    || (!(futex || mask) && signature.params.iter().chain(std::iter::once(&signature.result))
                         .any(|ty| !matches!(module.types.get(*ty), Some(Type::Int { bits: 64 }))))
                     || !signature.result_attributes.is_empty()
                     || signature.param_attributes.len() != signature.params.len()

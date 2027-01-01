@@ -1156,8 +1156,9 @@ class Importer:
         """Retain a guard obligation for one address-exposed fixed slot."""
         a = self.a
         slot = instructions[0]
+        mask = self.linux_syscall_profile == "linux-user-raw-v1"
         if (sizes != ["8"] or self.tls_profile != self.TLS_PROFILE
-                or self.atomic_profile or self.wide_volatile_profile or self.linux_syscall_profile
+                or self.atomic_profile or self.wide_volatile_profile
                 or self.control_effects(value) or not a.IsAAllocaInst(slot)
                 or a.GetPointerAddressSpace(a.TypeOf(slot)) or self.instruction_alignment(slot) != 8):
             self.reject("sspstrong storage requires the fixed Linux stack guard profile")
@@ -1178,12 +1179,17 @@ class Importer:
         if not 0 < size < 1 << 64 or size % 8:
             self.reject("fixed stack guard requires a nonempty whole number of eight-byte words")
         markers, returns, exposed = [], [], False
+        copies = calls = 0
         for ordinal, inst in enumerate(instructions[1:], 1):
             opcode = a.GetInstructionOpcode(inst)
             if opcode == 1:
                 returns.append(ordinal)
             elif opcode == 45:
                 callee = a.GetCalledValue(inst)
+                if mask and a.IsAInlineAsm(callee) and self.signal_mask_shape(inst, callee):
+                    self.stack_protector_signature(inst, call=True)
+                    calls += 1
+                    continue
                 if (not a.IsAFunction(callee) or a.GetFirstBasicBlock(callee)
                         or a.GetPointerAddressSpace(a.TypeOf(callee)) or a.GetLinkage(callee)
                         or a.GetNumOperandBundles(inst) or a.GetTailCallKind(inst)
@@ -1195,14 +1201,25 @@ class Importer:
                 self.stack_protector_signature(inst, call=True)
                 self.stack_protector_signature(callee)
                 args = [a.GetOperand(inst, i) for i in range(a.GetNumArgOperands(inst))]
-                if a.GetIntrinsicID(callee):
+                if mask and a.GetIntrinsicID(callee) and a.name(callee) == "llvm.memcpy.p0.p0.i64":
+                    if (len(args) != 4 or args[0] != slot or not a.IsAConstantInt(args[2])
+                            or self.bounded_integer(args[2]) != size or not a.IsNull(args[3])):
+                        self.reject("signal mask requires a complete nonvolatile stack copy")
+                    copies += 1
+                elif a.GetIntrinsicID(callee):
                     if a.name(callee) not in self.LIFETIME_INTRINSICS or args != [slot]:
                         self.reject("fixed stack guard requires direct lifetime markers")
                     markers.append((ordinal, a.name(callee)))
                 else:
                     exposed |= slot in args
+            elif mask and opcode in {10, 23, 27, 28, 30, 32, 39, 46}:
+                continue  # sub, and, load, store, trunc, sext, ptrtoint, select
             elif opcode not in {2, 42, 44}:  # br, icmp, phi
                 self.reject("unsupported operation under fixed stack guard")
+        if mask:
+            if exposed or (copies, calls, size) != (1, 1, 128):
+                self.reject("signal mask requires a fixed set, one copy and one raw call")
+            exposed = True
         if (not exposed or len(returns) != 1 or markers != [
                 (1, "llvm.lifetime.start.p0"), (returns[0] - 1, "llvm.lifetime.end.p0")]):
             self.reject("fixed stack guard requires an exposed allocation and a direct lifetime pair")
@@ -1211,20 +1228,108 @@ class Importer:
         self.stack_protection.append(dict(function=self.symbol, kind="sspstrong", buffer_size=8, guard=guard))
         self.refinements.add("Fixed stack guard retained. Platform guard storage and failure provider remain unresolved.")
 
+    def verify_signal_mask_flow(self, function, fn, target):
+        """Bind the set chosen by the original filter to the Linux argument registers."""
+        def require(ok):
+            if not ok:
+                self.reject("unsupported guarded signal mask flow")
+
+        arch = target["triple"].partition("-")[0]
+        if arch == "x86_64":
+            require(fn.get("source_abi") == dict(target_cpu="x86-64",
+                                                target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"))
+        else:
+            require(self.lp64_linux_register_profile(function))
+        ext = ["signext"] if arch == "riscv64" else []
+        sig = fn["signature"]
+        require(sig["param_attributes"] == [ext, [], []] and sig["result_attributes"] == ext)
+        blocks = fn["blocks"]
+        casts = {"x86_64": 2, "aarch64": 3, "riscv64": 3}[arch]
+        require([len(b["instructions"]) for b in blocks] == [3, 3, 4, 7 + casts])
+        start, check, copy, exit_block = blocks
+        slot, _, null = start["instructions"]
+        word, masked, empty = check["instructions"]
+        transfer, local, filtered, store = copy["instructions"]
+        chosen, *conversions, raw, status, failed, error, result, _ = exit_block["instructions"]
+
+        def ref(row):
+            value = row.get("result", row)
+            require(value is not None)
+            return dict(kind="value", id=value["id"])
+
+        def integer(row, bits):
+            return self.types[row["ty"]] == dict(kind="int", bits=bits)
+
+        def literal(value, width, bits):
+            return value.get("kind") == "int" and integer(value, width) and value["bits"] == str(bits)
+
+        def match(row, op, **fields):
+            item = row["operation"]
+            require(item["op"] == op and all(item.get(k) == v for k, v in fields.items()))
+            return item
+
+        how, requested, previous = fn["params"]
+        require(integer(how, 32))
+        compare = match(null, "i_cmp", predicate="eq", lhs=ref(requested))
+        require(compare["rhs"]["kind"] == "null")
+        for block, cond, other in ((start, null, check), (check, empty, copy)):
+            require(block["terminator"] == dict(op="branch", condition=ref(cond),
+                                               on_true=exit_block["id"], on_false=other["id"]))
+        require(copy["terminator"] == dict(op="jump", target=exit_block["id"]))
+        # The original code tests signals 32 and 33 and clears only those
+        # bits in the local copy. Reads and the final store use the first word.
+        reserved = (1 << 31) | (1 << 32)
+        for value, pointer, out, mask in ((word, requested, masked, reserved),
+                                          (local, slot, filtered, (1 << 64) - 1 - reserved)):
+            match(value, "load", pointer=ref(pointer), alignment=8, volatile=False)
+            op = match(out, "binary", kind="and", flags=[], lhs=ref(value))
+            require(literal(op["rhs"], 64, mask))
+        require(literal(match(empty, "i_cmp", predicate="eq", lhs=ref(masked))["rhs"], 64, 0))
+        match(transfer, "memory_copy", destination=ref(slot), source=ref(requested), destination_alignment=8,
+              source_alignment=8, volatile=False, allow_overlap=False)
+        match(store, "store", pointer=ref(slot), value=ref(filtered), alignment=8, volatile=False)
+        incoming = match(chosen, "phi")["incoming"]
+        require(len(incoming) == 3 and {e["block"]: e["value"] for e in incoming} == {
+            start["id"]: compare["rhs"], check["id"]: ref(requested), copy["id"]: ref(slot)})
+        mode, new, old, _ = match(raw, "linux_syscall")["arguments"]
+        sources = [(old, "ptr_to_int", previous), (new, "ptr_to_int", chosen)]
+        if arch == "x86_64":
+            require(mode == ref(how))
+        else:
+            sources.append((mode, "s_ext", how))
+        if arch == "riscv64":
+            sources.reverse()
+        for row, (dst, kind, src) in zip(conversions, sources, strict=True):
+            match(row, "cast", kind=kind, value=ref(src))
+            require(dst == ref(row))
+        match(status, "cast", kind="trunc", value=ref(raw))
+        compare = match(failed, "i_cmp", predicate="ugt", lhs=ref(status))
+        require(literal(compare["rhs"], 32, (1 << 32) - 4096))
+        sub = match(error, "binary", kind="sub", rhs=ref(status), flags=["nsw"])
+        require(literal(sub["lhs"], 32, 0))
+        match(result, "select", condition=ref(failed), on_true=ref(error), on_false=sub["lhs"])
+        require(exit_block["terminator"] == dict(op="return", value=ref(result)))
+
     def fixed_stack_module(self, module, symbol_program, guards):
         target = module["target"]
         require_linux_lp64(target, "Fixed stack guards")
+        mask = self.linux_syscall_profile == "linux-user-raw-v1"
+        profiles = ("integer_linux_syscall_v1",) if mask else (None, "integer_only_v1")
+        symbols = "versioned_aliases_v1" if mask else "undefined_symbols_v1"
         if (len(self.stack_protection) != 1 or (target.get("abi") == "lp64d" and not self.frame_abi_flag)
-                or target.get("strict_fp_profile") not in (None, "integer_only_v1")
-                or module["globals"] or module["aliases"] or module["comdats"]
-                or not symbol_program or symbol_program["profile"] != "undefined_symbols_v1"):
+                or target.get("strict_fp_profile") not in profiles
+                or module["globals"] or (not mask and module["aliases"]) or module["comdats"]
+                or not symbol_program or symbol_program["profile"] != symbols):
             self.reject("unsupported fixed stack guard module")
         reserved = {"__stack_chk_guard", "__stack_chk_fail", "__stack_chk_fail_local"}
         for fn in module["functions"]:
             name = fn["name"]
             source = self.symbol_values[name]
             self.stack_protector_signature(source)
-            if (name in reserved or (name not in self.LIFETIME_INTRINSICS and not ordinary_elf_module_symbol(name))
+            if mask and fn["entry"] is not None:
+                self.verify_signal_mask_flow(source, fn, target)
+            marker = name in self.LIFETIME_INTRINSICS or (mask and name == "llvm.memcpy.p0.p0.i64")
+            if (name in reserved or (not marker and not ordinary_elf_module_symbol(name))
                     or self.a.GetFunctionCallConv(source) or self.a.IsFunctionVarArg(self.a.GlobalGetValueType(source))
                     or fn.get("call_target_constraints") or fn.get("managed_method") or fn.get("exception_handling")
                     or fn["linkage"] != "external" or fn.get("control_effects")
@@ -2740,6 +2845,37 @@ class Importer:
                 and all(a.IsAConstantInt(v) and a.ConstIntGetZExtValue(v) == bits
                         for v, bits in ((operands[0], 202), (operands[4], 0))))
 
+    def signal_mask_shape(self, value, callee):
+        """Match the three LP64 glibc rt_sigprocmask call signatures."""
+        a = self.a
+        target = a.GetTarget(self.module)
+        spec = {
+            b"x86_64-unknown-linux-gnu": (
+                b"syscall\n\t", b"={ax},0,{rdi},{rsi},{rdx},{r10},~{memory},~{cc},~{r11},~{cx},~{dirflag},~{fpsr},~{flags}",
+                [64, 64, 32, 64, 64, 32], 14, 4),
+            b"aarch64-unknown-linux-gnu": (
+                b"svc\t0\t// syscall SYS_ify(rt_sigprocmask)", b"={x0},{x8},{x0},{x1},{x2},{x3},~{memory}",
+                [64] * 6, 135, 4),
+            b"riscv64-unknown-linux-gnu": (
+                b"scall\n\t", b"={x10},{x17},{x11},{x12},{x13},{x10},~{memory}",
+                [64] * 6, 135, 3),
+        }.get(target)
+        if (not spec or a.GetNumArgOperands(value) != 5 or a.GetNumOperandBundles(value)
+                or a.GetPointerAddressSpace(a.TypeOf(callee)) or a.GetTailCallKind(value)):
+            return False
+        assembly, constraints, widths, number, size_slot = spec
+        for getter, expected in ((a.GetInlineAsmAsmString, assembly), (a.GetInlineAsmConstraintString, constraints)):
+            length = S()
+            raw = getter(callee, C.byref(length))
+            if length.value != len(expected) or C.string_at(raw, length.value) != expected:
+                return False
+        args = [a.GetOperand(value, i) for i in range(5)]
+        types = [a.TypeOf(v) for v in [value, *args]]
+        return (all(a.GetTypeKind(t) == 8 for t in types)
+                and [a.GetIntTypeWidth(t) for t in types] == widths
+                and all(a.IsAConstantInt(v) and a.ConstIntGetZExtValue(v) == bits
+                        for v, bits in ((args[0], number), (args[size_slot], 8))))
+
     def linux_syscall(self, value, callee, signature, args):
         a = self.a
         if self.linux_syscall_profile != "linux-user-raw-v1":
@@ -2766,7 +2902,8 @@ class Importer:
         expected = ",".join(fixed + registers[:len(args)-1] + clobbers).encode()
         source_type = a.GetInlineAsmFunctionType(callee)
         futex = self.x86_futex_shape(value, callee)
-        if ((not futex and (assembly != template or constraints != expected))
+        mask = self.signal_mask_shape(value, callee)
+        if ((not (futex or mask) and (assembly != template or constraints != expected))
                 or not a.GetInlineAsmHasSideEffects(callee)
                 or a.GetInlineAsmNeedsAlignedStack(callee) or a.GetInlineAsmDialect(callee) != 0
                 or a.GetInlineAsmCanUnwind(callee) or a.GetInstructionCallConv(value) != 0
@@ -2774,7 +2911,7 @@ class Importer:
                 or source_type != a.GetCalledFunctionType(value)
                 or a.IsFunctionVarArg(source_type)
                 or signature["abi"] != "c" or signature["variadic"]
-                or (not futex and any(self.types[ty] != {"kind": "int", "bits": 64}
+                or (not (futex or mask) and any(self.types[ty] != {"kind": "int", "bits": 64}
                                       for ty in [signature["result"], *signature["params"]]))
                 or len(signature["params"]) != len(args)
                 or signature.get("return_storage") is not None
@@ -2810,9 +2947,20 @@ class Importer:
             if constant_ranges:
                 self.reject("unsupported futex range witness")
             self.refinements.add("linux-user-raw-v1: x86-64 Linux futex 202 with tied RAX, 64-bit address, 32-bit operation and value, and literal zero in R10. The original operand widths and memory effects are retained. No Linux provider or scheduling behavior is inferred.")
-        else:
+        elif not mask:
             self.refinements.add("linux-user-raw-v1: original Linux target, exact fixed-register i64 operands/result, ordered opaque memory/platform effects, source constraints/clobbers/flags/call attributes and contextual typed srcloc witness retained; own ISA syscall instruction only; no number translation, syscall purity, errno wrapper, provider implementation or resource closure inferred")
-        return {"op": "linux_syscall", "number": args[0], "arguments": args[1:], "source": witness}
+        arguments = args[1:]
+        if mask:
+            if (not any(p["function"] == self.symbol and "guard" in p for p in self.stack_protection)
+                    or constant_ranges or not witness["srcloc"] or attributes != [
+                        dict(index=0xffffffff, name=name, value=0) for name in ("nounwind", "strictfp")]):
+                self.reject("unsupported signal mask source, guard or attribute witness")
+            # The RV64 wrapper lists a1,a2,a3,a0. The operation is always
+            # in Linux argument order. The source witness stays untouched.
+            if arch == "riscv64":
+                arguments = [args[4], *args[1:4]]
+            self.refinements.add("Linux rt_sigprocmask arguments follow the original register constraints. Signal state and kernel services require an explicit provider.")
+        return {"op": "linux_syscall", "number": args[0], "arguments": arguments, "source": witness}
 
     def linux_constant_range(self, instruction, slot, original):
         a = self.a

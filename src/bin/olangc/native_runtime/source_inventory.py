@@ -28,6 +28,25 @@ X86_LINUX_DATA_LAYOUT = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-
 X86_BASELINE_ABI = {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}
 
 
+# Each tuple records the source operands in LLVM order, followed by the
+# fixed argument registers in Linux ABI order. The x86 clobbers are shared
+# with futex, but neither the signature nor the syscall number is shared.
+SIGMASK_CALLS = {
+    "x86_64": (b"syscall\n\t", FUTEX_CONSTRAINTS, (64, 32, 64, 64, 32), 14,
+               (b"{rdi}", b"{rsi}", b"{rdx}", b"{r10}")),
+    "aarch64": (b"svc\t0\t// syscall SYS_ify(rt_sigprocmask)", b"={x0},{x8},{x0},{x1},{x2},{x3},~{memory}",
+                (64,) * 5, 135, (b"{x0}", b"{x1}", b"{x2}", b"{x3}")),
+    "riscv64": (b"scall\n\t", b"={x10},{x17},{x11},{x12},{x13},{x10},~{memory}",
+                (64,) * 5, 135, (b"{x10}", b"{x11}", b"{x12}", b"{x13}")),
+}
+
+
+def sigmask_order(arch):
+    _, constraints, _, _, registers = SIGMASK_CALLS[arch]
+    inputs = constraints.split(b",")[1:6]
+    return [0, *(inputs.index(reg) for reg in registers)]
+
+
 THREAD_POINTERS = {
     "llvm.thread.pointer.p0": ("aarch64_llvm_thread_pointer", "tpidr_el0"),
     "llvm.read_register.i64": ("riscv64_llvm_read_register_tp", "tp"),
@@ -83,14 +102,15 @@ def symbol_program(assembly, *, fixed_guard=False):
         rows.append(dict(source_start=line.start(), source_end=line.end(), operation=op))
         require(len(rows) <= 65536)
     if fixed_guard:
-        require(not versions and hidden <= set(assignments.values())
+        require(hidden <= set(assignments.values())
                 and not set(assignments).intersection(assignments.values()))
         reserved = {"__stack_chk_guard", "__stack_chk_fail", "__stack_chk_fail_local"}
         helpers = [row["operation"] for row in rows if reserved.intersection(row["operation"].values())]
         require(helpers == [dict(kind="hidden", symbol="__stack_chk_fail_local"),
                             dict(kind="assign", alias="__stack_chk_fail", target="__stack_chk_fail_local")])
-        return dict(profile="undefined_symbols_v1", raw_assembly=raw,
-                    raw_sha256=hashlib.sha256(assembly).hexdigest(), statements=rows)
+        if not versions:
+            return dict(profile="undefined_symbols_v1", raw_assembly=raw,
+                        raw_sha256=hashlib.sha256(assembly).hexdigest(), statements=rows)
     require(len(versions) == 2)
     first, second = versions
     export = first["alias"]
@@ -479,6 +499,159 @@ class Reader:
                      condition=values[test])
         return site, edges
 
+    def sigmask_source(self, function, positions, values, blocks, guard):
+        """Bind the guarded LP64 mask filter, raw operation and error return from LLVM-C."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported guarded signal mask SSA or ABI")
+
+        arch = self.source_target.partition("-")[0]
+        asm, constraints, widths, number, _ = SIGMASK_CALLS[arch]
+        if arch == "x86_64":
+            require(self.source_abi_witness(function) == X86_BASELINE_ABI)
+        else:
+            self.linux_register_profile(function, require)
+        ptr, i32, i64 = dict(kind="pointer", address_space=0), dict(kind="int", bits=32), dict(kind="int", bits=64)
+        extension = ["signext"] if arch == "riscv64" else []
+        require(self.strict_fp(function) and self.shape(self.GlobalGetValueType(function)) == dict(
+            kind="function", params=[i32, ptr, ptr], result=i32, variadic=False)
+            and self.extension_vectors(function) == dict(params=[extension, [], []], result=extension))
+        require(len(blocks) == 4)
+        how, requested, previous = list(values)[:3]
+        groups = [[inst for inst, loc in positions.items() if loc["block"] == i] for i in range(len(blocks))]
+        casts = {"x86_64": [39, 39], "aarch64": [39, 39, 32], "riscv64": [32, 39, 39]}[arch]
+        require([[self.GetInstructionOpcode(v) for v in row] for row in groups] == [
+            [26, 45, 42, 2], [27, 23, 42, 2], [45, 27, 23, 28, 2], [44, *casts, 45, 30, 42, 10, 46, 45, 1]])
+        slot, start, null, first = groups[0]
+        word, mask, clear, second = groups[1]
+        copy, local, filtered, store, done = groups[2]
+        selected, *conversions, raw, status, failed, negated, result, end, ret = groups[3]
+        require(self.shape(self.GetAllocatedType(slot)) == dict(kind="struct", packed=False,
+                fields=[dict(kind="array", len=16, element=i64)]))
+        graph = [dict(id=i, instructions=[]) for i in range(len(blocks))]
+
+        def operand(value):
+            return self.operand(value, values)
+
+        def row(inst, op, **fields):
+            location = positions[inst]
+            block = graph[location["block"]]
+            require(len(block["instructions"]) == location["source_instruction"])
+            operation = dict(op=op, **fields)
+            if op in ("branch", "jump", "return"):
+                block["terminator"] = operation
+            else:
+                value = dict(id=values[inst], ty=self.shape(self.TypeOf(inst))) if inst in values else None
+                block["instructions"].append(dict(result=value, operation=operation))
+
+        def call(inst, name, count):
+            target = self.GetCalledValue(inst)
+            require(not self.GetTailCallKind(inst) and not self.GetNumOperandBundles(inst)
+                    and not self.GetPointerAddressSpace(self.TypeOf(target))
+                    and self.GetNumArgOperands(inst) == count
+                    and not self.GetMetadata(inst, self.GetMDKindIDInContext(self.context, b"callees", 7))
+                    and not any(self.control_effects(inst, call=True).values()))
+            signature = self.protected_signature(inst, call=True)
+            if name:
+                require(self.IsAFunction(target) and self.name(target) == name and self.GetIntrinsicID(target)
+                        and self.GlobalGetValueType(target) == signature)
+            else:
+                require(self.IsAInlineAsm(target) and self.GetInlineAsmFunctionType(target) == signature)
+            return [self.GetOperand(inst, i) for i in range(count)]
+
+        def marker(inst, finish):
+            name = "llvm.lifetime.end.p0" if finish else "llvm.lifetime.start.p0"
+            require(call(inst, name, 1) == [slot])
+            row(inst, "lifetime", pointer=operand(slot), end=finish)
+
+        def branch(inst, condition, yes, no):
+            require(self.GetNumSuccessors(inst) == 2 and self.GetCondition(inst) == condition
+                    and self.GetSuccessor(inst, 0) == blocks[yes] and self.GetSuccessor(inst, 1) == blocks[no])
+            row(inst, "branch", condition=operand(condition), on_true=yes, on_false=no)
+
+        def memory(inst, pointer):
+            require(not self.GetVolatile(inst) and not self.GetOrdering(inst) and self.GetAlignment(inst) == 8)
+            if inst == store:
+                require(self.GetOperand(inst, 0) == filtered and self.GetOperand(inst, 1) == pointer)
+                row(inst, "store", pointer=operand(pointer), value=operand(filtered), alignment=8, volatile=False)
+            else:
+                require(self.GetOperand(inst, 0) == pointer and self.shape(self.TypeOf(inst)) == i64)
+                row(inst, "load", pointer=operand(pointer), alignment=8, volatile=False)
+
+        def compare(inst, left, predicate, right):
+            a, b = self.GetOperand(inst, 0), self.GetOperand(inst, 1)
+            require(a == left and self.GetICmpPredicate(inst) == {"eq": 32, "ugt": 34}[predicate]
+                    and not self.GetICmpSameSign(inst) and self.printed(b) == right)
+            row(inst, "i_cmp", predicate=predicate, lhs=operand(a), rhs=operand(b))
+
+        def bit_and(inst, load, literal):
+            a, b = self.GetOperand(inst, 0), self.GetOperand(inst, 1)
+            require(a == load and self.printed(b) == literal)
+            row(inst, "binary", kind="and", lhs=operand(a), rhs=operand(b), flags=[])
+
+        row(slot, "alloca", size=guard["bytes"], alignment=guard["alignment"])
+        marker(start, False)
+        compare(null, requested, "eq", "ptr null")
+        branch(first, null, 3, 1)
+        memory(word, requested)
+        bit_and(mask, word, "i64 6442450944")
+        compare(clear, mask, "eq", "i64 0")
+        branch(second, clear, 3, 2)
+        dst, src, size, volatile = call(copy, "llvm.memcpy.p0.p0.i64", 4)
+        require(dst == slot and src == requested and self.printed(size) == "i64 128"
+                and self.printed(volatile) == "i1 false")
+        for index in (1, 2):
+            alignment = [self.GetEnumAttributeValue(a) for a in self.slot_attributes(copy, index, True)
+                         if self.IsEnumAttribute(a) and self.GetEnumAttributeKind(a)
+                         == self.GetEnumAttributeKindForName(b"align", 5)]
+            require(alignment == [8])
+        row(copy, "memory_copy", destination=operand(dst), source=operand(src), length=operand(size),
+            destination_alignment=8, source_alignment=8, volatile=False, allow_overlap=False)
+        memory(local, slot)
+        bit_and(filtered, local, "i64 -6442450945")
+        memory(store, slot)
+        require(self.GetNumSuccessors(done) == 1 and self.GetSuccessor(done, 0) == blocks[3])
+        row(done, "jump", target=3)
+        incoming = [dict(block=blocks.index(self.GetIncomingBlock(selected, i)),
+                         value=operand(self.GetIncomingValue(selected, i))) for i in range(self.CountIncoming(selected))]
+        require(len(incoming) == 3 and {edge["block"]: edge["value"] for edge in incoming} ==
+                {0: dict(kind="null", type=ptr), 1: operand(requested), 2: operand(slot)})
+        row(selected, "phi", incoming=incoming)
+        producers = {}
+        for inst in conversions:
+            value = self.GetOperand(inst, 0)
+            require(value in (selected, previous, how) and self.shape(self.TypeOf(inst)) == i64)
+            producers[value] = inst
+            row(inst, "cast", kind="s_ext" if value == how else "ptr_to_int", value=operand(value))
+        args = call(raw, None, 5)
+        site = self.linux_syscall_site(raw, self.GetCalledValue(raw), self.name(function), 3,
+                                       positions[raw]["source_instruction"], values)
+        require(site["assembly"] == list(asm) and site["constraints"] == list(constraints)
+                and site["signature"]["params"] == [dict(kind="int", bits=w) for w in widths]
+                and site.get("srcloc") and site["result_type"] == i64 and site["side_effects"] and not site["dialect"]
+                and not site["align_stack"] and not site["can_unwind"] and not site.get("constant_ranges")
+                and site["attributes"] == [dict(index=0xffffffff, name=n, value=0) for n in ("nounwind", "strictfp")])
+        nr, mode, new, old, length = (args[i] for i in sigmask_order(arch))
+        require(self.printed(nr) == f"i64 {number}" and self.IsAConstantInt(length)
+                and self.ConstIntGetZExtValue(length) == 8 and new == producers.get(selected)
+                and old == producers.get(previous) and mode == (how if arch == "x86_64" else producers.get(how)))
+        # check_linux_syscall_sites separately compares the complete original witness.
+        row(raw, "linux_syscall", number=operand(nr), arguments=list(map(operand, (mode, new, old, length))))
+        require(self.GetOperand(status, 0) == raw and self.shape(self.TypeOf(status)) == i32
+                and not self.GetNUW(status) and not self.GetNSW(status))
+        row(status, "cast", kind="trunc", value=operand(raw))
+        compare(failed, status, "ugt", "i32 -4096")
+        zero = self.GetOperand(negated, 0)
+        require(self.printed(zero) == "i32 0" and self.GetOperand(negated, 1) == status
+                and self.GetNSW(negated) and not self.GetNUW(negated))
+        row(negated, "binary", kind="sub", lhs=operand(zero), rhs=operand(status), flags=["nsw"])
+        require([self.GetOperand(result, i) for i in range(3)] == [failed, negated, zero])
+        row(result, "select", condition=operand(failed), on_true=operand(negated), on_false=operand(zero))
+        marker(end, True)
+        require(self.GetNumOperands(ret) == 1 and self.GetOperand(ret, 0) == result)
+        row(ret, "return", value=operand(result))
+        return graph
+
     def fixed_guard_source(self, module, function, positions, values, blocks):
         """Read allocation, lifetime, exposed arguments and return edges from LLVM-C."""
         def require(ok):
@@ -488,9 +661,17 @@ class Reader:
         self.check_linux_lp64(module, fixed_guard=True)
         length = c.c_size_t()
         ptr = self.GetModuleInlineAsm(module, c.byref(length))
-        require(length.value and not self.GetFirstGlobal(module) and not self.GetFirstGlobalAlias(module))
+        require(length.value and not self.GetFirstGlobal(module))
         program = symbol_program(c.string_at(ptr, length.value), fixed_guard=True)
         lifetimes = ("llvm.lifetime.start.p0", "llvm.lifetime.end.p0")
+        mask = program["profile"] == "versioned_aliases_v1"
+        allowed = (*lifetimes, "llvm.memcpy.p0.p0.i64") if mask else lifetimes
+        if mask:
+            # versioned_alias_source has already checked the alias chain and
+            # two .symver statements. Nothing else may introduce a definition.
+            require(sum(1 for _ in self.sequence(self.GetFirstGlobalAlias, self.GetNextGlobalAlias, module)) == 2)
+        else:
+            require(not self.GetFirstGlobalAlias(module))
         forbidden = {"__stack_chk_guard", "__stack_chk_fail", "__stack_chk_fail_local"}
         forbidden.update(row["operation"]["alias"] for row in program["statements"]
                          if row["operation"]["kind"] == "assign")
@@ -504,8 +685,8 @@ class Reader:
             require(not self.GetLinkage(fn) and not self.GetComdat(fn)
                     and bool(self.GetFirstBasicBlock(fn)) == (fn == function)
                     and not any(self.control_effects(fn).values()) and name not in forbidden
-                    and ((name in lifetimes and self.GetIntrinsicID(fn))
-                         or (version_identifier(name) and not self.GetIntrinsicID(fn))))
+                    and ((name in allowed and self.GetIntrinsicID(fn))
+                         or (version_identifier(name) and not self.GetIntrinsicID(fn) and (not mask or fn == function))))
             self.protected_signature(fn)
         slot = next(iter(positions))
         count, allocated = self.GetOperand(slot, 0), self.GetAllocatedType(slot)
@@ -516,6 +697,11 @@ class Reader:
         self.shape(allocated)
         size = self.ABISizeOfType(self.layout, allocated) * self.ConstIntGetZExtValue(count)
         require(0 < size < 2**64 and not size % 8)
+        guard = dict(profile="linux_glibc_fixed_v1", allocation=values[slot], bytes=size, alignment=8)
+        if mask:
+            require(size == 128 and self.ConstIntGetZExtValue(count) == 1)
+            graph = self.sigmask_source(function, positions, values, blocks, guard)
+            return guard, dict(program=program, sigmask_blocks=graph)
         flow, markers, returns, exposed = [[] for _ in blocks], [], [], []
         for inst, site in positions.items():
             block, ix, op = site["block"], site["source_instruction"], self.GetInstructionOpcode(inst)
@@ -552,7 +738,6 @@ class Reader:
             flow[block].append(event)
         require(exposed and len(returns) == 1 and markers == [
             (0, 1, lifetimes[0]), (returns[0][0], returns[0][1] - 1, lifetimes[1])])
-        guard = dict(profile="linux_glibc_fixed_v1", allocation=values[slot], bytes=size, alignment=8)
         return guard, dict(program=program, flow=flow, exposed=exposed)
 
     def stack_policy(self, function, instructions, call=False, *, registers=(), record_context=None):
@@ -2070,8 +2255,12 @@ class Reader:
                                     fp_register_barriers.append(self.fp_register_barrier_site(instruction, callee, name, block_id, ordinal, values))
                                 else:
                                     site = self.linux_syscall_site(instruction, callee, name, block_id, ordinal, values)
-                                    if site["constraints"] == list(FUTEX_CONSTRAINTS):
+                                    mask = "sigmask_blocks" in output.get("fixed_stack_guard", {})
+                                    if not mask and site["constraints"] == list(FUTEX_CONSTRAINTS):
                                         site["futex_inputs"] = self.futex_inputs(function, instruction, positions, params, values)
+                                    elif not mask and any(site["constraints"] == list(row[1])
+                                                          for row in SIGMASK_CALLS.values()):
+                                        raise InventoryMismatch("unprotected signal mask register binding")
                                     linux_syscalls.append(site)
                             if self.IsAFunction(callee) and not self.GetIntrinsicID(callee):
                                 args = [self.GetOperand(instruction, index) for index in range(self.GetNumArgOperands(instruction))]
@@ -3130,9 +3319,9 @@ def check_futex_inputs(original, translated, types, sites):
             require(same(actual, producer["operation"]))
 
 
-def check_linux_syscall_sites(original, translated, types):
+def check_linux_syscall_sites(original, translated, types, *, sigmask=None):
     sites = original.get("linux_syscalls", [])
-    futex = [site for site in sites if site["constraints"] == list(FUTEX_CONSTRAINTS)]
+    futex = [site for site in sites if not sigmask and site["constraints"] == list(FUTEX_CONSTRAINTS)]
     if futex:
         try:
             check_futex_inputs(original, translated, types, futex)
@@ -3154,13 +3343,19 @@ def check_linux_syscall_sites(original, translated, types):
         shape = {"kind":"function", "params":[native_shape(types,ty) for ty in signature["params"]],
                  "result":native_shape(types,signature["result"]),"variadic":signature["variadic"]}
         expected = {key:value for key,value in site.items() if key not in {"signature","extension_attributes","args","result_id","result_type","futex_inputs"}}
+        # Reorder the execution arguments only. Original assembly, signature,
+        # attributes and operand inventory retain their LLVM positions.
+        args = site["args"]
+        if sigmask:
+            args = [args[i] for i in sigmask_order(sigmask)]
+        operands = [native_operand(v, types) for v in [operation["number"], *operation["arguments"]]]
         if (json.dumps(witness, sort_keys=True) != json.dumps(expected, sort_keys=True) or shape != site["signature"]
                 or signature["abi"] != {0:"c",8:"fastcc"}.get(site["calling_convention"])
                 or native_extension_vectors(signature) != site["extension_attributes"]
                 or block != site["site"]["block"] or item.get("result") is None
                 or item["result"]["id"] != site["result_id"]
                 or native_shape(types,item["result"]["ty"]) != site["result_type"]
-                or [native_operand(value,types) for value in [operation["number"],*operation["arguments"]]] != site["args"]):
+                or json.dumps(operands, sort_keys=True) != json.dumps(args, sort_keys=True)):
             raise InventoryMismatch("Linux syscall original operands/signature/constraints/effects/attributes/srcloc/site changed")
         proofs.append({"site":site["site"],"arity":len(operation["arguments"]),
                        "required_provider":"linux-user-raw-v1","source_witness_complete":True})
@@ -3785,6 +3980,57 @@ def check_symbol_versions(source, module):
         raise InventoryMismatch("changed versioned ELF alias owner, type or group")
 
 
+def check_sigmask_blocks(source, module, body, expected):
+    """Compare every original producer, type and edge, including unused values."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed guarded signal mask block, signature or SSA operand")
+
+    types = module["types"]
+
+    def typed(item):
+        if isinstance(item, list):
+            return [typed(entry) for entry in item]
+        if not isinstance(item, dict):
+            return item
+        require("type" not in item)
+        row = {name: typed(v) for name, v in item.items() if name != "ty"}
+        if "ty" in item:
+            shape = native_shape(types, item["ty"])
+            row["ty" if "id" in item else "type"] = shape
+        return row
+
+    def signature(sig, attrs, shape):
+        require(sig.get("return_storage") is None
+                and set(sig) - {"return_storage"} == {"params", "result", "abi", "variadic", "param_attributes", "result_attributes"}
+                and sig["abi"] == "c" and sig["variadic"] is False
+                and sig["param_attributes"] == attrs["params"] and sig["result_attributes"] == attrs["result"])
+        represented = dict(kind="function", variadic=False, result=native_shape(types, sig["result"]),
+                           params=[native_shape(types, index) for index in sig["params"]])
+        require(json.dumps(represented, sort_keys=True) == json.dumps(shape, sort_keys=True))
+
+    for fn in module["functions"]:
+        original = source["functions"][fn["name"]]
+        signature(fn["signature"], original["extension_attributes"], original["type"])
+        require(fn is body or fn["blocks"] == [])
+    for alias in module["aliases"]:
+        sig = types[alias["ty"]]["signature"]
+        signature(sig, dict(params=[[], [], []], result=[]), source["aliases"][alias["name"]]["type"])
+    [site] = source["functions"][body["name"]]["linux_syscalls"]
+    graph = []
+    for block in body["blocks"]:
+        instructions = []
+        for inst in block["instructions"]:
+            op = inst["operation"]
+            if op["op"] == "linux_syscall":
+                signature(op["source"]["signature"], site["extension_attributes"], site["signature"])
+                op = dict(op)
+                del op["source"]
+            instructions.append(typed(dict(inst, operation=op)))
+        graph.append(dict(block, instructions=instructions))
+    require(json.dumps(graph, sort_keys=True) == json.dumps(expected, sort_keys=True))
+
+
 def check_fixed_guard(source, module):
     """Require the same policy owner, stack slot, helper assignment and control flow."""
     def require(ok):
@@ -3806,9 +4052,16 @@ def check_fixed_guard(source, module):
             and target.get("abi") == ("lp64d" if target["triple"].startswith("riscv64-") else None)
             and target["little_endian"] is True and same(target["pointer_bits"], 64)
             and target.get("tls_profile") == "linux_elf_static_nonpreemptive_v1"
-            and target.get("strict_fp_profile") in (None, "integer_only_v1")
-            and all(target.get(k) is None for k in ("atomic_profile", "wide_volatile_profile", "linux_syscall_profile"))
-            and not module["globals"] and not module["aliases"] and not module["comdats"])
+            and target.get("atomic_profile") is None and target.get("wide_volatile_profile") is None
+            and not module["globals"] and not module["comdats"])
+    mask = "sigmask_blocks" in data
+    if mask:
+        require(target.get("strict_fp_profile") == "integer_linux_syscall_v1"
+                and target.get("linux_syscall_profile") == "linux_user_raw_v1"
+                and len(module["aliases"]) == 2 and same(source["elf_module_symbols"], data["program"]))
+    else:
+        require(target.get("strict_fp_profile") in (None, "integer_only_v1")
+                and target.get("linux_syscall_profile") is None and not module["aliases"])
     for fn in module["functions"]:
         # Bind the formal SSA declarations separately from the function
         # signature. In particular, both lifetime declarations take AS0 ptr.
@@ -3826,6 +4079,9 @@ def check_fixed_guard(source, module):
                 and fn.get("control_effects") is None and fn.get("comdat") is None
                 and fn.get("exception_handling") is None and fn.get("managed_method") is None)
     [body] = [f for f in module["functions"] if f["name"] == owner]
+    if mask:
+        check_sigmask_blocks(source, module, body, data["sigmask_blocks"])
+        return True
     allocation = guard["allocation"]
     pointer = dict(kind="value", id=allocation)
     flow, exposed = [], []
@@ -4002,13 +4258,15 @@ def check_inventory(source, module):
                 require(native_extension_vectors(signature) == original["extension_attributes"],
                         f"function integer extension attributes changed: {name}")
                 mappings["declaration_extension_vectors"].append({"function": name, "extensions": original["extension_attributes"]})
-                if any(site["constraints"] == list(FUTEX_CONSTRAINTS) for site in original.get("linux_syscalls", [])):
+                mask = "sigmask_blocks" in source.get("fixed_stack_guard", {}) and original["defined"]
+                if not mask and any(site["constraints"] == list(FUTEX_CONSTRAINTS) for site in original.get("linux_syscalls", [])):
                     require(source["target_triple"] == "x86_64-unknown-linux-gnu"
                             and source["data_layout"] == X86_LINUX_DATA_LAYOUT
                             and module["target"].get("abi") is None
                             and module["target"].get("linux_syscall_profile") == "linux_user_raw_v1",
                             "changed x86 futex profile or source data layout")
-                check_linux_syscall_sites(original, translated, types)
+                check_linux_syscall_sites(original, translated, types,
+                                          sigmask=source["target_triple"].partition("-")[0] if mask else None)
                 check_fp_register_barrier_sites(original, translated, types)
                 check_vector_sites(original, translated, types)
                 calls, consumed_calls, candidates = check_direct_call_extensions(original, translated, types)

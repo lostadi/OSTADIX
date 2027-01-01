@@ -1850,6 +1850,8 @@ jobs:
                         ("linux-thread-pointer", ["tests.test_ocore_llvm_thread_pointer", "tests.test_ocore_thread_pointer_contract",
                                                    "tests.test_ocore_native_thread_pointer"]),
                         ("elf-symbol-versions", ["tests.test_ocore_llvm_symbol_versions"]),
+                        ("linux-signal-mask", ["tests.test_ocore_llvm_sigmask_inventory",
+                                               "tests.test_ocore_native_sigmask"]),
                         ("linux-fixed-stack-guard", ["tests.test_ocore_llvm_fixed_stack_guard",
                                                      "tests.test_ocore_native_fixed_stack_guard"]),
                         ("linux-record-callback", ["tests.test_ocore_llvm_linux_record_callback",

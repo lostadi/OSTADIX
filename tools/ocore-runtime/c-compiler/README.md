@@ -1237,20 +1237,33 @@ same address, size and type as the original hidden function.
 The [original-source checks](../validation/glibc-symbol-versions-20261231.json)
 cover both GNU and Clang objects on x86-64, AArch64 and RV64GC.
 O-core imports the ordered pair of `.symver` directives and checks the
-alias chain against the original LLVM module. The original function still
-stops at protected stack storage. A separate small function exercises
-object emission, including the x86-64 CET entry check. Linking still
-requires explicit versioned provider resolution.
+alias chain against the original LLVM module. The earlier build stopped
+at protected stack storage. The [new compiler review](../validation/glibc-pthread-sigmask-review-20261231.json)
+checks the full original function and both versions in each diagnostic
+object. Linking still requires verified providers.
+
+The function makes a private copy of the signal set when it needs to
+clear glibc's two internal signals. The compiler checks the copy, pointer
+choice, register assignments and error return. It keeps the original
+32-bit operands on x86-64. The RV64 source lists the first Linux argument
+last, so the importer uses the register constraints to put the arguments
+in Linux order. The independent reader checks the original order too.
+The object records the stack guard and the Linux system call together.
 
 With the LLVM 22 test environment, run
 
 ```sh
 python3 -B -m unittest -v tests.test_ocore_llvm_symbol_versions
+python3 -B -m unittest -v tests.test_ocore_llvm_sigmask_inventory tests.test_ocore_native_sigmask
 cargo test --locked --bin olangc -- module_symbol_inventory
 ```
 
-The [complete input inventory](../validation/symbol-versions-inventory-20261231.json)
-records the separate Lua and chibicc comparisons.
+GCC, Clang and O-core agreed on each target. The native x86-64 host
+retained signals 61 through 64 in the signal mask. QEMU user mode on
+AArch64 and RV64GC cleared those bits, including in direct kernel probes.
+Cross-target equivalence remains unconfirmed. See the separate Lua and
+chibicc inventories for the [symbol version](../validation/symbol-versions-inventory-20261231.json)
+and [signal mask](../validation/signal-mask-inventory-20261231.json) changes.
 
 ### Check protected stack storage
 

@@ -450,7 +450,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     && (super::native_verify::integer_minmax_intrinsic(name).is_some()
                         || (static_tls && name == "llvm.threadlocal.address.p0")
                         || (module.has_linux_stack_guard() && matches!(name.as_str(),
-                            "llvm.lifetime.start.p0" | "llvm.lifetime.end.p0")))
+                            "llvm.lifetime.start.p0" | "llvm.lifetime.end.p0" | "llvm.memcpy.p0.p0.i64")))
             }
         };
         if !valid_name
@@ -515,7 +515,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     | Operation::X86FsLoadPtr { .. }
                     | Operation::X86FsStorePtr { .. } => static_tls,
                     Operation::Phi { incoming } => incoming.iter().all(|edge| scalar(&edge.value)),
-                    Operation::LinuxSyscall { .. } => super::native_platform::x86_futex(module, op),
+                    Operation::LinuxSyscall { .. } => super::native_platform::x86_futex(module, op)
+                        || super::native_platform::signal_mask(module, op),
+                    Operation::MemoryCopy { .. } | Operation::Select { .. } => module.has_linux_stack_guard(),
                     Operation::Load {
                         volatile: false, ..
                     }

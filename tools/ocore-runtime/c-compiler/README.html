@@ -992,16 +992,28 @@ same address, size and type as the original hidden function.</p>
 <p>The <a href="../validation/glibc-symbol-versions-20261231.json">original-source checks</a>
 cover both GNU and Clang objects on x86-64, AArch64 and RV64GC.
 O-core imports the ordered pair of <code>.symver</code> directives and checks the
-alias chain against the original LLVM module. The original function still
-stops at protected stack storage. A separate small function exercises
-object emission, including the x86-64 CET entry check. Linking still
-requires explicit versioned provider resolution.</p>
+alias chain against the original LLVM module. The earlier build stopped
+at protected stack storage. The <a href="../validation/glibc-pthread-sigmask-review-20261231.json">new compiler review</a>
+checks the full original function and both versions in each diagnostic
+object. Linking still requires verified providers.</p>
+<p>The function makes a private copy of the signal set when it needs to
+clear glibc&#39;s two internal signals. The compiler checks the copy, pointer
+choice, register assignments and error return. It keeps the original
+32-bit operands on x86-64. The RV64 source lists the first Linux argument
+last, so the importer uses the register constraints to put the arguments
+in Linux order. The independent reader checks the original order too.
+The object records the stack guard and the Linux system call together.</p>
 <p>With the LLVM 22 test environment, run</p>
 <pre><code class="language-sh">python3 -B -m unittest -v tests.test_ocore_llvm_symbol_versions
+python3 -B -m unittest -v tests.test_ocore_llvm_sigmask_inventory tests.test_ocore_native_sigmask
 cargo test --locked --bin olangc -- module_symbol_inventory
 </code></pre>
-<p>The <a href="../validation/symbol-versions-inventory-20261231.json">complete input inventory</a>
-records the separate Lua and chibicc comparisons.</p>
+<p>GCC, Clang and O-core agreed on each target. The native x86-64 host
+retained signals 61 through 64 in the signal mask. QEMU user mode on
+AArch64 and RV64GC cleared those bits, including in direct kernel probes.
+Cross-target equivalence remains unconfirmed. See the separate Lua and
+chibicc inventories for the <a href="../validation/symbol-versions-inventory-20261231.json">symbol version</a>
+and <a href="../validation/signal-mask-inventory-20261231.json">signal mask</a> changes.</p>
 <h3>Check protected stack storage</h3>
 <p>The shared glibc build of <code>signal/sighold.c</code> allocates a 128-byte signal
 set. O-core can now emit a diagnostic object for a protected function

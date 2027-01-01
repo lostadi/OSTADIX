@@ -2527,6 +2527,181 @@ fn opaque_declarations(module: &NativeModule) -> Result<()> {
     Ok(())
 }
 
+/// The guarded Linux mask profile has three possible input pointers:
+/// null, the caller's set, or a private copy. Only the copy may be
+/// written. Bind these paths independently of the argument register
+/// order and of the textual names chosen by the source frontend.
+fn verify_signal_mask(module: &NativeModule, owner: &Function, slot: ValueId) -> Result<()> {
+    let bad = || {
+        fail(
+            "sspstrong",
+            "unsupported guarded Linux signal mask data flow",
+        )
+    };
+    let abi = owner.source_abi.as_ref().ok_or_else(bad)?;
+    if module.target.triple.starts_with("x86_64-") {
+        if abi.target_cpu.as_deref() != Some("x86-64")
+            || abi.target_features.as_deref() != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+        {
+            return Err(bad());
+        }
+    } else if super::native_branch_protection::linux_register_target(module, abi).is_none() {
+        return Err(bad());
+    }
+    let [how, set, old] = owner.params.as_slice() else {
+        return Err(bad());
+    };
+    let [start, check, copy, exit] = owner.blocks.as_slice() else {
+        return Err(bad());
+    };
+    let ext: &[&str] = if module.target.triple.starts_with("riscv64-") {
+        &["signext"]
+    } else {
+        &[]
+    };
+    let [mode_attrs, input_attrs, output_attrs] = owner.signature.param_attributes.as_slice()
+    else {
+        return Err(bad());
+    };
+    if mode_attrs.as_slice() != ext
+        || owner.signature.result_attributes.as_slice() != ext
+        || !input_attrs.is_empty()
+        || !output_attrs.is_empty()
+    {
+        return Err(bad());
+    }
+    let scalar = |ty| matches!(module.types.get(ty), Some(Type::Int { bits: 32 }));
+    let pointer = |ty| {
+        matches!(
+            module.types.get(ty),
+            Some(Type::Pointer { address_space: 0 })
+        )
+    };
+    if !scalar(how.ty)
+        || !scalar(owner.signature.result)
+        || !pointer(set.ty)
+        || !pointer(old.ty)
+        || owner.entry != Some(start.id)
+        || !matches!(start.terminator, Terminator::Branch { on_true, on_false, .. }
+            if on_true == exit.id && on_false == check.id)
+        || !matches!(check.terminator, Terminator::Branch { on_true, on_false, .. }
+            if on_true == exit.id && on_false == copy.id)
+        || !matches!(copy.terminator, Terminator::Jump { target } if target == exit.id)
+        || !matches!(exit.terminator, Terminator::Return { .. })
+    {
+        return Err(bad());
+    }
+    let uses = |operand: &Operand, value| matches!(operand, Operand::Value { id } if *id == value);
+    let result = |inst: &Instruction| inst.result.map(|v| v.id).ok_or_else(bad);
+    let literal = |operand: &Operand, expected: &str| matches!(operand, Operand::Int { bits, .. } if bits == expected);
+    let branch = |block: &Block, id| matches!(&block.terminator, Terminator::Branch { condition, .. } if uses(condition, id));
+    let word = |inst: &Instruction, src| {
+        matches!(&inst.operation, Operation::Load { pointer, alignment: 8, volatile: false }
+            if uses(pointer, src))
+            && inst
+                .result
+                .is_some_and(|v| matches!(module.types.get(v.ty), Some(Type::Int { bits: 64 })))
+    };
+    let and = |inst: &Instruction, src, mask| {
+        matches!(&inst.operation, Operation::Binary { kind: BinaryOp::And, lhs, rhs, flags }
+            if flags.is_empty() && uses(lhs, src) && literal(rhs, mask))
+    };
+    let [_, _, test] = start.instructions.as_slice() else {
+        return Err(bad());
+    };
+    let [load, mask, clear] = check.instructions.as_slice() else {
+        return Err(bad());
+    };
+    let [transfer, read, filter, write] = copy.instructions.as_slice() else {
+        return Err(bad());
+    };
+    // The glibc set uses bit (signum - 1). The test and its complement
+    // must protect both internal signals 32 and 33.
+    if !matches!(&test.operation, Operation::ICmp { predicate: IntPredicate::Eq, lhs, rhs: Operand::Null { .. } }
+            if uses(lhs, set.id))
+        || !branch(start, result(test)?)
+        || !word(load, set.id)
+        || !and(mask, result(load)?, "6442450944")
+        || !matches!(&clear.operation, Operation::ICmp { predicate: IntPredicate::Eq, lhs, rhs }
+            if uses(lhs, result(mask)?) && literal(rhs, "0"))
+        || !branch(check, result(clear)?)
+        || !matches!(&transfer.operation, Operation::MemoryCopy { destination, source,
+            length: Operand::Int { ty, bits }, destination_alignment: 8, source_alignment: 8,
+            volatile: false, allow_overlap: false } if bits == "128" && uses(destination, slot)
+            && uses(source, set.id) && matches!(module.types.get(*ty), Some(Type::Int { bits: 64 })))
+        || !word(read, slot)
+        || !and(filter, result(read)?, "18446744067267100671")
+        || !matches!(&write.operation, Operation::Store { pointer, value, alignment: 8, volatile: false }
+            if uses(pointer, slot) && uses(value, result(filter)?))
+    {
+        return Err(bad());
+    }
+    let (phi, rest) = exit.instructions.split_first().ok_or_else(bad)?;
+    let Operation::Phi { incoming } = &phi.operation else {
+        return Err(bad());
+    };
+    let chosen = phi.result.ok_or_else(bad)?;
+    if !pointer(chosen.ty)
+        || incoming.len() != 3
+        || !incoming
+            .iter()
+            .any(|e| e.block == start.id && matches!(e.value, Operand::Null { .. }))
+        || !incoming
+            .iter()
+            .any(|e| e.block == check.id && uses(&e.value, set.id))
+        || !incoming
+            .iter()
+            .any(|e| e.block == copy.id && uses(&e.value, slot))
+    {
+        return Err(bad());
+    }
+    let x86 = module.target.triple.starts_with("x86_64-");
+    let n = if x86 { 2 } else { 3 };
+    let Some((casts, tail)) = rest.split_at_checked(n) else {
+        return Err(bad());
+    };
+    let [call, status, failed, error, selected, _] = tail else {
+        return Err(bad());
+    };
+    let Operation::LinuxSyscall { arguments, .. } = &call.operation else {
+        return Err(bad());
+    };
+    let cast = |dst: &Operand, expected, src| {
+        casts.iter().any(|inst| {
+            inst.result.is_some_and(|v| uses(dst, v.id))
+                && matches!(&inst.operation, Operation::Cast { kind, value }
+                    if *kind == expected && uses(value, src))
+        })
+    };
+    let [mode, input, output, _] = arguments.as_slice() else {
+        return Err(bad());
+    };
+    let valid_mode = if x86 {
+        uses(mode, how.id)
+    } else {
+        cast(mode, CastOp::SExt, how.id)
+    };
+    if !super::native_platform::signal_mask(module, &call.operation)
+        || !valid_mode
+        || !cast(input, CastOp::PtrToInt, chosen.id)
+        || !cast(output, CastOp::PtrToInt, old.id)
+        || !matches!(&status.operation, Operation::Cast { kind: CastOp::Trunc, value }
+            if uses(value, result(call)?))
+        || !status.result.is_some_and(|v| scalar(v.ty))
+        || !matches!(&failed.operation, Operation::ICmp { predicate: IntPredicate::Ugt, lhs, rhs }
+            if uses(lhs, result(status)?) && literal(rhs, "4294963200"))
+        || !matches!(&error.operation, Operation::Binary { kind: BinaryOp::Sub, lhs, rhs, flags }
+            if literal(lhs, "0") && uses(rhs, result(status)?) && flags.as_slice() == ["nsw"])
+        || !matches!(&selected.operation, Operation::Select { condition, on_true, on_false }
+            if uses(condition, result(failed)?) && uses(on_true, result(error)?) && literal(on_false, "0"))
+        || !matches!(&exit.terminator, Terminator::Return { value: Some(value) }
+            if uses(value, result(selected)?))
+    {
+        return Err(bad());
+    }
+    Ok(())
+}
+
 /// LLVM 22's strong heuristic examines source alloca instructions. Recheck
 /// the complete imported body, including cold blocks. The non-inlining
 /// emitter's private spills do not create addressable source objects.
@@ -2549,6 +2724,17 @@ fn verify_fixed_stack_guard(module: &NativeModule) -> Result<()> {
     let guard = policy.guard.ok_or_else(invalid)?;
     super::native_module_symbols::verify_linux_layout(module)?;
     let t = &module.target;
+    let mask = t.linux_syscall_profile.is_some();
+    let profiles = if mask {
+        t.strict_fp_profile == Some(StrictFpProfile::IntegerLinuxSyscallV1)
+            && guard.bytes == 128
+            && module.aliases.len() == 2
+    } else {
+        matches!(
+            t.strict_fp_profile,
+            None | Some(StrictFpProfile::IntegerOnlyV1)
+        ) && module.aliases.is_empty()
+    };
     if module.provenance.linux_stack_guard_function.as_ref() != Some(&policy.function)
         || policy.buffer_size != 8
         || guard.alignment != 8
@@ -2557,13 +2743,8 @@ fn verify_fixed_stack_guard(module: &NativeModule) -> Result<()> {
         || t.tls_profile != Some(TlsProfile::LinuxElfStaticNonpreemptiveV1)
         || t.atomic_profile.is_some()
         || t.wide_volatile_profile.is_some()
-        || t.linux_syscall_profile.is_some()
-        || !matches!(
-            t.strict_fp_profile,
-            None | Some(StrictFpProfile::IntegerOnlyV1)
-        )
+        || !profiles
         || !module.globals.is_empty()
-        || !module.aliases.is_empty()
         || !module.comdats.is_empty()
         || !module.initial_exec_tls_aliases.is_empty()
         || !module.provenance.x86_record_callbacks.is_empty()
@@ -2600,7 +2781,7 @@ fn verify_fixed_stack_guard(module: &NativeModule) -> Result<()> {
         }
     }
     if (binding, hidden) != (1, 1)
-        || !effects.versions.is_empty()
+        || effects.versions.len() != if mask { 2 } else { 0 }
         || !effects
             .undefined
             .get(FAILURE)
@@ -2624,7 +2805,8 @@ fn verify_fixed_stack_guard(module: &NativeModule) -> Result<()> {
         if let Some(name) = f.intrinsic.as_deref() {
             if name != f.name
                 || f.entry.is_some()
-                || !matches!(name, "llvm.lifetime.start.p0" | "llvm.lifetime.end.p0")
+                || !(matches!(name, "llvm.lifetime.start.p0" | "llvm.lifetime.end.p0")
+                    || mask && name == "llvm.memcpy.p0.p0.i64")
                 || !markers.insert(name)
             {
                 return Err(invalid());
@@ -2638,8 +2820,13 @@ fn verify_fixed_stack_guard(module: &NativeModule) -> Result<()> {
         .iter()
         .find(|f| f.name == policy.function)
         .ok_or_else(invalid)?;
+    if mask {
+        verify_signal_mask(module, owner, guard.allocation)?;
+    }
     let mut counts = [0; 4];
     let mut passed = false;
+    let mut calls = 0;
+    let mut copies = 0;
     for block in &owner.blocks {
         let returns = match block.terminator {
             Terminator::Return { .. } => {
@@ -2679,15 +2866,36 @@ fn verify_fixed_stack_guard(module: &NativeModule) -> Result<()> {
                     args,
                     control_effects,
                     ..
-                } if name != &owner.name && control_effects.is_empty() => {
+                } if !mask && name != &owner.name && control_effects.is_empty() => {
                     passed |= args
                         .iter()
                         .any(|a| matches!(a, Operand::Value { id } if *id == guard.allocation));
                 }
                 Operation::ICmp { .. } | Operation::Phi { .. } => {}
+                Operation::MemoryCopy { .. } if mask => copies += 1,
+                Operation::LinuxSyscall { .. } if mask => calls += 1,
+                Operation::Load {
+                    volatile: false, ..
+                }
+                | Operation::Store {
+                    volatile: false, ..
+                }
+                | Operation::Binary {
+                    kind: BinaryOp::And | BinaryOp::Sub,
+                    ..
+                }
+                | Operation::Cast {
+                    kind: CastOp::PtrToInt | CastOp::SExt | CastOp::Trunc,
+                    ..
+                }
+                | Operation::Select { .. }
+                    if mask => {}
                 _ => return Err(invalid()),
             }
         }
+    }
+    if mask {
+        passed = markers.remove("llvm.memcpy.p0.p0.i64") && (copies, calls) == (1, 1);
     }
     if markers.len() != 2 || counts != [1; 4] || !passed {
         return Err(invalid());
@@ -2779,7 +2987,8 @@ pub(super) fn verify_stack_protection(module: &NativeModule) -> Result<()> {
                             "sspstrong storage requires stack guard lowering",
                         ))
                     }
-                    op if super::native_platform::x86_futex(module, op) => {}
+                    op if super::native_platform::x86_futex(module, op)
+                        || super::native_platform::signal_mask(module, op) => {}
                     Operation::LinuxSyscall { .. }
                     | Operation::FpRegisterBarrier { .. }
                     | Operation::LandingPad { .. }
