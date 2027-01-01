@@ -30,6 +30,9 @@ pub const DIVIDE_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v8";
 /// V9 adds bounded forward REP STOSB in an explicitly selected SysV
 /// DF-clear frame. Fault delivery and entry realization remain unresolved.
 pub const REPEAT_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v9";
+/// V11 describes a configured, unresolved cross-function jump or fallthrough.
+/// These carry no control-flow authority, even for a defined alias.
+pub const RV64_TRANSFER_FORMAT: &str = "ocore-machine-body-contract-v11";
 /// V10 structural coverage requires a source-reconstructed RV64 context
 /// restore. Native continuation and provider admission remain separate.
 pub const RV64_RESTORE_FORMAT: &str = "ocore-machine-body-contract-v10";
@@ -163,7 +166,7 @@ pub struct EntryInterface {
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum ExitKind { OrdinaryReturn, RestoredContinuation }
+pub enum ExitKind { OrdinaryReturn, RestoredContinuation, Rv64PendingJump, Rv64PendingFallthrough }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ExitInterface {
@@ -305,6 +308,12 @@ pub struct Edge { pub target: BlockId, pub arguments: Vec<ValueId> }
 #[serde(rename_all = "snake_case")]
 pub enum ReturnMechanism { Rv64Jalr, Aarch64Ret, X86NearRet }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Rv64Transfer {
+    NamedJump { symbol: u64, name: String },
+    Fallthrough { symbol: u64, name: String, alignment: SourceItemId, entry: SourceItemId },
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "control", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MachineControl {
     Jump { edge: Edge },
@@ -322,6 +331,8 @@ pub enum MachineControl {
     /// No ordinary epilogue or generic indirect branch may realize it.
     RestoreContext { stack_pointer: ValueId, program_counter: ValueId },
     DirectTailTransfer { target: DirectTailTarget },
+    /// The linker, padding semantics and provider interface remain outstanding.
+    Rv64PendingTransfer { target: Rv64Transfer },
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

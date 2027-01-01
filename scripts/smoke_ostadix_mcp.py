@@ -415,6 +415,12 @@ def _run_agent_surface_smoke(
         "schema": "ocore-original-runtime-acceptance-result-v1",
         "name": "interrupted", "status": "RED", "targets": [],
     }), encoding="utf-8")
+    catalog_help = {
+        "glibc-jump-sme": ("AArch64", "SME", "QEMU", "-cpu max", "--jump-asm", "No O-core emission or admission"),
+        "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
+        "glibc-jump-rv64-save": ("RV64", "setjmp", "QEMU", "--jump-asm", "inert __sigjmp_save"),
+        "glibc-jump-rv64-save-recipe": ("RV64", "setjmp", "--syntax", "--syntax-sha256", "gnu-elf-transfers", "No target code runs"),
+    }
     for key, command, args in (
         ("runtime-profiles", "runtime-check", ["--list-profiles", "--json"]),
         ("lua-frames", "lua-frames", ["--help"]),
@@ -422,8 +428,7 @@ def _run_agent_surface_smoke(
         ("glibc-jumps", "glibc-jumps", ["--help"]),
         ("glibc-jump-asm", "glibc-jump-asm", ["--help"]),
         ("glibc-jump-syntax", "glibc-jump-syntax", ["--help"]),
-        ("glibc-jump-sme", "glibc-jump-sme", ["--help"]),
-        ("glibc-jump-rv64-recipe", "glibc-jump-rv64-recipe", ["--help"]),
+        *((name, name, ["--help"]) for name in catalog_help),
         ("glibc-jump-csel", "glibc-jump-csel", ["--help"]),
         ("glibc-jump-rv64", "glibc-jump-rv64", ["--help"]),
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
@@ -441,7 +446,7 @@ def _run_agent_surface_smoke(
             raise SmokeError(f"missing read-only {key} recipe")
         argv = [str(pending) if arg == "RUN" else arg for arg in args]
         results = []
-        front = ["tool", command] if key in ("glibc-jump-sme", "glibc-jump-rv64-recipe") else [command]
+        front = ["tool", command] if key in catalog_help else [command]
         for name, tokens in ((command, argv), ("o", [*front, *argv])):
             job = call("o_cli", {"command": name, "args": tokens, "cwd": str(fixture), "background": True})
             wait_job(job["job_id"])
@@ -468,12 +473,9 @@ def _run_agent_surface_smoke(
             if not all(word in usage for word in (*required, "jump-asm.json", "--output", "BLOCKED", "Exit 2")):
                 raise SmokeError(f"missing {key} prerequisites or diagnostic limits")
             continue
-        if key in ("glibc-jump-sme", "glibc-jump-rv64-recipe"):
-            required = (("AArch64", "SME", "QEMU", "-cpu max", "No O-core emission or admission")
-                        if key == "glibc-jump-sme" else
-                        ("RV64", "--syntax", "--syntax-sha256", "--jump-asm-sha256", "No target code runs"))
+        if key in catalog_help:
             usage = " ".join(results[0].split())
-            if not all(word in usage for word in (*required, "--jump-asm", "--output", "trusted")):
+            if not all(word in usage for word in (*catalog_help[key], "--output", "trusted")):
                 raise SmokeError(f"missing {key} input requirements or diagnostic limits")
             continue
         if key in ("glibc-jump-csel", "glibc-jump-rv64"):

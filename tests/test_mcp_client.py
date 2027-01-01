@@ -368,6 +368,8 @@ class PersistentBridgeTests(unittest.TestCase):
             ("SME observation help", "glibc-jump-sme", ["--help"]),
             ("RV64 recipe help", "glibc-jump-rv64-recipe", ["--help"]),
             ("CSEL observation help", "glibc-jump-csel", ["--help"]),
+            ("RV64 setjmp help", "glibc-jump-rv64-save", ["--help"]),
+            ("RV64 setjmp recipe help", "glibc-jump-rv64-save-recipe", ["--help"]),
             ("RV64 observation help", "glibc-jump-rv64", ["--help"]),
             ("jump trace", "glibc-jump-trace", ["--help"]),
             ("signal source", "glibc-sighold", ["--help"]),
@@ -402,6 +404,8 @@ class PersistentBridgeTests(unittest.TestCase):
         recipe = ["--syntax", "saved path/syntax.json", "--syntax-sha256", "ab" * 32,
                   "--jump-asm", "retained run/jump-asm.json", "--jump-asm-sha256", "cd" * 32,
                   "--output", "new λ.json"]
+        save_recipe = ["--syntax", "saved path/syntax.json", "--syntax-sha256", "ab" * 32,
+                       "--output", "new λ.json"]
         observe = ["--jump-asm", "retained run/jump-asm.json", "--output", "guest λ"]
         mask_trace = ["--pthread-sigmask", "saved path/pthread-sigmask.json", *trace[2:]]
         calls = [
@@ -426,6 +430,10 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="glibc-jump-rv64-recipe", args=recipe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-csel", *observe], "o_cli",
              dict(command="glibc-jump-csel", args=observe, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-rv64-save", *observe], "o_cli",
+             dict(command="glibc-jump-rv64-save", args=observe, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-rv64-save-recipe", *save_recipe], "o_cli",
+             dict(command="glibc-jump-rv64-save-recipe", args=save_recipe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64", *observe], "o_cli",
              dict(command="glibc-jump-rv64", args=observe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", *trace], "o_cli",

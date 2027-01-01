@@ -2203,3 +2203,127 @@ fn aarch64_vg_slot_cannot_supply_an_ordinary_register_save() {
     assert!(parsed.syntax_supported && !parsed.machine_body_admitted);
     assert!(cfi(&parsed.records[4]).unwrap_err().contains("AArch64 VG"));
 }
+// One GNU entry with a global target supplied by another unit.
+fn transfer_fixture(operation: &str, jump: &str, kind: ExitKind) -> Fixture {
+    let mut f = fixture(&["ret"]);
+    let mut source = f.syntax.source;
+    let mut profile = f.syntax.profile;
+    profile.cfi = CfiPolicy::Required;
+    f.raw = format!(".globl f\n.align 2\n.type f,@function\nf:\n.cfi_startproc\n{operation}\n# 12 \"src.S\"\n{jump}\n.cfi_endproc\n.size f,.-f\n").into_bytes();
+    source.decoded_assembly = artifact(&f.raw);
+    source.files[0].identity = source.decoded_assembly.clone();
+    let target = Target::Riscv64UnknownNone;
+    let syntax =
+        asm::inventory::select_identity_mapped_source(&f.raw, &f.raw, 0, &source, &profile, target)
+            .unwrap();
+    let parsed = syntax.read(target).unwrap();
+    let ids = vec![3, 4, 5, 7, 8];
+    let observed = observe_gnu_elf_source_declarations(
+        &parsed,
+        &[SourceBodySelection {
+            id: 0,
+            symbol: "f".into(),
+            record_ids: ids.clone(),
+        }],
+    );
+    assert!(observed.issues.is_empty(), "{:?}", observed.issues);
+    let body = &observed.bodies[0];
+    let identity = artifact(&serde_json::to_vec(&body.items).unwrap());
+    let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    inv.profile = profile.clone();
+    inv.source = source.clone();
+    inv.identity = identity.clone();
+    inv.interface.entry.memory = MemoryInterface::OrderedProcessData;
+    inv.interface.exits[0].kind = kind;
+    inv.items = body.items.clone();
+    f.body_raw = serde_json::to_vec(&inv).unwrap();
+    f.unit_raw = serde_json::to_vec(&unit::SelectedUnitInventory {
+        format: unit::GNU_TRANSFER_INVENTORY.into(),
+        source: source.clone(),
+        profile: profile.clone(),
+        required: observed.declarations.unwrap(),
+        bodies: vec![unit::RequiredBody {
+            id: 0,
+            symbol: body.symbol.unwrap(),
+            inventory: artifact(&f.body_raw),
+            machine_inventory_claim: identity,
+            record_ids: ids,
+        }],
+    })
+    .unwrap();
+    f.whole = unit::UnitSelection {
+        source,
+        profile,
+        inventory: artifact(&f.unit_raw),
+    };
+    f.syntax = syntax.selection().clone();
+    f.syntax_raw = syntax.inventory_json().to_vec();
+    f
+}
+
+#[test]
+fn rv64_replays_the_full_configured_transfer_and_keeps_external_requirements() {
+    let f = transfer_fixture("sd ra,0(a0)", "j __Save", ExitKind::Rv64PendingJump);
+    let built = f.construct().map_err(|e| e.issues).unwrap();
+    let target = Target::Riscv64UnknownNone;
+    assert_eq!(built.report.checked_records, 10);
+    assert_eq!(built.report.unresolved_external_symbols, 1);
+    assert!(!built.report.ordinary_native_admission);
+    let [site] = built.report.unresolved_rv64_transfers.as_slice() else {
+        panic!()
+    };
+    assert_eq!((site.body, site.record), (0, 7));
+    assert!(matches!(&site.target,Rv64Transfer::NamedJump{name,..} if name=="__Save"));
+    let check = |u: &unit::MachineUnit| unit::verify_unit(u, &f.whole, &f.unit_raw, &f.raw, target);
+    check(&built.unit).unwrap();
+    let mut changed = built.unit.clone();
+    let inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    assert!(
+        super::super::native_machine_verify::verify(&changed.bodies[0].contract, &inv, target)
+            .is_err()
+    );
+    changed.bodies[0].contract.format = COMPUTED_CONTROL_FORMAT.into();
+    assert!(check(&changed).is_err());
+    let mut changed = built.unit.clone();
+    let exit = &mut changed.bodies[0].contract.blocks[0].terminator;
+    let MachineControl::Rv64PendingTransfer {
+        target: Rv64Transfer::NamedJump { name, .. },
+    } = &mut exit.control
+    else {
+        panic!()
+    };
+    *name = "__save".into();
+    assert!(check(&changed).is_err());
+    let mut changed = built.unit.clone();
+    changed.bodies[0].contract.blocks[0].instructions[0].state_out += 1;
+    assert!(check(&changed).is_err());
+    let mut changed = built.unit.clone();
+    changed.declarations.records[7]
+        .effects
+        .retain(|x| !matches!(x, unit::RecordEffect::InstructionReference { .. }));
+    assert!(check(&changed).is_err());
+    let mut bad = f;
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&bad.unit_raw).unwrap();
+    floor.format = unit::GNU_ELF_INVENTORY_FORMAT.into();
+    bad.unit_raw = serde_json::to_vec(&floor).unwrap();
+    bad.whole.inventory = artifact(&bad.unit_raw);
+    assert!(bad.construct().is_err());
+}
+
+#[test]
+fn rv64_pending_transfer_rejects_reselected_incompatible_interfaces_and_sources() {
+    for (op, jump, kind) in [
+        ("sd ra,0(a0)", "j __Save", ExitKind::OrdinaryReturn),
+        ("sd ra,0(a0)", "j __Save", ExitKind::Rv64PendingFallthrough),
+        ("sd ra,0(a0)", "j __Save+4", ExitKind::Rv64PendingJump),
+        ("sd ra,0(a0)", "ret", ExitKind::Rv64PendingJump),
+        ("li sp,0", "j __Save", ExitKind::Rv64PendingJump),
+        ("sd s0,0(a0)", "j __Save", ExitKind::Rv64PendingJump),
+        ("addi a0,a0,1", "j __Save", ExitKind::Rv64PendingJump),
+    ] {
+        assert!(
+            transfer_fixture(op, jump, kind).construct().is_err(),
+            "{op} {jump} {kind:?}"
+        );
+    }
+}

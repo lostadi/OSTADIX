@@ -22,6 +22,9 @@ pub const UNIT_INVENTORY_FORMAT_V2: &str = "ocore-selected-machine-whole-unit-in
 pub const UNIT_FORMAT_V3: &str = "ocore-machine-whole-unit-contract-v3";
 pub const UNIT_INVENTORY_FORMAT_V3: &str = "ocore-selected-machine-whole-unit-inventory-v3";
 
+/// V2 GNU transfers retain unresolved references and layout obligations.
+pub const GNU_TRANSFER_UNIT: &str = "ocore-machine-whole-unit-gnu-elf-transfers-v2";
+pub const GNU_TRANSFER_INVENTORY: &str = "ocore-selected-machine-whole-unit-gnu-elf-transfers-v2";
 /// GNU ELF begins in .text. This opt-in pair carries the V1 declaration
 /// vocabulary and an initial section, never a synthetic source record.
 pub const GNU_ELF_UNIT_FORMAT: &str = "ocore-machine-whole-unit-gnu-elf-text-v1";
@@ -30,6 +33,7 @@ pub const GNU_ELF_INVENTORY_FORMAT: &str = "ocore-selected-machine-whole-unit-gn
 pub fn unit_format_for_inventory(format: &str) -> Option<&'static str> {
     match format {
         GNU_ELF_INVENTORY_FORMAT => Some(GNU_ELF_UNIT_FORMAT),
+        GNU_TRANSFER_INVENTORY => Some(GNU_TRANSFER_UNIT),
         UNIT_INVENTORY_FORMAT => Some(UNIT_FORMAT),
         UNIT_INVENTORY_FORMAT_V2 => Some(UNIT_FORMAT_V2),
         UNIT_INVENTORY_FORMAT_V3 => Some(UNIT_FORMAT_V3),
@@ -575,7 +579,15 @@ pub struct Rv64Continuation {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct Rv64TransferSite {
+    pub body: BodyId,
+    pub record: SourceItemId,
+    pub target: Rv64Transfer,
+}
+#[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_rv64_transfers: Vec<Rv64TransferSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unresolved_rv64_continuations: Vec<Rv64Continuation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -619,7 +631,7 @@ pub fn verify_unit(
     target: Target,
 ) -> Result<UnitReport> {
     require(
-        matches!(unit.format.as_str(), UNIT_FORMAT | UNIT_FORMAT_V2 | UNIT_FORMAT_V3 | GNU_ELF_UNIT_FORMAT),
+        matches!(unit.format.as_str(), UNIT_FORMAT | UNIT_FORMAT_V2 | UNIT_FORMAT_V3 | GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT),
         "unit format mismatch",
     )?;
     compatible(&unit.profile, target)?;
@@ -888,7 +900,7 @@ pub fn verify_unit(
             a.boundary.is_power_of_two(),
             "invalid byte alignment boundary",
         )?;
-        if unit.format == GNU_ELF_UNIT_FORMAT && s.name == ".text" {
+        if matches!(unit.format.as_str(), GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT) && s.name == ".text" {
             require(
                 a.layout.is_none() && s.byte_size.is_none() && a.fill.is_none()
                     && a.maximum_skip.is_none() && a.boundary <= (1 << 31)
@@ -996,7 +1008,7 @@ pub fn verify_unit(
             .filter(|effect| matches!(effect, RecordEffect::BodyItem { .. })).count();
         for effect in &record.effects {
             if let RecordEffect::InstructionReference { symbol, operand, atom } = effect {
-                require(unit.format == UNIT_FORMAT_V2, "instruction references require V2")?;
+                require(matches!(unit.format.as_str(), UNIT_FORMAT_V2 | GNU_TRANSFER_UNIT), "instruction references require V2")?;
                 require(record.kind == UnitRecordKind::Instruction && body_items == 1,
                     "instruction reference has no unique instruction/body record")?;
                 require(symbols.contains_key(symbol), "instruction references missing symbol")?;
@@ -1043,7 +1055,7 @@ pub fn verify_unit(
     // The independently selected inventory fixes the section namespace.
     // A GNU default affects the first source record, including early labels
     // and instructions, without consuming a .text directive or a new ID.
-    let mut current_section = if unit.format == GNU_ELF_UNIT_FORMAT {
+    let mut current_section = if matches!(unit.format.as_str(), GNU_ELF_UNIT_FORMAT | GNU_TRANSFER_UNIT) {
         require(
             unit.source.input_form == MachineInputForm::ConfiguredAssemblyText,
             "GNU ELF initial section requires configured assembly",
@@ -1370,8 +1382,10 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
-        // Only the source replay below may check V6 through V10, never the standalone verifier.
-        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT) {
+        require((unit.format == GNU_TRANSFER_UNIT) == (b.contract.format == RV64_TRANSFER_FORMAT),
+            "GNU transfer unit requires reconstructed V11 bodies")?;
+        // Only the source replay below may check V6 through V11, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT | RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1446,12 +1460,32 @@ pub fn verify_unit(
     }
     unresolved_x86_repeat_stores.sort_by_key(|site| site.span.start);
     unresolved_x86_divide_faults.sort_by_key(|site| site.span.start);
+    let mut unresolved_rv64_transfers = Vec::new();
+    if unit.format == GNU_TRANSFER_UNIT {
+        require(!unit.bodies.is_empty(), "empty GNU transfer selection")?;
+        for body in &unit.bodies {
+            let [block] = body.contract.blocks.as_slice() else {
+                return Err(UnitError("RV64 transfer must have one entry".into()));
+            };
+            let MachineControl::Rv64PendingTransfer { target } = &block.terminator.control else {
+                return Err(UnitError("missing RV64 transfer obligation".into()));
+            };
+            unresolved_rv64_transfers.push(Rv64TransferSite {
+                body: body.id, record: block.terminator.source_item, target: target.clone(),
+            });
+        }
+    }
+    // Body storage order need not match the order of the configured functions.
+    unresolved_rv64_transfers.sort_by_key(|site| records[&site.record].span.start);
     Ok(UnitReport {
+        unresolved_rv64_transfers,
         unresolved_rv64_continuations,
         unresolved_x86_repeat_stores,
         unresolved_x86_divide_faults,
         unresolved_x86_rip_references,
-        format: if unit.format == GNU_ELF_UNIT_FORMAT {
+        format: if unit.format == GNU_TRANSFER_UNIT {
+            "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v2"
+        } else if unit.format == GNU_ELF_UNIT_FORMAT {
             "ocore-whole-machine-unit-relative-structure-gnu-elf-text-v1"
         } else if unit.format == UNIT_FORMAT_V3 {
             "ocore-whole-machine-unit-relative-structure-v3"

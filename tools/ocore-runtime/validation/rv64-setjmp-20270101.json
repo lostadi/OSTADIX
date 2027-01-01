@@ -1,0 +1,725 @@
+{
+  "schema": "ostadix.rv64-setjmp-observation-review/v1",
+  "date": "2027-01-01",
+  "scope": "Static glibc 2.39 GNU RV64GC setjmp entry observations under QEMU user, compared with a test-only replay of source-reconstructed V11 machine operations. An inert recorder stops at the tail handoff. No glibc signal-mask helper, restored continuation or emitted O-core code runs.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "target": "riscv64-lp64d",
+  "execution": "qemu-user",
+  "cpu": "rv64",
+  "inputs": {
+    "capture": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    },
+    "source_action": {
+      "source": "sysdeps/riscv/setjmp.S",
+      "action_sha256": "9d51ed00fd3f09804c42936bafe93000d07d4c4808247e9dbdcaada0088dc299",
+      "inputs_sha256": "cc1fce29f87fb9ffe0bb6f57fe1841d543fb93815f07d15a2f165a778416eaed",
+      "pipeline_sha256": "e783735dfbf0ab4051a5a2bdad177f7ed653d26d8e1bbef875106c2f09f9b6eb",
+      "macros_sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317",
+      "object_sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a",
+      "assembly_markers_sha256": "5e45c3daa20dd6de9ecbca28a494be6915a33fe7a729be8dce5b0282026c1d7a"
+    },
+    "selected": {
+      "source.s": {
+        "bytes": 6354,
+        "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+      },
+      "original.S": {
+        "bytes": 2099,
+        "sha256": "ac7109ff7bb2c30f096ca17b5f4d269b66d399e2b9a4a5514f69fe50e1bfe2a2"
+      },
+      "macros.txt": {
+        "bytes": 44996,
+        "sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317"
+      },
+      "driver.txt": {
+        "bytes": 12203,
+        "sha256": "5ae912da04e9bd80c54224269f0eb7ea956fdab2369eea808add200afbd9fdcd"
+      },
+      "original.o": {
+        "bytes": 6680,
+        "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+      },
+      "observer.s": {
+        "bytes": 1830,
+        "sha256": "9d05d3b08ec2895145a713f852d683560e08bde53659790a28dd0abfd4efb261"
+      },
+      "observer.o": {
+        "bytes": 36064,
+        "sha256": "6b4f4859c09a6000d8f1796afacf8413494a3d3b5664c1104c81c12b56e4d685"
+      },
+      "vectors.inc": {
+        "bytes": 56211,
+        "sha256": "26d10940c3498fb1de1580c83ec0172cb1b41bc96c0bf50391fdf81e2a0b82f0"
+      }
+    },
+    "original_elf": {
+      "definitions": {
+        "_setjmp": {
+          "binding": "GLOBAL",
+          "offset": 2,
+          "bytes": 4
+        },
+        "__GI___sigsetjmp": {
+          "binding": "GLOBAL",
+          "offset": 12,
+          "bytes": 100
+        },
+        "setjmp": {
+          "binding": "GLOBAL",
+          "offset": 8,
+          "bytes": 2
+        },
+        "__sigsetjmp": {
+          "binding": "GLOBAL",
+          "offset": 12,
+          "bytes": 100
+        },
+        "__GI__setjmp": {
+          "binding": "WEAK",
+          "offset": 2,
+          "bytes": 4
+        }
+      },
+      "undefined": [
+        "__sigjmp_save"
+      ],
+      "text_sha256": "8d1e9a0a8e757694f7b0ebb56ea85c8dededc601f0402649303eac664cbeabf2",
+      "fde_ranges": [
+        [
+          2,
+          6
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          12,
+          112
+        ]
+      ],
+      "relocations": {
+        ".text": [
+          {
+            "offset": 0,
+            "kind": 43,
+            "index": 0,
+            "symbol": "",
+            "addend": 2
+          },
+          {
+            "offset": 4,
+            "kind": 45,
+            "index": 65,
+            "symbol": "__GI___sigsetjmp",
+            "addend": 0
+          },
+          {
+            "offset": 6,
+            "kind": 43,
+            "index": 0,
+            "symbol": "",
+            "addend": 2
+          },
+          {
+            "offset": 10,
+            "kind": 43,
+            "index": 0,
+            "symbol": "",
+            "addend": 2
+          },
+          {
+            "offset": 108,
+            "kind": 17,
+            "index": 68,
+            "symbol": "__sigjmp_save",
+            "addend": 0
+          }
+        ],
+        ".eh_frame": [
+          {
+            "offset": 28,
+            "kind": 57,
+            "index": 5,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 32,
+            "kind": 35,
+            "index": 8,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 32,
+            "kind": 39,
+            "index": 5,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 48,
+            "kind": 57,
+            "index": 9,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 52,
+            "kind": 35,
+            "index": 11,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 52,
+            "kind": 39,
+            "index": 9,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 68,
+            "kind": 57,
+            "index": 12,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 72,
+            "kind": 35,
+            "index": 40,
+            "symbol": ".L0 ",
+            "addend": 0
+          },
+          {
+            "offset": 72,
+            "kind": 39,
+            "index": 12,
+            "symbol": ".L0 ",
+            "addend": 0
+          }
+        ]
+      }
+    }
+  },
+  "probes": {
+    "helpers": {
+      "rv64_setjmp_oracle.py": {
+        "bytes": 17502,
+        "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+      },
+      "rv64_longjmp_oracle.py": {
+        "bytes": 11823,
+        "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+      },
+      "probe_glibc_jump_asm.py": {
+        "bytes": 29215,
+        "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+      },
+      "check_glibc_jumps.py": {
+        "bytes": 28788,
+        "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+      },
+      "rv64_setjmp_observer.S": {
+        "bytes": 1830,
+        "sha256": "9d05d3b08ec2895145a713f852d683560e08bde53659790a28dd0abfd4efb261"
+      }
+    },
+    "negative_tests": {
+      "bytes": 6400,
+      "sha256": "ea0e6e2cf738543d30b369dc6fc03a29b6b63735a0983ced216144a0709eb59e"
+    },
+    "tools": {
+      "as": {
+        "bytes": 556664,
+        "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+        "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42"
+      },
+      "bfd": {
+        "bytes": 2091488,
+        "sha256": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123",
+        "version": "GNU ld (GNU Binutils for Ubuntu) 2.42"
+      },
+      "lld": {
+        "bytes": 200250304,
+        "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "version": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)"
+      },
+      "qemu": {
+        "bytes": 4669656,
+        "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+        "version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+      },
+      "readelf": {
+        "bytes": 818312,
+        "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+        "version": "GNU readelf (GNU Binutils for Ubuntu) 2.46"
+      }
+    },
+    "receipt": {
+      "bytes": 81987,
+      "sha256": "ef130cca35a1c07beff4f2dc404b52f77a04ab910f7e46dfa283c967439dcc33"
+    },
+    "files_checked": 156,
+    "successful_commands": 61,
+    "script_usage": "rv64_setjmp_oracle.py --jump-asm PATH/jump-asm.json --output FRESH_DIR",
+    "first_run": [
+      {
+        "tool": "as",
+        "name": "observer-assemble",
+        "argv": [
+          "-march=rv64gc",
+          "-mabi=lp64d",
+          "--noexecstack",
+          "-o",
+          "observer.o",
+          "observer.s"
+        ],
+        "status": 0
+      },
+      {
+        "tool": "bfd",
+        "name": "bfd-original-link",
+        "argv": [
+          "-m",
+          "elf64lriscv",
+          "-static",
+          "--no-relax",
+          "--build-id=none",
+          "-z",
+          "noexecstack",
+          "-Ttext=0x20000",
+          "--section-start=.rodata=0x30000",
+          "-Tdata=0x40000",
+          "--section-start=.bss=0x50000",
+          "-e",
+          "_start",
+          "-o",
+          "bfd-original.elf",
+          "observer.o",
+          "original.o"
+        ],
+        "status": 0
+      },
+      {
+        "tool": "qemu",
+        "name": "bfd-original-run",
+        "argv": [
+          "-cpu",
+          "rv64",
+          "bfd-original.elf"
+        ],
+        "status": 0
+      },
+      {
+        "tool": "lld",
+        "name": "lld-original-link",
+        "argv": [
+          "-flavor",
+          "gnu",
+          "-m",
+          "elf64lriscv",
+          "-static",
+          "--no-relax",
+          "--build-id=none",
+          "-z",
+          "noexecstack",
+          "-Ttext=0x20000",
+          "--section-start=.rodata=0x30000",
+          "-Tdata=0x40000",
+          "--section-start=.bss=0x50000",
+          "-e",
+          "_start",
+          "-o",
+          "lld-original.elf",
+          "observer.o",
+          "original.o"
+        ],
+        "status": 0
+      },
+      {
+        "tool": "qemu",
+        "name": "lld-original-run",
+        "argv": [
+          "-cpu",
+          "rv64",
+          "lld-original.elf"
+        ],
+        "status": 0
+      }
+    ]
+  },
+  "fixture": {
+    "entries": [
+      "_setjmp",
+      "setjmp",
+      "__sigsetjmp",
+      "__GI___sigsetjmp",
+      "__GI__setjmp"
+    ],
+    "signed_mask_inputs": [
+      -2147483648,
+      -13,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "labels": {
+      "_start": 131072,
+      "changed_target": 131220,
+      "__sigjmp_save": 131228,
+      "_setjmp": 131424,
+      "setjmp": 131428,
+      "__sigsetjmp": 131432,
+      "__GI___sigsetjmp": 131432,
+      "__GI__setjmp": 131424,
+      "unexpected_return": 131212,
+      "vectors": 196608,
+      "vectors_end": 205288,
+      "buffers": 262144,
+      "buffers_end": 284544,
+      "stack_bottom": 327680,
+      "stack_top": 331776
+    },
+    "row_layout": "Each 640-byte row retains a 16-byte prefix, the 208-byte save area, 160 untouched bytes and a 256-byte snapshot of tail PC, RA, SP, GP, TP, a0, a1, FCSR, s0 to s11 and fs0 to fs11. GP, TP and FCSR are observed caller context. This probe does not implement their general effects.",
+    "controls": {
+      "zero": "replace li a1,0 with li a1,1",
+      "route": "direct the C.J to setjmp",
+      "one": "replace li a1,1 with li a1,0",
+      "ra": "store SP into the return slot",
+      "fs": "store fs7 into the fs6 slot",
+      "tail": "redirect the JAL to the alternate recorder"
+    },
+    "collision": "Changing the immediate or redirecting the C.J gives identical output. Linked instruction checks distinguish them. The static setjmp fallthrough passes through a C.NOP outside its function and FDE.",
+    "cases_per_guest": 35,
+    "guest_images": 14,
+    "original_rows": 70,
+    "altered_rows": 420,
+    "altered_rows_different_from_original": 280,
+    "total_trace_bytes": 313600,
+    "observations": {
+      "original": {
+        "configured": {
+          "bytes": 6354,
+          "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+        },
+        "object": {
+          "bytes": 6680,
+          "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+        },
+        "contract": {
+          "bytes": 157534,
+          "sha256": "b7c1d6a8dc1353b3b666780435c2449022dbea0fdc8fccfbce37db5b3ed9177e"
+        },
+        "images": {
+          "bfd": {
+            "bytes": 46152,
+            "sha256": "41488a95f0389a604daca3e32b0109499782887bda202341fcc14da723acae65"
+          },
+          "lld": {
+            "bytes": 49256,
+            "sha256": "5a4f27f84a06342316df81e2fe4f4199b8c2f4ada8d31aba43c3d26b4a549b2a"
+          }
+        },
+        "matched_per_linker": 35,
+        "different_per_linker": 0,
+        "identical_output": {
+          "bytes": 22400,
+          "sha256": "870e6e78ef0ebd18cc8977bb70df0441e72d1cc587fff73be3f10341bef4cabe"
+        }
+      },
+      "zero": {
+        "configured": {
+          "bytes": 6354,
+          "sha256": "2faa4e2fa6d045a69419024f57f3682288a4349dcc496ea5b83695f4d574c64c"
+        },
+        "object": {
+          "bytes": 2104,
+          "sha256": "e8c4828bf28a66b811e33ad58df42a6ba155d303138f3cab48e13c4cbc58943d"
+        },
+        "contract": {
+          "bytes": 157301,
+          "sha256": "37e077d91b43b22d5b8d739777b719803f352dbb0f9de9275b8c4d763e845273"
+        },
+        "images": {
+          "bfd": {
+            "bytes": 44912,
+            "sha256": "2858742ecb1c114ef835e1c46a10b9ff167727c6f58cb4b8074a6e039c7e0741"
+          },
+          "lld": {
+            "bytes": 47200,
+            "sha256": "c18547c482decf1c169581b188a54a1f965ee4d8cb10f959d8f72f76c3cfc3d4"
+          }
+        },
+        "matched_per_linker": 35,
+        "different_per_linker": 14,
+        "identical_output": {
+          "bytes": 22400,
+          "sha256": "170b8a72fd19ba49b353ae807c35805f0953571d4871ef99de0b7b99f4807bf5"
+        }
+      },
+      "route": {
+        "configured": {
+          "bytes": 6344,
+          "sha256": "e12f9a8ead268f978ea899f426d1d291a56314be24eddeb166dd322fd9483c7e"
+        },
+        "object": {
+          "bytes": 2104,
+          "sha256": "9ac34c233a2895e5450598c381e7aaedf505394b4803fcc97fb8bd44c4dbcf4f"
+        },
+        "contract": {
+          "bytes": 157350,
+          "sha256": "d4e8eaae40250dfca73041d3a91a34886b1d7e01c0cb45846f0261e16f1ed4ed"
+        },
+        "images": {
+          "bfd": {
+            "bytes": 44912,
+            "sha256": "ce24338e0fb5f8548e4f4ee7037b4f17e661b157bbdcd7a79e6ea3bca4a50674"
+          },
+          "lld": {
+            "bytes": 47200,
+            "sha256": "0d900fd03348dc341374f6ce1b348f4627ca949b5d74077bc71e3ac254537d11"
+          }
+        },
+        "matched_per_linker": 35,
+        "different_per_linker": 14,
+        "identical_output": {
+          "bytes": 22400,
+          "sha256": "170b8a72fd19ba49b353ae807c35805f0953571d4871ef99de0b7b99f4807bf5"
+        }
+      },
+      "one": {
+        "configured": {
+          "bytes": 6354,
+          "sha256": "0357328e7a733c157790f2de675715fa92daf2d5e8f2d100fca1b89bd9e003b3"
+        },
+        "object": {
+          "bytes": 2104,
+          "sha256": "05d56c5d7eb02a1c8628826f718fc1de0d2d3266e29b9d041f4e931a9110813f"
+        },
+        "contract": {
+          "bytes": 157309,
+          "sha256": "eb255161fe818894e8b8bf28ddf3edbc89313ebb6960450de11f84dcd0d6ed42"
+        },
+        "images": {
+          "bfd": {
+            "bytes": 44912,
+            "sha256": "8456445e3e8cce346db8d3a5fc2419bdd4f208f47e795fbecc7730a666c9b86b"
+          },
+          "lld": {
+            "bytes": 47200,
+            "sha256": "95e76ed7cc82f6f39c843449af33bf78b976f6973a354e63e685519a5be8e4db"
+          }
+        },
+        "matched_per_linker": 35,
+        "different_per_linker": 7,
+        "identical_output": {
+          "bytes": 22400,
+          "sha256": "0bfeef1c87621c0afaa56cc451dc46d63ed2e8ec75951c2114e83db858c1d979"
+        }
+      },
+      "ra": {
+        "configured": {
+          "bytes": 6354,
+          "sha256": "ae8d99f7149dda68a21f178a300f84e184fdb3aa3227212f3a423e04ed5b5247"
+        },
+        "object": {
+          "bytes": 2104,
+          "sha256": "18daf8a19bea4b2b01ea935aedbbadf5b9e145523637f593f1d7a742f7f1d8d5"
+        },
+        "contract": {
+          "bytes": 157290,
+          "sha256": "cf75c3f56ed6287de3e1664b09c10f44cd42d62b1f2a4e3f6a803739940a27c9"
+        },
+        "images": {
+          "bfd": {
+            "bytes": 44912,
+            "sha256": "d35bcc19ab86c99716984d8b8d696c32cb22cfa59e733f7bf1ae5be756603099"
+          },
+          "lld": {
+            "bytes": 47200,
+            "sha256": "850af80fda7004b109a623b43f8a9dc7fdbdba9ee6b752827c44db8551acb95b"
+          }
+        },
+        "matched_per_linker": 35,
+        "different_per_linker": 35,
+        "identical_output": {
+          "bytes": 22400,
+          "sha256": "1cd144aef81d25097f7decaefb007638a7f3f06345ba89fc92e7d52185682796"
+        }
+      },
+      "fs": {
+        "configured": {
+          "bytes": 6354,
+          "sha256": "0018327fbb565649f2e8308d26985ba3fa54155374fa1f1c67a9cfe38eb12e5f"
+        },
+        "object": {
+          "bytes": 2104,
+          "sha256": "584c7bdeeb0963f604fde8740a5d830b088263882cd99031a71c907505e6326c"
+        },
+        "contract": {
+          "bytes": 157281,
+          "sha256": "ca9700448fc7525a5c8df861e5ef79f7c12c1cafd389cb93208cef3091cc5ff0"
+        },
+        "images": {
+          "bfd": {
+            "bytes": 44912,
+            "sha256": "2a0fd9929e59ab0cfc0bb94c23910911a6ea88ed87f2ac877c3d0c4c288c6935"
+          },
+          "lld": {
+            "bytes": 47200,
+            "sha256": "23c08f4712b12e12fe0d3501e9a83b98361555625c3a0a41ce918096a6081c5d"
+          }
+        },
+        "matched_per_linker": 35,
+        "different_per_linker": 35,
+        "identical_output": {
+          "bytes": 22400,
+          "sha256": "97966ae002e5b556e7e5269b37bc646e21a9d8cfe4fad7ee4b1a535be3ded836"
+        }
+      },
+      "tail": {
+        "configured": {
+          "bytes": 6355,
+          "sha256": "59ad2ab2dd13699acd9532897750cf6eb33808490e4090ae925e9eb2e788a74f"
+        },
+        "object": {
+          "bytes": 2104,
+          "sha256": "aea39816e761b2d5db2472fd62deacfb0595e4d4fda1a768721396b59981d478"
+        },
+        "contract": {
+          "bytes": 157312,
+          "sha256": "93889b3854327e39b4a107d48200940bf3ea939ed1e8e9d93ecde8acc11df844"
+        },
+        "images": {
+          "bfd": {
+            "bytes": 44912,
+            "sha256": "3593c49451bcb2880ae220400e0bd673c81cdd5d7348b75a32cb5a102d3b7c2c"
+          },
+          "lld": {
+            "bytes": 47200,
+            "sha256": "3acd93bf7e1c3148259a346537a891886706f4142c456b006b033f6be5c4af94"
+          }
+        },
+        "matched_per_linker": 35,
+        "different_per_linker": 35,
+        "identical_output": {
+          "bytes": 22400,
+          "sha256": "1452310da28393f178fd181699b001d09e6518e76dfb8bf29f338b11fee4b807"
+        }
+      }
+    }
+  },
+  "lift": {
+    "pilot_tree": "ee88b4ee8c56d6b3e8adb196664c9851bf4c47a2",
+    "supplemental_test": {
+      "bytes": 33076,
+      "sha256": "00fb41d0dfb6c6cd0bf5ac1fa566e47a4f62856e240d50fac0d53c4c8d8957da"
+    },
+    "toolchain": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "method": "Isolated rustc machine-module harness with a test-only module added to the pilot tree. The independent instruction and source rechecks run for the complete original and all six derived sources.",
+    "required_test": "inspect_rv64_glibc_setjmp",
+    "environment": [
+      "OCORE_RV64_SAVE_REPORT",
+      "OCORE_RV64_SAVE_SHA256"
+    ],
+    "per_source_records": 165,
+    "per_source_bodies": 3,
+    "per_source_symbols": 6,
+    "per_body_operations": [
+      2,
+      2,
+      130
+    ],
+    "original_pending": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "original_marker_record": 157,
+    "marker_owner": "unit",
+    "unresolved_external": "__sigjmp_save",
+    "standalone_and_native_refusals_per_source": 3,
+    "original_and_control_rows_matched": 490,
+    "checks": {
+      "rust_unignored_passed": 392,
+      "rust_ignored": 7,
+      "rust_targeted_ignored_test_passed": 1,
+      "python_offline_passed": 5,
+      "altered_receipts_rejected": 114,
+      "changed_receipt_scope": "Changed commands, gates, symbols, records, ELF fields, source bytes and raw traces. File substitutions included coordinated re-pinning.",
+      "changed_receipt_summary": {
+        "bytes": 53791,
+        "sha256": "b02fcfcebce3b68fe43d3b217da22868f2ebd7a43d0c8647fd9086558c2d506f"
+      },
+      "standalone_log": {
+        "bytes": 6291,
+        "sha256": "55e5208e120a58997796d41585c0220032c48411742b8d4c087e6094e9507702"
+      }
+    }
+  },
+  "supplemental_link_checks": {
+    "scope": "Separate static and shared links to an inert stub without execution. Both BFD and LLD kept a two-byte C.NOP between setjmp and __sigsetjmp for either input order with and without --no-relax. Both accepted a strong replacement for the weak alias, rejected a duplicate strong alias and a missing tail symbol, and refused a shared link with the preemptible C.J target. A separate -Bsymbolic shared link succeeded.",
+    "runs": 18,
+    "observations": {
+      "bytes": 45228,
+      "sha256": "ac129d7019d96db7d42b1500e9cfb9bfe053c0bae58d3a5775eeb634358da5a1"
+    }
+  },
+  "independent_review": {
+    "scope": "A second reviewer rebuilt the Rust replay, re-ran both QEMU link profiles and independently reconstructed each raw observation from the linked images and caller data.",
+    "unchanged_and_altered_rows_matched": 490,
+    "linked_images": 14,
+    "changed_headers_code_or_inputs_rejected": 1068,
+    "crossed_control_profiles_rejected": 12,
+    "changed_trace_rows_rejected": 1280,
+    "note": "The observer distinguishes the coincident route controls by checking their instructions. No outstanding issue reported within this diagnostic scope."
+  },
+  "gates": {
+    "ordinary_native_admission": false,
+    "provider_qualified": false,
+    "runtime_qualified": false,
+    "native_execution_qualified": false,
+    "cfi_semantics_verified": false,
+    "isa_equivalence_qualified": false,
+    "artifact_qualified": false
+  }
+}

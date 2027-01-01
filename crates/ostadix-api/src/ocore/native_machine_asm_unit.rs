@@ -643,7 +643,7 @@ struct Declarations {
 }
 impl Declarations {
     fn new(f: &unit::SelectedUnitInventory) -> Check<Self> {
-        let initial = if f.format == unit::GNU_ELF_INVENTORY_FORMAT {
+        let initial = if matches!(f.format.as_str(), unit::GNU_ELF_INVENTORY_FORMAT | unit::GNU_TRANSFER_INVENTORY) {
             InitialSection::GnuText
         } else {
             InitialSection::Explicit
@@ -1722,6 +1722,196 @@ fn mark_isolated_jumps(
     }
 }
 
+// A pending jump retains the named relocation. Falling through retains
+// the alignment directive, even when a particular linker emits no bytes.
+fn pending_rv64_transfer(
+    parsed: &asm::ParsedAssembly,
+    declarations: &unit::UnitDeclarations,
+    inv: &SelectedInstructionInventory,
+    required: &unit::RequiredBody,
+    positions: &BTreeMap<SourceItemId, usize>,
+) -> Check<(SourceItemId, Rv64Transfer)> {
+    use asm::{Directive as D, RiscvOpcode as R, Syntax as S};
+    let (first, last) = inv
+        .items
+        .first()
+        .zip(inv.items.last())
+        .ok_or("empty RV64 entry")?;
+    let start = *positions.get(&first.id).ok_or("RV64 entry label absent")?;
+    let end = *positions.get(&last.id).ok_or("RV64 entry end absent")?;
+    let selected = parsed
+        .records
+        .get(start..=end)
+        .ok_or("reversed RV64 entry range")?;
+    // A preprocessor line marker is a unit-owned record, never an instruction.
+    let rows: Vec<_> = selected
+        .iter()
+        .filter(|p| !matches!(p.syntax, S::PreprocessorMarker { .. }))
+        .collect();
+    require(
+        rows.iter()
+            .map(|p| p.required.id)
+            .eq(required.record_ids.iter().copied())
+            && inv
+                .items
+                .iter()
+                .map(|i| i.id)
+                .eq(required.record_ids.iter().copied()),
+        "RV64 entry must retain the entire function in order",
+    )?;
+    let [label, begin, instructions @ .., finish] = rows.as_slice() else {
+        return Err("incomplete RV64 function".into());
+    };
+    require(
+        matches!(&label.syntax, S::Label(asm::Label::Named(name)) if name == &inv.symbol)
+            && matches!(
+                begin.syntax,
+                S::Directive(D::Cfi(asm::Cfi::Start { simple: false }))
+            )
+            && matches!(finish.syntax, S::Directive(D::Cfi(asm::Cfi::End)))
+            && declarations.sections.len() == 1
+            && declarations.sections[0].name == ".text"
+            && declarations.sections[0].flags == b"ax",
+        "RV64 transfer requires text and explicit CFI boundaries",
+    )?;
+    let source = declarations
+        .symbols
+        .iter()
+        .find(|s| s.id == required.symbol)
+        .ok_or("missing RV64 entry symbol")?;
+    let size = parsed
+        .records
+        .get(end + 1)
+        .ok_or("missing RV64 function size")?;
+    require(
+        source.kind == unit::SymbolKind::Function
+            && source.size
+                == unit::SymbolSize::Difference {
+                    end: unit::SizeAnchor::CurrentLocation {
+                        record: size.required.id,
+                        section: declarations.sections[0].id,
+                    },
+                    start: unit::SizeAnchor::Symbol { symbol: source.id },
+                    addend: 0,
+                }
+            && matches!(&size.syntax,S::Directive(D::Size { name, .. }) if name == &inv.symbol),
+        "RV64 function must end at its own size directive",
+    )?;
+    let lookup = |name: &str| -> Check<_> {
+        let mut symbols = declarations
+            .symbols
+            .iter()
+            .filter(|s| matches!(&s.name,unit::SymbolName::Named { value } if value == name));
+        let entry = symbols.next().ok_or("missing RV64 transfer symbol")?;
+        require(
+            entry.id != source.id && symbols.next().is_none(),
+            "ambiguous or recursive RV64 transfer symbol",
+        )?;
+        Ok(entry)
+    };
+    let terminal = instructions.last().ok_or("empty RV64 transfer body")?;
+    let id = terminal.required.id;
+    for p in instructions {
+        match p.syntax {
+            S::Instruction {
+                opcode: asm::Opcode::Riscv(R::StoreDouble | R::StoreFloatDouble | R::LoadImmediate),
+                ..
+            } => {}
+            S::Instruction {
+                opcode: asm::Opcode::Riscv(R::Jump),
+                ..
+            } if p.required.id == id => {}
+            _ => {
+                return Err(
+                    "RV64 transfer needs a straight-line store or immediate sequence".into(),
+                )
+            }
+        }
+    }
+    let target = match inv.interface.exits[0].kind {
+        ExitKind::Rv64PendingJump => {
+            let S::Instruction {
+                opcode: asm::Opcode::Riscv(R::Jump),
+                operands,
+            } = &terminal.syntax
+            else {
+                return Err("expected a terminal RV64 direct jump".into());
+            };
+            let [asm::Operand::Expression(expr) | asm::Operand::Immediate(expr)] =
+                operands.as_slice()
+            else {
+                return Err("RV64 transfer requires one target expression".into());
+            };
+            let asm::ExprAtom::Symbol(name) = &expr.first else {
+                return Err("RV64 jump requires a named target".into());
+            };
+            let symbol = lookup(name)?;
+            require(
+                expr.rest.is_empty()
+                    && matches!(
+                        symbol.definition,
+                        unit::SymbolDefinition::Undefined
+                            | unit::SymbolDefinition::Alias { addend: 0, .. }
+                            | unit::SymbolDefinition::Body { .. }
+                    ),
+                "unsupported RV64 jump target or addend",
+            )?;
+            let record = declarations
+                .records
+                .iter()
+                .find(|row| row.id == id)
+                .ok_or("missing RV64 transfer record")?;
+            require(
+                record.effects.iter().any(|use_| {
+                    matches!(use_,unit::RecordEffect::InstructionReference {
+                symbol: key, operand: 0, atom: 0 } if *key == symbol.id)
+                }),
+                "missing named RV64 jump reference",
+            )?;
+            Rv64Transfer::NamedJump {
+                symbol: symbol.id,
+                name: name.clone(),
+            }
+        }
+        ExitKind::Rv64PendingFallthrough => {
+            let [binding, pad, kind, entry] = parsed
+                .records
+                .get(end + 2..end + 6)
+                .ok_or("RV64 fallthrough needs a following entry")?
+            else {
+                return Err("incomplete RV64 entry".into());
+            };
+            let S::Label(asm::Label::Named(name)) = &entry.syntax else {
+                return Err("RV64 destination label absent".into());
+            };
+            let symbol = lookup(name)?;
+            require(
+                !matches!(
+                    terminal.syntax,
+                    S::Instruction {
+                        opcode: asm::Opcode::Riscv(R::Jump),
+                        ..
+                    }
+                ) && matches!(&binding.syntax, S::Directive(D::Binding {kind: asm::Binding::Global, names})
+                    if matches!(names.as_slice(), [n] if n == name))
+                    && matches!(&pad.syntax, S::Directive(D::Alignment {kind: asm::AlignmentKind::Align,
+                    boundary, fill: None, maximum_skip: None}) if matches!(boundary.first, asm::ExprAtom::Integer(2)) && boundary.rest.is_empty())
+                    && matches!(&kind.syntax, S::Directive(D::SymbolType {name: n, kind: asm::SymbolType::Function}) if n == name)
+                    && matches!(symbol.definition, unit::SymbolDefinition::Body { section, .. } if section == declarations.sections[0].id),
+                "RV64 fallthrough needs the next function after plain .align 2",
+            )?;
+            Rv64Transfer::Fallthrough {
+                symbol: symbol.id,
+                name: name.clone(),
+                alignment: pad.required.id,
+                entry: entry.required.id,
+            }
+        }
+        _ => return Err("unselected RV64 transfer kind".into()),
+    };
+    Ok((id, target))
+}
+
 fn build_body(
     parsed: &asm::ParsedAssembly,
     declarations: &unit::UnitDeclarations,
@@ -1787,13 +1977,18 @@ fn build_body(
             )]);
         }
     }
+    let pending = if matches!(inv.interface.exits.as_slice(), [ExitInterface {
+        kind: ExitKind::Rv64PendingJump | ExitKind::Rv64PendingFallthrough, .. }]) {
+        Some(pending_rv64_transfer(parsed, declarations, &inv, required, parsed_by_id)
+            .map_err(|reason|vec![error(None, reason)])?)
+    } else { None };
     let restoring = matches!(inv.interface.exits.as_slice(),
         [ExitInterface { kind: ExitKind::RestoredContinuation, .. }])
         && parsed.profile.architecture == Architecture::Rv64;
     if restoring && !declarations.sections.iter().any(|s| s.name == ".text" && s.flags == b"ax") {
         return Err(vec![error(None, "RV64 restoration needs the selected GNU text section".into())]);
     }
-    if !restoring && (inv.interface.exits.len() != 1 || inv.interface.exits[0].kind != ExitKind::OrdinaryReturn) {
+    if pending.is_none() && !restoring && (inv.interface.exits.len() != 1 || inv.interface.exits[0].kind != ExitKind::OrdinaryReturn) {
         return Err(vec![error(
             None,
             "initial body profile requires exactly one selected OrdinaryReturn exit".into(),
@@ -1938,6 +2133,8 @@ fn build_body(
                                 issues.push(error(Some(p.required.id),"zero-operation instruction needs an explicit inventory-preserving machine operation".into()));
                             }
                         }
+                        LiftFlow::Jump(_) if pending.as_ref().is_some_and(|(id, _)|
+                            *id == p.required.id) => {}
                         LiftFlow::Jump(e) => {
                             match branch_target(&e, index, parsed, &labels, &inv.symbol) {
                                 Ok(target) => {
@@ -2000,6 +2197,11 @@ fn build_body(
         }
         if let Some(&last) = plan.instructions.last() {
             let source_item = parsed.records[last].required.id;
+            if let Some((record, target)) = &pending {
+                if *record == source_item && control.is_none() {
+                    control = Some(MachineControl::Rv64PendingTransfer { target: target.clone() });
+                }
+            }
             if control.is_none() && bi + 1 < plans.len() {
                 control = Some(MachineControl::Jump {
                     edge: Edge {
@@ -2100,7 +2302,9 @@ fn build_body(
         }
     }
     let contract = MachineBodyContract {
-        format: if restoring {
+        format: if pending.is_some() {
+            RV64_TRANSFER_FORMAT
+        } else if restoring {
             RV64_RESTORE_FORMAT
         } else if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
             MachineControl::DirectTailTransfer { .. })) {
@@ -2185,10 +2389,11 @@ pub(super) fn verify_reconstructed_source(
         body.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT
     ));
     let restore = candidate.bodies.iter().any(|body| body.contract.format == RV64_RESTORE_FORMAT);
+    let transfer = candidate.format == unit::GNU_TRANSFER_UNIT;
     let rv64 = floor.profile.architecture == Architecture::Rv64;
     let check_stack_load = rv64 && configured.windows(2).any(|w| w.eq_ignore_ascii_case(b"ld"));
     let has_rip = |text: &[u8]| text.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rip"));
-    if !restore && !check_stack_load && !replay && (floor.profile.architecture != Architecture::X86_64
+    if !transfer && !restore && !check_stack_load && !replay && (floor.profile.architecture != Architecture::X86_64
         || (!has_rip(configured)
             && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rbp"))
             && !configured.windows(3).any(|w| w.eq_ignore_ascii_case(b"div"))
@@ -2200,7 +2405,11 @@ pub(super) fn verify_reconstructed_source(
     let statements =
         asm::statements(configured, floor.profile.architecture).map_err(|e| e.to_string())?;
     let stack_load = rv64 && statements.iter().any(|(_, text)| asm::mentions_rv64_stack_load(text));
-    if restore || stack_load {
+    if transfer {
+        require(rv64 && !restore && !replay && !stack_load
+            && statements.len() == floor.required.records.len(),
+            "RV64 transfers require the entire GNU source without a stack restore")?;
+    } else if restore || stack_load {
         require(restore && stack_load && !replay
             && candidate.format == unit::GNU_ELF_UNIT_FORMAT
             && statements.len() == floor.required.records.len(),
@@ -2221,11 +2430,11 @@ pub(super) fn verify_reconstructed_source(
                 "stos" | "stosb" | "stosw" | "stosl" | "stosq"));
         }
     }
-    if !restore && !replay && !rip && !frame && !divide && !repeat {
+    if !transfer && !restore && !replay && !rip && !frame && !divide && !repeat {
         return Ok(Vec::new());
     }
     require(
-        restore || (floor.profile.architecture == Architecture::X86_64
+        restore || transfer || (floor.profile.architecture == Architecture::X86_64
             && (candidate.format == unit::UNIT_FORMAT_V2
                 || (!rip && candidate.format == unit::UNIT_FORMAT))
             && statements.len() == floor.required.records.len()),
@@ -2270,14 +2479,19 @@ pub(super) fn verify_reconstructed_source(
         .iter()
         .flat_map(|body| body.record_ids.iter().map(move |&record| (record, body.id)))
         .collect();
-    if restore {
+    if restore || transfer {
         for r in &parsed.records {
             if r.required.kind != asm::SyntaxKind::Instruction { continue; }
             let text = std::str::from_utf8(&configured[r.required.span.start as usize..r.required.span.end as usize])
                 .map_err(|_| "invalid RV64 instruction encoding")?;
-            require(!text.bytes().any(|b| b.is_ascii_uppercase()),
+            // A direct jump carries a case-sensitive symbol. Compare its exact
+            // expression through the typed reference and the replayed terminal.
+            let named_jump = transfer && matches!(r.syntax, asm::Syntax::Instruction {
+                opcode: asm::Opcode::Riscv(asm::RiscvOpcode::Jump), .. })
+                && text.split_whitespace().next() == Some("j");
+            require(named_jump || !text.bytes().any(|b| b.is_ascii_uppercase()),
                 "RV64 continuation requires canonical lowercase instructions")?;
-            require(!asm::mentions_rv64_stack_load(text) || owners.contains_key(&r.required.id),
+            require((!transfer && !asm::mentions_rv64_stack_load(text)) || owners.contains_key(&r.required.id),
                 "unowned RV64 stack load")?;
         }
     }
@@ -2334,6 +2548,10 @@ pub(super) fn verify_reconstructed_source(
         }
     }
 
+    if transfer {
+        require(addresses.is_empty(), "RV64 transfer cannot use x86 addresses")?;
+        return Ok(Vec::new());
+    }
     if restore {
         require(references.is_empty() && addresses.is_empty(),
             "RV64 restoration cannot carry unresolved x86 addresses")?;
@@ -2566,7 +2784,7 @@ pub fn construct_configured_unit(
     }
     let (instruction_refs, reference_issues) = instruction_reference_rows(&parsed, &owners);
     failure.issues.extend(reference_issues);
-    if !instruction_refs.is_empty() && (floor.format != unit::UNIT_INVENTORY_FORMAT_V2 && floor.format != unit::UNIT_INVENTORY_FORMAT_V3) {
+    if !instruction_refs.is_empty() && (!matches!(floor.format.as_str(), unit::UNIT_INVENTORY_FORMAT_V2 | unit::UNIT_INVENTORY_FORMAT_V3 | unit::GNU_TRANSFER_INVENTORY)) {
         failure.issues.push(issue(None, None, "instruction-reference",
             "nonlocal instruction reference facts require V2 selected unit inventory"));
     }
@@ -2749,3 +2967,7 @@ fn append_constructed_tail_selections(
 #[cfg(test)]
 #[path = "native_machine_asm_unit_rv64_longjmp.rs"]
 mod rv64_longjmp;
+
+#[cfg(test)]
+#[path = "native_machine_asm_unit_rv64_save.rs"]
+mod rv64_save;

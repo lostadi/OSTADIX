@@ -293,3 +293,53 @@ class AssemblyUnit(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 self.assertIsNone(self.lower(dict(recipe, gnu_rv64_object=invalid),
                                              name=f"invalid-object-{i}", status=1))
+
+    def test_gnu_rv64_transfers_stay_pending_across_replay(self):
+        def recipe(alignment=".align 2", call="j __GI_impl"):
+            lines = []
+            bodies = []
+            for name, ops, exit_kind in (
+                ("skip", ["li a1,0", call], "rv64_pending_jump"),
+                ("save", ["li a1,1"], "rv64_pending_fallthrough"),
+                ("impl", ["sd ra,0(a0)", "j save_mask"], "rv64_pending_jump"),
+            ):
+                lines.extend([f".globl {name}", alignment, f".type {name},@function"])
+                start = len(lines)
+                lines.extend([name + ":", ".cfi_startproc", *ops, ".cfi_endproc"])
+                abi = interface("rv64")
+                abi["entry"]["memory"] = "ordered_process_data"
+                abi["exits"][0]["kind"] = exit_kind
+                bodies.append(dict(id=len(bodies), symbol=name, record_ids=list(range(start, len(lines))),
+                                   interface=abi))
+                lines.append(f".size {name},.-{name}")
+            lines.extend([".globl __GI_impl", ".set __GI_impl,impl"])
+            raw = ("\n".join(lines) + "\n").encode()
+            selection = syntax_selection(self.owner, "rv64", "riscv_lp64d", raw, "configured.s")
+            selection["profile"]["cfi"] = "required"
+            path = self.owner / "selection.json"
+            path.write_text(json.dumps(selection), encoding="utf-8")
+            syntax = self.replay(self.owner, "riscv64", "assembly-syntax")
+            return dict(schema="ocore-native-assembly-unit-recipe-v1",
+                        selection=dict(path=path.name, identity=file_identity(path)), configured="configured.s",
+                        syntax_inventory=syntax["selected_inventory"], sections="gnu-elf-transfers", bodies=bodies)
+
+        selected = recipe()
+        out = self.lower(selected)
+        report = read(out / "report.json")
+        replay = self.replay(out, "riscv64")
+        self.assertEqual(report["verification"], replay["verification"])
+        transfers = report["verification"]["unresolved_rv64_transfers"]
+        self.assertEqual([(t["body"], t["record"], t["target"]["route"], t["target"]["name"])
+                          for t in transfers], [(0, 6, "named_jump", "__GI_impl"),
+                                                (1, 14, "fallthrough", "impl"),
+                                                (2, 23, "named_jump", "save_mask")])
+        self.assertEqual(transfers[1]["target"]["alignment"], 18)
+        self.assertEqual(transfers[1]["target"]["entry"], 20)
+        self.lower(dict(selected, sections="gnu-elf-text"), name="old", status=1)
+        self.lower(dict(selected, bodies=selected["bodies"][:-1]), name="missing", status=1)
+        wrong = recipe()
+        wrong["bodies"][1]["interface"]["exits"][0]["kind"] = "rv64_pending_jump"
+        self.lower(wrong, name="wrong-exit", status=1)
+        self.lower(recipe(alignment=".align 3"), name="padding", status=1)
+        self.lower(selected, name="stale", status=1)
+        self.lower(recipe(call="j __GI_impl+4"), name="addend", status=1)

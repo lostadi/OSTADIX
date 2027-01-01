@@ -1,0 +1,187 @@
+{
+  "scope": "RV64 configured source selection and structural replay through CLI and MCP. The separate GNU guest observes state at an inert tail target in QEMU user mode.",
+  "build": {
+    "compiler_inputs": "final",
+    "checked_tree": "6b708654173032f7967088dddaf29979c3f9a8cf",
+    "rustc": "1.97.1",
+    "profile": "dev, debug=0, incremental=0",
+    "ocorec": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f",
+    "olangc": "2b2e792f9f231f473e03cdb3e33c23b7c1084ca75e31da0544587cf4d6329a14",
+    "o_cli": "8e38b8b30d924269e3db2a6540b6aece8d8ad86bc33c5f4239a359c4961062ef",
+    "ostadix_mcp": "6f1575a7ebc1cce790ca1d88ca58f7b2dc2c55ac00fa4d422baf6fe2c7a5a3e5",
+    "catalog": "83e00a463012b4d3141906408afb9e1029d980b4d2f1d0d3c39f668e989f7fa3",
+    "scripts": {
+      "rv64_longjmp_recipe.py": "38ea428a84182b16e38614312979faa6ae33b4db9074327de6466369a6912613",
+      "rv64_setjmp_recipe.py": "286818184e3cbf9d4cdd8392479a0d23b905d174eae4c10f1813226972435af2",
+      "rv64_setjmp_oracle.py": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6",
+      "rv64_setjmp_observer.S": "9d05d3b08ec2895145a713f852d683560e08bde53659790a28dd0abfd4efb261",
+      "check_glibc_jump_syntax.py": "783ba103604948321ee560802b674240f2e6c5a9aa39fc9d8c1b827a97e862f4"
+    }
+  },
+  "trusted_inputs": {
+    "jump_asm_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "syntax_sha256": "20623d44ce67f783a9786822cb05088260f0dbea43cfcf5c0755cec96e602b45",
+    "configured_sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e",
+    "previous_syntax_sha256": "1dd0128ab45d4fff393410bf8cf371d99b8a09f9b67d7a2d683ef50bf0f17954"
+  },
+  "paired": {
+    "successful_mcp_jobs": 7,
+    "guide_capabilities_and_help_matched": true,
+    "previous_recipes_unchanged_sha256": {
+      "source": "7bcc55302ada9e2a3902445d5f85edf461ed8e724695171749c1158aff1996f6",
+      "object": "c9cc3b6689574e5f4c34f74854708928292ccd8ae9de8fadc2235a37661824e6"
+    },
+    "reconstructed": {
+      "status": "RECONSTRUCTED",
+      "records": 165,
+      "bodies": 3,
+      "recipe_sha256": "284b2342b13d677da82be82cdcf7a610b2df0907b3b18fb0d9168fc682daad6e",
+      "artifact_sha256": "4d8f8b5a006c0830450e791f6b1c6b13a47cf38bfa77607b7e3c513031287cbf",
+      "typed_unit_sha256": "4c5bcf1cd31f1c8c63e7a5b23b1efe2428efe8fdf3786a244f4dc8575a47ac78"
+    },
+    "symbols": 6,
+    "unresolved_externals": 1,
+    "unresolved_layout_sections": 1,
+    "transfers": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "structural_replay_matched_both_routes": true,
+    "negative_controls_exit_code_both_routes": {
+      "save_no_digest": 2,
+      "save_wrong_digest": 2,
+      "save_unsupported_object": 2,
+      "missing_save_capture": 1,
+      "object_without_digest": 2,
+      "digest_without_object": 2,
+      "wrong_object_digest": 2,
+      "stale": 1,
+      "wrong_kind": 1,
+      "missing_body": 1,
+      "missing_store": 1,
+      "wrong_exit": 1,
+      "misplaced_marker": 1
+    }
+  },
+  "guest": {
+    "host": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4"
+    },
+    "tools": {
+      "as": {
+        "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+        "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+      },
+      "bfd": {
+        "version": "GNU ld (GNU Binutils for Ubuntu) 2.42",
+        "sha256": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123"
+      },
+      "lld": {
+        "version": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+      },
+      "qemu": {
+        "version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+        "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+      },
+      "readelf": {
+        "version": "GNU readelf (GNU Binutils for Ubuntu) 2.46",
+        "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+      }
+    },
+    "target": "riscv64-lp64d",
+    "cpu": "rv64",
+    "execution": "qemu-user",
+    "entries": [
+      "_setjmp",
+      "setjmp",
+      "__sigsetjmp",
+      "__GI___sigsetjmp",
+      "__GI__setjmp"
+    ],
+    "input_masks": [
+      -2147483648,
+      -13,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "cases": 35,
+    "row_bytes": 640,
+    "original_object": {
+      "bytes": 6680,
+      "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+    },
+    "unresolved_tail": "__sigjmp_save",
+    "reference_sha256_both_routes": "ef130cca35a1c07beff4f2dc404b52f77a04ab910f7e46dfa283c967439dcc33",
+    "original": {
+      "image_sha256": {
+        "bfd": "41488a95f0389a604daca3e32b0109499782887bda202341fcc14da723acae65",
+        "lld": "5a4f27f84a06342316df81e2fe4f4199b8c2f4ada8d31aba43c3d26b4a549b2a"
+      },
+      "output": {
+        "bytes": 22400,
+        "sha256": "870e6e78ef0ebd18cc8977bb70df0441e72d1cc587fff73be3f10341bef4cabe"
+      },
+      "rows_changed": 0
+    },
+    "changed_cases_per_linker": {
+      "one": 7,
+      "zero": 14,
+      "route": 14,
+      "ra": 35,
+      "fs": 35,
+      "tail": 35
+    },
+    "independent_rust_replay": {
+      "binary": "fdac7448d8603d9405bd368a0cdeebb4ce67bdfb89ef7dc0bbb243cde20106ee",
+      "test": "ocore::native_machine_asm_unit::rv64_save::inspect_rv64_glibc_setjmp",
+      "scope": "Isolated Rust test binary. Each observation checked against the original and six source controls, two linkers, 35 rows per case.",
+      "primitive_replays_per_route": 490
+    }
+  },
+  "controls": {
+    "PYCROSS": 400,
+    "catalog": 33,
+    "dispatcher": 33,
+    "client": 68,
+    "stdio_smoke": "PASS"
+  },
+  "limitations": [
+    "The guest helper was run from a private app root with byte-identical project helpers at the capture paths. The initial negative checker looked for report.json and was corrected to read reference.json before running the full controls.",
+    "The three transfers and __sigjmp_save remain unresolved. No production provider, signal-mask operation, return to the caller, native execution or cross-ISA qualification."
+  ]
+}

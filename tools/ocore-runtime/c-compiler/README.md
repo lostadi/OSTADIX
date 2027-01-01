@@ -1016,6 +1016,60 @@ use `o tool glibc-jump-sme --jump-asm "$capture" --output "$SME_OUT"` with a
 fresh destination and the emulator prerequisites above. The compiler guide
 lists the matching `o_cli` argument arrays.
 
+### Inspect the three RV64 save entries
+
+Use the same capture, inspection directory and trusted syntax digest as above.
+The save recipe selects a separate GNU assembly profile so it can retain a
+named jump and a fallthrough across alignment. Choose fresh output paths.
+
+```sh
+owner="$inspection/riscv64-lp64d/setjmp"
+recipe="$RUN/rv64-save.json"
+unit="$RUN/rv64-save"
+o tool glibc-jump-rv64-save-recipe --syntax "$inspection/syntax.json" \
+  --syntax-sha256 "$SYNTAX_SHA256" --output "$recipe"
+o tool olangc "$recipe" --native-runtime --native-isa riscv64 \
+  --native-runtime-output machine-unit --native-runtime-source "$owner" -o "$unit"
+jq '.verification.unresolved_rv64_transfers' "$unit/report.json"
+```
+
+The [paired CLI and MCP runs](../validation/glibc-jump-save-interfaces-20270101.json)
+reconstructed all 165 records, six symbols and three bodies. The bodies contain
+134 lifted operations and three pending transfers. The preprocessor marker at
+record 157 stays in the unit. Replay the selection with `ocorec` as above.
+
+| Source record | Entry | Effect and remaining destination |
+|---|---|---|
+| 115 | `_setjmp` | Set `a1` to zero and jump to `__GI___sigsetjmp` |
+| 123 | `setjmp` | Set `a1` to one and fall through across `.align 2` to `__sigsetjmp` |
+| 158 | `__sigsetjmp` | Store the saved registers and jump to external `__sigjmp_save` |
+
+Use the symbol name when comparing the entries. A C header macro can select
+a different entry. The structural report leaves the alias, padding, ABI and
+external provider unresolved. It grants no execution authority.
+
+To check the registers and saved bytes independently, install the GNU RV64
+cross tools, LLD and QEMU user listed above. The probe links a recording
+function for `__sigjmp_save`. Keep the resulting `reference.json`, its
+companions and its SHA-256. Supply that digest as `SAVE_SHA256` for replay.
+
+```sh
+o tool glibc-jump-rv64-save --jump-asm "$capture" --output "$RUN/save-guest"
+OCORE_RV64_SAVE_REPORT="$RUN/save-guest/reference.json" \
+OCORE_RV64_SAVE_SHA256="$SAVE_SHA256" \
+  cargo test --locked -p ostadix-api --lib -- --ignored --exact \
+  ocore::native_machine_asm_unit::rv64_save::inspect_rv64_glibc_setjmp --nocapture
+```
+
+Require one passing replay. The [GNU guest results](../validation/rv64-setjmp-20270101.json)
+include 70 original observations and 420 observations from six source changes
+under BFD and LLD. Callers that skip a changed instruction can preserve the
+same output. The checks retain both those rows and the rows that changed.
+They cover the register save and transfer to the recorder. Signal-mask
+effects, real nonlocal control flow and whole-runtime equivalence remain open.
+See `o guide compiler` or `o_guide` with topic `compiler` for the matching
+agent calls.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with

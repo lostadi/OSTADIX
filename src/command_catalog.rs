@@ -79,6 +79,8 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-syntax", "compiler", "Inspect configured glibc jump assembly including setjmp.S and __longjmp.S from a trusted jump-asm.json. Use a pinned ocorec to report unsupported syntax without running target code.", "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-csel", "compiler", "Observe the AArch64 CSEL value selection in glibc __longjmp with QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux. No stack restoration or branch.", "tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-sme", "compiler", "Compare GNU AArch64 SME encodings and observe the glibc ZA helper under QEMU user. Requires a trusted jump-asm.json on x86-64 Linux. No O-core code runs.", "tools/ocore-runtime/c-compiler/aarch64_sme_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-rv64-save-recipe", "compiler", "Select the three configured glibc RV64 setjmp bodies for a gnu-elf-transfers machine-unit recipe. Requires trusted syntax.json and --syntax-sha256. Transfers and providers stay unresolved.", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py"),
+    script!("glibc-jump-rv64-save", "compiler", "Observe glibc RV64 setjmp and its aliases under QEMU user with an inert __sigjmp_save. Requires trusted jump-asm.json, GNU ld and LLD on x86-64 Linux. No signal mask changes.", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py"),
     script!("glibc-jump-rv64-recipe", "compiler", "Select a configured glibc RV64 __longjmp machine-unit recipe from trusted assembly-syntax results in syntax.json. Pin syntax.json with --syntax-sha256. For optional GNU object comparison, add --jump-asm jump-asm.json and --jump-asm-sha256 from the same capture.", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py"),
     script!("glibc-jump-rv64", "compiler", "Observe glibc RV64GC __longjmp with synthetic buffers under QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux, GNU ld and LLD.", "tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -440,6 +442,18 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-syntax --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-syntax","args":["--help"]}},
             "effect":"shows the capture and compiler requirements without invoking ocorec"
+        }),
+        json!({
+            "id":"glibc-jump-rv64-save-recipe", "summary":"Inspect prerequisites for selecting a glibc RV64 setjmp machine-unit recipe with gnu-elf-transfers from syntax.json.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-save-recipe --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-save-recipe","args":["--help"]}},
+            "effect":"shows the required syntax digest without reading a capture"
+        }),
+        json!({
+            "id":"glibc-jump-rv64-save", "summary":"Inspect requirements to observe glibc RV64 setjmp and its aliases under QEMU user at an inert __sigjmp_save from jump-asm.json.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-save --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-save","args":["--help"]}},
+            "effect":"shows the capture requirements without running a guest"
         }),
         json!({
             "id":"glibc-jump-rv64-recipe", "summary":"Inspect prerequisites for selecting a glibc RV64 __longjmp machine-unit recipe from assembly-syntax results in syntax.json and optionally comparing the GNU object from jump-asm.json.",
@@ -901,6 +915,28 @@ Require exit 0, RECONSTRUCTED and no failures in UNIT/report.json. Keep UNIT/mac
 
 With the GNU object selected, also check gnu_rv64_object in UNIT/report.json for ocore-gnu-rv64-restore-object-observation-v1. It compares the selected function bytes and frame extent. The initial CFA offset and final linked addresses remain unresolved. The object stays outside machine-unit.json. The ocorec replay checks structure only.
 
+Reconstruct the three configured glibc RV64 setjmp bodies
+Use the trusted aggregate INSPECTION/syntax.json and its independently retained REPORT_SHA256. Keep the original paths. Choose one interface per step and fresh outputs. For MCP check each job and its exit code before continuing.
+  o tool glibc-jump-rv64-save-recipe --help
+  o_cli {"command":"glibc-jump-rv64-save-recipe","args":["--help"]}
+  o tool glibc-jump-rv64-save-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output SAVE.json
+  ostadix-mcp-client --background --cli glibc-jump-rv64-save-recipe --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --output SAVE.json
+  o_cli {"command":"glibc-jump-rv64-save-recipe","args":["--syntax","INSPECTION/syntax.json","--syntax-sha256","REPORT_SHA256","--output","SAVE.json"],"background":true}
+Review SAVE.json and retain its digest. It uses ocore-native-assembly-unit-recipe-v1 with gnu-elf-transfers, selecting _setjmp, setjmp and __sigsetjmp. Keep SAVE_UNIT outside the selection directory.
+  o tool olangc --native-runtime --native-runtime-output machine-unit SAVE.json --native-isa riscv64 --native-runtime-source INSPECTION/riscv64-lp64d/setjmp -o SAVE_UNIT
+  ostadix-mcp-client --background --cli olangc --native-runtime --native-runtime-output machine-unit SAVE.json --native-isa riscv64 --native-runtime-source INSPECTION/riscv64-lp64d/setjmp -o SAVE_UNIT
+  o_cli {"command":"olangc","args":["--native-runtime","--native-runtime-output","machine-unit","SAVE.json","--native-isa","riscv64","--native-runtime-source","INSPECTION/riscv64-lp64d/setjmp","-o","SAVE_UNIT"],"background":true}
+Require exit 0, RECONSTRUCTED and no failures in SAVE_UNIT/report.json. Inspect verification.unresolved_rv64_transfers for records 115, 123 and 158. Both jumps and the fallthrough remain pending, including the __sigjmp_save provider. No target code runs.
+
+Observe the RV64 setjmp entries under QEMU user
+This separate reference requires a trusted, complete CAPTURE/jump-asm.json at its original paths on x86-64 Linux, the original GNU assembler with adjacent ld.bfd, LLD, GNU readelf and qemu-riscv64. Choose one interface and a new SAVE_GUEST directory.
+  o tool glibc-jump-rv64-save --help
+  o_cli {"command":"glibc-jump-rv64-save","args":["--help"]}
+  o tool glibc-jump-rv64-save --jump-asm CAPTURE/jump-asm.json --output SAVE_GUEST
+  ostadix-mcp-client --background --cli glibc-jump-rv64-save --jump-asm CAPTURE/jump-asm.json --output SAVE_GUEST
+  o_cli {"command":"glibc-jump-rv64-save","args":["--jump-asm","CAPTURE/jump-asm.json","--output","SAVE_GUEST"],"background":true}
+Require exit 0, schema ostadix.rv64-setjmp-reference/v1, status OBSERVED and no failures in SAVE_GUEST/reference.json. Retain the printed digest and all files. The inert __sigjmp_save records incoming state for three functions and two aliases. It never changes a signal mask or returns to the caller. No O-core execution, native hardware or provider support is qualified.
+
 Observe glibc __longjmp under QEMU user and replay the measurements in Rust
 Use the complete trusted CAPTURE/jump-asm.json above on x86-64 Linux. Keep the original checkout, helpers, tools, packages and build paths intact. Choose one interface per probe and a fresh output directory. For MCP keep the job ID and read the final stdout and exit_code.
 
@@ -921,6 +957,9 @@ RV64GC runs the original GNU __longjmp with synthetic buffers in two static gues
 Require exit 0, OBSERVED and no failures. Exit 1 means observation failed. Exit 2 indicates invalid arguments or output directory. Keep all files. From the matching checkout, replace each SHA256 below with the digest printed by its successful probe and use the absolute report path. Require the named test to pass. These diagnostics do not qualify native execution, generated code or a runtime provider.
   OCORE_AARCH64_CSEL_REPORT="$PWD/CSEL/report.json" OCORE_AARCH64_CSEL_REPORT_SHA256=SHA256 cargo test --locked -p ostadix-api --lib -- --ignored --exact ocore::native_machine_lift_aarch64::tests::csel_oracle::replay_pinned_aarch64_csel_observations
   OCORE_RV64_LONGJMP_REPORT="$PWD/RV64/reference.json" OCORE_RV64_LONGJMP_SHA256=SHA256 cargo test --locked -p ostadix-api --lib -- --ignored --exact ocore::native_machine_asm_unit::rv64_longjmp::inspect_rv64_glibc_longjmp
+
+To replay the original and six controls in Rust, use the matching checkout, the absolute path to reference.json and its independently retained SHA256. Require the named test to pass. This compares observations while transfers remain open.
+  OCORE_RV64_SAVE_REPORT="$PWD/SAVE_GUEST/reference.json" OCORE_RV64_SAVE_SHA256=SHA256 cargo test --locked -p ostadix-api --lib -- --ignored --exact ocore::native_machine_asm_unit::rv64_save::inspect_rv64_glibc_setjmp --nocapture
 
 Observe the glibc AArch64 ZA helper under QEMU user
 Use the complete trusted CAPTURE/jump-asm.json on x86-64 Linux. Keep its original files and tools, including GNU as with ld.bfd alongside it, GNU readelf and the pinned QEMU 10.2.1 AArch64 user emulator with -cpu max. Choose one interface and a fresh SME directory.
@@ -1507,10 +1546,31 @@ mod tests {
     }
 
     #[test]
-    fn gnu_object_and_sme_checks_use_catalog_help_and_separate_background_jobs() {
+    fn catalog_only_jump_checks_pair_help_and_background_jobs() {
         let workflow = guide("compiler").unwrap();
         let capture = "CAPTURE/jump-asm.json";
         for (command, query, script, args, schema) in [
+            (
+                "glibc-jump-rv64-save-recipe",
+                "RV64 setjmp gnu-elf-transfers syntax.json",
+                "rv64_setjmp_recipe.py",
+                vec![
+                    "--syntax",
+                    "INSPECTION/syntax.json",
+                    "--syntax-sha256",
+                    "REPORT_SHA256",
+                    "--output",
+                    "SAVE.json",
+                ],
+                "ocore-native-assembly-unit-recipe-v1",
+            ),
+            (
+                "glibc-jump-rv64-save",
+                "RV64 setjmp QEMU __sigjmp_save",
+                "rv64_setjmp_oracle.py",
+                vec!["--jump-asm", capture, "--output", "SAVE_GUEST"],
+                "ostadix.rv64-setjmp-reference/v1",
+            ),
             (
                 "glibc-jump-rv64-recipe",
                 "RV64 GNU object jump-asm.json",
@@ -1570,6 +1630,38 @@ mod tests {
         }
         assert!(workflow.contains("gnu_rv64_object in UNIT/report.json"));
         assert!(workflow.contains("Only GNU code runs under emulation"));
+    }
+
+    #[test]
+    fn rv64_save_reconstruction_uses_the_setjmp_owner_and_reports_open_transfers() {
+        let workflow = guide("compiler").unwrap();
+        let args = [
+            "--native-runtime",
+            "--native-runtime-output",
+            "machine-unit",
+            "SAVE.json",
+            "--native-isa",
+            "riscv64",
+            "--native-runtime-source",
+            "INSPECTION/riscv64-lp64d/setjmp",
+            "-o",
+            "SAVE_UNIT",
+        ];
+        for prefix in ["o tool", "ostadix-mcp-client --background --cli"] {
+            let expected = format!("{prefix} olangc {}", args.join(" "));
+            assert!(workflow.lines().any(|line| line.trim() == expected));
+        }
+        let expected = json!({"command":"olangc","args":args,"background":true});
+        assert!(workflow
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("o_cli "))
+            .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&expected)));
+        assert!(workflow.contains("verification.unresolved_rv64_transfers"));
+        assert!(workflow.contains(concat!(
+            "OCORE_RV64_SAVE_REPORT=\"$PWD/SAVE_GUEST/reference.json\" OCORE_RV64_SAVE_SHA256=SHA256 ",
+            "cargo test --locked -p ostadix-api --lib -- --ignored --exact ",
+            "ocore::native_machine_asm_unit::rv64_save::inspect_rv64_glibc_setjmp --nocapture"
+        )));
     }
 
     #[test]

@@ -88,19 +88,18 @@ def gnu_object(path, digest, capture, files):
     return dict(path=str(original), identity=identity(obj), symbol_table=table, symbol_index=index)
 
 
-def select(path, digest, jump_asm=None, jump_asm_sha256=None):
-    require((jump_asm is None) == (jump_asm_sha256 is None),
-            "supply --jump-asm and --jump-asm-sha256 together")
+def selected_inputs(path, digest, symbol, record_count):
+    """Verify the retained RV64 configured source, inputs and repeat syntax report."""
     path = path.resolve(strict=True)
     raw = path.read_bytes()
     require(identity(raw)["sha256"] == digest, "aggregate syntax SHA-256 differs")
     root = json.loads(raw)
     expect(root, schema="ostadix.glibc-jump-assembly-syntax/v1", status="BLOCKED",
            failures=[], **syntax.GATES)
-    unit = root["lanes"][LANE][SYMBOL]
-    owner = path.parent / LANE / SYMBOL
+    unit = root["lanes"][LANE][symbol]
+    owner = path.parent / LANE / symbol
     expect(unit, cwd=str(owner), status="RECOGNIZED", exit_code=0,
-           records=145, problems=0, syntax_supported=True)
+           records=record_count, problems=0, syntax_supported=True)
     descriptor = pinned(owner / "selection.json", unit["selection"])
     report = pinned(owner / "syntax.json", unit["report"])
     expect(unit["repeat"], exit_code=0)
@@ -111,9 +110,9 @@ def select(path, digest, jump_asm=None, jump_asm_sha256=None):
                    byte_order="little", entry_stack_alignment=16, entry_stack_remainder=0,
                    features=["user_register_bits"], cfi="required")
     expect(selected, format="ocore-configured-assembly-syntax-selection-v1",
-           owner=str(owner), unit_id=SYMBOL, profile=profile)
+           owner=str(owner), unit_id=symbol, profile=profile)
     files = {}
-    for role, name in (("configured", "__longjmp.s"), ("build_configuration", "macros"),
+    for role, name in (("configured", symbol + ".s"), ("build_configuration", "macros"),
                        ("frontend_event", "pipeline")):
         floor = selected[role]
         expect(floor, path=name)
@@ -123,6 +122,14 @@ def select(path, digest, jump_asm=None, jump_asm_sha256=None):
     expect(unit, **syntax.inspect(observed, selected, identity(descriptor)["sha256"],
                                   "riscv64-unknown-none", source))
     expect(observed, required_syntax_features=[])
+    return root, descriptor, files, observed
+
+
+def select(path, digest, jump_asm=None, jump_asm_sha256=None):
+    require((jump_asm is None) == (jump_asm_sha256 is None),
+            "supply --jump-asm and --jump-asm-sha256 together")
+    root, descriptor, files, observed = selected_inputs(path, digest, SYMBOL, 145)
+    source = files["configured"]
     records = observed["inventory"]["records"]
     kinds = (["preprocessor"] * 109 + ["symbol", "alignment", "symbol", "label", "cfi"]
              + ["instruction"] * 29 + ["cfi", "symbol"])

@@ -65,6 +65,7 @@ struct Inputs {
 enum Sections {
     Explicit,
     GnuElfText,
+    GnuElfTransfers,
 }
 
 #[derive(Deserialize)]
@@ -167,7 +168,9 @@ impl Recipe {
             .collect();
         let observed = match self.sections {
             Sections::Explicit => build::observe_source_declarations(&parsed, &bodies),
-            Sections::GnuElfText => build::observe_gnu_elf_source_declarations(&parsed, &bodies),
+            Sections::GnuElfText | Sections::GnuElfTransfers => {
+                build::observe_gnu_elf_source_declarations(&parsed, &bodies)
+            }
         };
         report["declaration_issues"] = json!(observed.issues);
         ensure!(
@@ -180,6 +183,7 @@ impl Recipe {
         let format = match self.sections {
             Sections::Explicit => unit::inventory_format_for_declarations(&required),
             Sections::GnuElfText => unit::GNU_ELF_INVENTORY_FORMAT,
+            Sections::GnuElfTransfers => unit::GNU_TRANSFER_INVENTORY,
         };
         let mut selected = unit::SelectedUnitInventory {
             format: format.into(),

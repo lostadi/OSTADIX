@@ -15,20 +15,15 @@ spec.loader.exec_module(recipe)
 syntax = recipe.syntax
 
 
-class RecipeTests(unittest.TestCase):
-    def setUp(self):
+class RecipeFixture:
+    def prepare(self, symbol, rows):
+        self.symbol = symbol
         tmp = tempfile.TemporaryDirectory(prefix="RV64 sélection ")
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name).resolve()
         self.path = root / "syntax.json"
-        self.owner = owner = root / "riscv64-lp64d" / "__longjmp"
+        self.owner = owner = root / "riscv64-lp64d" / symbol
         (owner / "repeat").mkdir(parents=True)
-        rows = ([("preprocessor", '# 1 "test.S"')] * 109
-                + [("symbol", ".globl __longjmp"), ("alignment", ".align 2"),
-                   ("symbol", ".type __longjmp,@function"), ("label", "__longjmp:"),
-                   ("cfi", ".cfi_startproc")]
-                + [("instruction", "nop")] * 29
-                + [("cfi", ".cfi_endproc"), ("symbol", ".size __longjmp,.-__longjmp")])
         raw, records, coverage = bytearray(), [], []
         for index, (kind, token) in enumerate(rows):
             start = len(raw)
@@ -42,13 +37,13 @@ class RecipeTests(unittest.TestCase):
         for name, content in (("preprocessed", raw), ("macros", b"test"), ("driver", b"event")):
             (root / name).write_bytes(content)
             original[name] = syntax.pin(root / name)
-        target, selected = syntax.selection(owner, "riscv64-lp64d", "__longjmp", original)
+        target, selected = syntax.selection(owner, "riscv64-lp64d", symbol, original)
         pin = syntax.save(owner / "selection.json", selected)
-        self.unit = dict(selection=pin, cwd=str(owner), records=145, problems=0,
+        self.unit = dict(selection=pin, cwd=str(owner), records=len(rows), problems=0,
                          syntax_supported=True, status="RECOGNIZED", exit_code=0)
-        source = dict(format="ocore-machine-original-source-claim-v1", unit_id="__longjmp",
+        source = dict(format="ocore-machine-original-source-claim-v1", unit_id=symbol,
                       input_form="configured_assembly_text", decoded_assembly=syntax.identity(raw),
-                      files=[dict(id=0, logical_path="__longjmp.s", identity=syntax.identity(raw))],
+                      files=[dict(id=0, logical_path=symbol + ".s", identity=syntax.identity(raw))],
                       build_configuration=selected["build_configuration"]["identity"],
                       frontend_event=selected["frontend_event"]["identity"])
         inventory = dict(format="ocore-selected-assembly-syntax-inventory-v1", source=source,
@@ -67,9 +62,20 @@ class RecipeTests(unittest.TestCase):
         self.unit.update(report=syntax.pin(self.owner / "syntax.json"),
                          repeat=dict(report=syntax.pin(self.owner / "repeat/syntax.json"), exit_code=0))
         root = dict(schema="ostadix.glibc-jump-assembly-syntax/v1", status="BLOCKED", failures=[],
-                    lanes={"riscv64-lp64d": {"__longjmp": self.unit}}, **syntax.GATES, **extra)
+                    lanes={"riscv64-lp64d": {self.symbol: self.unit}}, **syntax.GATES, **extra)
         self.path.write_text(json.dumps(root), encoding="utf-8")
         return syntax.pin(self.path)["sha256"]
+
+
+class RecipeTests(RecipeFixture, unittest.TestCase):
+    def setUp(self):
+        rows = ([("preprocessor", '# 1 "test.S"')] * 109
+                + [("symbol", ".globl __longjmp"), ("alignment", ".align 2"),
+                   ("symbol", ".type __longjmp,@function"), ("label", "__longjmp:"),
+                   ("cfi", ".cfi_startproc")]
+                + [("instruction", "nop")] * 29
+                + [("cfi", ".cfi_endproc"), ("symbol", ".size __longjmp,.-__longjmp")])
+        self.prepare("__longjmp", rows)
 
     def test_raw_inventory_and_prior_interface_only(self):
         result = recipe.select(self.path, self.publish())

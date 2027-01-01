@@ -384,7 +384,7 @@ fn cfi(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, ini
                 MachineDirective::CfiEnd => {
                     // A reconstructed LP64D transfer retains the original empty
                     // CFI region and unresolved initial rule. No CFA is inferred.
-                    let unresolved = body.format == RV64_RESTORE_FORMAT
+                    let unresolved = matches!(body.format.as_str(), RV64_RESTORE_FORMAT | RV64_TRANSFER_FORMAT)
                         && initial_cie.is_none() && matches!(cfa, CfiCfaRule::InitialCie);
                     require(active && (unresolved || matches!(cfa,CfiCfaRule::RegisterOffset {..})) && !ended,
                         "CFI end lacks active CFA state")?;
@@ -511,7 +511,7 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
         let next=match &block.terminator.control {
             MachineControl::Jump {edge} | MachineControl::X86IsolatedJump {edge,..}=>vec![edge.target],
             MachineControl::Branch {on_true,on_false,..}=>vec![on_true.target,on_false.target],
-            MachineControl::Return {..}|MachineControl::ReturnTo {..}|MachineControl::RestoreContext {..}|MachineControl::DirectTailTransfer {..}=>vec![],
+            MachineControl::Return {..}|MachineControl::ReturnTo {..}|MachineControl::RestoreContext {..}|MachineControl::Rv64PendingTransfer {..}|MachineControl::DirectTailTransfer {..}=>vec![],
         };
         for id in &next {
             let Some(preds)=predecessors.get_mut(id) else {return Err(fail("control edge target is missing"));};
@@ -597,13 +597,25 @@ fn check_frame_aliases(body: &MachineBodyContract, inventory: &SelectedInstructi
 fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, target: Target, initial_cie: Option<&CfiInitialCie>, tail_targets: &[DirectTailTarget], reconstructed: bool) -> Result<(StructuralReport,CfiSourceProgram)> {
     let direct_tail_control = body.format == DIRECT_TAIL_CONTROL_FORMAT;
     let restoring = reconstructed && body.format == RV64_RESTORE_FORMAT;
+    let transfer = reconstructed && body.format == RV64_TRANSFER_FORMAT;
+    if transfer {
+        require(target == Target::Riscv64UnknownNone && body.profile.abi == MachineAbi::RiscvLp64d
+            && body.profile.cfi == CfiPolicy::Required
+            && body.interface.entry.memory == MemoryInterface::OrderedProcessData
+            && body.interface.exits.len() == 1 && body.blocks.len() == 1
+            && matches!(body.blocks[0].terminator.control, MachineControl::Rv64PendingTransfer { .. })
+            && matches!(body.directives.as_slice(), [
+                DirectiveRecord { directive: MachineDirective::CfiStart, .. },
+                DirectiveRecord { directive: MachineDirective::CfiEnd, .. }]),
+            "RV64 transfer requires one LP64D body with an explicit CFI boundary")?;
+    }
     let repeat_control = reconstructed && body.format == REPEAT_CONTROL_FORMAT;
     let divide_control = repeat_control || (reconstructed && body.format == DIVIDE_CONTROL_FORMAT);
     let frame_control = divide_control || (reconstructed && body.format == FRAME_CONTROL_FORMAT);
     let unit_rip = frame_control || (reconstructed && body.format == RIP_CONTROL_FORMAT);
     let stack_control = body.format == STACK_CONTROL_FORMAT || unit_rip;
     let computed_control = body.format == COMPUTED_CONTROL_FORMAT || direct_tail_control || stack_control;
-    require((body.format == FORMAT || computed_control || restoring) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
+    require((body.format == FORMAT || computed_control || restoring || transfer) && inventory.format == INVENTORY_FORMAT, "machine/inventory contract version differs")?;
     identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target)?; symbol(&body.symbol)?;
     require(body.selected_inventory == inventory.identity && body.source == inventory.source && body.symbol == inventory.symbol && body.profile == inventory.profile && body.interface == inventory.interface, "body differs from separately selected inventory/source/profile/interface contract")?;
     if restoring { rv64_restore::verify(body, inventory)?; }
@@ -643,6 +655,8 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     let mut exits = BTreeMap::new(); let mut protected = BTreeMap::<PhysicalRegister,u128>::new();
     for exit in &body.interface.exits {
         require(exits.insert(exit.id,exit).is_none(), "duplicate exit interface")?;
+        require(transfer == matches!(exit.kind, ExitKind::Rv64PendingJump | ExitKind::Rv64PendingFallthrough),
+            "pending transfer exits require source reconstruction")?;
         require(restoring == (exit.kind == ExitKind::RestoredContinuation), "restored SP/PC exit requires unimplemented semantic/provider proof")?;
         masks(&body.profile,&exit.preserved)?; masks(&body.profile,&exit.outputs)?;
         for &v in &exit.preserved { initialized(&seed,&body.profile,v)?; let (_,m)=view(&body.profile,v)?; *protected.entry(v.register).or_insert(0) |= m; }
@@ -803,6 +817,17 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                 // at the externally held whole-unit boundary.
                 for &input in &selected.interface.entry.initialized {
                     initialized(&registers, &body.profile, input)?;
+                }
+            }
+            MachineControl::Rv64PendingTransfer {target} => {
+                require(transfer, "pending RV64 transfer requires a complete configured unit")?;
+                let exit = &body.interface.exits[0];
+                let jump = matches!(target, Rv64Transfer::NamedJump { .. });
+                require(jump == (exit.kind == ExitKind::Rv64PendingJump)
+                    && jump != b.instructions.iter().any(|i| i.source_item == b.terminator.source_item),
+                    "RV64 transfer differs from the selected exit or last instruction")?;
+                for &v in exit.preserved.iter().chain(&exit.outputs) {
+                    initialized(&registers,&body.profile,v)?;
                 }
             }
             MachineControl::RestoreContext {stack_pointer,program_counter} => {

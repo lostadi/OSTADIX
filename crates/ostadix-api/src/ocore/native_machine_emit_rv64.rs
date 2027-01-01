@@ -413,6 +413,7 @@ impl<'a> Graph<'a> {
                 stack_pointer,
                 program_counter,
             } => control.extend([*stack_pointer, *program_counter]),
+            MachineControl::Rv64PendingTransfer { .. } => return Err("unresolved RV64 transfer has no native realization".into()),
             MachineControl::Return { .. } | MachineControl::DirectTailTransfer { .. } => {}
         }
         for value in control {
@@ -1205,6 +1206,7 @@ fn select_body_impl(
             MachineControl::Return { .. } => {
                 return Err("legacy return marker has no native target".into())
             }
+            MachineControl::Rv64PendingTransfer { .. } => return Err("unresolved RV64 transfer has no native realization".into()),
             MachineControl::RestoreContext { .. } => {
                 return Err("restored SP/PC protocol is not realized".into())
             }
