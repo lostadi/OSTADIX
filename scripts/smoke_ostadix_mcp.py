@@ -436,7 +436,8 @@ def _run_agent_surface_smoke(
         if key == "glibc-jump-trace":
             usage = " ".join(results[0].split())
             if not all(s in usage for s in ("--jumps", "--tools", "--output", "trusted local two-action",
-                                             "native x86-64", "QEMU user", "--with-sigprocmask", "traces.json")):
+                                             "native x86-64", "QEMU user", "--with-sigprocmask",
+                                             "--with-errno", "--with-unwind", "traces.json")):
                 raise SmokeError("missing jump trace input or execution guidance")
             continue
         if key == "musl-process":

@@ -344,6 +344,10 @@ class PersistentBridgeTests(unittest.TestCase):
         calls = [
             (["--background", "--cli", "glibc-jump-trace", *trace], "o_cli",
              dict(command="glibc-jump-trace", args=trace, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-trace", "--with-errno", *trace], "o_cli",
+             dict(command="glibc-jump-trace", args=["--with-errno", *trace], cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-trace", "--with-unwind", *trace], "o_cli",
+             dict(command="glibc-jump-trace", args=["--with-unwind", *trace], cwd=str(origin), background=True)),
             (["--background", "--cli", "o", *native], "o_cli",
              dict(command="o", args=native, cwd=str(origin), background=True)),
             (["--jobs"], "o_job_list", {}),

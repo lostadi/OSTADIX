@@ -603,10 +603,19 @@ retains both prior captures and marks the later signal-mask action
 Keep the whole run in place. On x86-64 Linux, run the following with the
 same tools manifest and a new directory where you can execute binaries.
 This check needs a static host C library and pthread support.</p>
-<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/check_glibc_errno.py \
+<pre><code class="language-sh">o glibc-jump-trace --with-errno \
   --jumps &quot;$RUN/glibc-jumps-errno/jumps.json&quot; --tools &quot;$TOOLS&quot; \
   --output &quot;$RUN/glibc-errno-traces&quot;
 </code></pre>
+<p>For either extended trace, use the same flag on the source and trace
+commands. The three-action signal report has no trace mode. With MCP, pass
+the trace arguments unchanged and choose a fresh output directory.</p>
+<pre><code class="language-sh">ostadix-mcp-client --background --cli glibc-jump-trace --with-errno \
+  --jumps &quot;$RUN/glibc-jumps-errno/jumps.json&quot; --tools &quot;$TOOLS&quot; \
+  --output &quot;$RUN/glibc-errno-mcp&quot;
+</code></pre>
+<p>Keep the job ID. Check its exit code and the new directory&#39;s
+<code>traces.json</code> before using the results.</p>
 <p>The check pairs each GCC, Clang and O-core storage object with each
 signal-mask wrapper. Three threads call all three entry names. A test
 provider supplies the return codes. The check reads both the original
@@ -645,7 +654,7 @@ and <code>sigprocmask.c</code>, marked <code>NOT_ATTEMPTED</code>. All targets r
 <p>Keep the trusted local five-action build and its exact tools manifest.
 On native x86-64 Linux, use GNU <code>as</code>, <code>ld.bfd</code>, <code>readelf</code>, bubblewrap and
 the pinned LLD. The command builds and runs 22 freestanding static images.</p>
-<pre><code class="language-sh">python3 -IB tools/ocore-runtime/c-compiler/check_glibc_unwind.py \
+<pre><code class="language-sh">o glibc-jump-trace --with-unwind \
   --jumps &quot;$RUN/glibc-jumps-unwind/jumps.json&quot; --tools &quot;$TOOLS&quot; \
   --output &quot;$RUN/glibc-unwind-traces&quot;
 </code></pre>

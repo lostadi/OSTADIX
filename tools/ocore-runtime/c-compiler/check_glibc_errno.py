@@ -121,7 +121,8 @@ def cross_failure(lane, base, selected, *, with_unwind=False):
 
 def held(source, tools, directory, *, with_unwind=False):
     profile = "unwind" if with_unwind else "errno"
-    expect(source, schema=f"ostadix.glibc-jump-{profile}-probe/v1", status="BLOCKED", toolchain=tools,
+    trace.require_profile(source, f"ostadix.glibc-jump-{profile}-probe/v1")
+    expect(source, status="BLOCKED", toolchain=tools,
            tls_profile=jump.TLS, selected_units_readmitted=False, failures=[], **jump.LIMITS)
     require(set(source["lanes"]) == set(p.linux.ROUTES) and
             {a: m for _, a, m in p.linux.ROUTES.values()} == trace.ROUTES, "unexpected target inventory")
@@ -245,7 +246,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("jumps", "tools", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    args = parser.parse_args()
+    return run(parser.parse_args())
+
+
+def run(args):
     directory = args.output.resolve()
     directory.mkdir(mode=0o700)
     report = dict(schema="ostadix.glibc-errno-traces/v1", status="FAILED", commands=[], failures=[], images={},

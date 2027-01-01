@@ -739,10 +739,23 @@ same tools manifest and a new directory where you can execute binaries.
 This check needs a static host C library and pthread support.
 
 ```sh
-python3 -IBO tools/ocore-runtime/c-compiler/check_glibc_errno.py \
+o glibc-jump-trace --with-errno \
   --jumps "$RUN/glibc-jumps-errno/jumps.json" --tools "$TOOLS" \
   --output "$RUN/glibc-errno-traces"
 ```
+
+For either extended trace, use the same flag on the source and trace
+commands. The three-action signal report has no trace mode. With MCP, pass
+the trace arguments unchanged and choose a fresh output directory.
+
+```sh
+ostadix-mcp-client --background --cli glibc-jump-trace --with-errno \
+  --jumps "$RUN/glibc-jumps-errno/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/glibc-errno-mcp"
+```
+
+Keep the job ID. Check its exit code and the new directory's
+`traces.json` before using the results.
 
 The check pairs each GCC, Clang and O-core storage object with each
 signal-mask wrapper. Three threads call all three entry names. A test
@@ -793,7 +806,7 @@ On native x86-64 Linux, use GNU `as`, `ld.bfd`, `readelf`, bubblewrap and
 the pinned LLD. The command builds and runs 22 freestanding static images.
 
 ```sh
-python3 -IB tools/ocore-runtime/c-compiler/check_glibc_unwind.py \
+o glibc-jump-trace --with-unwind \
   --jumps "$RUN/glibc-jumps-unwind/jumps.json" --tools "$TOOLS" \
   --output "$RUN/glibc-unwind-traces"
 ```

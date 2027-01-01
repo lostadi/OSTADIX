@@ -72,8 +72,8 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
-    script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c with the original build rules and O-core on three Linux targets.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
-    script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted two-action jumps.json. Runs native x86-64 Linux and QEMU user images for AArch64 and RV64GC.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno or --with-unwind for the extended source builds.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno and --with-unwind traces run on x86-64 only.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -404,7 +404,7 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows required local build inputs without compiling or running glibc"
         }),
         json!({
-            "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted two-action jumps.json.",
+            "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted jumps.json, including --with-errno and --with-unwind.",
             "guide_topic":"compiler", "human":"o glibc-jump-trace --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-trace","args":["--help"]}},
             "effect":"shows native x86-64 and QEMU user requirements without building or running images"
@@ -732,7 +732,7 @@ Check glibc sigjmp.c and longjmp.c on three Linux targets
   o glibc-jumps --help
   o glibc-jumps --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output NEW_DIR
   o_cli {"command":"glibc-jumps","args":["--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","NEW_DIR"],"background":true}
-Use trusted local probe_cxa_atexit.py results, the configured builds and both source archive directories. Keep the job ID and inspect jumps.json even on exit 1. BLOCKED means providers are still missing. Check selected_units_readmitted separately for the two C units. Exit 2 signals an error.
+Use trusted local probe_cxa_atexit.py results, the configured builds and both source archive directories. Keep the job ID and inspect jumps.json even on exit 1. BLOCKED means providers are still missing. Check selected_units_readmitted separately. Add --with-sigprocmask, --with-errno or --with-unwind to request three, four or five C units respectively. Inspect each lane for unattempted actions. Exit 2 signals an error.
 
 Compare recorded glibc jump calls on Linux
   o glibc-jump-trace --help
@@ -742,6 +742,13 @@ Use trusted local output from o glibc-jumps with both C actions readmitted on ev
   ostadix-mcp-client --background --cli glibc-jump-trace --jumps RUN/jumps.json --tools tools.json --output NEW_DIR
   o_cli {"command":"glibc-jump-trace","args":["--jumps","RUN/jumps.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
 This builds and executes static images on native x86-64 Linux and under QEMU user mode for AArch64 and RV64GC. Keep the job ID. Check exit_code and NEW_DIR/traces.json. MATCHED covers calls into inert providers. No signal change, stack unwind or nonlocal transfer occurs. Runtime qualification remains open.
+
+Trace the x86-64 objects from an extended glibc build
+Use the same profile flag for the source build and the trace. Choose --with-errno for the signal wrapper and its TLS storage or --with-unwind for the cleanup handoff. Both require a trusted jumps.json with every selected x86-64 unit readmitted. A blocked cross build remains blocked.
+  o glibc-jump-trace --with-errno --jumps FOUR/jumps.json --tools tools.json --output NEW_DIR
+  ostadix-mcp-client --background --cli glibc-jump-trace --with-unwind --jumps FIVE/jumps.json --tools tools.json --output NEW_DIR
+  o_cli {"command":"glibc-jump-trace","args":["--with-unwind","--jumps","FIVE/jumps.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
+Keep the returned job ID and check NEW_DIR/traces.json after completion. Both modes execute native test images with recorders. Neither exercises live signal changes or thread cleanup.
 
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
@@ -1001,6 +1008,8 @@ mod tests {
             "glibc-jump-trace",
             "longjmp trace",
             "glibc QEMU",
+            "glibc errno",
+            "glibc unwind",
             "jumps.json",
         ] {
             let found = catalog(Path::new("."), Some(query));
@@ -1026,6 +1035,9 @@ mod tests {
         assert!(guide.contains("o glibc-jump-trace --jumps RUN/jumps.json"));
         assert!(guide.contains("--background --cli glibc-jump-trace"));
         assert!(guide.contains("--with-sigprocmask profile is incompatible"));
+        assert!(guide.contains("o glibc-jump-trace --with-errno"));
+        assert!(guide.contains("--cli glibc-jump-trace --with-unwind"));
+        assert!(guide.contains(r#""args":["--with-unwind","--jumps","FIVE/jumps.json""#));
         assert!(guide.contains("MATCHED covers calls into inert providers"));
     }
 

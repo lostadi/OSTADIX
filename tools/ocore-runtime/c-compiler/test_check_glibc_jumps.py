@@ -52,6 +52,14 @@ class TraceControls(unittest.TestCase):
         for extra in (dict(schema="ostadix.glibc-jump-signal-probe/v1"), dict(signal_manifest={})):
             with self.assertRaisesRegex(ValueError, "without --with-sigprocmask"):
                 trace.held({**report, **extra}, report["toolchain"])
+        modes = {"": "without a profile flag", "-errno": "with --with-errno", "-unwind": "with --with-unwind"}
+        for actual, hint in modes.items():
+            for expected, required in modes.items():
+                if actual == expected:
+                    continue
+                with self.assertRaisesRegex(ValueError, f"o glibc-jumps {required}.*o glibc-jump-trace {hint}"):
+                    trace.require_profile({"schema": f"ostadix.glibc-jump{actual}-probe/v1"},
+                                          f"ostadix.glibc-jump{expected}-probe/v1")
         with self.assertRaisesRegex(ValueError, "matrix"):
             trace.held(report, report["toolchain"])
 

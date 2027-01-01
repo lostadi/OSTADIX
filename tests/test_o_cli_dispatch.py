@@ -126,6 +126,32 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assertIn(expected, summary["failures"][0])
         self.assertEqual([p.name for p in out.iterdir()], ["traces.json"])
 
+    def test_jump_profiles_require_explicit_compatible_receipts(self) -> None:
+        self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
+        root = Path(self.temporary.name)
+        jumps, tools = root / "trusted jumps.json", root / "tools.json"
+        jumps.write_text(json.dumps({"schema": "ostadix.glibc-jump-probe/v1"}))
+        tools.write_text("{}")
+        for name in ("errno", "unwind"):
+            with self.subTest(profile=name):
+                out = root / (name + " traces")
+                result = self.run_cli("glibc-jump-trace", "--with-" + name, "--jumps", str(jumps),
+                                      "--tools", str(tools), "--output", str(out))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                summary = json.loads(result.stdout)
+                self.assertEqual(summary["status"], "FAILED")
+                self.assertTrue(summary["failures"])
+                self.assertEqual([p.name for p in out.iterdir()], ["traces.json"])
+                report = json.loads((out / "traces.json").read_text())
+                self.assertEqual(report["schema"], f"ostadix.glibc-{name}-traces/v1")
+                self.assertEqual(report["commands"], [])
+        for flags in (["--with-errno", "--with-unwind"], ["--with-err"]):
+            out = root / "invalid profile"
+            result = self.run_cli("glibc-jump-trace", *flags, "--jumps", str(jumps), "--tools", str(tools),
+                                  "--output", str(out))
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertFalse(out.exists())
+
     def test_intent_commands_route_whole_argv_to_the_compiled_front_door(self) -> None:
         for arguments in (
             ("run", "program.O", "backends"),

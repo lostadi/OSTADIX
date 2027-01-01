@@ -304,7 +304,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("jumps", "tools", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    args = parser.parse_args()
+    return run(parser.parse_args())
+
+
+def run(args):
     directory = args.output.resolve()
     directory.mkdir(mode=0o700)
     report = dict(schema="ostadix.glibc-unwind-traces/v1", status="FAILED", commands=[], failures=[], images={},

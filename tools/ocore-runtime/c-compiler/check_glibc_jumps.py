@@ -7,6 +7,12 @@ images on native x86-64 Linux and under QEMU user mode for AArch64 and
 RV64GC. Requires bubblewrap, GNU readelf and ld.bfd. The separate
 --with-sigprocmask profile is incompatible. MATCHED covers calls into
 recorders only. No signal change, stack unwind or nonlocal transfer occurs.
+
+For extended builds, select the same profile used by o glibc-jumps. Both
+require all selected x86-64 units to be readmitted and run only on native
+x86-64 Linux. Cross-target failures remain in the original report. The
+errno trace also requires static glibc with pthread support. The unwind
+trace needs GNU as and the pinned LLD. Neither extended trace runs QEMU.
 """
 import argparse
 import importlib.util
@@ -114,10 +120,30 @@ def check_abi(module, arch):
                 and jump.exact(resolve(sig["result"])) == jump.exact(result), "changed jump provider ABI")
 
 
+def require_profile(report, expected):
+    """Explain a mismatched input before opening any recorded build paths."""
+    modes = {
+        "ostadix.glibc-jump-probe/v1": "without a profile flag",
+        "ostadix.glibc-jump-errno-probe/v1": "with --with-errno",
+        "ostadix.glibc-jump-unwind-probe/v1": "with --with-unwind",
+    }
+    actual = report.get("schema")
+    if actual == expected:
+        return
+    if actual == "ostadix.glibc-jump-signal-probe/v1":
+        raise ValueError("no trace for the three-action build. Run o glibc-jumps without --with-sigprocmask "
+                         "and select the same profile on both commands")
+    message = f"expected jumps.json from o glibc-jumps {modes[expected]}"
+    if isinstance(actual, str) and actual in modes:
+        message += f". For this schema use o glibc-jump-trace {modes[actual]}"
+    raise ValueError(message)
+
+
 def held(report, tools):
-    if report.get("schema") == "ostadix.glibc-jump-signal-probe/v1" or "signal_manifest" in report:
+    require_profile(report, "ostadix.glibc-jump-probe/v1")
+    if "signal_manifest" in report:
         raise ValueError("expected a two-action jumps.json from o glibc-jumps without --with-sigprocmask")
-    expect(report, schema="ostadix.glibc-jump-probe/v1", status="BLOCKED", selected_units_readmitted=True,
+    expect(report, status="BLOCKED", selected_units_readmitted=True,
            failures=[], toolchain=tools, **jump.LIMITS)
     require(set(report["lanes"]) == set(p.linux.ROUTES) and
             {a: m for _, a, m in p.linux.ROUTES.values()} == ROUTES, "incomplete or unexpected target matrix")
@@ -365,10 +391,22 @@ def observe(report, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--jumps", required=True, type=Path, help="two-action jumps.json with all six units readmitted")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--with-errno", action="store_true", help="trace sigprocmask and errno from a four-action build")
+    profile.add_argument("--with-unwind", action="store_true", help="trace the cleanup handoff from a five-action build")
+    parser.add_argument("--jumps", required=True, type=Path,
+                        help="matching jumps.json (default requires both actions on all three targets)")
     parser.add_argument("--tools", required=True, type=Path, help="exact tools manifest used by the source probe")
     parser.add_argument("--output", required=True, type=Path, help="new directory for traces.json and test images")
     args = parser.parse_args()
+    if args.with_errno or args.with_unwind:
+        # Only load a known sibling chosen explicitly by the caller. The receipt
+        # cannot select code, and each observer validates its own input schema.
+        sibling = "check_glibc_errno.py" if args.with_errno else "check_glibc_unwind.py"
+        spec = importlib.util.spec_from_file_location("observer", Path(__file__).resolve().with_name(sibling))
+        observer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(observer)
+        return observer.run(args)
     directory = args.output.resolve()
     directory.mkdir()
     report = dict(schema="ostadix.glibc-jump-traces/v1", status="FAILED", failures=[], lanes={},
