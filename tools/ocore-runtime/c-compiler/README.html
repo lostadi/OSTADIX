@@ -1058,6 +1058,33 @@ of GCC, Clang and O-core objects. The children use synthetic guards and
 inert signal helpers. These checks cover the call sequence, the signal
 set, return values and guard failure paths. They leave real signal
 delivery and complete Linux provider support open.</p>
+<h3>Compare the original glibc pthread_sigmask with direct Linux calls</h3>
+<p>Use the same trusted provider, tools and packages as for <code>sighold</code>. Run
+<code>o capabilities &quot;signal mask&quot;</code> to find both commands. The first runs the
+original GCC action for each target and builds the corresponding Clang
+and O-core objects.</p>
+<pre><code class="language-sh">o glibc-pthread-sigmask --provider &quot;$RUN/atexit-coherent/provider.json&quot; \
+  --tools &quot;$TOOLS&quot; --host-archives &quot;$HOST_PACKAGE_DIR&quot; \
+  --cross-archives &quot;$CROSS_PACKAGE_DIR&quot; --output &quot;$RUN/mask&quot;
+</code></pre>
+<p>The <a href="../validation/glibc-pthread-sigmask-capture-20261231.json">source check</a>
+exits 1 while providers remain unresolved. Check
+<code>mask/pthread-sigmask.json</code> before tracing. Require an empty <code>failures</code>
+list and <code>SIGNAL_PROVIDERS_BLOCKED</code> with a <code>VERIFIED_EMITTED_DIAGNOSTIC</code>
+object for every target. Keep that directory intact. Use a fresh output
+directory and the same tools file for the comparison.</p>
+<pre><code class="language-sh">o glibc-pthread-sigmask-trace --pthread-sigmask &quot;$RUN/mask/pthread-sigmask.json&quot; \
+  --tools &quot;$TOOLS&quot; --output &quot;$RUN/mask-traces&quot;
+</code></pre>
+<p>For MCP, start each command with <code>ostadix-mcp-client --background --cli</code>
+in place of <code>o</code>. Wait for each job and inspect its exit code. The
+<a href="../validation/glibc-pthread-sigmask-traces-20261231.json">trace</a> changes
+the mask in disposable single-threaded children. It does not deliver
+signals. Exit 1 can mean either <code>FAILED</code> or <code>BLOCKED</code>. Read
+<code>mask-traces/traces.json</code> for the differences and raw results. Here the
+objects agree within each target, but direct Linux calls also show
+different masks for signals 61 through 64 on native x86-64 and in QEMU
+user mode. That leaves the cross-target comparison blocked.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests

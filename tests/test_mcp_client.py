@@ -326,6 +326,8 @@ class PersistentBridgeTests(unittest.TestCase):
             ("jump trace", "glibc-jump-trace", ["--help"]),
             ("signal source", "glibc-sighold", ["--help"]),
             ("signal trace", "glibc-sighold-trace", ["--help"]),
+            ("signal mask source", "glibc-pthread-sigmask", ["--help"]),
+            ("signal mask trace", "glibc-pthread-sigmask-trace", ["--help"]),
             ("native flags", "o", ["--guide", "start", "--find", "runtime report"]),
         ]:
             origin = self.root / folder
@@ -344,12 +346,19 @@ class PersistentBridgeTests(unittest.TestCase):
         origin.mkdir()
         native = ["guide", "compiler", "--background", "--stream", "stderr"]
         trace = ["--jumps", "retained run/jumps.json", "--tools", "tools.json", "--output", "trace dir"]
+        mask = ["--provider", "retained run/provider.json", "--tools", "tools.json", "--host-archives", "host path",
+                "--cross-archives", "cross path", "--output", "saved path"]
+        mask_trace = ["--pthread-sigmask", "saved path/pthread-sigmask.json", *trace[2:]]
         calls = [
             (["--background", "--cli", "lua-frames", "a Lua run", "--output", "new λ"], "o_cli",
              dict(command="lua-frames", args=["a Lua run", "--output", "new λ"], cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-sighold-trace", "--sighold", "saved path/sighold.json", *trace[2:]], "o_cli",
              dict(command="glibc-sighold-trace", args=["--sighold", "saved path/sighold.json", *trace[2:]],
                   cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-pthread-sigmask", *mask], "o_cli",
+             dict(command="glibc-pthread-sigmask", args=mask, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-pthread-sigmask-trace", *mask_trace], "o_cli",
+             dict(command="glibc-pthread-sigmask-trace", args=mask_trace, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", *trace], "o_cli",
              dict(command="glibc-jump-trace", args=trace, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", "--with-errno", *trace], "o_cli",

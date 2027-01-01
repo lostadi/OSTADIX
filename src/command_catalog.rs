@@ -77,6 +77,8 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold", "compiler", "Capture original glibc sighold.c and inspect Linux stack guard requirements on x86-64, AArch64 and RV64GC. This diagnostic leaves provider resolution open.", "tools/ocore-runtime/c-compiler/probe_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold-trace", "compiler", "Compare glibc sighold stack guard behavior from a trusted sighold.json on native x86-64 Linux and QEMU user mode on AArch64 and RV64GC. Uses controlled test providers.", "tools/ocore-runtime/c-compiler/check_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-pthread-sigmask", "compiler", "Capture the original glibc pthread_sigmask.c actions on x86-64, AArch64 and RV64GC. Signal mask and stack guard providers remain unresolved.", "tools/ocore-runtime/c-compiler/probe_glibc_pthread_sigmask.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-pthread-sigmask-trace", "compiler", "Compare glibc pthread_sigmask signal mask traces from a trusted pthread-sigmask.json on native x86-64 Linux and QEMU user mode for AArch64 and RV64GC. Conflicting profiles keep the comparison BLOCKED.", "tools/ocore-runtime/c-compiler/check_glibc_pthread_sigmask.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -429,6 +431,18 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-sighold-trace --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-sighold-trace","args":["--help"]}},
             "effect":"shows trace prerequisites without linking or executing test images"
+        }),
+        json!({
+            "id":"glibc-pthread-sigmask", "summary":"Inspect prerequisites for the original glibc pthread_sigmask source check on three Linux targets.",
+            "guide_topic":"compiler", "human":"o glibc-pthread-sigmask --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-pthread-sigmask","args":["--help"]}},
+            "effect":"lists the required archives and provider evidence without starting a build"
+        }),
+        json!({
+            "id":"glibc-pthread-sigmask-trace", "summary":"Inspect requirements for a glibc pthread_sigmask trace and comparison across execution profiles.",
+            "guide_topic":"compiler", "human":"o glibc-pthread-sigmask-trace --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-pthread-sigmask-trace","args":["--help"]}},
+            "effect":"lists trace prerequisites without linking or executing test images"
         }),
         json!({
             "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
@@ -819,6 +833,18 @@ Keep the job ID and inspect HOLD/sighold.json. The source check exits 1 with BLO
   o_cli {"command":"glibc-sighold-trace","args":["--sighold","HOLD/sighold.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
 Check the job exit code and NEW_DIR/traces.json. A match covers controlled calls and guard decisions. Signal handling, live threads and real provider behavior remain open.
 
+Check the original glibc pthread_sigmask signal mask and stack guard
+  o glibc-pthread-sigmask --help
+  o glibc-pthread-sigmask-trace --help
+Use trusted build inputs and choose unused output directories for RUN and NEW_DIR.
+  o glibc-pthread-sigmask --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output RUN
+  o_cli {"command":"glibc-pthread-sigmask","args":["--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","RUN"],"background":true}
+Keep the job ID and inspect RUN/pthread-sigmask.json. The source check exits 1 with BLOCKED while providers remain open. Trace only if there are no failures and all three targets report SIGNAL_PROVIDERS_BLOCKED with a diagnostic object. Keep the original files and use the same tools.json.
+  o glibc-pthread-sigmask-trace --pthread-sigmask RUN/pthread-sigmask.json --tools tools.json --output NEW_DIR
+  ostadix-mcp-client --background --cli glibc-pthread-sigmask-trace --pthread-sigmask RUN/pthread-sigmask.json --tools tools.json --output NEW_DIR
+  o_cli {"command":"glibc-pthread-sigmask-trace","args":["--pthread-sigmask","RUN/pthread-sigmask.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
+Check the job exit code and NEW_DIR/traces.json. The trace runs on native x86-64 Linux and QEMU user mode for AArch64 and RV64GC. If execution profiles conflict, the trace remains BLOCKED even when the objects agree within each architecture. Retain the conflict and raw results. Signal and stack guard providers remain open.
+
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
   o_cli {"command":"musl-process","args":["--help"]}
@@ -1196,6 +1222,54 @@ mod tests {
         }
         assert!(guide.contains("STACK_GUARD_BLOCKED"));
         assert!(guide.contains("IMPORT_BLOCKED"));
+    }
+
+    #[test]
+    fn pthread_sigmask_discovery_pairs_help_and_background_arguments() {
+        let generic = catalog(Path::new("."), Some("signal mask"));
+        let found = catalog(Path::new("."), Some("glibc pthread_sigmask"));
+        let guide = guide("compiler").unwrap();
+        for command in ["glibc-pthread-sigmask", "glibc-pthread-sigmask-trace"] {
+            assert!(generic["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["id"] == command));
+            for kind in ["commands", "recipes"] {
+                let row = found[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == command)
+                    .unwrap();
+                assert_eq!(row["guide_topic"], "compiler");
+                if kind == "commands" {
+                    assert_eq!(row["help_args"], json!(["--help"]));
+                } else {
+                    assert_eq!(row["human"], format!("o {command} --help"));
+                    assert_eq!(
+                        row["mcp"],
+                        json!({"tool":"o_cli","arguments":{"command":command,"args":["--help"]}})
+                    );
+                }
+            }
+            assert!(guide.contains(&format!("o {command} --help")));
+            let prefix = format!("o {command} --");
+            let human = guide
+                .lines()
+                .map(str::trim)
+                .find(|line| line.starts_with(&prefix) && !line.ends_with("--help"))
+                .unwrap();
+            let args: Vec<_> = human.split_whitespace().skip(2).collect();
+            let expected = json!({"command":command,"args":args,"background":true});
+            assert!(guide
+                .lines()
+                .filter_map(|s| s.trim().strip_prefix("o_cli "))
+                .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&expected)));
+        }
+        assert!(guide.contains("--pthread-sigmask RUN/pthread-sigmask.json"));
+        assert!(guide.contains("SIGNAL_PROVIDERS_BLOCKED"));
+        assert!(guide.contains("profiles conflict, the trace remains BLOCKED"));
     }
 
     #[test]

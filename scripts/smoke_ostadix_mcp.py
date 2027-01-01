@@ -418,6 +418,8 @@ def _run_agent_surface_smoke(
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
         ("glibc-sighold", "glibc-sighold", ["--help"]),
         ("glibc-sighold-trace", "glibc-sighold-trace", ["--help"]),
+        ("glibc-pthread-sigmask", "glibc-pthread-sigmask", ["--help"]),
+        ("glibc-pthread-sigmask-trace", "glibc-pthread-sigmask-trace", ["--help"]),
         ("musl-process", "musl-process", ["--help"]),
         ("runtime-next", "runtime-report", ["RUN", "--next", "--json"]),
     ):
@@ -447,8 +449,11 @@ def _run_agent_surface_smoke(
                                              "--with-errno", "--with-unwind", "--with-cleanup", "--with-cross-errno", "--with-cross-unwind", "--with-cross-cleanup", "traces.json")):
                 raise SmokeError("missing jump trace input or execution guidance")
             continue
-        if key in ("glibc-sighold", "glibc-sighold-trace"):
-            flags = ("--provider", "--host-archives", "--cross-archives") if key == "glibc-sighold" else ("--sighold",)
+        if key in ("glibc-sighold", "glibc-sighold-trace", "glibc-pthread-sigmask", "glibc-pthread-sigmask-trace"):
+            flags = {
+                "glibc-sighold-trace": ("--sighold",),
+                "glibc-pthread-sigmask-trace": ("--pthread-sigmask",),
+            }.get(key, ("--provider", "--host-archives", "--cross-archives"))
             if not all(flag in results[0] for flag in ("--tools", "--output", *flags)):
                 raise SmokeError(f"missing {key} prerequisites")
             continue

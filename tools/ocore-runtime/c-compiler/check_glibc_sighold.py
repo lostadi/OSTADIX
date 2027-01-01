@@ -89,7 +89,7 @@ def matrix(arch):
 
 
 def word(data, pos, width=4):
-    require(0 <= pos <= len(data)-width, "instruction outside sighold")
+    require(0 <= pos <= len(data)-width, "instruction outside observed function")
     return int.from_bytes(data[pos:pos+width], "little")
 
 
@@ -115,6 +115,20 @@ def thread_guard_reads(body, producer, calls):
 
 def source_edges(raw, arch, producer):
     """Bind the actual direct calls and guard loads to the sole function."""
+    providers = {name: 2 if name == PROVIDERS[-1] or producer != "gcc" else 0 for name in PROVIDERS}
+    body, edges = guarded_edges(raw, arch, producer, {"sighold": 0}, providers)
+    calls, guards = edges["calls"], edges["guard_loads"]
+    if arch == "x86_64":
+        edges["fs40_reads"] = thread_guard_reads(body, producer, calls)
+    else:
+        require(guards[0][1] < calls[PROVIDERS[0]] and
+                (len(guards) == 1 or calls[PROVIDERS[2]] < guards[1][0] < guards[1][1] < calls[PROVIDERS[3]]),
+                "guard placement not confirmed")
+    return body, edges
+
+
+def guarded_edges(raw, arch, producer, entries, providers):
+    """One protected function with exact entry, alias and provider visibilities."""
     require(producer in PRODUCERS and arch in trace.ROUTES, "unknown source object")
     machine = trace.ROUTES[arch]
     elf = jump.cross_elf()(raw, machine, 1)
@@ -122,13 +136,14 @@ def source_edges(raw, arch, producer):
     arm, rv, host = machine == 183, machine == 243, machine == 62
     align = 2 if rv else 4 if arm else 1
     required = {}
-    require(elf.symbol("sighold")[1:] == (18, 0, text, 0, len(body))
-            and [s[0] for s in elf.symbols if s[1] & 15 in (2, 10) and s[3]] == ["sighold"],
-            "expected one complete public function")
-    for name in PROVIDERS:
+    names = [s[0] for s in elf.symbols if s[1] & 15 in (2, 10) and s[3]]
+    require(sorted(names) == sorted(entries), "changed protected function entries")
+    for name, visibility in entries.items():
+        require(elf.symbol(name)[1:] == (18, visibility, text, 0, len(body)),
+                "unexpected entry " + name)
+    for name, visibility in providers.items():
         index, *fields = elf.symbol(name)
-        hidden = name == PROVIDERS[-1] or producer != "gcc"
-        require(fields == [16, 2 if hidden else 0, 0, 0, 0], "unexpected direct target " + name)
+        require(fields == [16, visibility, 0, 0, 0], "unexpected direct target " + name)
         required[index] = name
     for name, idx in elf.index.items():
         section = elf.sections[idx]
@@ -201,7 +216,7 @@ def source_edges(raw, arch, producer):
             else:
                 require(insn & 0x7f == (0x63 if kind == 16 else 0x6f), "wrong branch opcode")
             locals_.append([offset, kind, dest])
-    require(tuple(calls) == PROVIDERS, "missing or reordered call")
+    require(tuple(calls) == tuple(providers), "missing or reordered call")
     require(len(guards) == (0 if host else 1 if rv and producer != "owned" else 2)
             and all(len(pair) == 2 for pair in guards), "incomplete guard references")
     referenced = {info >> 32 for name, i in elf.index.items() if elf.sections[i][1] == 4
@@ -217,12 +232,8 @@ def source_edges(raw, arch, producer):
     require(len(set(inert)) == len(inert), "duplicate module-only name")
     if rv and producer != "owned":
         require(relax == eligible, "changed GNU or Clang relaxation markers")
-    if not host:
-        require(guards[0][1] < calls[PROVIDERS[0]] and
-                (len(guards) == 1 or calls[PROVIDERS[2]] < guards[1][0] < guards[1][1] < calls[PROVIDERS[3]]),
-                "guard placement not confirmed")
     return body, dict(calls=calls, guard_loads=guards, local_branches=locals_,
-                      fs40_reads=thread_guard_reads(body, producer, calls) if host else [],
+                      fs40_reads=[],
                       relaxation_offsets=sorted(relax), unreferenced=sorted(inert))
 
 
@@ -299,7 +310,7 @@ def linked_calls(arch, original, linked, edges, entry, addresses, relax, mapped)
         require(signed(immediate, len(fields)+1) == delta and not
                 (encoded ^ word(original, offset, width)) & ~mask, "changed local branch")
         body[at:at+width] = original[offset:offset+width]
-    require(body == expected_body, "changed sighold function bytes outside declared relocation fields")
+    require(body == expected_body, "changed function bytes outside declared relocation fields")
     return dict(call_offsets=sites, relaxed_calls=len(short), guard_slots=list(targets.values()))
 
 
@@ -330,6 +341,13 @@ def observer_edge(arch, address, body, target, call, relax):
 
 
 def linked(arch, image, table, source, producer, relax):
+    observers = ("observe_empty", "observe_add", "observe_mask", "observe_failure")
+    return guarded_image(arch, image, table, source, producer, relax, "sighold", source_edges,
+                         dict(zip(PROVIDERS, observers, strict=True)), grid())
+
+
+def guarded_image(arch, image, table, source, producer, relax, entry, inspect_source,
+                  providers, inputs, *, hidden=False, helpers=(), inspect_observer=None):
     machine = trace.ROUTES[arch]
     host = machine == 62
     raw, segments = trace.static_segments(image, host)
@@ -353,13 +371,14 @@ def linked(arch, image, table, source, producer, relax):
     rows = [r for r in map(str.split, table.splitlines()) if len(r) == 8]
     # LLD retains module-only undefined names with no relocation. BFD drops
     # them. Neither linker may keep a relocation or operational dependency.
-    original, edges = source_edges(source, arch, producer)
+    original, edges = inspect_source(source, arch, producer)
     sections, count = word(raw, 40, 8), word(raw, 60, 2)
     require(count and word(raw, 58, 2) == 64 and sections + count*64 <= len(raw)
             and all(word(raw, sections+64*i+4) not in (4, 9, 11) for i in range(count)),
             "unexpected final relocation or dynamic symbol table")
     inert = [r[-1] for r in rows if r[6] == "UND"]
-    require((not inert or sorted(inert) == edges["unreferenced"])
+    retained = [name for name in edges["unreferenced"] if name not in providers]
+    require((not inert or sorted(inert) == retained)
             and all(r[1:6] == ["0000000000000000", "0", "NOTYPE", "GLOBAL", "DEFAULT"]
                     for r in rows if r[6] == "UND"), "unaccounted undefined symbol")
 
@@ -371,34 +390,40 @@ def linked(arch, image, table, source, producer, relax):
         return int(entry[1], 16), int(entry[2])
 
     bodies, addresses = {}, {}
-    for name in ("sighold", "_start", "observed_call", "finish", "invalid", "run", *PROVIDERS,
-                 "observe_empty", "observe_add", "observe_mask", "observe_failure"):
-        addr, size = symbol(name, "FUNC", name in PROVIDERS)
+    for name in (entry, "_start", "observed_call", "finish", "invalid", "run", *providers,
+                 *providers.values(), *helpers):
+        addr, size = symbol(name, "FUNC", name in providers or (name == entry and hidden))
         require(addr and size and all(a + len(bodies[n]) <= addr or addr + size <= a
                                       for n, a in addresses.items()), "overlapping function extents")
         body = mapped(addr, size, (5,))
-        if host and (name in PROVIDERS or name in ("_start", "sighold")):
+        if host and (name in providers or name in ("_start", entry)):
             require(body.startswith(bytes.fromhex("f30f1efa")), "missing ENDBR64")
         bodies[name], addresses[name] = body, addr
     require(word(raw, 24, 8) == addresses["_start"], "changed image entry")
-    observers = ("observe_empty", "observe_add", "observe_mask", "observe_failure")
-    for wrapper, target in zip(("_start", *PROVIDERS), ("run", *observers), strict=True):
+    for wrapper, target in (("_start", "run"), *providers.items()):
         observer_edge(arch, addresses[wrapper], bodies[wrapper], addresses[target], wrapper == "_start", relax)
     addr, size = symbol("cases", "NOTYPE")
-    require(size == 0 and not addr % 8 and mapped(addr, len(grid()), (4, 5)) == grid(), "changed fixture cases")
+    require(size == 0 and not addr % 8 and mapped(addr, len(inputs), (4, 5)) == inputs, "changed fixture cases")
     guard = "fixture_fs" if host else "__stack_chk_guard"
     addr, size = symbol(guard, "OBJECT")
     require(not addr % (64 if host else 8) and size == (128 if host else 8)
             and any(s[1] == 6 and s[3]+s[5] <= addr and addr+size <= s[3]+s[6] for s in loads),
             "guard outside private writable storage")
     addresses[guard] = addr
-    linked_edges = linked_calls(arch, original, bodies["sighold"], edges, addresses["sighold"],
+    linked_edges = linked_calls(arch, original, bodies[entry], edges, addresses[entry],
                                 addresses, relax, mapped)
-    return dict(addresses=addresses, bytes=len(bodies["sighold"]), source_edges=edges,
+    if inspect_observer:
+        linked_edges.update(inspect_observer(arch, addresses, bodies, rows, symbol, relax))
+    return dict(addresses=addresses, bytes=len(bodies[entry]), source_edges=edges,
                 retained_unreferenced=sorted(inert), linked=linked_edges)
 
 
 def build(lane, runner, original):
+    build_observers(lane, runner, original, "sighold", grid(), BASELINES,
+                    lambda *args, linker: linked(*args))
+
+
+def build_observers(lane, runner, original, program, inputs, count, inspect_image):
     arch, machine = lane["arch"], lane["machine"]
     native = arch == "x86_64"
     folder, tools = runner.directory, lane["tool_pins"]
@@ -428,17 +453,17 @@ def build(lane, runner, original):
         require(lane["versions"]["qemu"].startswith("qemu-" + arch + " version "), "wrong QEMU target")
 
     path = folder / "grid.bin"
-    path.write_bytes(grid())
+    path.write_bytes(inputs)
     lane.update(cases=pin(path), observers=[])
     flags = {"x86_64": ["-fcf-protection=full"], "aarch64": [], "riscv64": ["-march=rv64gc", "-mabi=lp64d"]}
     # Observer-only options. No upstream source or guard option changes.
-    for fixture in ("glibc_sighold_observe.S", "glibc_sighold_trace.c"):
+    for fixture in (f"glibc_{program}_observe.S", f"glibc_{program}_trace.c"):
         obj = folder / (fixture + ".o")
         command("compile-" + fixture,
                 [checked(tools["cc"]), "--target=" + arch + "-unknown-linux-gnu", *flags[arch],
                  "-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-pic", "-nostdlib", "-O2",
                  "-fno-vectorize", "-fno-slp-vectorize", "-g0", "-Wall", "-Wextra", "-Werror",
-                 "-DBASELINES=" + str(BASELINES), "-c", Path(__file__).with_name(fixture), "-o", obj])
+                 "-DBASELINES=" + str(count), "-c", Path(__file__).with_name(fixture), "-o", obj])
         lane["observers"].append(pin(obj))
     for label, (producer, linker, mode) in matrix(arch).items():
         output = folder / label
@@ -448,12 +473,13 @@ def build(lane, runner, original):
                 "-e", "_start", *map(checked, lane["observers"]), obj, "-o", output], linker == "bfd")
         image = p.linux.hosted.executable(output, machine)
         table = p.elf_table(runner, "elf-" + label, checked(image), "-s")
-        proof = linked(arch, checked(image), table, obj.read_bytes(), producer, mode == "relax")
+        proof = inspect_image(arch, checked(image), table, obj.read_bytes(), producer, mode == "relax",
+                              linker=linker)
         lane["images"][label] = dict(producer=producer, linker=linker, relaxation=mode,
                                      image=image, entries=proof, runs=[])
 
 
-def dispatch(lane, label):
+def dispatch(lane, label, *, program="sighold"):
     arch = lane["arch"]
     require(arch in trace.ROUTES and lane["machine"] == trace.ROUTES[arch] and label in matrix(arch),
             "unknown image profile")
@@ -469,7 +495,7 @@ def dispatch(lane, label):
                 and sys.byteorder == "little" and "qemu" not in lane["tool_pins"], "requires native x86-64 Linux")
         return [str(image)]
     model = {"aarch64": "max", "riscv64": "rv64"}[arch]
-    return [str(checked(lane["tool_pins"]["qemu"])), "-cpu", model, "-0", "sighold", str(image)]
+    return [str(checked(lane["tool_pins"]["qemu"])), "-cpu", model, "-0", program, str(image)]
 
 
 def execute(lane, runner):
@@ -508,10 +534,10 @@ def compare_all(lanes):
     return BASELINES + 5
 
 
-def recheck(report, inputs):
-    for item in (report["sighold"], report["tools"], *report["helpers"], *report["tool_pins"].values()):
+def recheck(report, inputs, source_key="sighold"):
+    for item in (report[source_key], report["tools"], *report["helpers"], *report["tool_pins"].values()):
         checked(item)
-    inputs.held(read(report["sighold"]), report["tools"], checked(report["sighold"]).parent)
+    inputs.held(read(report[source_key]), report["tools"], checked(report[source_key]).parent)
     for lane in report["lanes"].values():
         p.gcc.recheck_logs(lane["commands"])
         for item in (lane["cases"], *lane["tool_pins"].values(), *lane["objects"].values(), *lane["observers"]):
@@ -535,14 +561,26 @@ def observe(report, directory):
                 "original sighold requires a verified emitted diagnostic on all targets")
         jump.expect(lane["units"]["sighold"], status="VERIFIED_EMITTED_DIAGNOSTIC", lowered=False, verified=True)
     inputs = load("check_sighold_inputs")
-    root = checked(report["sighold"]).parent
+    observe_guarded(report, directory, source, inputs, "sighold", build, execute)
+    if not report["failures"]:
+        paired = compare_all(report["lanes"])
+        count = sum(len(lane["images"]) for lane in report["lanes"].values())
+        require(count == 24, "incomplete diagnostic matrix")
+        report.update(status="MATCHED", diagnostic_links=count, child_runs=count * 6,
+                      normal_records=count * BASELINES, changed_guard_records=count * 5, paired_records=paired)
+
+
+def observe_guarded(report, directory, source, inputs, source_key, build, execute, extra_helpers=()):
+    """Recheck pinned inputs before and after static, child-only observations."""
+    root = checked(report[source_key]).parent
     selected = inputs.held(source, report["tools"], root)
     config = read(report["tools"])
     report["platform"] = platform.platform()
     report["cpu"] = next(s.split(":", 1)[1].strip() for s in Path("/proc/cpuinfo").read_text().splitlines()
                          if s.startswith("model name"))
     report["helpers"] = list(map(pin, [__file__, *[Path(__file__).with_name(name) for name in
-          ("glibc_sighold_observe.S", "glibc_sighold_trace.c", "check_atexit_handle.py")],
+          ("glibc_sighold_observe.S", f"glibc_{source_key}_trace.c", "check_atexit_handle.py")],
+          *extra_helpers,
           inputs.__file__, inputs.HELPER, inputs.cross.__file__, trace.__file__, jump.__file__, p.__file__,
           p.gcc.__file__, p.linux.__file__, p.linux.hosted.__file__, p.linux.linux.__file__, p.imp.__file__,
           p.READELF, "/usr/bin/bwrap", sys.executable]))
@@ -569,21 +607,16 @@ def observe(report, directory):
             report["failures"].append(f"{key}: {type(exc).__name__}: {exc}")
     if report["failures"]:
         return
-    recheck(report, inputs)
+    recheck(report, inputs, source_key)
     for key, lane in report["lanes"].items():
         try:
             execute(lane, runners[key])
-            lane["status"] = "MATCHED"
+            if lane["status"] == "LINKED":
+                lane["status"] = "MATCHED"
         except Exception as exc:
             lane["status"] = "FAILED"
             report["failures"].append(f"{key}: {type(exc).__name__}: {exc}")
-    recheck(report, inputs)
-    if not report["failures"]:
-        paired = compare_all(report["lanes"])
-        count = sum(len(lane["images"]) for lane in report["lanes"].values())
-        require(count == 24, "incomplete diagnostic matrix")
-        report.update(status="MATCHED", diagnostic_links=count, child_runs=count * 6,
-                      normal_records=count * BASELINES, changed_guard_records=count * 5, paired_records=paired)
+    recheck(report, inputs, source_key)
 
 
 def run(args):

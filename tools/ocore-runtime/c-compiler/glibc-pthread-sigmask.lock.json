@@ -1,0 +1,38 @@
+{
+  "schema": "ostadix.glibc-pthread-sigmask-actions/v1",
+  "targets": {
+    "x86_64-sysv": {
+      "gcc": {
+        "source": "nptl/pthread_sigmask.c",
+        "action_sha256": "752546c24740ab4b6a5132706bebc81ba756b964e1510a37e7c9e876e82022ce",
+        "content_sha256": "d2cb118c7846c33c838f9f555e693f558f2362926b4c92b15d67d20e2817ff55"
+      },
+      "llvm_sha256": "c7777b2462e1c4d11a68777ab41804694c51ad7e887a5c4a89d86f2c39541fb7",
+      "headers_sha256": "256c241dd4eca57632af0a4f400f642aea9257d0434a126f3db08964c8aaa344",
+      "gcc_object_sha256": "e5b906c5d05255c4e6591246f05d369f53bcb48a142bbfc0032886d7ee76e9a9",
+      "clang_object_sha256": "6b1184800cd109faad9170979a5ea07a81999cb1683e7652a7fc1226909da770"
+    },
+    "aarch64-aapcs64": {
+      "gcc": {
+        "source": "nptl/pthread_sigmask.c",
+        "action_sha256": "0bf585059c4ab09ade7ffaeef5eebd7f3b81203fa0b49087738f0357e13c88e4",
+        "content_sha256": "05e2b86f9315851ef1de716e13f0d84a3db2366cb2ecf137f5c3418378cf8ea0"
+      },
+      "llvm_sha256": "04cf201c5e3f340ea4ed70d1c42427e120edb0c56331752b419345771f54b4af",
+      "headers_sha256": "b6501cbcedd224b091833cfc71056e64c118d18ea80a616e29639abd2bdcd36f",
+      "gcc_object_sha256": "bd4069d85285aebdf068b05e573292f5f977b9cb9dd09ff90258841677851c62",
+      "clang_object_sha256": "502803e64dfaa32776286ca60df66227f6d56d78158befb28800cc4abb399935"
+    },
+    "riscv64-lp64d": {
+      "gcc": {
+        "source": "nptl/pthread_sigmask.c",
+        "action_sha256": "494bcaad525a623fbd8b01ea88345a981d42661fabd081b51376868ca690d1b7",
+        "content_sha256": "8cfb826769b3a8285628631985e75aa078f72bdcb0f7f93dfb97aedd5d0eb2b1"
+      },
+      "llvm_sha256": "b69bb1f068a453c85c020949d20dbf08deef010b79c24ff727b5533d1d8fd228",
+      "headers_sha256": "5e7d85a75b06f4fae0b90ae12e81a136b138ca38cc1b1c110205178cbb523ce5",
+      "gcc_object_sha256": "272919b5684396c98c5856c9d0a8fda48777c8150407b8ba9a7d98eb47dcaa7e",
+      "clang_object_sha256": "9d70fa75926f02cbaf17fc7661dc248cf680186bd03a9701b383ebd589f71236"
+    }
+  }
+}

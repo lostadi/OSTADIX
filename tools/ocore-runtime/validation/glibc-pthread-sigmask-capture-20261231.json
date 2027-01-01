@@ -1,0 +1,884 @@
+{
+  "schema": "ostadix.glibc-pthread-sigmask-actions-results/v1",
+  "date": "2026-12-31",
+  "status": "BLOCKED",
+  "exit_code": 1,
+  "outcome": "Each target required one original shared nptl/pthread_sigmask.c unit. All three produced verified diagnostic objects reproduced from their original LLVM. Zero entered the driver symbol set.",
+  "scope": "Source, verification, static object and provider requirement evidence. This probe did not link or execute any target. Separate trace runs use the MCP source report and retain any signal compatibility differences.",
+  "command": "o glibc-pthread-sigmask --tools TOOLS.json --provider PROVIDER.json --host-archives HOST_ARCHIVES --cross-archives CROSS_ARCHIVES --output NEW_DIR",
+  "mcp_command": "ostadix-mcp-client --compact --background --cli glibc-pthread-sigmask --tools TOOLS.json --provider PROVIDER.json --host-archives HOST_ARCHIVES --cross-archives CROSS_ARCHIVES --output NEW_DIR",
+  "mcp_completion": "The exported job completed with exit code 1. The bridge reaped the child and drained its logs.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "probe_tree": "9efb80b0ca90941411d205c5b43f6e57351d81d7",
+  "compiler_tree": "a5ea15bc4bf6a0ea0a0efbe1ddc6be44f179b79a",
+  "cli_report": {
+    "bytes": 461121,
+    "sha256": "bfc72fe4656a418d2d266b1119a92f2854629c789f2a4cbebaa2ff5e0a20eb00"
+  },
+  "mcp_report": {
+    "bytes": 460209,
+    "sha256": "d3484bd5fdff473ece202ef86dd48514127d099be6c8bc95c843362e2e4c3c36"
+  },
+  "inputs_sha256": {
+    "toolchain": "4e5f08837e895f32b62d6f976a25fc9e8c67afa472976ac9798d434b0c87a367",
+    "manifest": "fe87911033d001a861efac472b624aef2dcd79f5b8643629672c936f029c2153",
+    "provider": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+    "packages": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca",
+    "early_manifest": "f595da66052319eaf3e05920fea788ef2ed330532f95387c91277f48461db3b5",
+    "source_registry": "2ce16b2f6855d3f84fe976bc1d57ff54bfb4fb31ce8ed3987145fd754405684b",
+    "probe_glibc_pthread_sigmask.py": "ae4f82db9a1cd325b31f6c475b9d10593a02d8ac2ef4321a9823665a762ca1c3",
+    "check_pthread_sigmask_inputs.py": "9b862294d0c33124e84e6595a49e6dcbe3fdb8c05b8caa0ad99412b0502c80d5",
+    "probe_glibc_sighold.py": "4cff7c0f00358afe1b5007e6431d1061dc9c7253074bc37997c20336cf85666c",
+    "check_sighold_inputs.py": "1d8aeff85c3da4d95307a1d3819c75eac9a3f1341999441164b6218e76556e4f",
+    "pthread_sigmask_inventory.py": "27dd65a4519846a37a3414476ec4ff0ee080fc06076113e5334bc1f0f764d639",
+    "check_cross_errno_inputs.py": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1",
+    "check_glibc_jumps.py": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f",
+    "probe_glibc_jumps.py": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40",
+    "probe_lowlevellock.py": "86b8f0d544fa3d80c3f586a116462ecd3e6f12d2edc6304158bcb73e3191b0d1",
+    "gcc_pipe_inputs.py": "b940f4226292432414c27f6b78aa68079509175f604fd69c800ac4b5909af21c",
+    "probe_cxa_atexit.py": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+    "check_runtime.py": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+    "x86_64-linux-gnu-readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+    "make": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49"
+  },
+  "tools_sha256": {
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+    "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+    "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+    "ocorec": "b66c1e98e2bdc475bea93a0bbb62675af89c47a1698eb7bae9941703cd1faf0f",
+    "olangc": "601f1ec098eca2f22e0d6fd3516e8182a648a7371abe541c44c8739edc8ee500",
+    "inventory_helper": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec",
+    "o-cli": "54024a7948c7e17c30c5c9b51b4508d602cf79dbedacacd6bfed42b67d8496e4",
+    "ostadix-mcp": "83d60085b558fd846afa008144582d1f6551f24f29e3dd055fb5318bfea87a8b"
+  },
+  "history": {
+    "before_syscall_support": {
+      "source_report": {
+        "bytes": 339996,
+        "sha256": "3ec7df4290aa96a81a7c7cb36149fe5365e9feec134081dee748e3ee13d4b902"
+      },
+      "compiler_tree": "a69b12500380cadd6507edfb2184627d23a1189f",
+      "compiler": {
+        "ocorec": "ba93e79fdc9d25d06b740d354535d1947c1e27d503992d3c1c10456f2930b780",
+        "olangc": "2d72167e8d2bcbc643440c2932ef20bb0d56ad1f23bd123f29c2ca431fb36a65",
+        "inventory_helper": "4ac29578ad39d960495e05040b3f9e186abf8950ffa16b5e12d051456caf9c66"
+      },
+      "status": "IMPORT_BLOCKED",
+      "issue": "sspstrong storage requires the fixed Linux stack guard profile",
+      "exit_code": 1,
+      "lanes": {
+        "riscv64-lp64d": {
+          "llvm_sha256": "b69bb1f068a453c85c020949d20dbf08deef010b79c24ff727b5533d1d8fd228",
+          "import_log": {
+            "bytes": 329,
+            "sha256": "45b6dad815ea7390af6baf90541f2ddd512ec891de6cc38887bc9f5cfea6f7b3"
+          }
+        },
+        "x86_64-sysv": {
+          "llvm_sha256": "c7777b2462e1c4d11a68777ab41804694c51ad7e887a5c4a89d86f2c39541fb7",
+          "import_log": {
+            "bytes": 329,
+            "sha256": "45b6dad815ea7390af6baf90541f2ddd512ec891de6cc38887bc9f5cfea6f7b3"
+          }
+        },
+        "aarch64-aapcs64": {
+          "llvm_sha256": "04cf201c5e3f340ea4ed70d1c42427e120edb0c56331752b419345771f54b4af",
+          "import_log": {
+            "bytes": 329,
+            "sha256": "45b6dad815ea7390af6baf90541f2ddd512ec891de6cc38887bc9f5cfea6f7b3"
+          }
+        }
+      }
+    },
+    "serialized_reader_failure": {
+      "status": "FAILED",
+      "exit_code": 2,
+      "source_report": {
+        "bytes": 359708,
+        "sha256": "e7db3ed09422f25f668adc79733d5bf3614a0de4958c447256a7e8f80eaad721"
+      },
+      "compiler": {
+        "ocorec": "210fa051f874ba2649d669c28b2fa5faa21ff7258b82198eefa6a2424af95e98",
+        "olangc": "47cad90b14c8eb8595a5d3eb71c9f823d1f40dc03d414308c66776d624f0b54e",
+        "inventory_helper": "3d120a7b633b7773cf6b1cbd78a283659089d0a7925474f97325d5918464c7e4"
+      },
+      "compiler_tree": "ed4af582079cde0fa16cc603b2b43dcea5b9a8d0",
+      "issue": "InventoryMismatch: changed guarded signal mask block, signature or SSA operand",
+      "lanes": {
+        "x86_64-sysv": {
+          "canonical_sha256": "c8dd9a006aed70cfdd4315cb54e57a012d8f9d282e11f2467e4756093cd7f4b7",
+          "unchanged_through_new_reader": true,
+          "verified_null_or_omitted": 6,
+          "rejected_non_null_storage_or_unknown_field": 24
+        },
+        "aarch64-aapcs64": {
+          "canonical_sha256": "c28bef7c0258205959fef4328cf024447e368a2478c16b9e275fce3c718561a2",
+          "unchanged_through_new_reader": true,
+          "verified_null_or_omitted": 6,
+          "rejected_non_null_storage_or_unknown_field": 24
+        },
+        "riscv64-lp64d": {
+          "canonical_sha256": "3887f261cb9800515251d950fbd4839c6ae639ca624af6d36b448cdec61aebbc",
+          "unchanged_through_new_reader": true,
+          "verified_null_or_omitted": 6,
+          "rejected_non_null_storage_or_unknown_field": 24
+        }
+      },
+      "finding": "Original source outputs verified and emitted on all three targets. The earlier independent inventory rejected a null return_storage field in canonical serialized MIR. The corrected inventory accepted those same canonical bytes against their unchanged original LLVM. Both absent and null values passed at six signature sites per target. Non-null values and unknown fields were rejected in 72 independent changes.",
+      "comparison": "Each per-target module differs from the later pilot only in its absolute name. The unmodified object bytes, source and input LLVM match."
+    },
+    "setup_failure": {
+      "source_report": {
+        "bytes": 2025,
+        "sha256": "fba37c83cd5ef1de8f2cb30fd57b16a016325ebe466fdbf16f98469b8beda8fd"
+      },
+      "status": "FAILED",
+      "exit_code": 2,
+      "cause": "The scratch tool manifest lacked the canonical backend registry. No source lane started. The original registry was included before the following pilot."
+    },
+    "corrected_reader_pilot": {
+      "source_report": {
+        "bytes": 455213,
+        "sha256": "12851af9f309f0f5201f11bc133a1be911d380014682cd9fc5a918552adee77c"
+      },
+      "compiler_tree": "ed4af582079cde0fa16cc603b2b43dcea5b9a8d0",
+      "compiler": {
+        "ocorec": "210fa051f874ba2649d669c28b2fa5faa21ff7258b82198eefa6a2424af95e98",
+        "olangc": "47cad90b14c8eb8595a5d3eb71c9f823d1f40dc03d414308c66776d624f0b54e",
+        "inventory_helper": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec"
+      },
+      "status": "SIGNAL_PROVIDERS_BLOCKED",
+      "issue": "symbol closure requires verified Linux stack guard and failure providers",
+      "exit_code": 1,
+      "lanes": {
+        "riscv64-lp64d": {
+          "object": {
+            "bytes": 3200,
+            "sha256": "b26078be666e37c835b8e18854c9bca445728b55a79bc946d363388a6c65c0c9"
+          },
+          "verification": {
+            "bytes": 2345,
+            "sha256": "82f3db6f78da5d05774c35769a2b66c5410c1b8fd4385fa8f75e3353f6d87f9a"
+          }
+        },
+        "x86_64-sysv": {
+          "object": {
+            "bytes": 3272,
+            "sha256": "884ad6b6ca051cc5ceb3116eaa0279d4c9c94f681fa8e12d5e055693f691c3dd"
+          },
+          "verification": {
+            "bytes": 2364,
+            "sha256": "8406854374c8d785022216b27a4ccde4ec565a40ccd212293ce258dcdd20495b"
+          }
+        },
+        "aarch64-aapcs64": {
+          "object": {
+            "bytes": 2872,
+            "sha256": "d6ea5f7d4a1ab040254856ff10eaf6b49306d77489aa3d2e8ee6a6116862caa7"
+          },
+          "verification": {
+            "bytes": 2390,
+            "sha256": "b34797fdaec9e7d707d572d4475269bb05f599f7e66be5dcf67e115ba8a9e455"
+          }
+        }
+      },
+      "reader_tree": "1e13fb17c8c051eeffa2783daec6be75af938577"
+    }
+  },
+  "inputs": "Native glibc 2.43 and cross glibc 2.39 use separate original configured Make and GCC inputs. Clang replays each action with the target frontend and guarded static TLS plus raw Linux syscall profiles. The cross recipes append pinned early strtod declarations. Both use relative forced include paths. RV64 has sign-extended i32 arguments and results on the hidden owner.",
+  "comparison": "CLI and MCP reports agree per target on the original source, LLVM, archive version, ordered input digests, profiles, symbol summaries, external text relocations, assembly and all nine object files. Path-dependent hashes are retained separately. The negative and pilot reports used those same original source, LLVM, GCC and Clang object bytes.",
+  "unresolved": "All three require a stack guard source and __stack_chk_fail_local plus the nested Linux rt_sigprocmask requirement. The two versioned symbol bindings do not qualify versioned-provider resolution. Only the RV64 Clang reference has an external __GI_memcpy text relocation. Undefined symbols also include assembly-only names. Each text relocation tuple gives offset, symbol, numeric relocation type and addend.",
+  "issue": "symbol closure requires verified Linux stack guard and failure providers",
+  "lanes": {
+    "x86_64-sysv": {
+      "archive": "2.43-2ubuntu2.9",
+      "target": {
+        "triple": "x86_64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": null,
+        "tls_profile": "linux_elf_static_nonpreemptive_v1",
+        "atomic_profile": null,
+        "strict_fp_profile": "integer_linux_syscall_v1",
+        "linux_syscall_profile": "linux_user_raw_v1"
+      },
+      "machine": 62,
+      "source": {
+        "bytes": 1920,
+        "sha256": "e8579f9874a86e0e7c7c6f681a469ebdc2bc49c964fc7eed487af5ec66e6573d"
+      },
+      "llvm": {
+        "bytes": 13663,
+        "sha256": "c7777b2462e1c4d11a68777ab41804694c51ad7e887a5c4a89d86f2c39541fb7"
+      },
+      "input_count": {
+        "gcc": 328,
+        "clang": 327
+      },
+      "gcc_tools": {
+        "producer": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+        "frontend": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+        "assembler": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+      },
+      "gcc_action": "752546c24740ab4b6a5132706bebc81ba756b964e1510a37e7c9e876e82022ce",
+      "gcc_contents": "d2cb118c7846c33c838f9f555e693f558f2362926b4c92b15d67d20e2817ff55",
+      "clang_contents": "256c241dd4eca57632af0a4f400f642aea9257d0434a126f3db08964c8aaa344",
+      "extra_cross_declaration": null,
+      "objects": {
+        "gcc": {
+          "bytes": 9504,
+          "sha256": "e5b906c5d05255c4e6591246f05d369f53bcb48a142bbfc0032886d7ee76e9a9"
+        },
+        "clang": {
+          "bytes": 6416,
+          "sha256": "6b1184800cd109faad9170979a5ea07a81999cb1683e7652a7fc1226909da770"
+        },
+        "owned": {
+          "bytes": 3272,
+          "sha256": "884ad6b6ca051cc5ceb3116eaa0279d4c9c94f681fa8e12d5e055693f691c3dd"
+        }
+      },
+      "raw_assignments": "23d7432a67cd39a34b5b1e30f7a73b9a1bc32ce759fdcb444133d16b6b5893ac",
+      "symbols": {
+        "gcc": {
+          "entry_bytes": 223,
+          "undefined_count": 18
+        },
+        "clang": {
+          "entry_bytes": 191,
+          "undefined_count": 19
+        },
+        "owned": {
+          "entry_bytes": 587,
+          "undefined_count": 18
+        }
+      },
+      "symbol_versions": {
+        "pthread_sigmask@@GLIBC_2.32": "__pthread_sigmask",
+        "pthread_sigmask@GLIBC_2.2.5": "__pthread_sigmask_2"
+      },
+      "external_text_relocations": {
+        "gcc": [
+          [
+            219,
+            "__stack_chk_fail_local",
+            4,
+            -4
+          ]
+        ],
+        "clang": [
+          [
+            187,
+            "__stack_chk_fail_local",
+            4,
+            -4
+          ]
+        ],
+        "owned": [
+          [
+            562,
+            "__stack_chk_fail_local",
+            4,
+            -4
+          ]
+        ]
+      },
+      "guard": {
+        "schema": "ocore.linux-stack-guard/v1",
+        "architecture": "x86_64",
+        "profile": "linux_glibc_fixed_v1",
+        "execution_environment": "linux_compatible_user_process_v1",
+        "privilege": "user_mode_only",
+        "tls_profile": "linux_elf_static_nonpreemptive_v1",
+        "function": "__GI___pthread_sigmask",
+        "allocation": 3,
+        "bytes": 128,
+        "alignment": 8,
+        "guard_source": "fs:40",
+        "failure_symbol": "__stack_chk_fail_local",
+        "provider_qualified": false,
+        "syscall": {
+          "schema": "ocore.linux-provider-requirement/v1",
+          "architecture": "x86_64",
+          "sites": [
+            {
+              "function": "__GI___pthread_sigmask",
+              "block": 3,
+              "instruction": 3,
+              "arity": 4,
+              "constant_number": "14"
+            }
+          ],
+          "execution_environment": "linux_compatible_user_process_v1",
+          "privilege": "user_mode_only",
+          "profile": "linux_user_raw_v1"
+        }
+      },
+      "guard_relocations": [
+        [
+          562,
+          "__stack_chk_fail_local",
+          4,
+          -4
+        ]
+      ],
+      "assembly_sha256": "29edccf4ec25930208f7bf1ca9c8312f0741adf043591ab437834f0c55e6834c",
+      "counts": {
+        "required": 1,
+        "verified": 1,
+        "emitted_diagnostics": 1,
+        "lowered": 0
+      },
+      "status": "SIGNAL_PROVIDERS_BLOCKED",
+      "receipts_sha256": {
+        "cli": {
+          "recipe": "c3255805fd3c1450d8f3b41516da99a5bc5e04167cb2623caea333b3f7887bd8",
+          "capture": "b97ba929606ba345fe305572c521d3f09cf4a72e0b9668ac148f07fb2ed5c54f",
+          "inventory": "1356e0b72a0efb3f96127ce75bd6f8b77ba2ebb87136d70958cf114600d94778",
+          "driver": "49b3aeae1bbdb47984c6a3c04d71010408c3f840c7c85ec2975b7d4be2d54932",
+          "lowering": "0b3c0da27cb5b0051406115b218694609272f34ab905dad265382f14c429372a",
+          "claimed_module": "61d2e175f4967fdcf813c9678df5948fe31a63e2dc98d6f8731edcf65574bde6",
+          "verification": "567db195e80f049d4a3c5365f71ec0d829c4332692798d12e118c27777736dd3",
+          "metadata": "691e42d16642219ce0480cab587cec2016c709837d9197ce9b4fdbfa9c7de3d0",
+          "original_ir_readmission": "3c5ae6a3d0b81ea5dfb544edfd5ea9a6018660e7aa9bfeec82c1ac1c7d5c59fe",
+          "source_inventory": "e799d3d6d5c4c2f9df135773d199bd358bb469cba7d9b81d009338632d6ca34f",
+          "preservation": "2b670bec6de18590c4fdc20b1fa9f9b33e76fb693164225d5638792cc07b1c3f"
+        },
+        "mcp": {
+          "recipe": "3326351f787396bff575df685d43d7835a060bc679cfe9838d395009554a1e43",
+          "capture": "fe7bea5abc6de6ad87f2e3c86d85c63917a2a16de3b18e23b0855731278f213e",
+          "inventory": "4c8195706ed7003c6492710f28cdf67fcca4056330c08b2558b7fcad9ccf3732",
+          "driver": "56d46fbad679d67dba1f2345c8938befbcd620c29e063b9e58ffad8a3c858a81",
+          "lowering": "04d5a07719c4bcfaef328f4042c84dd20ebd07b82a9a7d3a739fc57f7ab15c55",
+          "claimed_module": "9e87fa8212986342b4789babaebb72860f4ddc43f1540b25c7b6fdfb7775b0dd",
+          "verification": "6cc12749156c1d4967b6568972ce79230134684a0f1a1663764e88fe936db848",
+          "metadata": "691e42d16642219ce0480cab587cec2016c709837d9197ce9b4fdbfa9c7de3d0",
+          "original_ir_readmission": "484cc6d99f723a5c9654edecd845a24b1d54862527e2da01139025ae4a4b10f3",
+          "source_inventory": "cd357796d33f866d533383427e2ffe76e8e401e14d5c0346462ad87f26c21b36",
+          "preservation": "0f29ee5b340896efb3a55b58e280afd70c9318ccc6bc654cc7c740409db4e5e0"
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "archive": "2.39-0ubuntu8",
+      "target": {
+        "triple": "aarch64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": null,
+        "tls_profile": "linux_elf_static_nonpreemptive_v1",
+        "atomic_profile": null,
+        "strict_fp_profile": "integer_linux_syscall_v1",
+        "linux_syscall_profile": "linux_user_raw_v1"
+      },
+      "machine": 183,
+      "source": {
+        "bytes": 1920,
+        "sha256": "d97ef1ecf4d47cd62ff3a7c31da96cf6daa2c8fd5bb5ddcae33a9cd23587656b"
+      },
+      "llvm": {
+        "bytes": 14902,
+        "sha256": "04cf201c5e3f340ea4ed70d1c42427e120edb0c56331752b419345771f54b4af"
+      },
+      "input_count": {
+        "gcc": 284,
+        "clang": 284
+      },
+      "gcc_tools": {
+        "producer": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515",
+        "frontend": "c8427dd0c47f8e4008e97b9d94010284354440eac6ffc451a8d3537a5bc02d75",
+        "assembler": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+      },
+      "gcc_action": "0bf585059c4ab09ade7ffaeef5eebd7f3b81203fa0b49087738f0357e13c88e4",
+      "gcc_contents": "05e2b86f9315851ef1de716e13f0d84a3db2366cb2ecf137f5c3418378cf8ea0",
+      "clang_contents": "b6501cbcedd224b091833cfc71056e64c118d18ea80a616e29639abd2bdcd36f",
+      "extra_cross_declaration": {
+        "bytes": 168,
+        "sha256": "a1b17f892bb4ff2310676e6935b244913bf45999b08a6182bb517414d63d47e6"
+      },
+      "objects": {
+        "gcc": {
+          "bytes": 8992,
+          "sha256": "bd4069d85285aebdf068b05e573292f5f977b9cb9dd09ff90258841677851c62"
+        },
+        "clang": {
+          "bytes": 6384,
+          "sha256": "502803e64dfaa32776286ca60df66227f6d56d78158befb28800cc4abb399935"
+        },
+        "owned": {
+          "bytes": 2872,
+          "sha256": "d6ea5f7d4a1ab040254856ff10eaf6b49306d77489aa3d2e8ee6a6116862caa7"
+        }
+      },
+      "raw_assignments": "9139c9cbce7a50e8ecefc4eabd3d359afcb22a72f72f98bd4ac2c896712bbea8",
+      "symbols": {
+        "gcc": {
+          "entry_bytes": 180,
+          "undefined_count": 5
+        },
+        "clang": {
+          "entry_bytes": 160,
+          "undefined_count": 5
+        },
+        "owned": {
+          "entry_bytes": 640,
+          "undefined_count": 5
+        }
+      },
+      "symbol_versions": {
+        "pthread_sigmask@@GLIBC_2.32": "__pthread_sigmask",
+        "pthread_sigmask@GLIBC_2.17": "__pthread_sigmask_2"
+      },
+      "external_text_relocations": {
+        "gcc": [
+          [
+            4,
+            "__stack_chk_guard",
+            311,
+            0
+          ],
+          [
+            8,
+            "__stack_chk_guard",
+            312,
+            0
+          ],
+          [
+            76,
+            "__stack_chk_guard",
+            311,
+            0
+          ],
+          [
+            80,
+            "__stack_chk_guard",
+            312,
+            0
+          ],
+          [
+            176,
+            "__stack_chk_fail_local",
+            283,
+            0
+          ]
+        ],
+        "clang": [
+          [
+            12,
+            "__stack_chk_guard",
+            311,
+            0
+          ],
+          [
+            16,
+            "__stack_chk_guard",
+            312,
+            0
+          ],
+          [
+            60,
+            "__stack_chk_guard",
+            311,
+            0
+          ],
+          [
+            68,
+            "__stack_chk_guard",
+            312,
+            0
+          ],
+          [
+            156,
+            "__stack_chk_fail_local",
+            283,
+            0
+          ]
+        ],
+        "owned": [
+          [
+            76,
+            "__stack_chk_guard",
+            311,
+            0
+          ],
+          [
+            80,
+            "__stack_chk_guard",
+            312,
+            0
+          ],
+          [
+            580,
+            "__stack_chk_guard",
+            311,
+            0
+          ],
+          [
+            584,
+            "__stack_chk_guard",
+            312,
+            0
+          ],
+          [
+            604,
+            "__stack_chk_fail_local",
+            283,
+            0
+          ]
+        ]
+      },
+      "guard": {
+        "schema": "ocore.linux-stack-guard/v1",
+        "architecture": "aarch64",
+        "profile": "linux_glibc_fixed_v1",
+        "execution_environment": "linux_compatible_user_process_v1",
+        "privilege": "user_mode_only",
+        "tls_profile": "linux_elf_static_nonpreemptive_v1",
+        "function": "__GI___pthread_sigmask",
+        "allocation": 3,
+        "bytes": 128,
+        "alignment": 8,
+        "guard_source": "__stack_chk_guard",
+        "failure_symbol": "__stack_chk_fail_local",
+        "provider_qualified": false,
+        "syscall": {
+          "schema": "ocore.linux-provider-requirement/v1",
+          "architecture": "aarch64",
+          "sites": [
+            {
+              "function": "__GI___pthread_sigmask",
+              "block": 3,
+              "instruction": 4,
+              "arity": 4,
+              "constant_number": "135"
+            }
+          ],
+          "execution_environment": "linux_compatible_user_process_v1",
+          "privilege": "user_mode_only",
+          "profile": "linux_user_raw_v1"
+        }
+      },
+      "guard_relocations": [
+        [
+          76,
+          "__stack_chk_guard",
+          311,
+          0
+        ],
+        [
+          80,
+          "__stack_chk_guard",
+          312,
+          0
+        ],
+        [
+          580,
+          "__stack_chk_guard",
+          311,
+          0
+        ],
+        [
+          584,
+          "__stack_chk_guard",
+          312,
+          0
+        ],
+        [
+          604,
+          "__stack_chk_fail_local",
+          283,
+          0
+        ]
+      ],
+      "assembly_sha256": "f3d6b9b4307e90e173cf1ab77ee48dadb0db6b885e53f43920a47e8385a06ad6",
+      "counts": {
+        "required": 1,
+        "verified": 1,
+        "emitted_diagnostics": 1,
+        "lowered": 0
+      },
+      "status": "SIGNAL_PROVIDERS_BLOCKED",
+      "receipts_sha256": {
+        "cli": {
+          "recipe": "0f3f2afff873575d250cbcbf7eceacf5d9a5d378f2187ba4bd2ff859562f38c9",
+          "capture": "54a5c9e2a8bdc0b6c8a652dadafb69452e4f10b5b2a89c061bded3855da5cd03",
+          "inventory": "bd22e321a6f3b2671656c864b1f58a9e4fbf696039458de9eb8713ccd5737ceb",
+          "driver": "52caeaf556d9c81d54caaf5e661ee2a35b4e385a24630cccc9182c12f5699dc5",
+          "lowering": "426cc0e21e08b6f9671e2ca0f9a82235eed9f267686f6b180d54658eceda23b3",
+          "claimed_module": "9249d1ac72e630d30bb062b4d438b58064df278d103bc6877c23e63e2b424262",
+          "verification": "cda58f972aaeba753a3f21316e269e41be59429f35b9e6ff37ecab839297992c",
+          "metadata": "1298ab0b3b2acdb33c04634079282b432d8895ce945b149e2bd2cac3037e3e19",
+          "original_ir_readmission": "5e8cba4fd5619e04faf4d69e9f584f9f22f87d42e6fabeb3c04dfb71aa61cdb0",
+          "source_inventory": "1bf8ca56f84cbe27697ad0901b18786427e5c3e7bd05d7557eb788aa51522d8a",
+          "preservation": "2bdfe76d7aa7d54ed259da40e26f749449cc37476d856ec671dc25fde2e08372"
+        },
+        "mcp": {
+          "recipe": "cf3393977ca6a9c7d655cc213838f88ee4f75a024a2e8a3cbac260f6eaacbc11",
+          "capture": "23d6a770e59c2c44e7149e21e0d8d6c2f7e5d9fedbd9f9586ffe80566ebd8f29",
+          "inventory": "fd72b38ef37162b4f97ad28088cf4bd2adc8d15b63b0ec435cff980b788ef343",
+          "driver": "bd8bd6c37282bd0226817636048aa52722918d5ea7ac46bb0cd5656589992d0c",
+          "lowering": "c00cd968ffdf3676198b039152dd21749726757afea36e6f28c7061a12faec86",
+          "claimed_module": "cbf2994f548382e4a2ef9a90eac4114934deae9b1ad9cca74d14c8e420665310",
+          "verification": "299066b5bfd1498404d17298d93f6cf8fcba85ac991a40480cf482b74bb9fb42",
+          "metadata": "1298ab0b3b2acdb33c04634079282b432d8895ce945b149e2bd2cac3037e3e19",
+          "original_ir_readmission": "87b839d6b2d6cb42c825b5c5482cf3c3155d6fbc38471bffd19b6aee060779ee",
+          "source_inventory": "17b280744f1e151690bfd25ac9501595f4c0cce244bbbc88030c416679e5c181",
+          "preservation": "31a96133accad421e4a8312473926e58758055343a74573446d916805fb44bf5"
+        }
+      }
+    },
+    "riscv64-lp64d": {
+      "archive": "2.39-0ubuntu8",
+      "target": {
+        "triple": "riscv64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": "lp64d",
+        "tls_profile": "linux_elf_static_nonpreemptive_v1",
+        "atomic_profile": null,
+        "strict_fp_profile": "integer_linux_syscall_v1",
+        "linux_syscall_profile": "linux_user_raw_v1"
+      },
+      "machine": 243,
+      "source": {
+        "bytes": 1920,
+        "sha256": "d97ef1ecf4d47cd62ff3a7c31da96cf6daa2c8fd5bb5ddcae33a9cd23587656b"
+      },
+      "llvm": {
+        "bytes": 17444,
+        "sha256": "b69bb1f068a453c85c020949d20dbf08deef010b79c24ff727b5533d1d8fd228"
+      },
+      "input_count": {
+        "gcc": 275,
+        "clang": 276
+      },
+      "gcc_tools": {
+        "producer": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b",
+        "frontend": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf",
+        "assembler": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+      },
+      "gcc_action": "494bcaad525a623fbd8b01ea88345a981d42661fabd081b51376868ca690d1b7",
+      "gcc_contents": "8cfb826769b3a8285628631985e75aa078f72bdcb0f7f93dfb97aedd5d0eb2b1",
+      "clang_contents": "5e7d85a75b06f4fae0b90ae12e81a136b138ca38cc1b1c110205178cbb523ce5",
+      "extra_cross_declaration": {
+        "bytes": 168,
+        "sha256": "a1b17f892bb4ff2310676e6935b244913bf45999b08a6182bb517414d63d47e6"
+      },
+      "objects": {
+        "gcc": {
+          "bytes": 19888,
+          "sha256": "272919b5684396c98c5856c9d0a8fda48777c8150407b8ba9a7d98eb47dcaa7e"
+        },
+        "clang": {
+          "bytes": 10864,
+          "sha256": "9d70fa75926f02cbaf17fc7661dc248cf680186bd03a9701b383ebd589f71236"
+        },
+        "owned": {
+          "bytes": 3200,
+          "sha256": "b26078be666e37c835b8e18854c9bca445728b55a79bc946d363388a6c65c0c9"
+        }
+      },
+      "raw_assignments": "920f6aad0421466487348457db4ba4a8532b4c0c657dc23a5b56c1cb1ff70d0a",
+      "symbols": {
+        "gcc": {
+          "entry_bytes": 170,
+          "undefined_count": 5
+        },
+        "clang": {
+          "entry_bytes": 148,
+          "undefined_count": 5
+        },
+        "owned": {
+          "entry_bytes": 638,
+          "undefined_count": 5
+        }
+      },
+      "symbol_versions": {
+        "pthread_sigmask@@GLIBC_2.32": "__pthread_sigmask",
+        "pthread_sigmask@GLIBC_2.27": "__pthread_sigmask_2"
+      },
+      "external_text_relocations": {
+        "gcc": [
+          [
+            8,
+            "__stack_chk_guard",
+            20,
+            0
+          ],
+          [
+            162,
+            "__stack_chk_fail_local",
+            19,
+            0
+          ]
+        ],
+        "clang": [
+          [
+            14,
+            "__stack_chk_guard",
+            20,
+            0
+          ],
+          [
+            106,
+            "__GI_memcpy",
+            19,
+            0
+          ],
+          [
+            140,
+            "__stack_chk_fail_local",
+            19,
+            0
+          ]
+        ],
+        "owned": [
+          [
+            68,
+            "__stack_chk_guard",
+            20,
+            0
+          ],
+          [
+            580,
+            "__stack_chk_guard",
+            20,
+            0
+          ],
+          [
+            600,
+            "__stack_chk_fail_local",
+            19,
+            0
+          ]
+        ]
+      },
+      "guard": {
+        "schema": "ocore.linux-stack-guard/v1",
+        "architecture": "riscv64",
+        "profile": "linux_glibc_fixed_v1",
+        "execution_environment": "linux_compatible_user_process_v1",
+        "privilege": "user_mode_only",
+        "tls_profile": "linux_elf_static_nonpreemptive_v1",
+        "function": "__GI___pthread_sigmask",
+        "allocation": 3,
+        "bytes": 128,
+        "alignment": 8,
+        "guard_source": "__stack_chk_guard",
+        "failure_symbol": "__stack_chk_fail_local",
+        "provider_qualified": false,
+        "syscall": {
+          "schema": "ocore.linux-provider-requirement/v1",
+          "architecture": "riscv64",
+          "sites": [
+            {
+              "function": "__GI___pthread_sigmask",
+              "block": 3,
+              "instruction": 4,
+              "arity": 4,
+              "constant_number": "135"
+            }
+          ],
+          "execution_environment": "linux_compatible_user_process_v1",
+          "privilege": "user_mode_only",
+          "profile": "linux_user_raw_v1"
+        }
+      },
+      "guard_relocations": [
+        [
+          68,
+          "__stack_chk_guard",
+          20,
+          0
+        ],
+        [
+          580,
+          "__stack_chk_guard",
+          20,
+          0
+        ],
+        [
+          600,
+          "__stack_chk_fail_local",
+          19,
+          0
+        ]
+      ],
+      "assembly_sha256": "badf686e0b21f31c953b774c744b613cebba8fc58c2eaf2999331277c9ce993d",
+      "counts": {
+        "required": 1,
+        "verified": 1,
+        "emitted_diagnostics": 1,
+        "lowered": 0
+      },
+      "status": "SIGNAL_PROVIDERS_BLOCKED",
+      "receipts_sha256": {
+        "cli": {
+          "recipe": "9feda7ca46745350ca34a0a64f1df8beae4d90e312f08136127b3b027b344a36",
+          "capture": "2f577ef4aed6e547833a35f08f91e7a2f5f6bab6b7423a5ed4a873ad9ddc7c42",
+          "inventory": "ab39cca6e7dc3920358435936f6669af48daf4d993a92cd748571dfa076c22a3",
+          "driver": "30562add1bcdccb7557d8fac652859d3efecc3aae4b1d03a5238ffc8dae43ebe",
+          "lowering": "d110fc0498b0bb4db2650d7181c2ea681770084803660e936adfe299cb3b0595",
+          "claimed_module": "4f4f5c9a7a3bffeb9fa266e6183ab590ed768d31704144b1fc4aae5a8f304ce2",
+          "verification": "23b953d06b5fe17dda984d7731eb434292e1b3b0adf14c2a1496762bf22b8bff",
+          "metadata": "f94d92a82ef561c189d98bdeccc7ba37f7356df229c05c3e7babd9e3ea2c94eb",
+          "original_ir_readmission": "5665fe11cd71ea11af4175cbe94599c63314cdbd9dd0fd18cd9ce50b2a6c8508",
+          "source_inventory": "6dd0927c294acbcb40b87c2839708ec50a7a6b067d5fb9ff330d0bf04f668a21",
+          "preservation": "185191f77420ea2509bd0c482ab91dfd13392a56b05e26f4a9d88bf6b8b0b8ba"
+        },
+        "mcp": {
+          "recipe": "f89f31d0adee15705ba84e90bd1ab57e7ae572a899e650a12fda663d2d6105c8",
+          "capture": "4d57fdfd060d6fe4584b3b776946da1c28c4548aded2194fdb32c1e693f2f7c4",
+          "inventory": "178b09742e27e56cdf5302c241daea093be3b55fed1e1d604bd8c16d495b8a36",
+          "driver": "f2c348a3384732c849e1c8a5d0ca0f216049bb09d1b93549c89ab00137bd460f",
+          "lowering": "2000535c2735992a49d4be424855f855f161a77c77b671367a90a19b75de5df7",
+          "claimed_module": "247ef266168d712d4fa11c6910b355c0e7119e339d1691f8541dc1592232378f",
+          "verification": "ba3584c554825c9e04a5d56fee348548eed4697ff7b27ac3804c5689afb24720",
+          "metadata": "f94d92a82ef561c189d98bdeccc7ba37f7356df229c05c3e7babd9e3ea2c94eb",
+          "original_ir_readmission": "0b1891e25f9938cad02cdb618a2b76f27320c4c4c3dd8bca92a9e83047316501",
+          "source_inventory": "c6c22c0fe76b52e7bfdcb2e00e472fd2f9ec12834e2ee572fb4ee3ace2d2a811",
+          "preservation": "f47a9bf1a3f0e913ee4e3c0df0081f46b150568be53279369398bb0d33e0ce15"
+        }
+      }
+    }
+  },
+  "review": {
+    "controls_per_final_report": {
+      "abi": 78,
+      "cfg": 36,
+      "syscall": 60,
+      "alias": 30,
+      "receipt": 114,
+      "pins": 27,
+      "journal": 189,
+      "symbols": 54
+    },
+    "rejected_per_final_report": 588,
+    "controls_scope": "Separate local mutations of real ABI, control flow, raw syscall, aliases, receipts, file pins, commands and symbol evidence. Both unaltered reports passed full input replay and fresh GNU readelf inspection. The five portable tests cover commands, source-action binding, versioned definitions, nested platform obligations and provider refusal."
+  },
+  "claim": "The local o_claim result for the English statement was unproved. This record describes observed measurements.",
+  "selected_units_readmitted": false,
+  "platform_resource_closure_complete": false,
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "lowering_complete": false,
+  "link_performed": false,
+  "artifact_complete": false
+}

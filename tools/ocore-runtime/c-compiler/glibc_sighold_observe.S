@@ -1,6 +1,10 @@
 /* Freestanding Linux child. A single-threaded observer retains the caller's
    state, seeds distinct callee-saved registers and checks normal returns.
-   All four provider entries also check the ABI stack alignment. */
+   The provider entries also check the ABI stack alignment. */
+#ifndef THREAD_MASK_OBSERVER
+#define TEST_ENTRY sighold
+#define BEFORE_TEST
+#endif
 .section .rodata
 .balign 8
 .globl cases
@@ -90,7 +94,8 @@ observed_call:
     mov $(0x400+pos), %\reg
 .set pos, pos+8
 .endr
-    call sighold
+    BEFORE_TEST
+    call TEST_ENTRY
     lea fixture_fs(%rip), %rdx
     cmp %rdx, %fs:0
     jne invalid
@@ -182,7 +187,8 @@ observed_call:
     mov x11, #(0x200 + \n)
     fmov d\n, x11
 .endr
-    bl sighold
+    BEFORE_TEST
+    bl TEST_ENTRY
     base
     ldp x11, x30, [x10]
     cmp sp, x11
@@ -270,7 +276,8 @@ observed_call:
     li t1, (0x200+\n)
     fmv.d.x fs\n, t1
 .endr
-    call sighold
+    BEFORE_TEST
+    call TEST_ENTRY
     base
     ld t1, 192(t0)
     bne sp, t1, invalid
@@ -299,8 +306,10 @@ observed_call:
 #error Unsupported observer target
 #endif
 
+#ifndef THREAD_MASK_OBSERVER
 provider __GI_sigemptyset, observe_empty
 provider __GI_sigaddset, observe_add
 provider __GI___sigprocmask, observe_mask
+#endif
 provider __stack_chk_fail_local, observe_failure
 .section .note.GNU-stack,"",%progbits

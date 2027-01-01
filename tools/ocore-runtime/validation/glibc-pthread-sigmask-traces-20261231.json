@@ -1,0 +1,1469 @@
+{
+  "schema": "ostadix.glibc-pthread-sigmask-trace-results/v1",
+  "date": "2026-12-31",
+  "completion_date": "2027-01-01",
+  "status": "BLOCKED",
+  "exit_code": 1,
+  "scope": "Static pthread_sigmask diagnostics matched across GCC, Clang and O-core on each target. Signals 61 through 64 differed between native x86-64 and both QEMU user-mode targets in the direct and glibc observations.",
+  "source_tree": "d90768a984f777fe7b93eaa5583bafb4c63a3d0d",
+  "discovery": {
+    "capture_tree": "9efb80b0ca90941411d205c5b43f6e57351d81d7",
+    "capture_compiler_and_clients_sha256": {
+      "o": "54024a7948c7e17c30c5c9b51b4508d602cf79dbedacacd6bfed42b67d8496e4",
+      "o-cli": "54024a7948c7e17c30c5c9b51b4508d602cf79dbedacacd6bfed42b67d8496e4",
+      "ocorec": "b66c1e98e2bdc475bea93a0bbb62675af89c47a1698eb7bae9941703cd1faf0f",
+      "olangc": "601f1ec098eca2f22e0d6fd3516e8182a648a7371abe541c44c8739edc8ee500",
+      "ostadix-mcp": "83d60085b558fd846afa008144582d1f6551f24f29e3dd055fb5318bfea87a8b"
+    },
+    "prior_generic_query_response": {
+      "bytes": 1800,
+      "sha256": "21b27882d601dcab7b349448593a33e7401c8643cf94cbcc0cb87d39295fa064"
+    },
+    "prior_failure": "The first signal mask search returned the capture command alone. The first trace run stopped before linking. The catalog summary now includes both search terms.",
+    "mcp_queries": {
+      "signal mask": {
+        "response": {
+          "bytes": 2504,
+          "sha256": "cb7fdde0a26a33b648e300b00ed672b22b5de657c4b45d6471cdbdb8329f4049"
+        },
+        "commands": [
+          "glibc-pthread-sigmask",
+          "glibc-pthread-sigmask-trace"
+        ],
+        "recipes": []
+      },
+      "glibc pthread_sigmask": {
+        "response": {
+          "bytes": 3311,
+          "sha256": "cb7e36a2714a3c01b603e46c1bc703b23ffeb2bca4ac759672964274e32f7dce"
+        },
+        "commands": [
+          "glibc-pthread-sigmask",
+          "glibc-pthread-sigmask-trace"
+        ],
+        "recipes": [
+          "glibc-pthread-sigmask",
+          "glibc-pthread-sigmask-trace"
+        ]
+      }
+    },
+    "identical_cli_mcp_help": {
+      "bytes": 1039,
+      "sha256": "cb2cdb74a548d2ea4ccfff062a05c01be38241ddef09cd43f8e1292da29992f8"
+    }
+  },
+  "compiler_review": {
+    "file": "glibc-pthread-sigmask-review-20261231.json",
+    "identity": {
+      "bytes": 37533,
+      "sha256": "2cc77e6e92d36fb444b7fd3c4662a7ffc37f8ced82567e0a206c31a860c91e27"
+    }
+  },
+  "command": "o glibc-pthread-sigmask-trace --pthread-sigmask SOURCE/pthread-sigmask.json --tools TOOLS.json --output NEW_DIR",
+  "mcp": "ostadix-mcp-client --background --cli glibc-pthread-sigmask-trace --pthread-sigmask SOURCE/pthread-sigmask.json --tools TOOLS.json --output NEW_DIR",
+  "requirements": "Keep the original olangc source probe directory intact. The probe must report SIGNAL_PROVIDERS_BLOCKED with all three verified diagnostic objects and no failures. Use the same toolchain for each client and a fresh trace directory.",
+  "source_probe": {
+    "schema": "ostadix.glibc-pthread-sigmask-probe/v1",
+    "report": {
+      "bytes": 460209,
+      "sha256": "d3484bd5fdff473ece202ef86dd48514127d099be6c8bc95c843362e2e4c3c36"
+    },
+    "status": "BLOCKED",
+    "tls_profile": "linux-elf-static-nonpreemptive-v1",
+    "linux_syscall_profile": "linux-user-raw-v1",
+    "selected_units_readmitted": false,
+    "toolchain": {
+      "bytes": 5032,
+      "sha256": "4e5f08837e895f32b62d6f976a25fc9e8c67afa472976ac9798d434b0c87a367"
+    }
+  },
+  "reports": {
+    "cli": {
+      "bytes": 559072,
+      "sha256": "18ccae907b875794526deda09acf888dd19cd1f2044c7bdc5d0d9a59b61b3887"
+    },
+    "mcp": {
+      "bytes": 559072,
+      "sha256": "aba831422f7aab439042a730bc430cd71abd798fa721c8206ba1867f57753edb"
+    }
+  },
+  "identical_cli_mcp_counts": {
+    "images": 24,
+    "observers": 6,
+    "grids": 3,
+    "raw_outputs": 48
+  },
+  "mcp_job": {
+    "exit_code": 1,
+    "child_reaped": true,
+    "logs_drained": true
+  },
+  "host": {
+    "system": "Linux-7.0.14-38-ostadix-native-x86_64-with-glibc2.43",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "compiler_and_clients_sha256": {
+    "o": "fbc5cc1c2df2836de5ac79d966ef45a537bb1996869c0f40bd0ecee579ad2e32",
+    "o-cli": "fbc5cc1c2df2836de5ac79d966ef45a537bb1996869c0f40bd0ecee579ad2e32",
+    "ocorec": "b66c1e98e2bdc475bea93a0bbb62675af89c47a1698eb7bae9941703cd1faf0f",
+    "olangc": "601f1ec098eca2f22e0d6fd3516e8182a648a7371abe541c44c8739edc8ee500",
+    "ostadix-mcp": "bbfe618112de82c52be616912271c6adfc73ce947cf94173e5abc9a497d8463d"
+  },
+  "tool_sha256": {
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "ocorec": "b66c1e98e2bdc475bea93a0bbb62675af89c47a1698eb7bae9941703cd1faf0f",
+    "olangc": "601f1ec098eca2f22e0d6fd3516e8182a648a7371abe541c44c8739edc8ee500",
+    "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+    "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+  },
+  "helper_sha256": {
+    "check_glibc_sighold.py": "e82a14a34835f0514113321015baf9551b016a3bd60a352ce949384837371a46",
+    "glibc_sighold_observe.S": "1d11860299b91847cb57a64d2f71794672dc968239da0f079eda2653c3fa0ddb",
+    "glibc_pthread_sigmask_trace.c": "20601d1ccd12ecca23aee9744ea65e41952d68dfec985dc07c55edf7bea789d4",
+    "check_atexit_handle.py": "b8c5a1d3dfdde64885dcf7fc97ad27ba6210ce4c99acea7b77fcf2f866386e54",
+    "check_glibc_pthread_sigmask.py": "cbb92544e2b028f41dc3678bca6c655fcafe7c81ba5c24eed50be5b8c42db052",
+    "glibc_pthread_sigmask_observe.S": "c5e11b8389fb29f798386d4d730f763b0ed55edc2ea301e09ef519bc0384946b",
+    "check_sighold_inputs.py": "1d8aeff85c3da4d95307a1d3819c75eac9a3f1341999441164b6218e76556e4f",
+    "sighold_inventory.py": "c285cbb9fc7d524614d7865f375c99f925fbb918f7cfef940553c358c431836a",
+    "glibc-pthread-sigmask.lock.json": "fe87911033d001a861efac472b624aef2dcd79f5b8643629672c936f029c2153",
+    "check_pthread_sigmask_inputs.py": "9b862294d0c33124e84e6595a49e6dcbe3fdb8c05b8caa0ad99412b0502c80d5",
+    "pthread_sigmask_inventory.py": "27dd65a4519846a37a3414476ec4ff0ee080fc06076113e5334bc1f0f764d639",
+    "check_cross_errno_inputs.py": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1",
+    "check_glibc_jumps.py": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f",
+    "probe_glibc_jumps.py": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40",
+    "probe_cxa_atexit.py": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+    "rebuild_atexit.py": "642a36ee5d028870f32f3fee5eb110215a7d53526a799517616867a312f079c0",
+    "compare_linux.py": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+    "compare_hosted.py": "c3bc6c237583b63e60598c5b874002965d7ea7c3d58f4d0095e57e799d4c00f0",
+    "prepare_linux_tools.py": "680b396cb91b62b7a0de775c50d7e0abed3c580b04573d3c0ee8c24187efef86",
+    "import_atexit.py": "af3e66ca292cf7c3484e6ac2621279264cc7028f747b9c52e9e08eb22acc2e5e",
+    "x86_64-linux-gnu-readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+    "bwrap": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+  },
+  "workload": "GNU ld and LLD each linked the original Make/GCC, paired Clang and verified O-core objects on each target. RV64GC used both relaxation modes. Each image ran one direct kernel probe and one call grid in separate single-threaded children. Only the calling child changed its own signal mask. No signals were delivered.",
+  "checks": "The absolute Linux contract is the same for all targets. Each direct probe checks 39 mask bits. Each glibc grid checks 1,204 calls across two seeds, seven modes, all null pointer combinations, the two reserved bits, nonmaskable signals and all 31 real-time positions. The checker retains ordered before and after observations, errno results, initial and final synthetic guard values, all input and output bytes, and ABI preservation checks.",
+  "discrepancies": "Both emulated routes missed signals 61 through 64 in their own raw Linux probes and showed the same losses in exactly 64 after-mask words per image. All remaining raw words and every producer comparison within a target agreed. All differences remain in the recorded comparisons.",
+  "link_comparison": "All nine original object pins match the earlier compiler review. The two clients produced 24 byte-identical pairs of static executables. Relative to the direct review, GNU ld recorded module.o in place of owned.o in three cross-target symbol tables. The loaded segments were identical and both sets of image digests are retained.",
+  "independent_review": {
+    "per_client": {
+      "images": 24,
+      "runs": 48,
+      "raw_probes": 936,
+      "glibc_records": 28896,
+      "raw_differences": 72,
+      "glibc_differences": 1152
+    },
+    "oracle": "An independent parser reconstructed sets of signals from all 39 direct kernel positions, all 1,204 input cases and every ordered 304-byte observation for each image. Both clients produced identical traces.",
+    "source_elf_controls_per_client": 522,
+    "linked_elf_controls_per_client": 895,
+    "controls": "Rejected changed function extents, alias identities, references, guard loads, call instructions and destinations, syscall sites, altered executable segments, entry points and observer bindings. No changed image was executed."
+  },
+  "limits": "Production guard storage, failure handling, version selection, copy helpers, complete dependency closure and runtime execution remain unqualified. Native host execution, emulated user processes and a full native system remain separate.",
+  "failures": [],
+  "blockers": [
+    "Both raw and glibc observations differ across targets on signals 61 through 64."
+  ],
+  "same_target_bytes_match": true,
+  "cross_target_bytes_match": false,
+  "pairs": [
+    {
+      "first": "x86_64",
+      "second": "aarch64",
+      "raw_syscall_equal": false,
+      "pthread_sigmask_equal": false
+    },
+    {
+      "first": "x86_64",
+      "second": "riscv64",
+      "raw_syscall_equal": false,
+      "pthread_sigmask_equal": false
+    },
+    {
+      "first": "aarch64",
+      "second": "riscv64",
+      "raw_syscall_equal": true,
+      "pthread_sigmask_equal": true
+    }
+  ],
+  "targets": {
+    "x86_64-sysv": {
+      "status": "MATCHED",
+      "runner": "native",
+      "machine": 62,
+      "versions": {
+        "cc": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+        "lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "bfd": "GNU ld (GNU Binutils for Ubuntu) 2.46"
+      },
+      "tools": {
+        "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad"
+      },
+      "objects": {
+        "gcc": {
+          "bytes": 9504,
+          "sha256": "e5b906c5d05255c4e6591246f05d369f53bcb48a142bbfc0032886d7ee76e9a9"
+        },
+        "clang": {
+          "bytes": 6416,
+          "sha256": "6b1184800cd109faad9170979a5ea07a81999cb1683e7652a7fc1226909da770"
+        },
+        "owned": {
+          "bytes": 3272,
+          "sha256": "884ad6b6ca051cc5ceb3116eaa0279d4c9c94f681fa8e12d5e055693f691c3dd"
+        }
+      },
+      "grid": {
+        "bytes": 48160,
+        "sha256": "ef86a84910ee45d185b2785c992a248ec025604a4c931cf8c62dc4ad8b214510"
+      },
+      "observers": [
+        {
+          "bytes": 51368,
+          "sha256": "54145422bd0f45fa3fbb307569a19c8071c9728c9924e44480cd7a263454ab61"
+        },
+        {
+          "bytes": 3608,
+          "sha256": "3eff57aaa69c5c6b2d7208a86c0eb250f43f1ed10c084a1d2a1877ad54f689d4"
+        }
+      ],
+      "links": {
+        "gcc-bfd-no-relax": {
+          "sha256": "eb25b4ba5c724d9c1b15c97796b5c067a86bddcb1b5c0815355eb284b7b60419",
+          "bytes": 62504,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.2.5"
+          ],
+          "relaxed_calls": 0
+        },
+        "gcc-lld-no-relax": {
+          "sha256": "71b74a2782ef88cbacf008ebea007d53d4f37a06e5eae41a9bf1ee6b269591cd",
+          "bytes": 57712,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        },
+        "clang-bfd-no-relax": {
+          "sha256": "7de17b85f1600732009c949b4f227aa5c63295a818fedc937d11ec42fab8c385",
+          "bytes": 60888,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.2.5"
+          ],
+          "relaxed_calls": 0
+        },
+        "clang-lld-no-relax": {
+          "sha256": "1a3c10f8da7ab60e9309841efb810c7e4d3673a99b5dd78d52792676e5e28321",
+          "bytes": 55976,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        },
+        "owned-bfd-no-relax": {
+          "sha256": "f3dc4ad0659bb77f810fcc32bf5a95dc4b8f816576b28eea0db236eb85e3a7ba",
+          "bytes": 59352,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.2.5"
+          ],
+          "relaxed_calls": 0
+        },
+        "owned-lld-no-relax": {
+          "sha256": "1b8b5421ed3ea774ea1376e252d5068361aade6967b79c7bd1b925af8d47961d",
+          "bytes": 54816,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        }
+      },
+      "earlier_file_name_changes": [],
+      "trace": {
+        "syscall": {
+          "bytes": 312,
+          "sha256": "d2c52fa8b1e7a03994c8473a1b56cb043175e865ae5441cd0c7255019d9dfb25"
+        },
+        "pthread_sigmask": {
+          "bytes": 366016,
+          "sha256": "a48c1726489646d961c9a174885cfd0bfd4cb0834bef67b54189227d23dcd122"
+        }
+      },
+      "raw_kernel_differences": [],
+      "after_mask_differences": []
+    },
+    "aarch64-aapcs64": {
+      "status": "PROFILE_CONFLICT",
+      "runner": "QEMU user",
+      "machine": 183,
+      "versions": {
+        "cc": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+        "lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "qemu": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+        "bfd": "GNU ld (GNU Binutils for Ubuntu) 2.42"
+      },
+      "tools": {
+        "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "qemu": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+        "bfd": "0b6513efa05ae9549235afd4f2999ed21fdc715ecf8362e406ecd9f5f9809cb1"
+      },
+      "objects": {
+        "gcc": {
+          "bytes": 8992,
+          "sha256": "bd4069d85285aebdf068b05e573292f5f977b9cb9dd09ff90258841677851c62"
+        },
+        "clang": {
+          "bytes": 6384,
+          "sha256": "502803e64dfaa32776286ca60df66227f6d56d78158befb28800cc4abb399935"
+        },
+        "owned": {
+          "bytes": 2872,
+          "sha256": "d6ea5f7d4a1ab040254856ff10eaf6b49306d77489aa3d2e8ee6a6116862caa7"
+        }
+      },
+      "grid": {
+        "bytes": 48160,
+        "sha256": "ef86a84910ee45d185b2785c992a248ec025604a4c931cf8c62dc4ad8b214510"
+      },
+      "observers": [
+        {
+          "bytes": 50888,
+          "sha256": "d379483f766a20d541ad80e4fbd27f13a612a39211332d19cc8ba74cb77e75a3"
+        },
+        {
+          "bytes": 3752,
+          "sha256": "0e39cdd68fb3babd570f24caeed424a747c7780cbf0771a53119f365a69ae21d"
+        }
+      ],
+      "links": {
+        "gcc-bfd-no-relax": {
+          "sha256": "0b5a57738ae72612d65453914ffed99b489e179e27072a9ab4b56e485384049e",
+          "bytes": 72176,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.17"
+          ],
+          "relaxed_calls": 0
+        },
+        "gcc-lld-no-relax": {
+          "sha256": "fb63ff743d922f0a67202d0fab2419fe4bfb08330c0bdd191937700bd203e52b",
+          "bytes": 57232,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        },
+        "clang-bfd-no-relax": {
+          "sha256": "f87e64a132402a2c31162848f5d338c6eb0179ce9dfb36fbbc0ce477dfe088fc",
+          "bytes": 71088,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.17"
+          ],
+          "relaxed_calls": 0
+        },
+        "clang-lld-no-relax": {
+          "sha256": "7cf9f54c380cb489872e3a465b317d028e86b0847bdbd0cc92f12407ea7ad2d3",
+          "bytes": 55992,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        },
+        "owned-bfd-no-relax": {
+          "sha256": "d90e261c3acf1b771c05319d2a6be8f9a615cc36391ff6b7d305a55163812656",
+          "bytes": 68248,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.17"
+          ],
+          "relaxed_calls": 0
+        },
+        "owned-lld-no-relax": {
+          "sha256": "c9a7dba9b470122a1a4f64e18cd0b3efc7ba852092beece036ac6bc45291135b",
+          "bytes": 54512,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        }
+      },
+      "earlier_file_name_changes": [
+        "owned-bfd-no-relax"
+      ],
+      "trace": {
+        "syscall": {
+          "bytes": 312,
+          "sha256": "77106a8798c8eaec16dd8caaa2c2877a361e92b9471aa55a53b9dcadc192e8c8"
+        },
+        "pthread_sigmask": {
+          "bytes": 366016,
+          "sha256": "6a752b0cd16c1fd64bf67ef263228178e8a4809da14b0b901c6067698cc26866"
+        }
+      },
+      "raw_kernel_differences": [
+        {
+          "signal": 61,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "signal": 62,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "signal": 63,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "signal": 64,
+          "expected": 9223372036854775808,
+          "observed": 0
+        }
+      ],
+      "after_mask_differences": [
+        {
+          "record": 14,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 15,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 16,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 17,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 18,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 19,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 20,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 21,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 76,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 77,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 78,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 79,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 80,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 81,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 82,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 83,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 186,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 187,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 188,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 189,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 190,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 191,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 192,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 193,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 248,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 249,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 250,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 251,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 252,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 253,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 254,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 255,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 616,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 617,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 618,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 619,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 620,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 621,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 622,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 623,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 678,
+          "word": 2,
+          "expected": 1152921513196784128,
+          "observed": 8589937152
+        },
+        {
+          "record": 679,
+          "word": 2,
+          "expected": 1152921513196784128,
+          "observed": 8589937152
+        },
+        {
+          "record": 680,
+          "word": 2,
+          "expected": 2305843017803631104,
+          "observed": 8589937152
+        },
+        {
+          "record": 681,
+          "word": 2,
+          "expected": 2305843017803631104,
+          "observed": 8589937152
+        },
+        {
+          "record": 682,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 683,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 684,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 685,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 788,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 789,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 790,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 791,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 792,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 793,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 794,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 795,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 850,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 851,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 852,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 853,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 854,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 855,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 856,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 857,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        }
+      ]
+    },
+    "riscv64-lp64d": {
+      "status": "PROFILE_CONFLICT",
+      "runner": "QEMU user",
+      "machine": 243,
+      "versions": {
+        "cc": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+        "lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "qemu": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+        "bfd": "GNU ld (GNU Binutils for Ubuntu) 2.42"
+      },
+      "tools": {
+        "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "qemu": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+        "bfd": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123"
+      },
+      "objects": {
+        "gcc": {
+          "bytes": 19888,
+          "sha256": "272919b5684396c98c5856c9d0a8fda48777c8150407b8ba9a7d98eb47dcaa7e"
+        },
+        "clang": {
+          "bytes": 10864,
+          "sha256": "9d70fa75926f02cbaf17fc7661dc248cf680186bd03a9701b383ebd589f71236"
+        },
+        "owned": {
+          "bytes": 3200,
+          "sha256": "b26078be666e37c835b8e18854c9bca445728b55a79bc946d363388a6c65c0c9"
+        }
+      },
+      "grid": {
+        "bytes": 48160,
+        "sha256": "ef86a84910ee45d185b2785c992a248ec025604a4c931cf8c62dc4ad8b214510"
+      },
+      "observers": [
+        {
+          "bytes": 52616,
+          "sha256": "90454222a3324ce1427c157ed97f139e6cf10050e64ecbbbd6dcb2caba8e6b5a"
+        },
+        {
+          "bytes": 9328,
+          "sha256": "bc8311d0d4073b0b127d3a47b8d816d625b00c5e45b92e5bcbdc54ec4d2be318"
+        }
+      ],
+      "links": {
+        "gcc-bfd-no-relax": {
+          "sha256": "60b324c6c77e65a8fd881eeafd08bbc904432fea98ebce31d32d1a9ce694f10f",
+          "bytes": 60176,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.27"
+          ],
+          "relaxed_calls": 0
+        },
+        "gcc-bfd-relax": {
+          "sha256": "4d99b85aa9a52b6d6ce56f9637a9919d4586e6dfc8e414d8cd8613f775d52b80",
+          "bytes": 60176,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.27"
+          ],
+          "relaxed_calls": 1
+        },
+        "gcc-lld-no-relax": {
+          "sha256": "7cdc812e204377ea90bab79c063fa6b54ff9e7c72617b7f9cc9aa4bfeed3bf3b",
+          "bytes": 61488,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        },
+        "gcc-lld-relax": {
+          "sha256": "9bba6509406e833737ab0fed161660b8b92fc3c3d5ef28627efb45b2ced323be",
+          "bytes": 61416,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 1
+        },
+        "clang-bfd-no-relax": {
+          "sha256": "e3056c43e670070c89422c1519cbd66c0405b7a95253c4cbbb72db160ad974bc",
+          "bytes": 59208,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.27"
+          ],
+          "relaxed_calls": 0
+        },
+        "clang-bfd-relax": {
+          "sha256": "916645d84e96c287a389f2d4b813ab3f4751cdfd10340ab495b9dba6d14637a5",
+          "bytes": 59208,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.27"
+          ],
+          "relaxed_calls": 2
+        },
+        "clang-lld-no-relax": {
+          "sha256": "4420eb4a45830277f0f3b6c747a23638a16a709514903ca6b06d4dc5ca02b1ed",
+          "bytes": 58360,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        },
+        "clang-lld-relax": {
+          "sha256": "51ccd8bd79aba8f52eb0d106a0b087e313bc91f170ce903ba5816bc9e608003e",
+          "bytes": 58280,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 2
+        },
+        "owned-bfd-no-relax": {
+          "sha256": "be7d7e681960913c3c131f1e3868f35c8e8a4dd07a68e66081e92299899067b0",
+          "bytes": 56304,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.27"
+          ],
+          "relaxed_calls": 0
+        },
+        "owned-bfd-relax": {
+          "sha256": "edf7b617360be6ece643fa73d214586af42121a74fd661b4746d8e0297ec2093",
+          "bytes": 56304,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask@@GLIBC_2.32",
+            "pthread_sigmask@GLIBC_2.27"
+          ],
+          "relaxed_calls": 0
+        },
+        "owned-lld-no-relax": {
+          "sha256": "b581f02daaacc199d8494cec8a5c809864beaa93a190cdb98d98f2a08c2bcf86",
+          "bytes": 55736,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        },
+        "owned-lld-relax": {
+          "sha256": "2c10f38928b95a7132fc0397c581583509d5a3ee2c2869b86b7454b3711ff082",
+          "bytes": 55672,
+          "aliases": [
+            "__pthread_sigmask",
+            "__pthread_sigmask_2",
+            "pthread_sigmask",
+            "pthread_sigmask"
+          ],
+          "relaxed_calls": 0
+        }
+      },
+      "earlier_file_name_changes": [
+        "owned-bfd-no-relax",
+        "owned-bfd-relax"
+      ],
+      "trace": {
+        "syscall": {
+          "bytes": 312,
+          "sha256": "77106a8798c8eaec16dd8caaa2c2877a361e92b9471aa55a53b9dcadc192e8c8"
+        },
+        "pthread_sigmask": {
+          "bytes": 366016,
+          "sha256": "6a752b0cd16c1fd64bf67ef263228178e8a4809da14b0b901c6067698cc26866"
+        }
+      },
+      "raw_kernel_differences": [
+        {
+          "signal": 61,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "signal": 62,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "signal": 63,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "signal": 64,
+          "expected": 9223372036854775808,
+          "observed": 0
+        }
+      ],
+      "after_mask_differences": [
+        {
+          "record": 14,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 15,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 16,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 17,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 18,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 19,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 20,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 21,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 76,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 77,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 78,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 79,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 80,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 81,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 82,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 83,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 186,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 187,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 188,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 189,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 190,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 191,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 192,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 193,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 248,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 249,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 250,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 251,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 252,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 253,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 254,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 255,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 616,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 617,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 618,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 619,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 620,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 621,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 622,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 623,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 678,
+          "word": 2,
+          "expected": 1152921513196784128,
+          "observed": 8589937152
+        },
+        {
+          "record": 679,
+          "word": 2,
+          "expected": 1152921513196784128,
+          "observed": 8589937152
+        },
+        {
+          "record": 680,
+          "word": 2,
+          "expected": 2305843017803631104,
+          "observed": 8589937152
+        },
+        {
+          "record": 681,
+          "word": 2,
+          "expected": 2305843017803631104,
+          "observed": 8589937152
+        },
+        {
+          "record": 682,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 683,
+          "word": 2,
+          "expected": 4611686027017325056,
+          "observed": 8589937152
+        },
+        {
+          "record": 684,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 685,
+          "word": 2,
+          "expected": 9223372045444712960,
+          "observed": 8589937152
+        },
+        {
+          "record": 788,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 789,
+          "word": 2,
+          "expected": 4611686027017322496,
+          "observed": 8589934592
+        },
+        {
+          "record": 790,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 791,
+          "word": 2,
+          "expected": 9223372045444710400,
+          "observed": 8589934592
+        },
+        {
+          "record": 792,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 793,
+          "word": 2,
+          "expected": 4611686027017324544,
+          "observed": 8589936640
+        },
+        {
+          "record": 794,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 795,
+          "word": 2,
+          "expected": 9223372045444712448,
+          "observed": 8589936640
+        },
+        {
+          "record": 850,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 851,
+          "word": 2,
+          "expected": 1152921504606846976,
+          "observed": 0
+        },
+        {
+          "record": 852,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 853,
+          "word": 2,
+          "expected": 2305843009213693952,
+          "observed": 0
+        },
+        {
+          "record": 854,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 855,
+          "word": 2,
+          "expected": 4611686018427387904,
+          "observed": 0
+        },
+        {
+          "record": 856,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        },
+        {
+          "record": 857,
+          "word": 2,
+          "expected": 9223372036854775808,
+          "observed": 0
+        }
+      ]
+    }
+  },
+  "records": 28896,
+  "raw_syscall_records": 936,
+  "diagnostic_links": 24,
+  "child_runs": 48,
+  "failure_handler_qualified": false,
+  "stack_guard_provider_qualified": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "artifact_complete": false,
+  "dependency_closure_complete": false,
+  "live_handler_proved": false,
+  "lowering_complete": false,
+  "native_execution_qualified": false,
+  "provider_qualified": false,
+  "runtime_complete": false,
+  "runtime_link_performed": false,
+  "selected_units_readmitted": false
+}

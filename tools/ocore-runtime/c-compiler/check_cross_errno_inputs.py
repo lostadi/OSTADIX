@@ -43,7 +43,7 @@ def original(lane, base, target, prior, roots, selected):
         expect(lane["gcc"][name], **gcc, diagnostic_object=diagnostic)
 
 
-def unit_commands(item, gcc, folder, config, target):
+def unit_commands(item, gcc, folder, config, target, *, extra_flags=()):
     """Bind recorded command arguments and their outputs without running them."""
     tools = config["tools"]
     compiler, lib = tools["ocorec"]["path"], tools["llvm_library"]
@@ -59,7 +59,7 @@ def unit_commands(item, gcc, folder, config, target):
         ("metadata-diagnostics-help", [compiler, "--help"]),
         ("import-original", [compiler, item["consumed_llvm"]["path"], "--input-kind", "llvm-ir", "--emit", "mir",
                              "--target", triple, "--llvm-library", lib["path"], "--llvm-sha256", lib["sha256"],
-                             "-o", fresh, "--tls-profile", jump.TLS, "--llvm-metadata-diagnostics",
+                             "-o", fresh, "--tls-profile", jump.TLS, *extra_flags, "--llvm-metadata-diagnostics",
                              folder / "fresh-original.llvm-metadata-diagnostics.json"]),
         ("verify-fresh", [compiler, fresh, *native, "--verify-native", "--receipt", folder / "verification.json"]),
         ("emit-fresh", [compiler, fresh, *native, "--emit", "obj", "--target", triple, "-o", folder / "diagnostic.o"]),

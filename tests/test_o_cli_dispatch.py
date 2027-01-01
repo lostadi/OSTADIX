@@ -93,6 +93,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("glibc-jump-trace", "--jumps"),
             ("glibc-sighold", "--host-archives"),
             ("glibc-sighold-trace", "--sighold"),
+            ("glibc-pthread-sigmask", "--cross-archives"),
+            ("glibc-pthread-sigmask-trace", "--pthread-sigmask"),
             ("musl-process", "--previous-ocorec"),
             ("cxa-providers", "--readmission"),
         ]:

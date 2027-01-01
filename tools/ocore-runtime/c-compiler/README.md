@@ -1324,6 +1324,41 @@ inert signal helpers. These checks cover the call sequence, the signal
 set, return values and guard failure paths. They leave real signal
 delivery and complete Linux provider support open.
 
+### Compare the original glibc pthread_sigmask with direct Linux calls
+
+Use the same trusted provider, tools and packages as for `sighold`. Run
+`o capabilities "signal mask"` to find both commands. The first runs the
+original GCC action for each target and builds the corresponding Clang
+and O-core objects.
+
+```sh
+o glibc-pthread-sigmask --provider "$RUN/atexit-coherent/provider.json" \
+  --tools "$TOOLS" --host-archives "$HOST_PACKAGE_DIR" \
+  --cross-archives "$CROSS_PACKAGE_DIR" --output "$RUN/mask"
+```
+
+The [source check](../validation/glibc-pthread-sigmask-capture-20261231.json)
+exits 1 while providers remain unresolved. Check
+`mask/pthread-sigmask.json` before tracing. Require an empty `failures`
+list and `SIGNAL_PROVIDERS_BLOCKED` with a `VERIFIED_EMITTED_DIAGNOSTIC`
+object for every target. Keep that directory intact. Use a fresh output
+directory and the same tools file for the comparison.
+
+```sh
+o glibc-pthread-sigmask-trace --pthread-sigmask "$RUN/mask/pthread-sigmask.json" \
+  --tools "$TOOLS" --output "$RUN/mask-traces"
+```
+
+For MCP, start each command with `ostadix-mcp-client --background --cli`
+in place of `o`. Wait for each job and inspect its exit code. The
+[trace](../validation/glibc-pthread-sigmask-traces-20261231.json) changes
+the mask in disposable single-threaded children. It does not deliver
+signals. Exit 1 can mean either `FAILED` or `BLOCKED`. Read
+`mask-traces/traces.json` for the differences and raw results. Here the
+objects agree within each target, but direct Linux calls also show
+different masks for signals 61 through 64 on native x86-64 and in QEMU
+user mode. That leaves the cross-target comparison blocked.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM
