@@ -1,0 +1,619 @@
+{
+  "atomic": {
+    "artifact_audit_sha256": "2418174681730f5cdab3a4aafbd092c21ef1257994256d3985b9a3e106f980b6",
+    "comparisons": {
+      "default_mir_plus_exact_selection_note_and_target": 2033,
+      "identical_default_object_artifact": 2033,
+      "identical_default_preservation": 2033,
+      "identical_prior_selected_module": 2031,
+      "identical_prior_selected_object_artifact": 2031,
+      "identical_prior_selected_preservation": 2030,
+      "identical_prior_selected_receipt": 2031,
+      "required": 6887,
+      "source_inventories_with_new_inactive_byval_witness": 3,
+      "unchanged_source_inventories": 6041
+    },
+    "counts": {
+      "IMPORT_REFUSED": 4703,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2033,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2033,
+      "import_exit_1": 1958,
+      "import_exit_2": 2745,
+      "object_exit_0": 2033,
+      "preservation_MATCH": 2033,
+      "reader_RECORDED": 6044,
+      "reader_REFUSED": 692,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2033
+    },
+    "earlier": {
+      "current": {
+        "compiler_sha256": "77831c5df174fe5d162edbf3d3a2c0f6584871f027958994829890889804c5db",
+        "counts": {
+          "IMPORT_REFUSED": 4703,
+          "UNSUPPORTED_ASSEMBLY": 151,
+          "VERIFIED": 2033,
+          "direct_import_exit_1": 2745,
+          "import_exit_0": 2033,
+          "import_exit_1": 1958,
+          "import_exit_2": 2745,
+          "object_exit_0": 2033,
+          "preservation_MATCH": 2033,
+          "reader_RECORDED": 6044,
+          "reader_REFUSED": 692,
+          "unsupported module flag NumRegisterParameters": 1343,
+          "unsupported module flag min_enum_size": 1402,
+          "verification_exit_0": 2033
+        },
+        "driver_sha256": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+        "reader_sha256": "b1b5965e60858058cf9fd5b457afd3e3f5e00d825eabc8481c43f55d9fd3e6fe",
+        "report_sha256": "ac93d43810420721f3bf48b3f6680f0ff07c7056fef0ea50e884950e71582796"
+      },
+      "earlier_default": {
+        "compiler_sha256": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+        "counts": {
+          "IMPORT_REFUSED": 4703,
+          "UNSUPPORTED_ASSEMBLY": 151,
+          "VERIFIED": 2033,
+          "direct_import_exit_1": 2745,
+          "import_exit_0": 2033,
+          "import_exit_1": 1958,
+          "import_exit_2": 2745,
+          "object_exit_0": 2033,
+          "preservation_MATCH": 2033,
+          "reader_RECORDED": 6044,
+          "reader_REFUSED": 692,
+          "unsupported module flag NumRegisterParameters": 1343,
+          "unsupported module flag min_enum_size": 1402,
+          "verification_exit_0": 2033
+        },
+        "driver_sha256": "3574cd746107effa4233ae1649973bee45650aa20a27b7621991ee4013ccc2af",
+        "reader_sha256": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+        "report_sha256": "80adc92327a8be0ae5ff2ebeadc5901de1f28f5cd61956c479cddba38dc4ceb1"
+      },
+      "earlier_selected": {
+        "compiler_sha256": "2b0aeec1285856771dd27d8c29adb1df7b0c57b8a134fbbc78a006b98656f0cc",
+        "counts": {
+          "IMPORT_REFUSED": 4705,
+          "INVENTORY_REFUSED": 1,
+          "UNSUPPORTED_ASSEMBLY": 151,
+          "VERIFIED": 2030,
+          "direct_import_exit_1": 2745,
+          "import_exit_0": 2031,
+          "import_exit_1": 1960,
+          "import_exit_2": 2745,
+          "object_exit_0": 2031,
+          "preservation_MATCH": 2030,
+          "preservation_REFUSED": 1,
+          "reader_RECORDED": 6044,
+          "reader_REFUSED": 692,
+          "unsupported module flag NumRegisterParameters": 1343,
+          "unsupported module flag min_enum_size": 1402,
+          "verification_exit_0": 2031
+        },
+        "driver_sha256": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+        "reader_sha256": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+        "report_sha256": "7a95c7b804dbb622002dfea8e89bc5612109d832487b18f9c49afb9da1516390"
+      }
+    },
+    "lanes": {
+      "aarch64": {
+        "additional_verified_vs_earlier_default": 0,
+        "earlier_selected_to_verified": {},
+        "inline_assembly_calls": 1033,
+        "input_status_object_record_sha256": "18f1b4cbf6c8b0b293aab1c4888d5784f8e52c555569e24a8613633f03fc9ec3",
+        "llvm_atomic_instructions": 0,
+        "statuses": {
+          "IMPORT_REFUSED": 680,
+          "UNSUPPORTED_ASSEMBLY": 16,
+          "VERIFIED": 654
+        },
+        "units": 1350
+      },
+      "armv7": {
+        "additional_verified_vs_earlier_default": 0,
+        "earlier_selected_to_verified": {},
+        "inline_assembly_calls": 1342,
+        "input_status_object_record_sha256": "fd460640a0c443a8ddf372140926ce347e8c7254e17070b001c25e300b1ac28e",
+        "llvm_atomic_instructions": 0,
+        "statuses": {
+          "IMPORT_REFUSED": 1402,
+          "UNSUPPORTED_ASSEMBLY": 19
+        },
+        "units": 1421
+      },
+      "i686": {
+        "additional_verified_vs_earlier_default": 0,
+        "earlier_selected_to_verified": {},
+        "inline_assembly_calls": 944,
+        "input_status_object_record_sha256": "254c5653db4912c727473b2f67b5d18c9b9957dc00b597272038bbb77b0aeafc",
+        "llvm_atomic_instructions": 0,
+        "statuses": {
+          "IMPORT_REFUSED": 1343,
+          "UNSUPPORTED_ASSEMBLY": 72
+        },
+        "units": 1415
+      },
+      "riscv64": {
+        "additional_verified_vs_earlier_default": 0,
+        "earlier_selected_to_verified": {},
+        "inline_assembly_calls": 787,
+        "input_status_object_record_sha256": "6e9ab377a005cad4098120a3b3c0e2ea3d91b47fd75d2edba39ecab66cf273b6",
+        "llvm_atomic_instructions": 0,
+        "statuses": {
+          "IMPORT_REFUSED": 630,
+          "UNSUPPORTED_ASSEMBLY": 12,
+          "VERIFIED": 709
+        },
+        "units": 1351
+      },
+      "x86_64": {
+        "additional_verified_vs_earlier_default": 0,
+        "earlier_selected_to_verified": {
+          "src/complex/cimagl.c": "IMPORT_REFUSED",
+          "src/complex/creall.c": "IMPORT_REFUSED",
+          "src/stdio/fopencookie.c": "INVENTORY_REFUSED"
+        },
+        "inline_assembly_calls": 904,
+        "input_status_object_record_sha256": "ab4f4b90b6d68923bfdef52b639d26859d24a5ca63595935d428509f87459a72",
+        "llvm_atomic_instructions": 0,
+        "statuses": {
+          "IMPORT_REFUSED": 648,
+          "UNSUPPORTED_ASSEMBLY": 32,
+          "VERIFIED": 670
+        },
+        "units": 1350
+      }
+    },
+    "pilot_14_controls_sha256": "c643af07dda39ceb430eb3147d9cf8818aa4effc6fb6250ef062f09ed5962098",
+    "pilot_audit_sha256": "672501d2825b5063729cb452721a50a90351864e721d7b81deda60ebcc37449b",
+    "portable_display_sha256": "b4ead48915fe3395178e2545d9196844925c20f995bc62071502a7b2683c7e51",
+    "portable_units_sha256": "d4010e76e5536b750ee75d1b58996e4d82d0ace60a5b1f386fbcb928500828a5",
+    "receipt_summary_sha256": "d1bff828c91bb255f43bb3572e023324fbdf4112a229d9a147f173639089d3c0",
+    "selected_profile": "coherent-ram-v1",
+    "status": "RED",
+    "trust_sha256": "1420effa3efa7e9a3f30d8a749b7f66effee2063d83e147fe59005fb38e38203",
+    "units": 6887
+  },
+  "comparison_digests": "Per ISA, SHA-256 over source-ordered canonical compact ASCII JSON lines of [isa,entry,source,abi_row_sha256,event_sha256,source_sha256,prior_default_status,prior_selected_status,current_status,current_object_sha256_or_null].",
+  "controls_sha256": "87e7ddbc3cdf823187519844bcd06fa88fdc965fe4c2aa6555a5e81e08e5284b",
+  "cross_isa_equivalence": false,
+  "focused": {
+    "cli_mcp_compared_files": 27,
+    "cli_mcp_equal_cases": 9,
+    "python_30_tests_sha256": "80f0c6c8f26bfc9dcf30bcdee9e20d2c582dd11144a9ae3956c3f431bd477f83",
+    "rust_one_test_sha256": "3d486cea8abf24c427a56e9d2da118294db3a64652efb72c444b673ad0b3fdc0",
+    "units": [
+      {
+        "ir_sha256": "fd0d31ca6247eedf2a15d5bfda3260a65ed7da2177f6c4b33367a643f94bb1a7",
+        "mir_sha256": "8da2b4a4e5978c34eee372afbd3a40884dd168c28fe87f8ef1fb69cd2b5ccbef",
+        "mode": "default",
+        "object_sha256": "39e91fd35cbae4803bd8636f6476d897eadd4d83db73dca32c6d04bd4d55f95d",
+        "old": "VERIFIED",
+        "proof_sha256": "b5bfde40c79479407bbbb37bea65923c4fd7574fccbd4c4c53b6e13838cbdfeb",
+        "runtime_accepted": false,
+        "source": "src/complex/cimagl.c",
+        "status": "VERIFIED",
+        "strict": "x87_byval_projection_v1"
+      },
+      {
+        "ir_sha256": "fd0d31ca6247eedf2a15d5bfda3260a65ed7da2177f6c4b33367a643f94bb1a7",
+        "mir_sha256": "46f7d8d171a4b5c611dec429b026a0baa60c079e391dee7569a93dbaa927b590",
+        "mode": "tls",
+        "object_sha256": "39e91fd35cbae4803bd8636f6476d897eadd4d83db73dca32c6d04bd4d55f95d",
+        "old": "IMPORT_REFUSED",
+        "proof_sha256": "b5bfde40c79479407bbbb37bea65923c4fd7574fccbd4c4c53b6e13838cbdfeb",
+        "runtime_accepted": false,
+        "source": "src/complex/cimagl.c",
+        "status": "VERIFIED",
+        "strict": "x87_byval_projection_v1"
+      },
+      {
+        "ir_sha256": "fd0d31ca6247eedf2a15d5bfda3260a65ed7da2177f6c4b33367a643f94bb1a7",
+        "mir_sha256": "456a432e3b975541fb9dc1e9b440785146803711ca4a5179fc117120ec08f219",
+        "mode": "atomic",
+        "object_sha256": "39e91fd35cbae4803bd8636f6476d897eadd4d83db73dca32c6d04bd4d55f95d",
+        "old": "IMPORT_REFUSED",
+        "proof_sha256": "b5bfde40c79479407bbbb37bea65923c4fd7574fccbd4c4c53b6e13838cbdfeb",
+        "runtime_accepted": false,
+        "source": "src/complex/cimagl.c",
+        "status": "VERIFIED",
+        "strict": "x87_byval_projection_v1"
+      },
+      {
+        "ir_sha256": "3fe036c5e4c3cf64e6433549cc4299752a2cca8aa779d2d0369f3cd376493535",
+        "mir_sha256": "a4d56d3aa28f151d2617c01bcdd5a2dc86995263a0ce0c4c7e1dd2f99ee10493",
+        "mode": "default",
+        "object_sha256": "35a367eaaf87845bd208ab6bcf721c98a52b3cdffc3213362ca37bed61d18e2c",
+        "old": "VERIFIED",
+        "proof_sha256": "2f83727f1cd403db399cc0aabf7a08e1c344f2ae070dca59a5068d242eed0f20",
+        "runtime_accepted": false,
+        "source": "src/complex/creall.c",
+        "status": "VERIFIED",
+        "strict": "x87_byval_projection_v1"
+      },
+      {
+        "ir_sha256": "3fe036c5e4c3cf64e6433549cc4299752a2cca8aa779d2d0369f3cd376493535",
+        "mir_sha256": "e0fb4d174579bfa84ef24019ace7745779c91044125dfe0a940aa0e7761d6492",
+        "mode": "tls",
+        "object_sha256": "35a367eaaf87845bd208ab6bcf721c98a52b3cdffc3213362ca37bed61d18e2c",
+        "old": "IMPORT_REFUSED",
+        "proof_sha256": "2f83727f1cd403db399cc0aabf7a08e1c344f2ae070dca59a5068d242eed0f20",
+        "runtime_accepted": false,
+        "source": "src/complex/creall.c",
+        "status": "VERIFIED",
+        "strict": "x87_byval_projection_v1"
+      },
+      {
+        "ir_sha256": "3fe036c5e4c3cf64e6433549cc4299752a2cca8aa779d2d0369f3cd376493535",
+        "mir_sha256": "00fd0dd3b1283493a769ab79a6fda683c3067b3594fe0ed642184678f5c100a0",
+        "mode": "atomic",
+        "object_sha256": "35a367eaaf87845bd208ab6bcf721c98a52b3cdffc3213362ca37bed61d18e2c",
+        "old": "IMPORT_REFUSED",
+        "proof_sha256": "2f83727f1cd403db399cc0aabf7a08e1c344f2ae070dca59a5068d242eed0f20",
+        "runtime_accepted": false,
+        "source": "src/complex/creall.c",
+        "status": "VERIFIED",
+        "strict": "x87_byval_projection_v1"
+      },
+      {
+        "ir_sha256": "1469946b0056c86c9510740e02c9c8d82db1c19f3e0868ec3dbda91c9ea3ff5b",
+        "mir_sha256": "4603520e9c5acf1829b0f36b0e6d4127f8a08c5205582cf7a41e7ac5141b9536",
+        "mode": "default",
+        "object_sha256": "9f71d6b33b8016cd3b134039ad315ba9b784e05ed3e1e65fd9fe44bf5edeb67a",
+        "old": "VERIFIED",
+        "proof_sha256": "2def498e9a388374decce87b28fe5d6f762bac88921a31af7370a897a2a08a60",
+        "runtime_accepted": false,
+        "source": "src/stdio/fopencookie.c",
+        "status": "VERIFIED",
+        "strict": "integer_only_v1"
+      },
+      {
+        "ir_sha256": "1469946b0056c86c9510740e02c9c8d82db1c19f3e0868ec3dbda91c9ea3ff5b",
+        "mir_sha256": "6b2004393b1977c5faa549b36abd9bd7bfe1d3cc594272a7841b8d99ef65e6f4",
+        "mode": "tls",
+        "object_sha256": "9f71d6b33b8016cd3b134039ad315ba9b784e05ed3e1e65fd9fe44bf5edeb67a",
+        "old": "INVENTORY_REFUSED",
+        "proof_sha256": "2def498e9a388374decce87b28fe5d6f762bac88921a31af7370a897a2a08a60",
+        "runtime_accepted": false,
+        "source": "src/stdio/fopencookie.c",
+        "status": "VERIFIED",
+        "strict": "integer_only_v1"
+      },
+      {
+        "ir_sha256": "1469946b0056c86c9510740e02c9c8d82db1c19f3e0868ec3dbda91c9ea3ff5b",
+        "mir_sha256": "83a082cbe0ec0e7906582822b6dadfeca0a2ec0106565996d8234ca2c762b5d1",
+        "mode": "atomic",
+        "object_sha256": "9f71d6b33b8016cd3b134039ad315ba9b784e05ed3e1e65fd9fe44bf5edeb67a",
+        "old": "INVENTORY_REFUSED",
+        "proof_sha256": "2def498e9a388374decce87b28fe5d6f762bac88921a31af7370a897a2a08a60",
+        "runtime_accepted": false,
+        "source": "src/stdio/fopencookie.c",
+        "status": "VERIFIED",
+        "strict": "integer_only_v1"
+      }
+    ],
+    "units_sha256": "567efaffa796759668bfb62a04ddc03af281a4a3213d4188b8305184b8d6a21c"
+  },
+  "hosted_comparisons": {
+    "cookie": {
+      "changed_callbacks": 48,
+      "cold_refusals": [
+        "scalar.ll",
+        "scalar.bc",
+        "alignment.ll",
+        "alignment.bc"
+      ],
+      "host": {
+        "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+        "kernel": "7.0.14-38-ostadix-native",
+        "machine": "x86_64"
+      },
+      "image_sha256": [
+        "8350ca03c17b3741c6b0c2e078c9276af3a6e284d2d7c59dffe67b3befcb5c45",
+        "a15b43d40e10cc8f25a63e84ddd2decaa72471422dac057a79023764e07ec0eb",
+        "db8e595f04a0e45f162ce225794bb671ff996687eeccefd091c6987605799ea1",
+        "672bcbec2580ae2328d8d061c9cb5039194044f1ad6abfd3506e34dbbb3cd452",
+        "50731da06b49d1ac77170314058bd2810a723c84fe3cd684ab99347473d5ccf7",
+        "d28819819a8e68fd12c79e19f75630c374dc70bb2518dc56f16d46ed6e6252a5",
+        "77ddd0ed9a68bcd04f7062dfbc11ebd898890543145f64d106752241f434fe1c",
+        "5893a9180b6f5d3fa34c0eda207c0005092d4af46cf824112dcbec932b0141d5",
+        "50ac67b781a0d1e08c5dd9fba5d70e839600f2e1e40f42735f75813ececbde91",
+        "dd99beedfe366c26862710c1e5ac745e730930025ed023caed0d84fcdfbbb713",
+        "83d16a2d3a09faae7a538a1651aefbe845be29e11ba82747b2d6cdc8312404bf",
+        "243813564beadd069a9562524ca5809e505b5b5d44604e32d9743c07eacb3a98"
+      ],
+      "images": 12,
+      "omission_controls": 4,
+      "ordinary": 12,
+      "report_sha256": "4d894c75b211b8e06decd40236a51d311cc0407bd8193767a4b4d412a3b61280",
+      "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+      "status": "MATCHED",
+      "summary_sha256": "8ab859c6ac7d5c64769d2b38d6dbf2c2d6f954a74302bf223c43d3a7da17eeef",
+      "versions": {
+        "clang": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+        "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+        "ld.bfd": "GNU ld (GNU Binutils for Ubuntu) 2.46",
+        "ld.lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "python3": "Python 3.14.4"
+      }
+    },
+    "scope": "Native x86-64 Linux comparison harnesses with original static musl dependencies. Built default-profile objects once, then checked byte equality with both selected-profile objects. No selected-profile runtime or cross-ISA admission.",
+    "x87": {
+      "cases_per_image": {
+        "clear": {
+          "calls": 18816,
+          "errors": 0,
+          "exit": 0,
+          "signaling": 2688,
+          "stderr_sha256": "fe773d2ef65937d6577740704b3fbe07a1f4e74a85a1f1078289a736c54e9039",
+          "stdout_sha256": "45204dfa74eb4cd0a79df92e1e5b09d2e10fc2248b8dffe31d82b71c623eba99"
+        },
+        "clear-swap": {
+          "calls": 18816,
+          "errors": 9072,
+          "exit": 8,
+          "signaling": 2688,
+          "stderr_sha256": "81681990c11e636834d6c71a2ecf98ee6f2569a8736987a749fb0e99c13012a8",
+          "stdout_sha256": "055020847906062ed5c8d1808ae61f63295d48a29009649addb40b9c14fdbf5b"
+        },
+        "masked": {
+          "calls": 150528,
+          "errors": 0,
+          "exit": 0,
+          "signaling": 21504,
+          "stderr_sha256": "2ffac3674c12feeb83abea8c3c43da1ae0f8541dfd436268bffda1fa7d8f2e30",
+          "stdout_sha256": "d01031121623ff4f7aa87436830b11dab4e7b5dfeb4a782102b5a7d78398be9d"
+        },
+        "masked-swap": {
+          "calls": 150528,
+          "errors": 72576,
+          "exit": 8,
+          "signaling": 21504,
+          "stderr_sha256": "fb8fc319495827b173c7ec172b149c49ef8cef54f372825270c7ef47c56fd209",
+          "stdout_sha256": "f968cdab167601e8d7ee3d587726ebc036f8176f65d8592e969a1b8c26cd7b04"
+        }
+      },
+      "environment": "Empty x87 stack, 4 rounding modes, 3 precisions, 8 masked flag seeds or clean unmasked.",
+      "host": {
+        "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+        "isa": "x86_64",
+        "kernel": "7.0.14-38-ostadix-native"
+      },
+      "image_sha256": [
+        "178b8b2977dc1058c2c247183e3aa3d44fd46f6440fc49dd51dd6e94a857d882",
+        "a63cdb2f93dc5c0b710a87d8ef32d1ae17943ec1e7f6b9e288695ed23025e4fd",
+        "dca9faa5a0a02261e34bd263f6b240aadac2522f760f6b26b8f477e9b66a26be",
+        "d29afe23f1ce48805fd65424d005f3713adc4d6b4993510c04420f0097107fe4",
+        "dca9faa5a0a02261e34bd263f6b240aadac2522f760f6b26b8f477e9b66a26be",
+        "d29afe23f1ce48805fd65424d005f3713adc4d6b4993510c04420f0097107fe4"
+      ],
+      "images": 6,
+      "limits": "No pending unmasked exceptions, trap timing, FIP/FDP/FOP or noncanonical encodings.",
+      "omission_controls": 4,
+      "report_sha256": "5209429b7b01e16ea62c71cb88d2f451506215cf9d96c718565da6387e21c739",
+      "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+      "status": "MATCHED",
+      "summary_sha256": "f4cc2a38a81d0821f5227ad89ee325f3be226c5fe7f375d1226c859d82f27664",
+      "versions": {
+        "clang": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+        "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+        "ld.bfd": "GNU ld (GNU Binutils for Ubuntu) 2.46",
+        "ld.lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "python3": "Python 3.14.4"
+      }
+    }
+  },
+  "patch_sha256": "4cdd21cce06e8fcc4ad0495ce4160a064dc2f650151a4bf9e5098be5d8ca3584",
+  "provider_closure_established": false,
+  "reader_sha256": "b1b5965e60858058cf9fd5b457afd3e3f5e00d825eabc8481c43f55d9fd3e6fe",
+  "runtime_accepted": false,
+  "scope": "Historical source-matched comparisons of unmodified musl inputs. Prior compiler and Reader identities differ. No full runtime admission or ISA equivalence claim.",
+  "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "source_tree_base": "7dc4a15f",
+  "supplemental_control_patch_sha256": "2a7173af654390d404881c416362f71c2c3be3b93e1910090b22f49840854d04",
+  "target_program_executed_during_inventory": false,
+  "tls": {
+    "artifact_audit_sha256": "af8f3d7aef7fbaa437d9f6a873817199aed59318211de855d0fb3b07de1913bb",
+    "comparisons": {
+      "default_mir_plus_exact_selection_note_and_target": 2033,
+      "identical_default_object_artifact": 2033,
+      "identical_default_preservation": 2033,
+      "identical_prior_selected_module": 2141,
+      "identical_prior_selected_object_artifact": 2141,
+      "identical_prior_selected_preservation": 2140,
+      "identical_prior_selected_receipt": 2141,
+      "required": 6887,
+      "source_inventories_with_new_inactive_byval_witness": 3,
+      "unchanged_source_inventories": 6041
+    },
+    "counts": {
+      "IMPORT_REFUSED": 4593,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2143,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2143,
+      "import_exit_1": 1848,
+      "import_exit_2": 2745,
+      "object_exit_0": 2143,
+      "preservation_MATCH": 2143,
+      "reader_RECORDED": 6044,
+      "reader_REFUSED": 692,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2143
+    },
+    "earlier": {
+      "current": {
+        "compiler_sha256": "77831c5df174fe5d162edbf3d3a2c0f6584871f027958994829890889804c5db",
+        "counts": {
+          "IMPORT_REFUSED": 4593,
+          "UNSUPPORTED_ASSEMBLY": 151,
+          "VERIFIED": 2143,
+          "direct_import_exit_1": 2745,
+          "import_exit_0": 2143,
+          "import_exit_1": 1848,
+          "import_exit_2": 2745,
+          "object_exit_0": 2143,
+          "preservation_MATCH": 2143,
+          "reader_RECORDED": 6044,
+          "reader_REFUSED": 692,
+          "unsupported module flag NumRegisterParameters": 1343,
+          "unsupported module flag min_enum_size": 1402,
+          "verification_exit_0": 2143
+        },
+        "driver_sha256": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+        "reader_sha256": "b1b5965e60858058cf9fd5b457afd3e3f5e00d825eabc8481c43f55d9fd3e6fe",
+        "report_sha256": "bc2e04959425de5492d94afcdc0297c2404edf765767a3dc0b369d506c60a281"
+      },
+      "earlier_default": {
+        "compiler_sha256": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+        "counts": {
+          "IMPORT_REFUSED": 4703,
+          "UNSUPPORTED_ASSEMBLY": 151,
+          "VERIFIED": 2033,
+          "direct_import_exit_1": 2745,
+          "import_exit_0": 2033,
+          "import_exit_1": 1958,
+          "import_exit_2": 2745,
+          "object_exit_0": 2033,
+          "preservation_MATCH": 2033,
+          "reader_RECORDED": 6044,
+          "reader_REFUSED": 692,
+          "unsupported module flag NumRegisterParameters": 1343,
+          "unsupported module flag min_enum_size": 1402,
+          "verification_exit_0": 2033
+        },
+        "driver_sha256": "3574cd746107effa4233ae1649973bee45650aa20a27b7621991ee4013ccc2af",
+        "reader_sha256": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+        "report_sha256": "80adc92327a8be0ae5ff2ebeadc5901de1f28f5cd61956c479cddba38dc4ceb1"
+      },
+      "earlier_selected": {
+        "compiler_sha256": "9ca71a0dbd35903014799a44eaecba04f67c9c3b664f1f7493899f0f94bde1bd",
+        "counts": {
+          "IMPORT_REFUSED": 4595,
+          "INVENTORY_REFUSED": 1,
+          "UNSUPPORTED_ASSEMBLY": 151,
+          "VERIFIED": 2140,
+          "direct_import_exit_1": 2745,
+          "import_exit_0": 2141,
+          "import_exit_1": 1850,
+          "import_exit_2": 2745,
+          "object_exit_0": 2141,
+          "preservation_MATCH": 2140,
+          "preservation_REFUSED": 1,
+          "reader_RECORDED": 6044,
+          "reader_REFUSED": 692,
+          "unsupported module flag NumRegisterParameters": 1343,
+          "unsupported module flag min_enum_size": 1402,
+          "verification_exit_0": 2141
+        },
+        "driver_sha256": "3574cd746107effa4233ae1649973bee45650aa20a27b7621991ee4013ccc2af",
+        "reader_sha256": "920570b3fcb9235bde96bd78e4205326e312a242b6dbf26e86849a08d18eb4f7",
+        "report_sha256": "61abc29acf4f766301502fa34f62b6dca2c2a29f7cde64b3050e56ad05ace969"
+      }
+    },
+    "lanes": {
+      "aarch64": {
+        "additional_verified_vs_earlier_default": 35,
+        "earlier_selected_to_verified": {},
+        "input_status_object_record_sha256": "edbb47d34c33541d7551ef830c5dc33e254379b0d8bf1009325e5a565c9cb744",
+        "statuses": {
+          "IMPORT_REFUSED": 645,
+          "UNSUPPORTED_ASSEMBLY": 16,
+          "VERIFIED": 689
+        },
+        "thread_read_modules": 35,
+        "thread_read_sites": 37,
+        "units": 1350
+      },
+      "armv7": {
+        "additional_verified_vs_earlier_default": 0,
+        "earlier_selected_to_verified": {},
+        "input_status_object_record_sha256": "fd460640a0c443a8ddf372140926ce347e8c7254e17070b001c25e300b1ac28e",
+        "statuses": {
+          "IMPORT_REFUSED": 1402,
+          "UNSUPPORTED_ASSEMBLY": 19
+        },
+        "thread_read_modules": 0,
+        "thread_read_sites": 0,
+        "units": 1421
+      },
+      "i686": {
+        "additional_verified_vs_earlier_default": 0,
+        "earlier_selected_to_verified": {},
+        "input_status_object_record_sha256": "254c5653db4912c727473b2f67b5d18c9b9957dc00b597272038bbb77b0aeafc",
+        "statuses": {
+          "IMPORT_REFUSED": 1343,
+          "UNSUPPORTED_ASSEMBLY": 72
+        },
+        "thread_read_modules": 0,
+        "thread_read_sites": 0,
+        "units": 1415
+      },
+      "riscv64": {
+        "additional_verified_vs_earlier_default": 40,
+        "earlier_selected_to_verified": {},
+        "input_status_object_record_sha256": "84bf08a923bce3ccb647d3599f100e26b395d6b39353ce6edde835f4a7431c3e",
+        "statuses": {
+          "IMPORT_REFUSED": 590,
+          "UNSUPPORTED_ASSEMBLY": 12,
+          "VERIFIED": 749
+        },
+        "thread_read_modules": 40,
+        "thread_read_sites": 43,
+        "units": 1351
+      },
+      "x86_64": {
+        "additional_verified_vs_earlier_default": 35,
+        "earlier_selected_to_verified": {
+          "src/complex/cimagl.c": "IMPORT_REFUSED",
+          "src/complex/creall.c": "IMPORT_REFUSED",
+          "src/stdio/fopencookie.c": "INVENTORY_REFUSED"
+        },
+        "input_status_object_record_sha256": "19ea3a87d94e04fdb56538155b85157c74aaf6f6ad9e91891bcd143b1fc48392",
+        "statuses": {
+          "IMPORT_REFUSED": 613,
+          "UNSUPPORTED_ASSEMBLY": 32,
+          "VERIFIED": 705
+        },
+        "thread_read_modules": 35,
+        "thread_read_sites": 37,
+        "units": 1350
+      }
+    },
+    "pilot_14_controls_sha256": "e3ca81c8b09e0155100e36ab19766b2793f0a8a1751f8b61a06fcf37537e5a17",
+    "pilot_audit_sha256": "d37473868e3cfd033bedcc6fe78c18586ea914f09efd62c89bbdbc9b5fdd9e14",
+    "portable_display_sha256": "1f5ca157d44b16b86cffd1f35c1c9d665951c7d35c5558e4ed1471b9f0ba52a5",
+    "portable_units_sha256": "acc11126ee9218d2f8c96694893f807d35c8c70384a6f52d4a8296f19881c73c",
+    "receipt_summary_sha256": "aded64ed3ebccce1fd241ef41054c7dcaec46abc022633d92c3ffaa820525a0f",
+    "selected_profile": "linux-elf-static-nonpreemptive-v1",
+    "status": "RED",
+    "trust_sha256": "1420effa3efa7e9a3f30d8a749b7f66effee2063d83e147fe59005fb38e38203",
+    "units": 6887
+  },
+  "tools": {
+    "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+    "build_inventory.py": "9fc5c30339cca67fde6a5a0319a925387d6391e0da1d84395249cd880171c83d",
+    "check_configure_probes.py": "697aa0d5a7337514479d3e317cbdcab7eebf18c335c86c5d60f668e01729b294",
+    "check_function_abi.py": "c71a75808938d731ceda97470fca32f8d001ade22910d4133faeb985356482d8",
+    "check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+    "clang-22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "ilp32_layout.py": "ee838e4b66a4a99410844ca581748aff849a2251b44f3a3cde78b442d68c25e0",
+    "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109",
+    "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+    "ocore_llvm_import.py": "fc1c155fd5860bd256af56b00a78a26059a8be79892cf9327c5c80c375c5448c",
+    "ocore_llvm_source_inventory.py": "b1b5965e60858058cf9fd5b457afd3e3f5e00d825eabc8481c43f55d9fd3e6fe",
+    "ocore_producer_registry.json": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+    "ocore_runtime_capture.py": "6f00a08976819cf864de32971169dd39860edf70a1d96c03ed30f9e52e990459",
+    "ocorec": "77831c5df174fe5d162edbf3d3a2c0f6584871f027958994829890889804c5db",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "reimport.py": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+    "source_inventory.py": "b1b5965e60858058cf9fd5b457afd3e3f5e00d825eabc8481c43f55d9fd3e6fe"
+  },
+  "verifier_sha256": "dc507de5bbac53ee04e1fcf2ac0bdf8f2501e6a965ea9300b4e67f552c353740"
+}

@@ -363,17 +363,25 @@ class Checks(unittest.TestCase):
             lane = run / "x86_64"
             item = next(r for r in check.rows(lane / "results.jsonl") if r["source"] == "src/stdio/fopencookie.c")
             root = lane / item["entry"]
-            refusal = item["preservation"]
-            self.assertEqual(item["status"], "INVENTORY_REFUSED")
-            self.assertEqual(refusal["diagnostic"], "unexpected byval target profile")
+            self.assertEqual(item["status"], "VERIFIED")
+            self.assertEqual(item["preservation"]["status"], "MATCH")
             inventory = check.replay_inventory(
                 check.read(root / "inventory.json"), Path(item["ir"]["path"]), self.top["tools"][1]
             )
             module = check.read(root / "module.mir")
-            check.replay_preservation_refusal(refusal, inventory, module)
+            check.check_preservation(check.read(root / "proof.json"), inventory, module)
+            self.assertEqual(module["target"]["strict_fp_profile"], "integer_only_v1")
+            self.assertEqual(module["target"][check.PROFILE_FIELDS[self.profile]], self.profile.replace("-", "_"))
+            # Preserve exact refusal checks on a mixed-profile control.
+            mixed = dict(module, target=dict(module["target"], atomic_profile="coherent_ram_v1",
+                                             tls_profile="linux_elf_static_nonpreemptive_v1"))
+            refusal = dict(status="REFUSED", error_type="InventoryMismatch", diagnostic="unexpected byval target profile")
+            with self.assertRaisesRegex(ValueError, "was not reproduced"):
+                check.replay_preservation_refusal(refusal, inventory, module)
+            check.replay_preservation_refusal(refusal, inventory, mixed)
             for change in [dict(diagnostic="other"), dict(status="ERROR"), dict(error_type="KeyError")]:
                 with self.assertRaises(ValueError):
-                    check.replay_preservation_refusal(dict(refusal, **change), inventory, module)
+                    check.replay_preservation_refusal(dict(refusal, **change), inventory, mixed)
         root = run / "x86_64" / self.row["entry"]
         proof = check.read(root / "proof.json")
         inventory = check.replay_inventory(

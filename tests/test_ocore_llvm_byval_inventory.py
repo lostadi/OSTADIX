@@ -230,6 +230,93 @@ class ByvalInventoryTests(unittest.TestCase):
                 with self.subTest(change=change), self.assertRaises(InventoryMismatch):
                     check_inventory(original, bad)
 
+    def test_one_inert_realization_preserves_each_strict_byval_shape(self):
+        integer = "define void @take(ptr byval({i128, [2 x ptr]}) align 16 %p) strictfp { ret void }"
+        projection = "define x86_fp80 @part(ptr byval({x86_fp80, x86_fp80}) align 16 %p) strictfp " + X87_ABI
+        first = projection + " { %v = load x86_fp80, ptr %p, align 16\n ret x86_fp80 %v }"
+        second = first.replace("%v = load x86_fp80, ptr %p", "%q = getelementptr inbounds i8, ptr %p, i64 16\n"
+                                                          " %v = load x86_fp80, ptr %q")
+        options = (("tls_profile", "linux-elf-static-nonpreemptive-v1"), ("atomic_profile", "coherent-ram-v1"))
+        for body in (first, second, integer):
+            path = self.write(body, "x86_64-unknown-linux-musl", X86_LINUX_DATA_LAYOUT)
+            for version in (path, self.bitcode(path)):
+                source = self.reader.read(version)
+                kwargs = dict(library_path=self.library, expected_sha256=self.library_sha256)
+                default = baseline.importer.import_module(version, **kwargs)
+                check_inventory(source, default)
+                for key, option in options:
+                    module = baseline.importer.import_module(version, **kwargs, **{key: option})
+                    self.assertFalse(check_inventory(source, module)["executable_semantics_qualified"])
+                    self.assertEqual(default["functions"], module["functions"])
+                    self.assertEqual(module["target"], dict(default["target"], **{key: option.replace("-", "_")}))
+                    for change in ("unknown", "both", "wide", "syscall", "strict", "marker", "limits",
+                                   "alias", "scope", "source", "asm", "count", "insert", "target", "width"):
+                        facts = copy.deepcopy(source)
+                        bad = copy.deepcopy(module)
+                        target = bad["target"]
+                        if change == "unknown":
+                            target[key] = "future"
+                        elif change == "both":
+                            target.update({k: v.replace("-", "_") for k, v in options})
+                        elif change == "wide":
+                            target["wide_volatile_profile"] = "ordinary_ram_split_v1"
+                        elif change == "syscall":
+                            target["linux_syscall_profile"] = "linux_user_raw_v1"
+                        elif change == "strict":
+                            del target["strict_fp_profile"]
+                        elif change == "marker":
+                            bad["provenance"] = default["provenance"]
+                        elif change == "limits":
+                            notes = bad["provenance"]["refinements"]
+                            notes[:] = [s.split(";")[0] if s.startswith("explicit ") else s for s in notes]
+                        elif change == "alias":
+                            bad["initial_exec_tls_aliases"] = ["extra"]
+                        elif change == "scope":
+                            bad["atomic_sync_scopes"] = [{"id": 0, "name": []}]
+                        elif change == "source":
+                            del facts["byval_profile_use"]
+                        elif change == "asm":
+                            facts["byval_profile_use"]["inline_assembly"] = 1
+                        elif change == "count":
+                            facts["byval_profile_use"]["atomic_instructions"] = False
+                        elif change == "insert":
+                            op = "thread_pointer" if key == "tls_profile" else "atomic_load"
+                            bad["functions"][0]["blocks"][0]["instructions"].append({"operation": {"op": op}})
+                        elif change == "target":
+                            target["extra"] = 1
+                        else:
+                            target["pointer_bits"] = 64.0
+                        with self.subTest(change=change, profile=key, source=body), self.assertRaises(InventoryMismatch):
+                            check_inventory(facts, bad)
+
+    def test_byval_rejects_real_uses_in_siblings_and_global_storage(self):
+        body = "define void @take(ptr byval({i128, [2 x ptr]}) align 16 %p) strictfp { ret void }\n"
+        for instruction in ("%v = load atomic i32, ptr %p seq_cst, align 4",
+                            "store atomic i32 1, ptr %p seq_cst, align 4", "fence seq_cst",
+                            "%v = atomicrmw add ptr %p, i32 1 seq_cst",
+                            "%v = cmpxchg ptr %p, i32 1, i32 2 seq_cst seq_cst", None):
+            if instruction:
+                sibling = f"define void @cold(ptr %p) {{ {instruction}\n ret void }}"
+                option = {"atomic_profile": "coherent-ram-v1"}
+            else:
+                sibling = "@tls = thread_local(initialexec) global i32 0, align 4"
+                option = {"tls_profile": "linux-elf-static-nonpreemptive-v1"}
+            path = self.write(body + sibling, "x86_64-unknown-linux-musl", X86_LINUX_DATA_LAYOUT)
+            for version in (path, self.bitcode(path)):
+                source = self.reader.read(version)
+                module = baseline.importer.import_module(version, library_path=self.library,
+                                                         expected_sha256=self.library_sha256, **option)
+                self.assertEqual(source["byval_profile_use"]["atomic_instructions"], int(bool(instruction)))
+                with self.subTest(original=instruction), self.assertRaisesRegex(InventoryMismatch, "byval target"):
+                    check_inventory(source, module)
+                if instruction:
+                    module["atomic_sync_scopes"] = []
+                    module["functions"][1]["blocks"][0]["instructions"].clear()
+                else:
+                    module["globals"].clear()
+                with self.subTest(omitted=instruction), self.assertRaisesRegex(InventoryMismatch, "byval target"):
+                    check_inventory(source, module)
+
     def test_integer_only_and_original_profile_required(self):
         body = "define void @take(ptr byval({i128, [2 x ptr]}) align 16 %p) strictfp { ret void }"
         for original, module in self.versions(body, "x86_64-unknown-linux-musl"):

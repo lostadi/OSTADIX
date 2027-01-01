@@ -1,5 +1,37 @@
 # Recheck every production input in a static musl build
 
+## Recheck unused profiles on by-value arguments
+
+The [paired by-value runs](../../validation/musl-byval-profiles-20270101.json)
+used the original inputs on all five targets. Each selected one profile
+for the entire inventory. An x86-64 by-value argument can now retain the
+selection when the module has no operations that use it. The independent
+reader checks the original instructions and the lowered module, including
+cold functions. It rejects a second profile, inline assembly, actual
+atomic operations or TLS access in this case. External callees still need
+their own providers.
+
+On x86-64, `creall.c` and `cimagl.c` pass the strict x87 return check
+in either run. The reader also accepts the by-value callback argument
+in `fopencookie.c`. These were the only three status changes in each run.
+
+| Profile | Verified | Import refused | Assembly unsupported | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Coherent RAM atomics | 2,033 | 4,703 | 151 | 6,887 |
+| Static Linux TLS | 2,143 | 4,593 | 151 | 6,887 |
+
+Both runs remain RED. All 2,033 default objects and their source proofs
+matched in both runs. The additional 110 TLS modules still need providers
+at 117 sites. The original x87 and callback comparisons ran with default
+objects on native x86-64 Linux. Matching bytes give no evidence of thread
+execution or cross-target equivalence.
+
+Use the [atomic](#inspect-the-coherent-ram-atomic-profile) and
+[TLS](#compare-the-static-tls-profile) commands below to repeat the checks.
+Earlier measurements retain their original failures and tool identities.
+The paired runs used the compiler tree at `7dc4a15f` with the by-value
+changes and control updates identified in the report.
+
 ## Recheck internal thread readers
 
 The [paired replay](../../validation/musl-reimport-fnmatch-20270101.json)

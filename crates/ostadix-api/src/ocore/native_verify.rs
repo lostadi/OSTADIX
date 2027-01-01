@@ -3458,10 +3458,19 @@ fn verify_x87_projection(m: &NativeModule) -> Result<()> {
         || t.abi.is_some()
         || t.pointer_bits != 64
         || !t.little_endian
-        || t.tls_profile.is_some()
+        // One explicit realization profile may be inert on this leaf.
+        // Its sole nonvolatile load, optional GEP and return below cannot
+        // access TLS or perform an atomic operation. No mixed profiles.
+        || !matches!(
+            (t.tls_profile, t.atomic_profile),
+            (None, None)
+                | (Some(TlsProfile::LinuxElfStaticNonpreemptiveV1), None)
+                | (None, Some(AtomicProfile::CoherentRamV1))
+        )
         || t.linux_syscall_profile.is_some()
-        || t.atomic_profile.is_some()
         || t.wide_volatile_profile.is_some()
+        || !m.atomic_sync_scopes.is_empty()
+        || !m.initial_exec_tls_aliases.is_empty()
         || !m.globals.is_empty()
         || !m.aliases.is_empty()
         || !m.comdats.is_empty()
@@ -6792,6 +6801,53 @@ mod tests {
         let asm = emit(&valid).unwrap();
         assert_eq!(asm.matches("fld tbyte ptr [r11]\n  fwait\n").count(), 1);
         assert_eq!(asm.matches("fwait").count(), 1);
+        for (key, value) in [
+            ("tls_profile", "linux_elf_static_nonpreemptive_v1"),
+            ("atomic_profile", "coherent_ram_v1"),
+        ] {
+            let mut selected = base.clone();
+            selected["target"][key] = json!(value);
+            let profiled: NativeModule = serde_json::from_value(selected.clone()).unwrap();
+            verify(&profiled).unwrap();
+            assert_eq!(serde_json::to_value(&profiled).unwrap()["target"][key], value);
+            assert_eq!(emit(&profiled).unwrap(), asm);
+            for (path, change) in [
+                ("/functions/0/blocks/0/instructions/1/operation/volatile", json!(true)),
+                ("/functions/0/blocks/0/instructions/0/operation/offset/bits", json!("8")),
+                ("/functions/0/blocks/0/instructions/1/operation", json!({
+                    "op":"atomic_load", "pointer":{"kind":"value","id":1}, "ordering":"seq_cst",
+                    "sync_scope":1, "alignment":16, "volatile":false
+                })),
+            ] {
+                let mut bad = selected.clone();
+                *bad.pointer_mut(path).unwrap() = change;
+                let invalid: NativeModule = serde_json::from_value(bad).unwrap();
+                assert!(verify_strict_fp_profile(&invalid).is_err());
+                assert!(emit(&invalid).is_err());
+            }
+            let mut mixed = profiled.clone();
+            mixed.target.tls_profile = Some(TlsProfile::LinuxElfStaticNonpreemptiveV1);
+            mixed.target.atomic_profile = Some(AtomicProfile::CoherentRamV1);
+            assert!(verify_strict_fp_profile(&mixed).is_err());
+            assert!(emit(&mixed).is_err());
+            for (extra, value) in [
+                ("wide_volatile_profile", "ordinary_ram_split_v1"),
+                ("linux_syscall_profile", "linux_user_raw_v1"),
+            ] {
+                let mut changed = selected.clone();
+                changed["target"][extra] = json!(value);
+                let invalid: NativeModule = serde_json::from_value(changed).unwrap();
+                assert!(verify_strict_fp_profile(&invalid).is_err());
+                assert!(emit(&invalid).is_err());
+            }
+            let mut changed = profiled;
+            changed.atomic_sync_scopes = vec![
+                AtomicSyncScope { id: 0, name: b"singlethread".to_vec() },
+                AtomicSyncScope { id: 1, name: Vec::new() },
+            ];
+            assert!(verify_strict_fp_profile(&changed).is_err());
+            assert!(emit(&changed).is_err());
+        }
         for layout in ["f80:64", "f80:32", "f80:128-p:64:64:64:32"] {
             let mut changed = valid.clone();
             changed.target.data_layout = valid.target.data_layout.replace("f80:128", layout);

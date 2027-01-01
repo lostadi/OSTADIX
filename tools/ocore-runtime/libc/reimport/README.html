@@ -1,4 +1,51 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Recheck unused profiles on by-value arguments</h2>
+<p>The <a href="../../validation/musl-byval-profiles-20270101.json">paired by-value runs</a>
+used the original inputs on all five targets. Each selected one profile
+for the entire inventory. An x86-64 by-value argument can now retain the
+selection when the module has no operations that use it. The independent
+reader checks the original instructions and the lowered module, including
+cold functions. It rejects a second profile, inline assembly, actual
+atomic operations or TLS access in this case. External callees still need
+their own providers.</p>
+<p>On x86-64, <code>creall.c</code> and <code>cimagl.c</code> pass the strict x87 return check
+in either run. The reader also accepts the by-value callback argument
+in <code>fopencookie.c</code>. These were the only three status changes in each run.</p>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th align="right">Verified</th>
+<th align="right">Import refused</th>
+<th align="right">Assembly unsupported</th>
+<th align="right">Total</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Coherent RAM atomics</td>
+<td align="right">2,033</td>
+<td align="right">4,703</td>
+<td align="right">151</td>
+<td align="right">6,887</td>
+</tr>
+<tr>
+<td>Static Linux TLS</td>
+<td align="right">2,143</td>
+<td align="right">4,593</td>
+<td align="right">151</td>
+<td align="right">6,887</td>
+</tr>
+</tbody></table>
+<p>Both runs remain RED. All 2,033 default objects and their source proofs
+matched in both runs. The additional 110 TLS modules still need providers
+at 117 sites. The original x87 and callback comparisons ran with default
+objects on native x86-64 Linux. Matching bytes give no evidence of thread
+execution or cross-target equivalence.</p>
+<p>Use the <a href="#inspect-the-coherent-ram-atomic-profile">atomic</a> and
+<a href="#compare-the-static-tls-profile">TLS</a> commands below to repeat the checks.
+Earlier measurements retain their original failures and tool identities.
+The paired runs used the compiler tree at <code>7dc4a15f</code> with the by-value
+changes and control updates identified in the report.</p>
 <h2>Recheck internal thread readers</h2>
 <p>The <a href="../../validation/musl-reimport-fnmatch-20270101.json">paired replay</a>
 compares the default and static TLS profiles with their earlier runs.

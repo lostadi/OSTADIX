@@ -2227,8 +2227,15 @@ class Reader:
             self.byval_payloads = {}
             self.byval_uses_fp = False
             copies = {fn: self.byval_arguments(fn) for fn in effects}
+            byval_use = None
             if any(copies.values()):
                 self.check_linux_abi_flag(module, False)
+                # Count source operations even in cold blocks and siblings.
+                # A missing MIR operation cannot make an active profile inert.
+                length = c.c_size_t()
+                self.GetModuleInlineAsm(module, c.byref(length))
+                byval_use = dict(atomic_instructions=0, inline_assembly=0, module_assembly_bytes=length.value)
+                output["byval_profile_use"] = byval_use
             for function in effects:
                 name = self.name(function)
                 if self.GetSection(function) is not None:
@@ -2307,6 +2314,11 @@ class Reader:
                     drift = 0
                     for ordinal, instruction in enumerate(self.sequence(self.GetFirstInstruction, self.GetNextInstruction, block)):
                         opcode = self.GetInstructionOpcode(instruction)
+                        if byval_use is not None:
+                            if opcode in (55, 56, 57) or (opcode in (27, 28) and self.GetOrdering(instruction)):
+                                byval_use["atomic_instructions"] += 1
+                            if opcode in (5, 45, 67) and self.IsAInlineAsm(self.GetCalledValue(instruction)):
+                                byval_use["inline_assembly"] += 1
                         result_type = self.TypeOf(instruction)
                         if instruction in rotates:
                             drift += FS_ROTATE_DRIFT[rotates[instruction]["profile"]]
@@ -4406,6 +4418,57 @@ def check_fixed_guard(source, module):
     return True
 
 
+def check_byval_profile(source, module):
+    """Permit one unused realization option on a strict x86-64 Linux byval module.
+
+    Check both the original inventory and all retained MIR, including cold
+    functions. An external callee's own effects remain provider obligations.
+    """
+    target = module["target"]
+    strict = "integer_only_v1" if source["strict_fp_required"] else None
+    if source.get("x87_byval_projection"):
+        strict = "x87_byval_projection_v1"
+    tls, atomic = target.get("tls_profile"), target.get("atomic_profile")
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("unexpected byval target profile")
+    require(target.get("abi") is None and target.get("strict_fp_profile") == strict
+            and target.get("little_endian") is True and type(target.get("pointer_bits")) is int
+            and target["pointer_bits"] == 64
+            and all(v is None or k in ("strict_fp_profile", "tls_profile", "atomic_profile")
+                    for k, v in target.items() if k.endswith("_profile")))
+    notes = [s for s in module["provenance"]["refinements"] if s.startswith("explicit ")]
+    if tls is None and atomic is None:
+        require(not notes)
+        return
+    require(strict is not None and source["data_layout"] == X86_LINUX_DATA_LAYOUT
+            and re.fullmatch("x86_64-[^-]+-linux-(?:gnu|musl)", source["target_triple"])
+            and (tls, atomic) in (("linux_elf_static_nonpreemptive_v1", None), (None, "coherent_ram_v1"))
+            and set(target) <= {"triple", "data_layout", "pointer_bits", "little_endian", "abi",
+                                "strict_fp_profile", "tls_profile", "atomic_profile"})
+    # Pin the full original opt-in note, including its scope and limits.
+    note_sha = ("d09d4822b0b177341bf96441ec96a1c6193ffc0820b4b760978d040255aa6e5a" if tls else
+                "723afe13084ccde08e565875d787c03e17d86c4254d36823fb01e210e47ac1de")
+    require(len(notes) == 1 and hashlib.sha256(notes[0].encode()).hexdigest() == note_sha)
+    empty = dict(atomic_instructions=0, inline_assembly=0, module_assembly_bytes=0)
+    require(json.dumps(source.get("byval_profile_use"), sort_keys=True) == json.dumps(empty, sort_keys=True))
+    require(module.get("atomic_sync_scopes", []) == [] and module.get("initial_exec_tls_aliases", []) == []
+            and not any(source.get(k) for k in ("initial_exec_tls_aliases", "x86_fs_reads", "x86_fs_stores",
+                                                "thread_pointer_reads", "linux_thread_reads"))
+            and not any(item.get("thread_local") or item.get("tls_model") is not None
+                        for rows in (source["globals"].values(), module["globals"]) for item in rows))
+    require(not (set(source["functions"]) & (set(THREAD_POINTERS) | {"llvm.threadlocal.address.p0"})))
+    # Keep new operations out of this composition until independently checked.
+    ordinary = {"alloca", "assume", "binary", "cast", "i_cmp", "select", "freeze", "extract_value",
+                "insert_value", "gep", "load", "store", "call", "phi", "memory_copy", "memory_set",
+                "lifetime", "no_alias_scope_decl", "integer_overflow", "integer_min_max", "trap",
+                "integer_count_leading_zeros", "integer_abs", "integer_population_count", "ptr_mask"}
+    for fn in module["functions"]:
+        for block in fn["blocks"]:
+            require(block["terminator"]["op"] in ("return", "jump", "branch", "switch", "unreachable")
+                    and all(i["operation"]["op"] in ordinary for i in block["instructions"]))
+
+
 def check_x87_projection(source, module):
     """Bind one leaf to the precise projected field and the returned load."""
     def require(ok):
@@ -4466,8 +4529,10 @@ def check_inventory(source, module):
             raise InventoryMismatch(message)
     try:
         check_x87_projection(source, module)
+        if any("argument_storage" in fn for fn in source["functions"].values()):
+            check_byval_profile(source, module)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
-        raise InventoryMismatch("malformed x87 byval projection") from exc
+        raise InventoryMismatch("malformed byval target or x87 projection") from exc
     try:
         check_symbol_versions(source, module)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
@@ -4610,14 +4675,6 @@ def check_inventory(source, module):
                 mappings["function_source_abi_witnesses"].append({"function": name, "source_abi": original["source_abi"]})
                 check_argument_storage(original, signature, types)
                 if "argument_storage" in original:
-                    target = module["target"]
-                    strict = "integer_only_v1" if source["strict_fp_required"] else None
-                    if source.get("x87_byval_projection"):
-                        strict = "x87_byval_projection_v1"
-                    require(target.get("abi") is None and target.get("strict_fp_profile") == strict
-                            and not any(k.endswith("_profile") and k != "strict_fp_profile" and v is not None
-                                        for k, v in target.items()) and target.get("little_endian") is True
-                            and target.get("pointer_bits") == 64, "unexpected byval target profile")
                     mappings.setdefault("argument_storage", []).append({
                         "function": name, "arguments": original["argument_storage"]})
                 require(native_extension_vectors(signature) == original["extension_attributes"],
