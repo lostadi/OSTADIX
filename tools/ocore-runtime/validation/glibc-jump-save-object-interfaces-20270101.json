@@ -1,0 +1,216 @@
+{
+  "scope": "GNU RV64 object comparison for selected glibc setjmp entries in olangc. The independent ocorec replay checks relative structure. This run executes no target code.",
+  "build": {
+    "compiler_tree": "145d19ddb314a5a1909de6305ed844df21eafc8d",
+    "cli_mcp_base_tree": "6b708654173032f7967088dddaf29979c3f9a8cf",
+    "cli_mcp_delta_sha256": "573b5429ff051fb0efbb6ce789b54b8a26c5f712f2f5963dbeaac402507de2b1",
+    "rustc": "1.97.1",
+    "profile": "dev",
+    "compiler_sha256": {
+      "ocorec": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f",
+      "olangc": "95243e16b7cb099df5a151bdc5bf0854922f1156909782591e351acd08872ede"
+    },
+    "o_cli_sha256": "3abccbbdc56b4f70b72c0f4a9c293efd631fa301a74181800fa83310d0aee5f8",
+    "ostadix_mcp_sha256": "de0c7c2cae07658e0eeb9bb68649b596736c82910d07994d95af04f34e07b66f",
+    "catalog_sha256": "9592a0c5b4b2a9600abe9ab13b5fd74231b3193c99fda406bcab39d9c4b80c1d",
+    "scripts_sha256": {
+      "rv64_longjmp_recipe.py": "5ddc95bfa0c81272b06d441554d6c29b663fc40d802dd59aac47346e622725db",
+      "rv64_setjmp_recipe.py": "ab3c65c0334738411d9b4401023519dcbc1b562ad83b60e0fa2befbd0d08605c",
+      "check_glibc_jump_syntax.py": "783ba103604948321ee560802b674240f2e6c5a9aa39fc9d8c1b827a97e862f4"
+    }
+  },
+  "environment": {
+    "os": "Linux",
+    "host_isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "capture_lane": "riscv64-lp64d",
+    "assembly_target": "rv64gc"
+  },
+  "trusted_inputs": {
+    "syntax_sha256": "20623d44ce67f783a9786822cb05088260f0dbea43cfcf5c0755cec96e602b45",
+    "jump_asm_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "configured_sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e",
+    "object": {
+      "bytes": 6680,
+      "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+    },
+    "symbol_table": 18,
+    "symbol_index": 64,
+    "symbol": "_setjmp"
+  },
+  "paired": {
+    "guides_capabilities_help_matched": true,
+    "successful_mcp_jobs": 7,
+    "expected_failed_mcp_jobs": 9,
+    "result": "RECONSTRUCTED",
+    "records": 165,
+    "bodies": 3,
+    "previous_restore_syntax_sha256": "1dd0128ab45d4fff393410bf8cf371d99b8a09f9b67d7a2d683ef50bf0f17954",
+    "previous_restore_recipe_sha256_unchanged": {
+      "source": "7bcc55302ada9e2a3902445d5f85edf461ed8e724695171749c1158aff1996f6",
+      "object": "c9cc3b6689574e5f4c34f74854708928292ccd8ae9de8fadc2235a37661824e6"
+    },
+    "source_recipe_sha256": "284b2342b13d677da82be82cdcf7a610b2df0907b3b18fb0d9168fc682daad6e",
+    "object_recipe_sha256": "10eedcb2998f2d70bdab450c81b8e692800e65ab34640bc66233b64108f52995",
+    "machine_unit_unchanged": {
+      "bytes": 842451,
+      "sha256": "4d8f8b5a006c0830450e791f6b1c6b13a47cf38bfa77607b7e3c513031287cbf"
+    },
+    "typed_unit_unchanged": {
+      "bytes": 157216,
+      "sha256": "4c5bcf1cd31f1c8c63e7a5b23b1efe2428efe8fdf3786a244f4dc8575a47ac78"
+    },
+    "report_difference": "Only the replay selection digest differs across CLI and MCP. Each selection names its own output directory.",
+    "rejections_each": {
+      "missing_pin": {
+        "exit": 2,
+        "reason": "supply --jump-asm and --jump-asm-sha256 together"
+      },
+      "missing_capture": {
+        "exit": 2,
+        "reason": "supply --jump-asm and --jump-asm-sha256 together"
+      },
+      "wrong_pin": {
+        "exit": 2,
+        "reason": "jump-asm SHA-256 differs"
+      },
+      "alias": {
+        "exit": 1,
+        "reason": "missing selected first entry or unmatched external symbols"
+      },
+      "wrong_table": {
+        "exit": 1,
+        "reason": "missing selected first entry or unmatched external symbols"
+      },
+      "stale": {
+        "exit": 1,
+        "reason": "selected bytes differ"
+      },
+      "rebound_code": {
+        "exit": 1,
+        "reason": "unsupported GNU compressed save word 0x3022"
+      },
+      "rebound_relocation": {
+        "exit": 1,
+        "reason": "GNU relocation mismatch at source record 115"
+      },
+      "rebound_weak": {
+        "exit": 1,
+        "reason": "wrong visibility or binding for __GI__setjmp"
+      }
+    }
+  },
+  "observation": {
+    "schema": "ocore-gnu-rv64-save-object-observation-v1",
+    "symbols": {
+      "64": "_setjmp",
+      "66": "setjmp",
+      "67": "__sigsetjmp",
+      "65": "__GI___sigsetjmp",
+      "69": "__GI__setjmp",
+      "68": "__sigjmp_save"
+    },
+    "frames": [
+      [
+        2,
+        4
+      ],
+      [
+        8,
+        2
+      ],
+      [
+        12,
+        100
+      ]
+    ],
+    "relocations": [
+      [
+        110,
+        0,
+        43,
+        0,
+        2
+      ],
+      [
+        115,
+        4,
+        45,
+        65,
+        0
+      ],
+      [
+        119,
+        6,
+        43,
+        0,
+        2
+      ],
+      [
+        127,
+        10,
+        43,
+        0,
+        2
+      ],
+      [
+        158,
+        108,
+        17,
+        68,
+        0
+      ]
+    ],
+    "instructions": 30,
+    "primitive_count": 134,
+    "code": {
+      "bytes": 112,
+      "sha256": "8d1e9a0a8e757694f7b0ebb56ea85c8dededc601f0402649303eac664cbeabf2"
+    },
+    "cfa_offset_known": false
+  },
+  "remaining": {
+    "unresolved_rv64_transfers": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "unresolved_external_symbols": 1,
+    "unresolved_layout_sections": 1,
+    "strict_frames": "All three FDEs reference an incomplete CIE. A CFA offset has not been established.",
+    "provider_qualified": false,
+    "native_execution_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "paired_record_sha256": "45b009b43cca1fa094e589346438cb85746b94f2a35c8c320adbe508f70681eb"
+}

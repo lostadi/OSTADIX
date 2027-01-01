@@ -1,0 +1,641 @@
+{
+  "schema": "ostadix.rv64-save-object-review/v1",
+  "date": "2027-01-01",
+  "scope": "Object-relative comparison of all three V11 source bodies with the original GNU RV64GC relocatable setjmp object. All three transfers, layout, strict unwind and provider obligations remain open.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "target": "riscv64-lp64d",
+  "execution": "Host-side static inspection only. Prior QEMU observations are separate.",
+  "compiler_tree": "145d19ddb314a5a1909de6305ed844df21eafc8d",
+  "source": {
+    "source": "sysdeps/riscv/setjmp.S",
+    "action_sha256": "9d51ed00fd3f09804c42936bafe93000d07d4c4808247e9dbdcaada0088dc299",
+    "inputs_sha256": "cc1fce29f87fb9ffe0bb6f57fe1841d543fb93815f07d15a2f165a778416eaed",
+    "pipeline_sha256": "e783735dfbf0ab4051a5a2bdad177f7ed653d26d8e1bbef875106c2f09f9b6eb",
+    "macros_sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317",
+    "object_sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a",
+    "assembly_markers_sha256": "5e45c3daa20dd6de9ecbca28a494be6915a33fe7a729be8dce5b0282026c1d7a"
+  },
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "test_report": {
+    "bytes": 81987,
+    "sha256": "ef130cca35a1c07beff4f2dc404b52f77a04ab910f7e46dfa283c967439dcc33"
+  },
+  "checker": {
+    "cie_gnu_rv64_save.rs": {
+      "bytes": 6030,
+      "sha256": "6b4397a5ba1594e2f65530ddaba4dff4ecafdd381eca2fa4a0dccdb6e2a55f22"
+    },
+    "rv64_save_words.rs": {
+      "bytes": 12781,
+      "sha256": "313bc0b9beb907765b95699131d1f53bb397ed2320a65cdc7d9e2236a6283922"
+    },
+    "rv64_save_object.rs": {
+      "bytes": 19992,
+      "sha256": "3dae41197f5d930c5abe465f7a1cd264d22843ff0bf8df6f3ee6cbec2ba68938"
+    },
+    "rv64_save_object_tests.rs": {
+      "bytes": 12820,
+      "sha256": "3f922ff9db653905f895870ba6419f3076589212fd3753f3523f33afa2e1b544"
+    }
+  },
+  "test": {
+    "tool": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "method": "Isolated Rust harness with the checked tree machine modules and the olangc native runtime comparison modules. The opt-in test uses OCORE_RV64_SAVE_REPORT and OCORE_RV64_SAVE_SHA256.",
+    "ordinary_passed": 44,
+    "opt_in_executed": 3,
+    "test": "gnu_rv64_original_save_object",
+    "comparison_json_sha256_with_lf": "29a2078f0ee5e2f587c2c2ea59a735329d9eb2c2f9f75901096e59033ae0a94d",
+    "setup": "Initial isolated replay lacked glibc-jump-asm.lock.json and refused all three comparisons. Restoring the checked tree lock enabled all three replays on the same binary."
+  },
+  "inputs": {
+    "configured": {
+      "bytes": 6354,
+      "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+    },
+    "syntax_floor": {
+      "bytes": 20632,
+      "sha256": "1168f2f421d3b6666c2a3f4ad861771463d5155a5ca5632511ae489c8c7648bd"
+    },
+    "selected_syntax_floor": {
+      "bytes": 20632,
+      "sha256": "1168f2f421d3b6666c2a3f4ad861771463d5155a5ca5632511ae489c8c7648bd"
+    },
+    "unit_floor": {
+      "bytes": 50964,
+      "sha256": "a58754d4d5da4b8a7cb93e0e4f959303c72c4a4141da8f64eed5534059164a63"
+    },
+    "selected_unit_floor": {
+      "bytes": 50964,
+      "sha256": "a58754d4d5da4b8a7cb93e0e4f959303c72c4a4141da8f64eed5534059164a63"
+    },
+    "body_floors": [
+      [
+        0,
+        {
+          "bytes": 5627,
+          "sha256": "a1a53cbd3c04c84994a5793cd210c1142098e0997cfd0491b9e49d4c149a8470"
+        }
+      ],
+      [
+        1,
+        {
+          "bytes": 5504,
+          "sha256": "9b58ea686cc12099f9b249e69c18d8a109d2bb01715a1ca351e96a579a3b0b4e"
+        }
+      ],
+      [
+        2,
+        {
+          "bytes": 8857,
+          "sha256": "c896435c71efe05a3fbdb0b48723a8ecd9fcb5e0df5f32908c0824c9c5412611"
+        }
+      ]
+    ]
+  },
+  "frontend_event": {
+    "bytes": 12203,
+    "sha256": "5ae912da04e9bd80c54224269f0eb7ea956fdab2369eea808add200afbd9fdcd"
+  },
+  "build_configuration": {
+    "bytes": 44996,
+    "sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317"
+  },
+  "body_contracts": [
+    {
+      "bytes": 5703,
+      "sha256": "a9d913eee61fdcef4f29d9aec47e2ab61e41edfc6972612e873495277fa6e024"
+    },
+    {
+      "bytes": 5733,
+      "sha256": "a5ac82952d8f1a07e39d04ae9f03baa1a83a9307530e1b4d84eebe73236afefd"
+    },
+    {
+      "bytes": 25965,
+      "sha256": "f3b8bce77ddd95d28974f20454e8b6d8c9bd281a878ac1b5e8d7cd0158281084"
+    }
+  ],
+  "object": {
+    "bytes": 6680,
+    "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+  },
+  "text": {
+    "bytes": 112,
+    "sha256": "8d1e9a0a8e757694f7b0ebb56ea85c8dededc601f0402649303eac664cbeabf2"
+  },
+  "symbols": [
+    {
+      "source": 0,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 64
+      },
+      "name": "_setjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 2,
+        "size": 4
+      },
+      "definition": {
+        "definition": "body",
+        "section": 0,
+        "body": 0
+      }
+    },
+    {
+      "source": 1,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 66
+      },
+      "name": "setjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 8,
+        "size": 2
+      },
+      "definition": {
+        "definition": "body",
+        "section": 0,
+        "body": 1
+      }
+    },
+    {
+      "source": 2,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 67
+      },
+      "name": "__sigsetjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 12,
+        "size": 100
+      },
+      "definition": {
+        "definition": "body",
+        "section": 0,
+        "body": 2
+      }
+    },
+    {
+      "source": 3,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 65
+      },
+      "name": "__GI___sigsetjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 12,
+        "size": 100
+      },
+      "definition": {
+        "definition": "alias",
+        "target": 2,
+        "addend": 0
+      }
+    },
+    {
+      "source": 4,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 69
+      },
+      "name": "__GI__setjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 2,
+        "size": 4
+      },
+      "definition": {
+        "definition": "alias",
+        "target": 0,
+        "addend": 0
+      }
+    },
+    {
+      "source": 5,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 68
+      },
+      "name": "__sigjmp_save",
+      "extent": null,
+      "definition": {
+        "definition": "undefined"
+      }
+    }
+  ],
+  "relocations": [
+    {
+      "record": 110,
+      "section_offset": 0,
+      "kind": 43,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 0
+      },
+      "addend": 2
+    },
+    {
+      "record": 115,
+      "section_offset": 4,
+      "kind": 45,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 65
+      },
+      "addend": 0
+    },
+    {
+      "record": 119,
+      "section_offset": 6,
+      "kind": 43,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 0
+      },
+      "addend": 2
+    },
+    {
+      "record": 127,
+      "section_offset": 10,
+      "kind": 43,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 0
+      },
+      "addend": 2
+    },
+    {
+      "record": 158,
+      "section_offset": 108,
+      "kind": 17,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 68
+      },
+      "addend": 0
+    }
+  ],
+  "instructions": {
+    "total": 30,
+    "compressed": [
+      114,
+      115,
+      123,
+      132,
+      133,
+      145,
+      146
+    ],
+    "primitives": 134,
+    "body_bytes": 106,
+    "alignment_bytes": 6
+  },
+  "frames": {
+    "entries": [
+      {
+        "extent": {
+          "section_index": 1,
+          "start": 2,
+          "size": 4
+        },
+        "key": {
+          "frame_section_index": 15,
+          "fde_section_offset": 20
+        },
+        "start_label": {
+          "symbol_table": 18,
+          "symbol_index": 5
+        },
+        "end_label": {
+          "symbol_table": 18,
+          "symbol_index": 8
+        },
+        "relocation_rows": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "extent": {
+          "section_index": 1,
+          "start": 8,
+          "size": 2
+        },
+        "key": {
+          "frame_section_index": 15,
+          "fde_section_offset": 40
+        },
+        "start_label": {
+          "symbol_table": 18,
+          "symbol_index": 9
+        },
+        "end_label": {
+          "symbol_table": 18,
+          "symbol_index": 11
+        },
+        "relocation_rows": [
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "extent": {
+          "section_index": 1,
+          "start": 12,
+          "size": 100
+        },
+        "key": {
+          "frame_section_index": 15,
+          "fde_section_offset": 60
+        },
+        "start_label": {
+          "symbol_table": 18,
+          "symbol_index": 12
+        },
+        "end_label": {
+          "symbol_table": 18,
+          "symbol_index": 40
+        },
+        "relocation_rows": [
+          6,
+          7,
+          8
+        ]
+      }
+    ],
+    "relocations": [
+      {
+        "offset": 28,
+        "kind": 57,
+        "index": 5,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 32,
+        "kind": 35,
+        "index": 8,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 32,
+        "kind": 39,
+        "index": 5,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 48,
+        "kind": 57,
+        "index": 9,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 52,
+        "kind": 35,
+        "index": 11,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 52,
+        "kind": 39,
+        "index": 9,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 68,
+        "kind": 57,
+        "index": 12,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 72,
+        "kind": 35,
+        "index": 40,
+        "symbol": ".L0 ",
+        "addend": 0
+      },
+      {
+        "offset": 72,
+        "kind": 39,
+        "index": 12,
+        "symbol": ".L0 ",
+        "addend": 0
+      }
+    ],
+    "register_update": 2,
+    "established_cfa_offset": null,
+    "strict_function_matches": false,
+    "limit": "A CFA register update alone establishes no initial offset. The C.NOP at [10,12) is outside both adjacent function and FDE extents."
+  },
+  "structural_report": {
+    "unresolved_rv64_transfers": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v2",
+    "target": "rv64gc",
+    "checked_records": 165,
+    "checked_symbols": 6,
+    "checked_initializers": 0,
+    "checked_relocations": 0,
+    "checked_bodies": 3,
+    "unresolved_external_symbols": 1,
+    "unresolved_layout_sections": 1,
+    "structural_coverage_relative_to_selected_inventory": true,
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "refused": {
+    "instruction_bits": 848,
+    "truncated_function_prefixes": 106,
+    "primitive_replacements": 134,
+    "wrong_start_selectors": 5,
+    "repinned_object_mutations": 117,
+    "stale_object_hash": 1,
+    "reselected_source_variants": [
+      "zero",
+      "route",
+      "one",
+      "ra",
+      "fs",
+      "tail"
+    ],
+    "strict_fde_selections": 6
+  },
+  "independent_review": "Separate code review checked source alias identities, indexed compressed jump, alignment, tail placeholder, extent grouping and continued strict CIE refusal. Values and stores are relative to the selected source. This comparison establishes no register contract between entries or external ABI.",
+  "supplemental_gnu_matrix": {
+    "matches": 1019841,
+    "method": "Independent GNU assembly compared with the Rust decoder extracted from rv64_save_words.rs. Relocation type, offset and zero addend were checked on every branch. These generated operands do not replace the original input.",
+    "li": 1984,
+    "li_domain": "x1 through x31, constants -32 through 31",
+    "stores": 491520,
+    "store_domain": "SD and FSD from all 32 registers, bases x1 and x3 through x31, aligned offsets 0 through 2040 by 8",
+    "compressed_jumps": 2048,
+    "compressed_jump_domain": "2046 through -2048 by -2 to one section label",
+    "jal": 524289,
+    "jal_domain": "x0 unresolved symbol placeholders 0 through -1048576 by -2, split by halfword parity",
+    "inputs": {
+      "jumps": {
+        "as": {
+          "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+          "bytes": 556664
+        },
+        "flags": [
+          "-march=rv64gc",
+          "-mabi=lp64d",
+          "--noexecstack",
+          "-o",
+          "jumps.o",
+          "jumps.s"
+        ],
+        "source": {
+          "sha256": "f091af7341a2c35fd24295acc69adb1a355b5a8b3cc38c3738ec8954c0356ab0",
+          "bytes": 72
+        },
+        "object": {
+          "sha256": "76eed7cc80a2069e60dc8ee0df00d93c8e13fe393a6e45cfac7df3c7a1cafef7",
+          "bytes": 54352
+        },
+        "text": {
+          "sha256": "c72c742c77d2b91161658459466086d16edff28dc065cb97a9b56c5dbe928c3d",
+          "bytes": 4096
+        }
+      },
+      "stores": {
+        "as": {
+          "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+          "bytes": 556664
+        },
+        "flags": [
+          "-march=rv64gc",
+          "-mabi=lp64d",
+          "--noexecstack",
+          "-o",
+          "stores.o",
+          "stores.s"
+        ],
+        "source": {
+          "sha256": "7edafee2579b1d03dd809851da125eacb0f7c976acab45faec7b2837ba8d91b4",
+          "bytes": 8067801
+        },
+        "object": {
+          "sha256": "1c1f693069136f05ac768afcc81624802e224d8cdb703aed740ac03e7b980d2a",
+          "bytes": 1962856
+        },
+        "text": {
+          "sha256": "32c3f3d102f42a198253852177ee776fb153a02a593d667180adb112aa5a9269",
+          "bytes": 1961856
+        }
+      },
+      "jal0": {
+        "as": {
+          "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+          "bytes": 556664
+        },
+        "flags": [
+          "-march=rv64gc",
+          "-mabi=lp64d",
+          "--noexecstack",
+          "-o",
+          "jal0.o",
+          "jal0.s"
+        ],
+        "source": {
+          "sha256": "12bfe6b5d0dd197ebae2f85c48c4e554e94487d2d08c59d2f2023d8613e957a7",
+          "bytes": 31
+        },
+        "object": {
+          "sha256": "f0ff8637a6e1de718412a4f05bfdf5c35b3dd243209819d48352bbae4eba82c5",
+          "bytes": 7341160
+        },
+        "text": {
+          "sha256": "b5fe3445a52891c1a52deaf5571ae70a9353bc3937130caa29f90663080f26a7",
+          "bytes": 1048580
+        }
+      },
+      "jal1": {
+        "as": {
+          "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+          "bytes": 556664
+        },
+        "flags": [
+          "-march=rv64gc",
+          "-mabi=lp64d",
+          "--noexecstack",
+          "-o",
+          "jal1.o",
+          "jal1.s"
+        ],
+        "source": {
+          "sha256": "a022d2b354397956acc10790bb9995a5fa7e48173cd09b8342e1527fddcf2d15",
+          "bytes": 40
+        },
+        "object": {
+          "sha256": "9ede700dd7a237548d1c384c191dda1e1a4eacc534ea99354a336c8b748a1322",
+          "bytes": 7341160
+        },
+        "text": {
+          "sha256": "189efedc29c4bd185467fd235aa68aa3868276c74f50c367c912f219883cafc4",
+          "bytes": 1048578
+        }
+      }
+    }
+  }
+}

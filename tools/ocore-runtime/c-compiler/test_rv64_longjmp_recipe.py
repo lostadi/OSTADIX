@@ -66,6 +66,75 @@ class RecipeFixture:
         self.path.write_text(json.dumps(root), encoding="utf-8")
         return syntax.pin(self.path)["sha256"]
 
+    @staticmethod
+    def object_bytes(length, first, symbols, relocs=None):
+        # A synthetic ELF64 section/symbol inventory. No executable code.
+        raw = bytearray(64)
+        names = bytearray(b"\0")
+        sections = [bytes(64)]
+
+        def add(name, kind, data, flags=0, link=0, first=0, width=0):
+            sections.append(struct.pack("<IIQQQQIIQQ", len(names), kind, flags, 0,
+                                        len(raw), len(data), link, first, 1, width))
+            names.extend(name.encode() + b"\0")
+            raw.extend(data)
+
+        add(".text", 1, bytes(length), flags=6)
+        if relocs is not None:
+            add(".rela.text", 4, b"".join(struct.pack("<QQq", off, (index << 32) | kind, delta)
+                                         for off, kind, index, delta in relocs), 0x40, 18, 1, 24)
+            add(".note.GNU-stack", 1, b"")
+            add(".eh_frame", 1, bytes(80), flags=2)
+            add(".rela.eh_frame", 4, struct.pack("<QQq", 28, (5 << 32) | 57, 0), 0x40, 18, 4, 24)
+        for i in range(len(sections), 18):
+            add(f".padding{i}", 1, b"")
+        strings, entries = bytearray(b"\0"), bytearray(first*24)
+        for name, info, section, offset, size in symbols:
+            entries.extend(struct.pack("<IBBHQQ", len(strings), info, 0, section, offset, size))
+            strings.extend(name.encode() + b"\0")
+        add(".symtab", 2, entries, link=19, first=first, width=24)
+        add(".strtab", 3, strings)
+        add(".shstrtab", 3, bytes(names) + b".shstrtab\0")
+        struct.pack_into("<16sHHIQQQIHHHHHH", raw, 0, b"\x7fELF\x02\x01\x01", 1, 243, 1, 0,
+                         0, len(raw), 5, 64, 0, 0, 64, len(sections), 20)
+        return bytes(raw) + b"".join(sections)
+
+    def select_object(self, helper, obj, elf, mismatch=None, listing=None):
+        asm = helper.syntax.assembly
+        base = self.path.parent / "capture" / recipe.LANE
+        name = self.symbol
+
+        def artifact(name, data):
+            path = base / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data + (b"x" if mismatch == name else b""))
+            return syntax.pin(path)
+
+        profile = dict(source=f"sysdeps/riscv/{name}.S", action_sha256="1"*64,
+                       inputs_sha256="2"*64, pipeline_sha256="3"*64)
+        configured = (self.owner / f"{name}.s").read_bytes()
+        entry = dict(**profile, status="REPRODUCED",
+                     preprocessed=artifact(f"assembly/{name}.s", configured),
+                     macros=artifact(f"assembly/{name}.macros", b"test"),
+                     driver=artifact(f"{name}-pipeline.stderr", b"event"),
+                     object=artifact(f"configured/setjmp/{name}.os", obj),
+                     reproduced_object=artifact(f"replay/setjmp/{name}.os", obj), elf=elf)
+        if listing is not None:
+            entry.update(elf_report=artifact(f"assembly/{name}.elf", listing.encode()),
+                         driver_preprocessed=artifact(f"{name}-driver.stdout", configured))
+        profile.update(macros_sha256=entry["macros"]["sha256"], object_sha256=syntax.identity(obj)["sha256"])
+        lock = dict(schema=asm.LOCK, targets={recipe.LANE: {name: profile}})
+        manifest = artifact("manifest.json", json.dumps(lock).encode())
+        lane = dict(arch="riscv64", machine=243, status="ASSEMBLY_CAPTURED", units={name: entry})
+        report = dict(schema=asm.SCHEMA, scope=asm.SCOPE, status="BLOCKED", failures=[], manifest=manifest,
+                      lanes={recipe.LANE: lane}, **asm.GATES)
+        path = base.parent / "jump-asm.json"
+        path.write_bytes(json.dumps(report).encode())
+        pin = syntax.pin(path)
+        digest = self.publish(capture=pin)
+        with mock.patch.object(asm, "MANIFEST", Path(manifest["path"])):
+            return helper.select(self.path, digest, path, pin["sha256"])
+
 
 class RecipeTests(RecipeFixture, unittest.TestCase):
     def setUp(self):
@@ -122,63 +191,11 @@ class RecipeTests(RecipeFixture, unittest.TestCase):
             with self.subTest(args=args), self.assertRaisesRegex(ValueError, "together"):
                 recipe.select(self.path, self.publish(), *args)
 
-    @staticmethod
-    def object_bytes(info=18):
-        # A synthetic ELF64 section/symbol inventory. No executable code.
-        raw = bytearray(64)
-        names = bytearray(b"\0")
-        sections = [bytes(64)]
-
-        def add(name, kind, data, flags=0, link=0, first=0, width=0):
-            sections.append(struct.pack("<IIQQQQIIQQ", len(names), kind, flags, 0,
-                                        len(raw), len(data), link, first, 1, width))
-            names.extend(name.encode() + b"\0")
-            raw.extend(data)
-
-        add(".text", 1, bytes(108), flags=6)
-        for i in range(16):
-            add(f".padding{i}", 1, b"")
-        sym = struct.pack("<IBBHQQ", 1, info, 0, 1, 2, 104)
-        add(".symtab", 2, bytes(55*24) + sym, link=19, first=55, width=24)
-        add(".strtab", 3, b"\0__longjmp\0")
-        add(".shstrtab", 3, bytes(names) + b".shstrtab\0")
-        struct.pack_into("<16sHHIQQQIHHHHHH", raw, 0, b"\x7fELF\x02\x01\x01", 1, 243, 1, 0,
-                         0, len(raw), 5, 64, 0, 0, 64, len(sections), 20)
-        return bytes(raw) + b"".join(sections)
-
     def captured(self, *, info=18, mismatch=None):
-        asm = syntax.assembly
-        base = self.path.parent / "capture" / recipe.LANE
-        obj = self.object_bytes(info)
-
-        def artifact(name, data):
-            path = base / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data + (b"x" if mismatch == name else b""))
-            return syntax.pin(path)
-
-        profile = dict(source="sysdeps/riscv/__longjmp.S", action_sha256="1"*64,
-                       inputs_sha256="2"*64, pipeline_sha256="3"*64)
-        entry = dict(**profile, status="REPRODUCED",
-                     preprocessed=artifact("assembly/__longjmp.s", (self.owner / "__longjmp.s").read_bytes()),
-                     macros=artifact("assembly/__longjmp.macros", b"test"),
-                     driver=artifact("__longjmp-pipeline.stderr", b"event"),
-                     object=artifact("configured/setjmp/__longjmp.os", obj),
-                     reproduced_object=artifact("replay/setjmp/__longjmp.os", obj),
-                     elf=dict(definitions={"__longjmp": dict(binding="GLOBAL", offset=2, bytes=104)},
-                              undefined=[], text_sha256=syntax.identity(bytes(108))["sha256"]))
-        profile.update(macros_sha256=entry["macros"]["sha256"], object_sha256=syntax.identity(obj)["sha256"])
-        lock = dict(schema=asm.LOCK, targets={recipe.LANE: {recipe.SYMBOL: profile}})
-        manifest = artifact("manifest.json", json.dumps(lock).encode())
-        lane = dict(arch="riscv64", machine=243, status="ASSEMBLY_CAPTURED", units={recipe.SYMBOL: entry})
-        report = dict(schema=asm.SCHEMA, scope=asm.SCOPE, status="BLOCKED", failures=[], manifest=manifest,
-                      lanes={recipe.LANE: lane}, **asm.GATES)
-        path = base.parent / "jump-asm.json"
-        path.write_bytes(json.dumps(report).encode())
-        pin = syntax.pin(path)
-        digest = self.publish(capture=pin)
-        with mock.patch.object(asm, "MANIFEST", Path(manifest["path"])):
-            return recipe.select(self.path, digest, path, pin["sha256"])
+        obj = self.object_bytes(108, 55, [("__longjmp", info, 1, 2, 104)])
+        elf = dict(definitions={"__longjmp": dict(binding="GLOBAL", offset=2, bytes=104)},
+                   undefined=[], text_sha256=syntax.identity(bytes(108))["sha256"])
+        return self.select_object(recipe, obj, elf, mismatch)
 
     def test_gnu_object_only_adds_a_pinned_symbol(self):
         selected = self.captured()

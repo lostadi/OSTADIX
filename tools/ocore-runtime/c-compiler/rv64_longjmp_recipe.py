@@ -46,8 +46,8 @@ def pinned(path, pin):
     return raw
 
 
-def gnu_object(path, digest, capture, files):
-    """Bind the reviewed object and symbol without invoking a saved command."""
+def captured_object(path, digest, capture, files, name):
+    """Check the syntax input files and both object copies against one pinned capture."""
     asm = syntax.assembly
     path = path.resolve(strict=True)
     require(path.name == "jump-asm.json", "expected jump-asm.json")
@@ -57,27 +57,34 @@ def gnu_object(path, digest, capture, files):
     expect(report, schema=asm.SCHEMA, scope=asm.SCOPE, status="BLOCKED", failures=[], **asm.GATES)
     lane = report["lanes"][LANE]
     expect(lane, arch="riscv64", machine=243, status="ASSEMBLY_CAPTURED")
-    action = lane["units"][SYMBOL]
+    action = lane["units"][name]
     manifest = asm.MANIFEST.read_bytes()
     expect(report["manifest"], **identity(manifest))
     lock = json.loads(manifest)
     expect(lock, schema=asm.LOCK)
-    profile = lock["targets"][LANE][SYMBOL]
-    rel, source = asm.location("riscv64", SYMBOL)
+    profile = lock["targets"][LANE][name]
+    rel, source = asm.location("riscv64", name)
     expect(profile, source=str(source))
     expect(action, status="REPRODUCED", source=str(source), action_sha256=profile["action_sha256"],
            inputs_sha256=profile["inputs_sha256"], pipeline_sha256=profile["pipeline_sha256"])
     base = path.parent / LANE
-    for field, name, role in (("preprocessed", "assembly/__longjmp.s", "configured"),
-                              ("macros", "assembly/__longjmp.macros", "build_configuration"),
-                              ("driver", "__longjmp-pipeline.stderr", "frontend_event")):
-        require(pinned(base / name, action[field]) == files[role], f"capture differs for {field}")
+    for field, filename, role in (("preprocessed", f"assembly/{name}.s", "configured"),
+                                 ("macros", f"assembly/{name}.macros", "build_configuration"),
+                                 ("driver", f"{name}-pipeline.stderr", "frontend_event")):
+        require(pinned(base / filename, action[field]) == files[role], f"capture differs for {field}")
     expect(action["macros"], sha256=profile["macros_sha256"])
     original = base / "configured" / rel
     obj = pinned(original, action["object"])
     expect(action["object"], sha256=profile["object_sha256"])
     require(obj == pinned(base / "replay" / rel, action["reproduced_object"]),
             "GNU reassembly differs from the original object")
+    return base, original, obj, action
+
+
+def gnu_object(path, digest, capture, files):
+    """Bind the reviewed object and symbol without invoking a saved command."""
+    _, original, obj, action = captured_object(path, digest, capture, files, SYMBOL)
+    asm = syntax.assembly
     elf = asm.jump.cross_elf()(obj, 243, 1)
     table = elf.index[".symtab"]
     index, info, visibility, section, offset, size = elf.symbol(SYMBOL)

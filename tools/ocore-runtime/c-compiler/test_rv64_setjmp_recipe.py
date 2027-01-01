@@ -117,6 +117,44 @@ class SaveRecipeTests(fixture.RecipeFixture, unittest.TestCase):
                 recipe.select(self.path, digest)
             path.write_bytes(old)
 
+    def captured(self, mismatch=None, *, weak=34, jump=65, tail=68, wrong_frame=False):
+        # The fixture has no executable code or usable unwind rules. It tests
+        # only the selection of a pinned object and its ELF metadata.
+        symbols = [("_setjmp", 18, 1, 2, 4), ("__GI___sigsetjmp", 18, 1, 12, 100),
+                   ("setjmp", 18, 1, 8, 2), ("__sigsetjmp", 18, 1, 12, 100),
+                   ("__sigjmp_save", 16, 0, 0, 0), ("__GI__setjmp", weak, 1, 2, 4)]
+        relocs = [(0, 43, 0, 2), (4, 45, jump, 0), (6, 43, 0, 2), (10, 43, 0, 2),
+                  (108, 17, tail, 0)]
+        obj = self.object_bytes(112, 64, symbols, relocs)
+        listing = " FDE cie=0 pc=2..6\n FDE cie=0 pc=8..a\n FDE cie=0 pc=c..70\n"
+        elf = recipe.restore.syntax.assembly.inspect_elf(obj, 243, listing)
+        if wrong_frame:
+            listing = listing.replace("2..6", "2..8")
+        return self.select_object(recipe, obj, elf, mismatch, listing)
+
+    def test_save_object_selects_the_first_global_only_as_the_anchor(self):
+        result = self.captured()
+        path = self.path.parent / "capture/riscv64-lp64d/configured/setjmp/setjmp.os"
+        self.assertEqual(result.pop("gnu_rv64_object"), dict(path=str(path), identity=recipe.identity(path.read_bytes()),
+                                                               symbol_table=18, symbol_index=64))
+        digest = fixture.syntax.pin(self.path)["sha256"]
+        self.assertEqual(result, recipe.select(self.path, digest))
+        capture = self.path.parent / "capture/jump-asm.json"
+        for pair in ((capture, None), (None, "0"*64), (capture, "0"*64)):
+            with self.subTest(pair=pair), self.assertRaises(ValueError):
+                recipe.select(self.path, digest, *pair)
+
+    def test_resealed_wrong_symbols_frames_and_jump_routes(self):
+        for change in (dict(weak=18), dict(jump=67), dict(tail=67), dict(wrong_frame=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.captured(**change)
+
+    def test_save_object_rejects_crossed_evidence(self):
+        for name in ("assembly/setjmp.s", "assembly/setjmp.macros", "setjmp-pipeline.stderr",
+                     "setjmp-driver.stdout", "configured/setjmp/setjmp.os", "replay/setjmp/setjmp.os"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.captured(name)
+
     def test_cli_keeps_existing_output_and_writes_no_file_on_bad_digest(self):
         dest = self.path.with_name("nouveau λ.json")
         command = [sys.executable, "-BI", recipe.__file__, "--syntax", self.path, "--output", dest, "--syntax-sha256"]

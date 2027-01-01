@@ -322,7 +322,9 @@ struct Cli {
     native_isa: Option<String>,
 
     /// Output kind (default ir). machine-unit reconstructs one pinned assembly input
-    /// for structural verification. transfer-objects builds paired register transfer leaves
+    /// for structural verification. A GNU RV64 recipe can also compare a pinned
+    /// restore or save object. Pending transfers remain unresolved.
+    /// transfer-objects builds paired register transfer leaves
     /// from a pinned assembly recipe. It cannot admit a runtime or execute code.
     #[arg(long, requires = "native_runtime", value_parser = ["ir", "obj", "mixed-diagnostic", "transfer-objects", "machine-unit"])]
     native_runtime_output: Option<String>,

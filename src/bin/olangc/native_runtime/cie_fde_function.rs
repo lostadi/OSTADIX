@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 
 #[path = "cie_gnu_rv64.rs"]
 mod gnu_rv64;
+#[path = "cie_gnu_rv64_save.rs"]
+pub(crate) mod gnu_rv64_save;
 pub(crate) use gnu_rv64::{inspect_gnu_rv64_elf64_le_rel, GnuRv64CieDiagnostic};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]

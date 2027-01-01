@@ -1070,6 +1070,44 @@ effects, real nonlocal control flow and whole-runtime equivalence remain open.
 See `o guide compiler` or `o_guide` with topic `compiler` for the matching
 agent calls.
 
+### Compare the three save entries with the GNU object
+
+Use both report digests to add the held `setjmp.os` to the comparison.
+The recipe selects `_setjmp` in the symbol table. The compiler checks the
+other definitions, aliases and external reference against the full unit.
+
+```sh
+recipe="$RUN/rv64-save-compare.json"
+unit="$RUN/rv64-save-compare"
+o tool glibc-jump-rv64-save-recipe --syntax "$inspection/syntax.json" \
+  --syntax-sha256 "$SYNTAX_SHA256" --jump-asm "$capture" \
+  --jump-asm-sha256 "$CAPTURE_SHA256" --output "$recipe"
+o tool olangc "$recipe" --native-runtime --native-isa riscv64 \
+  --native-runtime-output machine-unit \
+  --native-runtime-source "$inspection/riscv64-lp64d/setjmp" -o "$unit"
+jq '.gnu_rv64_object | {symbols, relocations, instructions: (.instructions | length)}' \
+  "$unit/report.json"
+```
+
+The [compiler run](../validation/rv64-save-object-driver-20270101.json)
+matched all 30 instructions and the three two-byte alignment slots in
+112 bytes of `.text`. The five code relocations select three alignments,
+a compressed jump to an alias and a tail jump to an external symbol.
+The [object checks](../validation/rv64-save-object-binding-20270101.json)
+also covered three frame descriptions and their nine relocations. The
+initial frame offset remains unknown. The three transfers remain pending.
+The [CLI and MCP results](../validation/glibc-jump-save-object-interfaces-20270101.json)
+retain the same machine-unit bytes as the source-only recipe.
+
+To rerun the save object test, keep the guest files and digest from the
+previous step. Require one passing test.
+
+```sh
+OCORE_RV64_SAVE_REPORT="$RUN/save-guest/reference.json" \
+OCORE_RV64_SAVE_SHA256="$SAVE_SHA256" \
+  cargo test --locked --bin olangc gnu_rv64_original_save_object -- --ignored --nocapture
+```
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with

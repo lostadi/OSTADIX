@@ -35,10 +35,13 @@ impl GnuRv64CieDiagnostic {
 // One CIE v3, zR, code +1, data -4, ra, pcrel|sdata4, register update, NOP.
 // One FDE referring to it, zero address/range fields, empty augmentation,
 // three NOPs. No terminator, trailing program or implicit padding.
-const FRAME: &[u8; 40] = b"\x10\0\0\0\0\0\0\0\x03zR\0\x01\x7c\x01\x01\x1b\x0d\x02\0\
+pub(super) const FRAME: &[u8; 40] = b"\x10\0\0\0\0\0\0\0\x03zR\0\x01\x7c\x01\x01\x1b\x0d\x02\0\
     \x10\0\0\0\x18\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 
-fn label(row: &RawRelocation, symbols: &BTreeMap<SymbolKey, &SymbolRow>) -> Result<SymbolKey> {
+pub(super) fn label(
+    row: &RawRelocation,
+    symbols: &BTreeMap<SymbolKey, &SymbolRow>,
+) -> Result<SymbolKey> {
     let key = SymbolKey {
         symbol_table: row.symbol_table,
         symbol_index: row.symbol_index,
@@ -53,7 +56,7 @@ fn label(row: &RawRelocation, symbols: &BTreeMap<SymbolKey, &SymbolRow>) -> Resu
 
 // Only accept disjoint section data before the section table. Offsets are
 // relative to sections of this relocatable object, never to a load address.
-fn check_file_ranges(bytes: &[u8], sections: &[Section]) -> Result<()> {
+pub(super) fn check_file_ranges(bytes: &[u8], sections: &[Section]) -> Result<()> {
     let headers = u64::from_le_bytes(field(bytes, 40)?);
     ensure!(
         field::<64>(bytes, usize::try_from(headers)?)? == [0; 64],

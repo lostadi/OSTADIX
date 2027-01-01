@@ -432,6 +432,8 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="glibc-jump-csel", args=observe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-save", *observe], "o_cli",
              dict(command="glibc-jump-rv64-save", args=observe, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-rv64-save-recipe", *recipe], "o_cli",
+             dict(command="glibc-jump-rv64-save-recipe", args=recipe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-save-recipe", *save_recipe], "o_cli",
              dict(command="glibc-jump-rv64-save-recipe", args=save_recipe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64", *observe], "o_cli",

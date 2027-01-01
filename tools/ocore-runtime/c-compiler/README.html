@@ -891,6 +891,36 @@ They cover the register save and transfer to the recorder. Signal-mask
 effects, real nonlocal control flow and whole-runtime equivalence remain open.
 See <code>o guide compiler</code> or <code>o_guide</code> with topic <code>compiler</code> for the matching
 agent calls.</p>
+<h3>Compare the three save entries with the GNU object</h3>
+<p>Use both report digests to add the held <code>setjmp.os</code> to the comparison.
+The recipe selects <code>_setjmp</code> in the symbol table. The compiler checks the
+other definitions, aliases and external reference against the full unit.</p>
+<pre><code class="language-sh">recipe=&quot;$RUN/rv64-save-compare.json&quot;
+unit=&quot;$RUN/rv64-save-compare&quot;
+o tool glibc-jump-rv64-save-recipe --syntax &quot;$inspection/syntax.json&quot; \
+  --syntax-sha256 &quot;$SYNTAX_SHA256&quot; --jump-asm &quot;$capture&quot; \
+  --jump-asm-sha256 &quot;$CAPTURE_SHA256&quot; --output &quot;$recipe&quot;
+o tool olangc &quot;$recipe&quot; --native-runtime --native-isa riscv64 \
+  --native-runtime-output machine-unit \
+  --native-runtime-source &quot;$inspection/riscv64-lp64d/setjmp&quot; -o &quot;$unit&quot;
+jq &#39;.gnu_rv64_object | {symbols, relocations, instructions: (.instructions | length)}&#39; \
+  &quot;$unit/report.json&quot;
+</code></pre>
+<p>The <a href="../validation/rv64-save-object-driver-20270101.json">compiler run</a>
+matched all 30 instructions and the three two-byte alignment slots in
+112 bytes of <code>.text</code>. The five code relocations select three alignments,
+a compressed jump to an alias and a tail jump to an external symbol.
+The <a href="../validation/rv64-save-object-binding-20270101.json">object checks</a>
+also covered three frame descriptions and their nine relocations. The
+initial frame offset remains unknown. The three transfers remain pending.
+The <a href="../validation/glibc-jump-save-object-interfaces-20270101.json">CLI and MCP results</a>
+retain the same machine-unit bytes as the source-only recipe.</p>
+<p>To rerun the save object test, keep the guest files and digest from the
+previous step. Require one passing test.</p>
+<pre><code class="language-sh">OCORE_RV64_SAVE_REPORT=&quot;$RUN/save-guest/reference.json&quot; \
+OCORE_RV64_SAVE_SHA256=&quot;$SAVE_SHA256&quot; \
+  cargo test --locked --bin olangc gnu_rv64_original_save_object -- --ignored --nocapture
+</code></pre>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

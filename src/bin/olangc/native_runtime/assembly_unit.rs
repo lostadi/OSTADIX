@@ -3,6 +3,7 @@
 //! and every body before any operations are lifted. No recipe may supply
 //! machine operations, relocation results or native entry authority.
 use super::rv64_restore_object::{inspect_gnu_rv64_restore, SymbolKey};
+use super::rv64_save_object::inspect_gnu_rv64_save;
 use super::{digest, source_recipe, NativeImportOptions, NativeSourceOptions};
 use anyhow::{anyhow, ensure, Context, Result};
 use o_lang::ocore::{
@@ -118,7 +119,10 @@ impl Recipe {
         if companion.is_some() {
             ensure!(
                 target == Target::Riscv64UnknownNone
-                    && matches!(self.sections, Sections::GnuElfText),
+                    && matches!(
+                        self.sections,
+                        Sections::GnuElfText | Sections::GnuElfTransfers
+                    ),
                 "comparison requires GNU RV64 assembly"
             );
         }
@@ -280,10 +284,19 @@ impl Recipe {
                 symbol_table: witness.symbol_table,
                 symbol_index: witness.symbol_index,
             };
-            let comparison = inspect_gnu_rv64_restore(input(), bytes, &witness.identity, key)
-                .context("GNU RV64 configured source and symbol comparison failed")?;
-            // Never include the supplied object in the typed machine artifact.
-            report["gnu_rv64_object"] = serde_json::to_value(comparison)?;
+            // Select a single comparison from the declared section contract.
+            // A rejected object can never select another decoder or a source-only path.
+            report["gnu_rv64_object"] = match self.sections {
+                Sections::GnuElfText => serde_json::to_value(
+                    inspect_gnu_rv64_restore(input(), bytes, &witness.identity, key)
+                        .context("GNU RV64 configured source and symbol comparison failed")?,
+                )?,
+                Sections::GnuElfTransfers => serde_json::to_value(
+                    inspect_gnu_rv64_save(input(), bytes, &witness.identity, key)
+                        .context("GNU RV64 save entry comparison failed")?,
+                )?,
+                Sections::Explicit => anyhow::bail!("comparison requires GNU RV64 assembly"),
+            };
         }
         let mut body_inventories = vec![];
         for (body, raw) in raw_bodies {

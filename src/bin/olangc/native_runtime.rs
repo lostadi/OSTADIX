@@ -61,6 +61,8 @@ mod gnu_rv64_cie_tests;
 
 #[path = "native_runtime/rv64_restore_object.rs"]
 mod rv64_restore_object;
+#[path = "native_runtime/rv64_save_object.rs"]
+mod rv64_save_object;
 
 #[path = "native_runtime/module_symbol_inventory.rs"]
 mod module_symbol_inventory;

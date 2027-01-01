@@ -1,0 +1,544 @@
+{
+  "schema": "ostadix.rv64-save-object-driver/v1",
+  "status": "OBSERVED",
+  "scope": "The GNU RV64 comparison covered the three configured save entries. Supplying the object preserved the source-only artifact. No object was linked or executed by this check.",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "driver_tree": "145d19ddb314a5a1909de6305ed844df21eafc8d",
+  "compilers": {
+    "olangc": {
+      "bytes": 96922344,
+      "sha256": "95243e16b7cb099df5a151bdc5bf0854922f1156909782591e351acd08872ede"
+    },
+    "ocorec": {
+      "bytes": 44570352,
+      "sha256": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f"
+    }
+  },
+  "toolchain": "Rust 1.97.1",
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "syntax": {
+    "bytes": 36435,
+    "sha256": "4a92e4852397a4990f4175a62b6cc6a1ec017d8abb313819593cae6e7946e30f"
+  },
+  "recipe": {
+    "bytes": 36770,
+    "sha256": "b423744ebccc6384018e0621bedcadc5e94600e4b91a9aa3c70625226aaa2274"
+  },
+  "source_only_recipe": {
+    "bytes": 36428,
+    "sha256": "0e21c52631c9233061170525a914bdf51b8f494c14d6c59790e837d7c15bdfe6"
+  },
+  "object": {
+    "bytes": 6680,
+    "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+  },
+  "artifact": {
+    "bytes": 842451,
+    "sha256": "4d8f8b5a006c0830450e791f6b1c6b13a47cf38bfa77607b7e3c513031287cbf"
+  },
+  "comparison": {
+    "bytes": 167895,
+    "sha256": "257f9bfb62f261f629f9613b80ba8475cd99cea309c615e1c2dea724130d9cb7"
+  },
+  "replay": {
+    "bytes": 1311637,
+    "sha256": "c09862564f57ddbe72fa5dd4c14af815312977bec5d30a27ce47a37681952c58"
+  },
+  "frame": {
+    "entries": [
+      {
+        "extent": {
+          "section_index": 1,
+          "start": 2,
+          "size": 4
+        },
+        "key": {
+          "frame_section_index": 15,
+          "fde_section_offset": 20
+        },
+        "start_label": {
+          "symbol_table": 18,
+          "symbol_index": 5
+        },
+        "end_label": {
+          "symbol_table": 18,
+          "symbol_index": 8
+        },
+        "relocation_rows": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "extent": {
+          "section_index": 1,
+          "start": 8,
+          "size": 2
+        },
+        "key": {
+          "frame_section_index": 15,
+          "fde_section_offset": 40
+        },
+        "start_label": {
+          "symbol_table": 18,
+          "symbol_index": 9
+        },
+        "end_label": {
+          "symbol_table": 18,
+          "symbol_index": 11
+        },
+        "relocation_rows": [
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "extent": {
+          "section_index": 1,
+          "start": 12,
+          "size": 100
+        },
+        "key": {
+          "frame_section_index": 15,
+          "fde_section_offset": 60
+        },
+        "start_label": {
+          "symbol_table": 18,
+          "symbol_index": 12
+        },
+        "end_label": {
+          "symbol_table": 18,
+          "symbol_index": 40
+        },
+        "relocation_rows": [
+          6,
+          7,
+          8
+        ]
+      }
+    ],
+    "established_cfa_offset": null,
+    "register_update": 2
+  },
+  "strict_status": "Initial register update without an established CFA offset. No unwind authority.",
+  "body_contracts": [
+    {
+      "bytes": 5683,
+      "sha256": "b14e15a1f9eaf19a560e01aa8ae3aefaf0971693656cafa5297dcfdaaef694e7"
+    },
+    {
+      "bytes": 5713,
+      "sha256": "816edcde12f28e1ffa88f54175287568df3cb3ef11c8df433cbc846ea29eec5e"
+    },
+    {
+      "bytes": 25945,
+      "sha256": "94403c008a724610c976de887a3169f96d5f2de6dd1eaeb83901bd709fb73d38"
+    }
+  ],
+  "code": {
+    "bytes": 112,
+    "sha256": "8d1e9a0a8e757694f7b0ebb56ea85c8dededc601f0402649303eac664cbeabf2"
+  },
+  "symbols": [
+    {
+      "source": 0,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 64
+      },
+      "name": "_setjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 2,
+        "size": 4
+      },
+      "definition": {
+        "definition": "body",
+        "section": 0,
+        "body": 0
+      }
+    },
+    {
+      "source": 1,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 66
+      },
+      "name": "setjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 8,
+        "size": 2
+      },
+      "definition": {
+        "definition": "body",
+        "section": 0,
+        "body": 1
+      }
+    },
+    {
+      "source": 2,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 67
+      },
+      "name": "__sigsetjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 12,
+        "size": 100
+      },
+      "definition": {
+        "definition": "body",
+        "section": 0,
+        "body": 2
+      }
+    },
+    {
+      "source": 3,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 65
+      },
+      "name": "__GI___sigsetjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 12,
+        "size": 100
+      },
+      "definition": {
+        "definition": "alias",
+        "target": 2,
+        "addend": 0
+      }
+    },
+    {
+      "source": 4,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 69
+      },
+      "name": "__GI__setjmp",
+      "extent": {
+        "section_index": 1,
+        "start": 2,
+        "size": 4
+      },
+      "definition": {
+        "definition": "alias",
+        "target": 0,
+        "addend": 0
+      }
+    },
+    {
+      "source": 5,
+      "object": {
+        "symbol_table": 18,
+        "symbol_index": 68
+      },
+      "name": "__sigjmp_save",
+      "extent": null,
+      "definition": {
+        "definition": "undefined"
+      }
+    }
+  ],
+  "relocations": [
+    {
+      "record": 110,
+      "section_offset": 0,
+      "kind": 43,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 0
+      },
+      "addend": 2
+    },
+    {
+      "record": 115,
+      "section_offset": 4,
+      "kind": 45,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 65
+      },
+      "addend": 0
+    },
+    {
+      "record": 119,
+      "section_offset": 6,
+      "kind": 43,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 0
+      },
+      "addend": 2
+    },
+    {
+      "record": 127,
+      "section_offset": 10,
+      "kind": 43,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 0
+      },
+      "addend": 2
+    },
+    {
+      "record": 158,
+      "section_offset": 108,
+      "kind": 17,
+      "symbol": {
+        "symbol_table": 18,
+        "symbol_index": 68
+      },
+      "addend": 0
+    }
+  ],
+  "instructions": 30,
+  "compressed": 7,
+  "primitives": 134,
+  "controls": {
+    "wrong-symbol": [
+      "GNU RV64 save entry comparison failed: missing selected first entry or unmatched external symbols"
+    ],
+    "wrong-table": [
+      "GNU RV64 save entry comparison failed: missing selected first entry or unmatched external symbols"
+    ],
+    "missing-object": [
+      "nofollow openat missing.o: No such file or directory (os error 2)"
+    ],
+    "bad-digest": [
+      "selected bytes differ: GNU_OBJECT"
+    ],
+    "changed-record-114": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 114"
+    ],
+    "changed-record-115": [
+      "GNU RV64 save entry comparison failed: wrong jump placeholder or target at 115"
+    ],
+    "changed-record-123": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 123"
+    ],
+    "changed-record-131": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 131"
+    ],
+    "changed-record-132": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 132"
+    ],
+    "changed-record-133": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 133"
+    ],
+    "changed-record-134": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 134"
+    ],
+    "changed-record-135": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 135"
+    ],
+    "changed-record-136": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 136"
+    ],
+    "changed-record-137": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 137"
+    ],
+    "changed-record-138": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 138"
+    ],
+    "changed-record-139": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 139"
+    ],
+    "changed-record-140": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 140"
+    ],
+    "changed-record-141": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 141"
+    ],
+    "changed-record-142": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 142"
+    ],
+    "changed-record-143": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 143"
+    ],
+    "changed-record-144": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 144"
+    ],
+    "changed-record-145": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 145"
+    ],
+    "changed-record-146": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 146"
+    ],
+    "changed-record-147": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 147"
+    ],
+    "changed-record-148": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 148"
+    ],
+    "changed-record-149": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 149"
+    ],
+    "changed-record-150": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 150"
+    ],
+    "changed-record-151": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 151"
+    ],
+    "changed-record-152": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 152"
+    ],
+    "changed-record-153": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 153"
+    ],
+    "changed-record-154": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 154"
+    ],
+    "changed-record-155": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 155"
+    ],
+    "changed-record-156": [
+      "GNU RV64 save entry comparison failed: save source or primitive mismatch at 156"
+    ],
+    "changed-record-158": [
+      "GNU RV64 save entry comparison failed: save record 158: expected SD or FSD"
+    ],
+    "padding-0": [
+      "GNU RV64 save entry comparison failed: missing or displaced GNU alignment"
+    ],
+    "padding-6": [
+      "GNU RV64 save entry comparison failed: missing or displaced GNU alignment"
+    ],
+    "padding-10": [
+      "GNU RV64 save entry comparison failed: missing or displaced GNU alignment"
+    ],
+    "reloc-2-0": [
+      "GNU RV64 save entry comparison failed: GNU relocation mismatch at source record 110"
+    ],
+    "reloc-2-1": [
+      "GNU RV64 save entry comparison failed: GNU relocation mismatch at source record 115"
+    ],
+    "reloc-2-2": [
+      "GNU RV64 save entry comparison failed: GNU relocation mismatch at source record 119"
+    ],
+    "reloc-2-3": [
+      "GNU RV64 save entry comparison failed: GNU relocation mismatch at source record 127"
+    ],
+    "reloc-2-4": [
+      "GNU RV64 save entry comparison failed: GNU relocation mismatch at source record 158"
+    ],
+    "reloc-16-0": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-1": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-2": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-3": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-4": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-5": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-6": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-7": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "reloc-16-8": [
+      "GNU RV64 save entry comparison failed: unexpected GNU RV64 frame relocation sections"
+    ],
+    "symbol-64": [
+      "GNU RV64 save entry comparison failed: GNU FDE and STT_FUNC extent differ for _setjmp"
+    ],
+    "symbol-65": [
+      "GNU RV64 save entry comparison failed: GNU FDE and STT_FUNC extent differ for __GI___sigsetjmp"
+    ],
+    "symbol-66": [
+      "GNU RV64 save entry comparison failed: GNU FDE and STT_FUNC extent differ for setjmp"
+    ],
+    "symbol-67": [
+      "GNU RV64 save entry comparison failed: GNU FDE and STT_FUNC extent differ for __sigsetjmp"
+    ],
+    "symbol-68": [
+      "GNU RV64 save entry comparison failed: expected external global NOTYPE tail target"
+    ],
+    "symbol-69": [
+      "GNU RV64 save entry comparison failed: GNU FDE and STT_FUNC extent differ for __GI__setjmp"
+    ]
+  },
+  "structural_report": {
+    "unresolved_rv64_transfers": [
+      {
+        "body": 0,
+        "record": 115,
+        "target": {
+          "route": "named_jump",
+          "symbol": 3,
+          "name": "__GI___sigsetjmp"
+        }
+      },
+      {
+        "body": 1,
+        "record": 123,
+        "target": {
+          "route": "fallthrough",
+          "symbol": 2,
+          "name": "__sigsetjmp",
+          "alignment": 127,
+          "entry": 129
+        }
+      },
+      {
+        "body": 2,
+        "record": 158,
+        "target": {
+          "route": "named_jump",
+          "symbol": 5,
+          "name": "__sigjmp_save"
+        }
+      }
+    ],
+    "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v2",
+    "target": "rv64gc",
+    "checked_records": 165,
+    "checked_symbols": 6,
+    "checked_initializers": 0,
+    "checked_relocations": 0,
+    "checked_bodies": 3,
+    "unresolved_external_symbols": 1,
+    "unresolved_layout_sections": 1,
+    "structural_coverage_relative_to_selected_inventory": true,
+    "source_custody_verified": false,
+    "inventory_authority_verified": false,
+    "original_unit_completeness_verified": false,
+    "instruction_semantics_verified": false,
+    "directive_semantics_verified": false,
+    "target_relocation_realization_verified": false,
+    "native_realization_verified": false,
+    "provider_qualified": false,
+    "artifact_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false
+  },
+  "provider_qualified": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "isa_equivalence_qualified": false
+}
