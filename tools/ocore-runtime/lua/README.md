@@ -100,6 +100,20 @@ historical report does not establish its absence in the original source.
 Intrinsics converted into specialized operations fall outside the ordinary
 call inventory.
 
+To see where the compiler recorded this promise for `_longjmp`, open a
+finished Lua report from the same checkout as its saved products.
+
+```sh
+REPORT="$RUN/acceptance/report.json"
+o runtime-report "$REPORT" --trace _longjmp --details
+ostadix-mcp-client --compact --cli runtime-report "$REPORT" --trace _longjmp --details --json
+```
+
+Each target's `raw_noreturn` summary keeps the totals for the whole run.
+The examples select matching declarations, definitions and sites. Follow
+each example's `pointer` in the saved coverage file for the original flags.
+A missing summary in an older report leaves those flags unknown.
+
 The verifier still rejects `returns_twice` on invokes. Code generation
 keeps both invoke successors, even with a `noreturn` promise. The Lua
 frame check recognizes older imports by the recorded attribute erasure

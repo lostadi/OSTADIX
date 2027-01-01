@@ -698,6 +698,154 @@ class ReportViewer(unittest.TestCase):
         receipt["supplied_modules_intact"] = False
         self.assertEqual(view()["sites"][0]["failure"], "no candidate")
 
+    def save_noreturn(self, modify=lambda unit: None, *, excluded=False):
+        # There need be no returns_twice inventory at all. The three views of
+        # a direct call (site, local callee and declaration) have distinct roles.
+        path = self.save_lowering()
+        c = json.loads(path.read_bytes())
+        del c["nonlocal_control_inventory"]
+        target = self.data["targets"][0]
+        module, source = "1"*64, "2"*64
+        target["units"][0].update(claimed_module=dict(bytes=300, sha256=module), module=dict(bytes=300, sha256=module),
+                                  original_inputs=[dict(bytes=200, sha256=source)])
+        ordinary = dict(returns_twice=False)
+        terminal = dict(ordinary, noreturn=True)
+        functions = [dict(function_index=i, symbol=name, definition_present=i == 0,
+                          raw_declaration_effects=terminal if i < 2 else ordinary, call_sites=[])
+                     for i, name in enumerate(("throw", "fatal", "other"))]
+        for block, (callee, kind, raw) in enumerate([(1, "call", ordinary), (2, "call", terminal),
+                                                     (None, "invoke", terminal), (1, "invoke", None)]):
+            dest = functions[callee] if callee else None
+            functions[0]["call_sites"].append(dict(
+                site=dict(caller_function_index=0, block=block, kind=kind, instruction=4 if kind == "call" else None),
+                callee=(dict(kind="direct_function", symbol=dest["symbol"], function_index=callee,
+                             definition_present=False) if dest else dict(kind="non_direct_unresolved")),
+                original_callee_operand=(dict(kind="symbol", name=dest["symbol"]) if dest else dict(kind="value", id=1)),
+                raw_site_effects=raw, raw_direct_declaration_effects=dest["raw_declaration_effects"] if dest else None,
+                same_module_effective_returns_twice=False))
+        platform = dict(triple="x86_64-unknown-linux-gnu", data_layout="test")
+        req = dict(schema="ocore-native-control-requirements-v1", unit_id="original",
+                   module_file_sha256=module, input_sha256=source, source_target=platform,
+                   has_nonlocal_effects=False, function_count=3, call_site_count=4, unresolved_call_site_count=1,
+                   functions=functions, provider_qualified=False, library_exposure_admitted=False,
+                   rust_ovalue_boundary_qualified=False, frame_or_assembly_proof_included=False)
+        unit = dict(id="original", verified=True, required_for_lowering=True, nonlocal_control_requirements=req,
+                    input=dict(sha256=source, bytes=200, target_triple=platform["triple"], data_layout="test"),
+                    module=dict(sha256=module,
+                    target=platform, provenance=dict(source_function_count=3, input_sha256=source)))
+        unit["source_action_contract"] = dict(capture=dict(report=target["capture"]), original_unit=dict(id="original"),
+            original_llvm=unit["input"], consumed_llvm=unit["input"], imported_target=platform,
+            imported_mir=target["units"][0]["module"])
+        c.update(required_lowering_unit_count=1, captured_unit_count=1, non_lowering_units=[], units=[unit])
+        c = json.loads(json.dumps(c))  # Break shared dictionaries for one-sided mutations.
+        modify(c["units"][0])
+        if excluded:
+            c.update(captured_unit_count=2, non_lowering_units=[dict(unit_id="probe")])
+            c["units"].insert(0, dict(id="probe", verified=False, required_for_lowering=False))
+        data = json.dumps(c).encode()
+        path.write_bytes(data)
+        target["lowering"].update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+        self.write()
+        return path
+
+    def test_noreturn_records_keep_declarations_definitions_and_sites_distinct(self):
+        path = self.save_noreturn()
+        self.assertNotIn("raw_noreturn", viewer.summarize(self.report)["targets"][0])
+        result = json.loads(self.invoke(self.report, "--details", "--json").stdout)
+        info = result["targets"][0]["raw_noreturn"]
+        self.assertEqual(info["counts"], dict(declaration=1, definition=1, call=1, invoke=1))
+        self.assertEqual((info["matched"], info["omitted"], info["units"]), (4, 0, 1))
+        self.assertEqual(self.root / info["record"], path)
+        self.assertEqual(info["record_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(result["reported_status"], "RED")
+        for example in info["examples"]:
+            self.assertEqual(example["source"], "ldo.c")
+            item = json.loads(path.read_bytes())
+            for key in example["pointer"][1:].split("/"):
+                item = item[int(key) if key.isdigit() else key]
+            self.assertIs(item["noreturn"], True)
+        for trace, origins in [("fatal", ["declaration"]), ("other", ["call"]),
+                               ("throw", ["definition", "call", "invoke"]), ("unknown", [])]:
+            target = json.loads(self.invoke(self.root, "--trace", trace, "--json").stdout)["targets"][0]
+            raw = target["raw_noreturn"]
+            self.assertEqual(raw["counts"], info["counts"])
+            self.assertEqual(raw["matched"], len(origins))
+            self.assertEqual([r["origin"] for r in raw["examples"]], origins)
+        text = self.invoke(self.root, "--details").stdout
+        self.assertIn("throw block 1 instruction 4 to other", text)
+        self.assertIn("throw block 2 terminator to (indirect)", text)
+        self.assertIn("No transfer or provider inferred", text)
+        self.assertNotIn("/untrusted", text)
+        self.save_noreturn(excluded=True)
+        raw = viewer.summarize(self.report, True)["targets"][0]["raw_noreturn"]
+        self.assertEqual((raw["units"], raw["excluded_units"]), (1, 1))
+        self.assertTrue(all(x["pointer"].startswith("/units/1/") for x in raw["examples"]))
+        self.data["targets"][0]["units"].append(dict(id="missing-original-rule:unbuilt", status="RED",
+            diagnostic="original recipe requires this implementation even though capture omitted it"))
+        self.write()
+        self.assertEqual(viewer.summarize(self.report, True)["targets"][0]["raw_noreturn"], raw)
+        self.save_noreturn(lambda u: u.update(verified=False))
+        self.assertFalse(viewer.summarize(self.report, True)["targets"][0]["raw_noreturn"]["available"])
+        path.write_bytes(b"{}")
+        self.assertNotIn("raw_noreturn", viewer.summarize(self.report, True)["targets"][0])
+
+    def test_noreturn_limits_examples_without_truncating_totals(self):
+        def many(unit):
+            req = unit["nonlocal_control_requirements"]
+            fn = req["functions"][0]
+            fn["symbol"] = "long\n" + "x"*1000
+            for block in range(4, 24):
+                item = deepcopy(fn["call_sites"][1])
+                item["site"]["block"] = block
+                fn["call_sites"].append(item)
+            req["call_site_count"] = 24
+
+        self.save_noreturn(many)
+        raw = viewer.summarize(self.report, True)["targets"][0]["raw_noreturn"]
+        self.assertEqual((len(raw["examples"]), raw["matched"], raw["omitted"]), (6, 24, 18))
+        self.assertNotIn("x"*65, json.dumps(raw))
+        self.assertNotIn("long\n", self.invoke(self.root, "--details").stdout)
+
+    def test_noreturn_contradictions_rejected_even_when_re_pinned(self):
+        for change in (
+            lambda u, r, f, c: u.update(verified=1),
+            lambda u, r, f, c: u.update(required_for_lowering=False),
+            lambda u, r, f, c: u["source_action_contract"]["imported_mir"].update(bytes=1),
+            lambda u, r, f, c: u["source_action_contract"]["capture"]["report"].update(sha256="f"*64),
+            lambda u, r, f, c: u["input"].update(bytes=True),
+            lambda u, r, f, c: u["input"].update(data_layout="other"),
+            lambda u, r, f, c: u["module"]["provenance"].update(input_sha256="0"*64),
+            lambda u, r, f, c: r.update(module_file_sha256="0"*64),
+            lambda u, r, f, c: r.update(unit_id="foreign"),
+            lambda u, r, f, c: r.update(function_count=3.0),
+            lambda u, r, f, c: r.update(unresolved_call_site_count=True),
+            lambda u, r, f, c: r.update(provider_qualified=True),
+            lambda u, r, f, c: f[1]["raw_declaration_effects"].update(noreturn=1),
+            lambda u, r, f, c: f[1].update(definition_present=0),
+            lambda u, r, f, c: c[0]["site"].update(block=False),
+            lambda u, r, f, c: c[1].update(site=c[0]["site"]),
+            lambda u, r, f, c: c[1]["raw_site_effects"].update(noreturn="true"),
+            lambda u, r, f, c: c[1]["raw_site_effects"].update(restore=True),
+            lambda u, r, f, c: c[2]["site"].update(instruction=0),
+            lambda u, r, f, c: c[2]["original_callee_operand"].update(kind="unknown"),
+            lambda u, r, f, c: c[2]["callee"].update(function_index=1),
+            lambda u, r, f, c: c[3].update(raw_site_effects=dict(returns_twice=False)),
+            lambda u, r, f, c: (c[2]["raw_site_effects"].update(returns_twice=True),
+                                c[2].update(same_module_effective_returns_twice=True), r.update(has_nonlocal_effects=True)),
+            lambda u, r, f, c: c[3]["site"].update(kind="call"),
+            lambda u, r, f, c: c[0]["callee"].update(function_index=2),
+            lambda u, r, f, c: c[0]["raw_direct_declaration_effects"].pop("noreturn"),
+            lambda u, r, f, c: c[0]["original_callee_operand"].update(name="foreign"),
+            lambda u, r, f, c: c[1].update(same_module_effective_returns_twice=True),
+        ):
+            def modify(unit):
+                req = unit["nonlocal_control_requirements"]
+                fns = req["functions"]
+                change(unit, req, fns, fns[0]["call_sites"])
+            self.save_noreturn(modify)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "noreturn"):
+                viewer.summarize(self.root, True)
+
     def test_details_include_only_local_nonlocal_counts(self):
         path = self.save_lowering()
         self.assertNotIn("nonlocal_control", viewer.summarize(self.root)["targets"][0])

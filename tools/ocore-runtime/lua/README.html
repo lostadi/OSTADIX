@@ -84,6 +84,16 @@ have a different set of flags from its callee. A missing flag in a
 historical report does not establish its absence in the original source.
 Intrinsics converted into specialized operations fall outside the ordinary
 call inventory.</p>
+<p>To see where the compiler recorded this promise for <code>_longjmp</code>, open a
+finished Lua report from the same checkout as its saved products.</p>
+<pre><code class="language-sh">REPORT=&quot;$RUN/acceptance/report.json&quot;
+o runtime-report &quot;$REPORT&quot; --trace _longjmp --details
+ostadix-mcp-client --compact --cli runtime-report &quot;$REPORT&quot; --trace _longjmp --details --json
+</code></pre>
+<p>Each target&#39;s <code>raw_noreturn</code> summary keeps the totals for the whole run.
+The examples select matching declarations, definitions and sites. Follow
+each example&#39;s <code>pointer</code> in the saved coverage file for the original flags.
+A missing summary in an older report leaves those flags unknown.</p>
 <p>The verifier still rejects <code>returns_twice</code> on invokes. Code generation
 keeps both invoke successors, even with a <code>noreturn</code> promise. The Lua
 frame check recognizes older imports by the recorded attribute erasure

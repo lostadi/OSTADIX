@@ -239,6 +239,20 @@ inspector checks decreasing distances, endpoints and bindings available
 in the affected-module call table. The independent Lua checker rebuilds
 the full graph from the original inventories and verified bodies.
 
+With `--details` or `--trace SYMBOL`, the viewer also reports raw LLVM
+`noreturn` promises when the saved units record them. Read
+`targets[].raw_noreturn.counts` for separate declaration, definition, call
+and invoke totals across the required saved lowering units. A declaration
+can appear in more than one unit. A call counts only its own attribute.
+A declaration on its callee does not add a second site.
+
+`--trace` selects examples by exact function or callee name without changing
+the totals. `matched` counts selected rows. Up to six examples include JSON
+pointers into `record`, the saved coverage file pinned by `record_sha256`.
+`omitted` counts the other matching rows. An incomplete lowering can yield
+`available: false` with a reason. Runs without a saved signal, including
+older runs, omit `raw_noreturn`. Neither case establishes a count of zero.
+
 ## Running the original chibicc profile
 
 Use a clean checkout of revision `90d1f7f199cc55b13c7fdb5839d1409806633fdb`

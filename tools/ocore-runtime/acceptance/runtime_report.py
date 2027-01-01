@@ -589,9 +589,183 @@ def callback_details(coverage, info):
     return dict(sites=sites, supplied_modules_intact=intact, admitted=False, independently_verified=False)
 
 
-def control_details(directory, target, names, trace=None):
+def noreturn_details(coverage, target, names, trace):
+    """Raw promises in saved unit requirements. No dynamic control or provider inference."""
+    units = coverage.get("units", [])
+
+    def marked(req):
+        for fn in req.get("functions", []):
+            if "noreturn" in fn.get("raw_declaration_effects", {}):
+                return True
+            for call in fn.get("call_sites", []):
+                if any("noreturn" in (call.get(key) or {}) for key in
+                       ("raw_site_effects", "raw_direct_declaration_effects")):
+                    return True
+        return False
+
+    # Old and current receipts share a schema. Absence cannot establish zero.
+    if not any(marked(u.get("nonlocal_control_requirements", {})) for u in units):
+        return None
+
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent saved noreturn evidence")
+
+    def index(i):
+        return type(i) is int and 0 <= i < 2**64
+
+    def pin(row):
+        check(index(row["bytes"]) and row["bytes"] > 0)
+        return row["bytes"], row["sha256"]
+
+    def flags(raw):
+        check(isinstance(raw, dict) and "returns_twice" in raw
+              and raw.keys() <= {"returns_twice", "noreturn"}
+              and type(raw["returns_twice"]) is bool and raw.get("noreturn", True) is True)
+        return raw.get("noreturn", False)
+
+    origins = ("declaration", "definition", "call", "invoke")
+    counts = dict.fromkeys(origins, 0)
+    samples = {key: [] for key in origins}
+    matched, limit = 0, 6
+
+    def example(origin, pointer, **where):
+        nonlocal matched
+        counts[origin] += 1
+        if trace is not None and trace not in (where["function"], where.get("callee")):
+            return
+        matched += 1
+        if len(samples[origin]) < limit:
+            for key, value in where.items():
+                if isinstance(value, str) and ("/" in value or "\\" in value):
+                    where[key] = "(path omitted)"
+                elif isinstance(value, str) and len(value) > 64:
+                    where[key] = value[:63] + "…"
+            samples[origin].append(dict(origin=origin, pointer=pointer, **where))
+
+    check(coverage["schema"] == "ocore-runtime-lowering-v1"
+          and coverage["requested_target"] == target["requested_target"]
+          and coverage["capture_sha256"] == target["capture"]["sha256"]
+          and re.fullmatch("[0-9a-f]{64}", coverage["capture_sha256"])
+          and index(coverage["captured_unit_count"]) and coverage["captured_unit_count"] == len(units)
+          and index(coverage["required_lowering_unit_count"]))
+    recorded = {u["id"]: u for u in target["units"]}
+    ids = {u["id"] for u in rows(units, "id")}
+    excluded = {u["unit_id"] for u in rows(coverage["non_lowering_units"], "unit_id")}
+    # runtime-check adds a synthetic failure row for each uncaptured recipe rule.
+    for uid in recorded.keys() - ids:
+        check(uid.startswith("missing-original-rule:") and recorded[uid] == dict(
+            id=uid, status="RED", diagnostic="original recipe requires this implementation even though capture omitted it"))
+    check((not names or ids - excluded <= names.keys()) and excluded <= ids and all(
+        u.get("required_for_lowering") is (u["id"] not in excluded) for u in units))
+    ordered = [(i, u) for i, u in enumerate(units) if u["id"] not in excluded]
+    check(coverage["required_lowering_unit_count"] == len(ordered)
+          and all("nonlocal_control_requirements" not in u for u in units if u["id"] in excluded))
+    if any(u.get("verified") is False or ("failure" in u and "module" not in u) for _, u in ordered):
+        return dict(available=False, reason="Incomplete saved lowering. No noreturn totals available.")
+    summary = {m["unit"]: m for m in coverage.get("nonlocal_control_inventory", {}).get("modules", [])}
+    # Prefer examples in the units already identified by the control inventory.
+    ordered.sort(key=lambda pair: pair[1]["nonlocal_control_requirements"]["has_nonlocal_effects"] is not True)
+    for ui, unit in ordered:
+        uid, req, module = unit["id"], unit["nonlocal_control_requirements"], unit["module"]
+        digest, source = req["module_file_sha256"], req["input_sha256"]
+        check(unit["verified"] is True and unit["required_for_lowering"] is True
+              and req["schema"] == "ocore-native-control-requirements-v1" and req["unit_id"] == uid
+              and re.fullmatch("[0-9a-f]{64}", digest) and digest == module["sha256"]
+              and re.fullmatch("[0-9a-f]{64}", source)
+              and source == unit["input"]["sha256"] == module["provenance"]["input_sha256"]
+              and req["source_target"] == module["target"]
+              and module["target"]["triple"] == unit["input"]["target_triple"]
+              and module["target"]["data_layout"] == unit["input"]["data_layout"]
+              and module["target"]["triple"].split("-")[0] == coverage["requested_target"].split("-")[0]
+              and all(req[k] is False for k in ("provider_qualified", "library_exposure_admitted",
+                  "rust_ovalue_boundary_qualified", "frame_or_assembly_proof_included")))
+        saved = recorded.get(uid, {})
+        if "original_inputs" in saved:
+            check([pin(item) for item in saved["original_inputs"]] == [pin(unit["input"])])
+        outputs = [saved[k] for k in ("claimed_module", "module") if k in saved]
+        if "source_action_contract" in unit:
+            contract = unit["source_action_contract"]
+            check(pin(contract["capture"]["report"]) == pin(target["capture"])
+                  and contract["original_unit"]["id"] == uid
+                  and pin(contract["original_llvm"]) == pin(contract["consumed_llvm"]) == pin(unit["input"])
+                  and contract["imported_target"] == module["target"])
+            outputs.append(contract["imported_mir"])
+        check(len({pin(item) for item in outputs}) <= 1 and all(item["sha256"] == digest for item in outputs))
+        if summary:
+            key = json.dumps([coverage["name"], uid], separators=(",", ":"), ensure_ascii=False)
+            check(summary[key]["module_file_sha256"] == digest and all(summary[key][k] == req[k]
+                  for k in ("has_nonlocal_effects", "call_site_count", "unresolved_call_site_count")))
+        functions = rows(req["functions"], "symbol")
+        check(index(req["function_count"]) and len(functions) == req["function_count"]
+              and index(module["provenance"]["source_function_count"])
+              and len(functions) == module["provenance"]["source_function_count"])
+        symbols = {fn["symbol"] for fn in functions}
+        calls = unresolved = 0
+        affected = False
+        for fi, fn in enumerate(functions):
+            pointer = f"/units/{ui}/nonlocal_control_requirements/functions/{fi}"
+            where = dict(source=names.get(uid), function=fn["symbol"])
+            defined = fn["definition_present"]
+            check(type(defined) is bool and index(fn["function_index"]) and fn["function_index"] == fi
+                  and isinstance(fn["call_sites"], list) and (defined or not fn["call_sites"]))
+            if flags(fn["raw_declaration_effects"]):
+                example("definition" if defined else "declaration", pointer + "/raw_declaration_effects", **where)
+            affected |= fn["raw_declaration_effects"]["returns_twice"]
+            seen = set()
+            for ci, call in enumerate(fn["call_sites"]):
+                calls += 1
+                site, callee = call["site"], call["callee"]
+                kind, block, ins = site["kind"], site["block"], site["instruction"]
+                check(index(site["caller_function_index"]) and site["caller_function_index"] == fi and index(block)
+                      and ((kind == "call" and index(ins)) or (kind == "invoke" and ins is None))
+                      and (block, ins) not in seen)
+                seen.add((block, ins))
+                raw, declared = call["raw_site_effects"], call["raw_direct_declaration_effects"]
+                name = callee.get("symbol")
+                operand = call["original_callee_operand"]
+                if callee["kind"] == "direct_function":
+                    at = callee["function_index"]
+                    check(index(at) and at < len(functions))
+                    other = functions[at]
+                    flags(declared)
+                    check(name == other["symbol"] and callee["definition_present"] is other["definition_present"]
+                          and declared == other["raw_declaration_effects"])
+                else:
+                    unresolved += 1
+                    check(declared is None and name not in symbols and callee["kind"] in
+                          ("direct_alias_unresolved", "named_symbol_unresolved", "non_direct_unresolved"))
+                if callee["kind"] == "non_direct_unresolved":
+                    check(set(callee) == {"kind"} and operand["kind"] in
+                          ("value", "pointer_bits", "symbol_offset", "null", "undef", "poison"))
+                else:
+                    check(isinstance(name, str) and name and operand["kind"] == "symbol" and operand["name"] == name)
+                # Unannotated invokes use null. Calls always have an effect record.
+                if raw is None:
+                    check(kind == "invoke")
+                elif flags(raw):
+                    example(kind, f"{pointer}/call_sites/{ci}/raw_site_effects",
+                            **where, block=block, instruction=ins, callee=name)
+                else:
+                    check(kind == "call")
+                twice = (raw or {}).get("returns_twice", False) or (declared or {}).get("returns_twice", False)
+                check(call["same_module_effective_returns_twice"] is twice
+                      and (not twice or (kind == "call" and callee["kind"] == "direct_function")))
+                affected |= twice
+        check(index(req["call_site_count"]) and calls == req["call_site_count"]
+              and index(req["unresolved_call_site_count"]) and unresolved == req["unresolved_call_site_count"]
+              and req["has_nonlocal_effects"] is affected)
+
+    examples = [x for group in itertools.zip_longest(*samples.values()) for x in group if x][:limit]
+    folder = hashlib.sha256(target["id"].encode()).hexdigest()
+    return dict(available=True, counts=counts, units=len(ordered), excluded_units=len(excluded),
+                matched=matched, omitted=matched-len(examples), examples=examples,
+                record=f"{folder}/source-product/lowered/coverage.json", record_sha256=target["lowering"]["sha256"],
+                scope="Recorded noreturn promises only. No transfer or provider inferred.")
+
+
+def control_details(coverage, target, names, trace=None):
     """Extract reported counts, never approval, from a matching lowering receipt."""
-    coverage = local_product(directory, target, "lowering", "lowered/coverage.json")
     if coverage is None:
         return {"available": False, "reason": "Missing, unreadable or changed local lowering report"}
     if not isinstance(coverage, dict):
@@ -1254,10 +1428,13 @@ def summarize(path, details=False, trace=None):
             if external:
                 result["targets"][-1]["reference_archive_inputs"] = external
         if inspect:
-            controls = (control_details(path.parent, target, names, trace) if target.get("lowering")
+            lowering = local_product(path.parent, target, "lowering", "lowered/coverage.json")
+            controls = (control_details(lowering, target, names, trace) if target.get("lowering")
                         else {"available": False, "reason": "No lowering report recorded"})
             if controls is not None:
                 result["targets"][-1]["nonlocal_control"] = controls
+            if lowering and (raw := noreturn_details(lowering, target, names, trace)):
+                result["targets"][-1]["raw_noreturn"] = raw
         if trace is not None and "exposure" not in result["targets"][-1].get("nonlocal_control", {}):
             result["targets"][-1]["trace_unavailable"] = "No saved nonlocal paths available for this target"
     versions = {frame["schema"] for target in result["targets"]
@@ -1450,6 +1627,27 @@ def render(report, details=False):
         for unit in target["open_units"]:
             name = unit["source"] or unit["id"]
             print(f"  {display(name)}  {display(unit['diagnostic'] or 'No diagnostic recorded yet')}")
+        raw = target.get("raw_noreturn")
+        if raw and not raw["available"]:
+            print("  " + raw["reason"])
+        elif raw:
+            counts = raw["counts"]
+            print(f"  Recorded noreturn promises in {raw['units']} saved lowering units  {counts['declaration']} declarations, "
+                  f"{counts['definition']} definitions, {counts['call']} call sites, {counts['invoke']} invoke sites")
+            if raw["excluded_units"]:
+                print(f"    {raw['excluded_units']} captured units outside lowering scope.")
+            print("    No transfer or provider inferred. Saved records in " + raw["record"])
+            if "trace_symbol" in report:
+                print(f"    {raw['matched']} matching rows. Counts above cover all saved lowering units.")
+            for row in raw["examples"]:
+                location = ""
+                if "block" in row:
+                    pos = "terminator" if row["instruction"] is None else f"instruction {row['instruction']}"
+                    location = f" block {row['block']} {pos} to {display(row['callee'] or '(indirect)')}"
+                name = display(row["source"]) + " " if row["source"] else ""
+                print(f"    {row['origin']}  {name}{display(row['function'])}{location}  {row['pointer']}")
+            if raw["omitted"]:
+                print(f"    {raw['omitted']} more rows in the saved record.")
         controls = target.get("nonlocal_control")
         if controls and not controls["available"]:
             print("  " + display(controls["reason"]))
@@ -2649,9 +2847,9 @@ For direct Python use, replace o runtime-report with
     parser.add_argument("--source", metavar="FILE", help="filter --assembly, --frames or --leaves by exact C source name")
     parser.add_argument("--function", metavar="NAME", help="filter --frames or --leaves by exact function name")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
-    parser.add_argument("--details", action="store_true", help="include stage diagnostics, reference archives, nonlocal control counts, assembly issue groups, leaf matches by function or selection reasons")
+    parser.add_argument("--details", action="store_true", help="include stage diagnostics, reference archives, raw noreturn promises, nonlocal control counts, assembly issue groups, leaf matches by function or selection reasons")
     parser.add_argument("--trace", metavar="SYMBOL",
-                        help="show saved candidate call paths from an exact function name to nonlocal control")
+                        help="show saved paths to nonlocal control and raw noreturn rows matching an exact function name")
     args = parser.parse_args()
     if args.next and (args.details or args.trace is not None):
         parser.error("--next is a compact view. Use --details or --trace separately")
