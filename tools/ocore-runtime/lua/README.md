@@ -309,6 +309,23 @@ show that the two state parameters refer to the same object, that the
 allocation is still live, or that the library provides compatible routines.
 An empty list leaves other instruction sequences unresolved.
 
+To inspect saved candidates without running the compiler, use the same
+report path as the frame check.
+
+```sh
+o runtime-report "$REPORT" --trace _longjmp
+ostadix-mcp-client --compact --cli runtime-report "$REPORT" --trace _longjmp --json
+```
+
+The human view names both callers, their callees and the three offsets in
+bytes. In JSON, look under
+`targets[].nonlocal_control.frame_evidence.units[].buffer_candidates`.
+An empty array means the compiler recorded no matching pairs in that unit.
+Older reports can lack this field. The viewer checks the saved calls,
+signatures and allocation against the receipt. It cannot reconstruct the
+source instructions or establish the handler lifetime. Use the frame check
+above for the independent comparison.
+
 For this pinned build the checker compares the typed blocks in
 `luaD_rawrunprotected` and `luaD_throw`. It follows publication of the
 handler before `_setjmp`, the callback and both paths to the restore.

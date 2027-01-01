@@ -273,10 +273,110 @@ def frame_arguments(fn, declaration, shapes):
     return sites
 
 
+def buffer_details(candidates, functions, declarations):
+    """Join saved calls and regions. The frame oracle separately checks the MIR."""
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent nonlocal buffer candidate")
+
+    def same(left, right):
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+    def indices(record, keys, extra=()):
+        check(isinstance(record, dict) and set(record) == set(keys) | set(extra)
+              and all(type(record[k]) is int and 0 <= record[k] < 2**64 for k in keys))
+
+    pointer = dict(kind="pointer", address_space=0)
+    word = dict(kind="int", bits=32)
+
+    def direct(side, saving):
+        caller, callee = (by_id[side[k]] for k in ("function_index", "callee_function_index"))
+        call = calls[side["function_index"], side["block"], side["call_instruction"]]
+        params, sig = caller["canonical_signature"]["params"], callee["canonical_signature"]
+        flags = {"returns_twice": True} if saving else {"returns_twice": False, "noreturn": True}
+        check(caller["definition_present"] is True and callee["definition_present"] is False
+              and callee["linkage"] == "external" and call["callee"]["definition_present"] is False
+              and same(caller["source_abi"], callee["source_abi"])
+              and side["state_parameter"] < len(params) and same(params[side["state_parameter"]], pointer)
+              and (saving or (side["status_parameter"] < len(params)
+                              and same(params[side["status_parameter"]], dict(kind="int", bits=8))))
+              and same(sig, call["canonical_signature"]) and sig["abi"] == "c"
+              and sig["variadic"] is False and sig["return_storage"] is None
+              and same(sig["params"], [pointer] if saving else [pointer, word])
+              and same(sig["result"], word if saving else dict(kind="void"))
+              and call["site"]["kind"] == "call" and call["callee"]["kind"] == "direct_function"
+              and call["callee"]["symbol"] == callee["symbol"]
+              and same(call["callee"]["function_index"], callee["function_index"])
+              and call["same_module_effective_returns_twice"] is saving
+              and all(same(e, flags) for e in (call["raw_site_effects"], callee["raw_declaration_effects"],
+                                               call["raw_direct_declaration_effects"])))
+        return caller["symbol"], callee["symbol"], call
+
+    check(isinstance(candidates, list))
+    if not candidates:
+        return []
+    by_id = {f["function_index"]: f for f in declarations.values()}
+    frames = {f["function_index"]: f for f in functions}
+    calls = {}
+    for idx in {side["function_index"] for c in candidates for side in (c["publication"], c["terminal"])}:
+        for call in by_id[idx]["call_sites"]:
+            site = call["site"]
+            key = idx, site["block"], site["instruction"]
+            check(key not in calls and same(site["caller_function_index"], idx)
+                  and type(site["block"]) is type(site["instruction"]) is int)
+            calls[key] = call
+    results, seen = [], set()
+    for candidate in candidates:
+        indices(candidate, ["state_field_offset"], ["publication", "terminal", "buffer_transport",
+                                                    "live_handler_proved", "provider_qualified"])
+        check(candidate["live_handler_proved"] is candidate["provider_qualified"] is False)
+        save, stop = candidate["publication"], candidate["terminal"]
+        common = ["function_index", "block", "state_parameter", "slot", "call_instruction", "callee_function_index"]
+        indices(save, common + ["previous", "publish_instruction", "allocation_bytes"], ["origin"])
+        indices(stop, common + ["guard_block", "load_instruction", "loaded", "status_parameter",
+                                "status_offset", "argument"], ["integer_bits"])
+        key = tuple(end[k] for end in (save, stop) for k in ("function_index", "block", "call_instruction"))
+        check(key not in seen)
+        seen.add(key)
+        origin, size, field = save["origin"], save["allocation_bytes"], candidate["state_field_offset"]
+        caller, provider, _ = direct(save, True)
+        thrower, terminal, call = direct(stop, False)
+        check(same(by_id[save["function_index"]]["source_abi"], by_id[stop["function_index"]]["source_abi"]))
+        frame = frames[save["function_index"]]
+        site, = [s for s in frame["call_sites"]
+                 if (s["block"], s["instruction"]) == (save["block"], save["call_instruction"])]
+        check(site["callee"] == provider and same(site["argument_origins"], [origin])
+              and origin["kind"] == "fixed_original_alloca"
+              and isinstance(candidate["buffer_transport"], dict)
+              and same(site["abi_plan"]["args"], [candidate["buffer_transport"]])
+              and any(r["role"] == "fixed_original_alloca" and r["value"] == origin["allocation"]
+                      and r["bytes"] == size for r in frame["regions"]))
+        value, number = call["original_arguments"]
+        bits = stop["integer_bits"]
+        delta, status = origin["allocation_offset"], stop["status_offset"]
+        check(field < 2**63 and field % 8 == delta % 8 == status % 8 == 0
+              and 8 <= delta < status < min(size, 2**63)
+              and len({save["previous"], save["slot"], origin["allocation"], origin["value"]}) == 4
+              and len({stop["loaded"], stop["slot"], stop["argument"]}) == 3
+              and save["call_instruction"] >= 5 and save["publish_instruction"] + 2 == save["call_instruction"]
+              and stop["guard_block"] != stop["block"] and stop["load_instruction"] == 1
+              and stop["call_instruction"] == 3 and stop["status_parameter"] != stop["state_parameter"]
+              and same(value, {"kind": "value", "id": stop["argument"]})
+              and number["kind"] == "int" and number["bits"] == bits and isinstance(bits, str)
+              and re.fullmatch(r"[0-9]+", bits) and 0 < int(bits) < 2**32)
+        results.append(dict(publisher=caller, save=provider, caller=thrower, terminal=terminal,
+                            state_field_offset=field, buffer_offset=delta, status_offset=status,
+                            allocation_bytes=size, live_handler_proved=False, provider_qualified=False))
+    return results
+
+
 def frame_details(coverage, target, affected, names):
     """Summarize saved receipt fields only. The frame oracle replays the files."""
     units = rows(coverage.get("units", []), "id")
     owners = {u["id"] for u in units if "nonlocal_frame_evidence" in u}
+    candidates = {u["id"] for u in units if "nonlocal_buffer_candidates" in u}
+    if candidates and (candidates != owners or coverage.get("nonlocal_frame_evidence_schema") != FRAME_SCHEMA):
+        raise ValueError("unmatched nonlocal buffer candidates")
     local = {u["id"]: json.dumps([coverage["name"], u["id"]], separators=(",", ":"), ensure_ascii=False)
              for u in units}
     if "nonlocal_frame_evidence_schema" not in coverage:
@@ -391,6 +491,9 @@ def frame_details(coverage, target, affected, names):
                           "frame_functions": [fn["function"] for fn in functions], "resume_sites": len(sites),
                           "argument_sites": argument_sites,
                           "unqualified_providers": [p["symbol"] for p in providers]})
+        if uid in candidates:
+            summaries[-1]["buffer_candidates"] = buffer_details(
+                unit["nonlocal_buffer_candidates"], functions, declarations)
     return {"available": True, "schema": schema, "units": summaries, "control_closure_complete": False,
             "library_exposure_admitted": False, "rust_ovalue_boundary_qualified": False}
 
@@ -774,7 +877,7 @@ def control_details(coverage, target, names, trace=None):
         if "nonlocal_callback_bindings" in coverage:
             raise ValueError("callback bindings without a control inventory")
         units = coverage.get("units", [])
-        if ("nonlocal_frame_evidence_schema" in coverage or any("nonlocal_frame_evidence" in u for u in units)):
+        if ("nonlocal_frame_evidence_schema" in coverage or any("nonlocal_frame_evidence" in u or "nonlocal_buffer_candidates" in u for u in units)):
             raise ValueError("nonlocal frame evidence without control inventory")
         if any(u.get("nonlocal_control_requirements", {}).get("has_nonlocal_effects") for u in units):
             return {"available": False, "reason": "No nonlocal control inventory or frame receipts recorded"}
@@ -848,7 +951,7 @@ def control_details(coverage, target, names, trace=None):
                "calls_without_candidate": missing, "symbols_without_candidate": sorted(symbols)}
 
     if (coverage.get("output_kind") == "obj" or "nonlocal_frame_evidence_schema" in coverage
-            or any("nonlocal_frame_evidence" in u for u in coverage.get("units", []))):
+            or any("nonlocal_frame_evidence" in u or "nonlocal_buffer_candidates" in u for u in coverage.get("units", []))):
         summary["frame_evidence"] = frame_details(coverage, target, affected, names)
     if "exposure" in info:
         summary["exposure"] = exposure_details(info, counts_by_unit, sources, affected, trace)
@@ -1437,7 +1540,8 @@ def summarize(path, details=False, trace=None):
                 result["targets"][-1]["raw_noreturn"] = raw
         if trace is not None and "exposure" not in result["targets"][-1].get("nonlocal_control", {}):
             result["targets"][-1]["trace_unavailable"] = "No saved nonlocal paths available for this target"
-    versions = {frame["schema"] for target in result["targets"]
+    versions = {(frame["schema"], any("buffer_candidates" in u for u in frame["units"]))
+                for target in result["targets"]
                 if (frame := target.get("nonlocal_control", {}).get("frame_evidence")) and frame["available"]}
     if len(versions) > 1:
         raise ValueError("mixed nonlocal frame evidence versions")
@@ -1668,6 +1772,11 @@ def render(report, details=False):
                     print(f"    Reported frame arguments  {display(site['function'])} "
                           f"block {site['block']} instruction {site['instruction']} to {display(site['callee'])}"
                           f"  {', '.join(args) or 'no arguments'}")
+                for pair in unit.get("buffer_candidates", []):
+                    print(f"    Candidate buffer  {display(pair['publisher'])} to {display(pair['save'])}"
+                          f" and {display(pair['caller'])} to {display(pair['terminal'])}"
+                          f"  state +{pair['state_field_offset']}, buffer +{pair['buffer_offset']}, "
+                          f"status +{pair['status_offset']} bytes. Handler lifetime unproved.")
                 print(f"    Unqualified returns_twice providers  {providers}. Library and Rust/OValue entry remain open.")
         elif frames:
             print("  " + display(frames["reason"]))

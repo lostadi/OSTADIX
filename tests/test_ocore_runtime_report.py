@@ -941,6 +941,82 @@ class ReportViewer(unittest.TestCase):
         self.data["targets"][0]["lowering"].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
         self.write()
 
+    def test_buffer_summary_binds_both_direct_calls_to_the_frame(self):
+        origin = dict(kind="fixed_original_alloca", allocation=3, value=9, allocation_offset=8, offset_from_fp=-40)
+        transport = dict(param=0, leaf=0, location={"Register": "rdi"})
+        save = dict(function_index=0, block=0, state_parameter=0, slot=7, previous=8, publish_instruction=7,
+                    call_instruction=9, callee_function_index=1, origin=deepcopy(origin), allocation_bytes=32)
+        stop = dict(function_index=2, guard_block=0, state_parameter=0, slot=2, load_instruction=1,
+                    loaded=3, block=1, status_parameter=1, status_offset=24, call_instruction=3,
+                    argument=6, callee_function_index=3, integer_bits="1")
+        row = dict(state_field_offset=88, publication=save, terminal=stop, buffer_transport=deepcopy(transport),
+                   live_handler_proved=False, provider_qualified=False)
+        site = dict(block=0, instruction=9, callee="resume", argument_origins=[origin],
+                    abi_plan=dict(args=[transport]))
+        region = dict(role="fixed_original_alloca", value=3, bytes=32)
+        frames = [dict(function_index=0, call_sites=[site], regions=[region])]
+        names = ["publish", "resume", "throw", "jump"]
+        declarations = {name: dict(function_index=i, symbol=name, definition_present=(i % 2 == 0))
+                        for i, name in enumerate(names)}
+        for i, block, instruction in ((0, 0, 9), (2, 1, 3)):
+            effects = dict(returns_twice=i == 0)
+            if i:
+                effects["noreturn"] = True
+            declarations[names[i]]["call_sites"] = [dict(
+                site=dict(caller_function_index=i, block=block, instruction=instruction, kind="call"),
+                callee=dict(kind="direct_function", function_index=i + 1, symbol=names[i + 1]),
+                same_module_effective_returns_twice=(i == 0), raw_site_effects=effects,
+                raw_direct_declaration_effects=deepcopy(effects))]
+        ptr, word = dict(kind="pointer", address_space=0), dict(kind="int", bits=32)
+        for i, name in enumerate(names):
+            declarations[name].update(source_abi={"target_cpu": "generic"},
+                                      canonical_signature=dict(params=[ptr, dict(kind="int", bits=8)]))
+        for i in (0, 2):
+            sig = dict(abi="c", variadic=False, return_storage=None, params=[ptr] if i == 0 else [ptr, word],
+                       result=word if i == 0 else dict(kind="void"))
+            call, = declarations[names[i]]["call_sites"]
+            declarations[names[i + 1]].update(linkage="external", canonical_signature=sig,
+                                              raw_declaration_effects=deepcopy(call["raw_site_effects"]))
+            call.update(canonical_signature=deepcopy(sig))
+            call["callee"]["definition_present"] = False
+        throw, = declarations["throw"]["call_sites"]
+        throw["original_arguments"] = [dict(kind="value", id=6), dict(kind="int", ty=14, bits="1")]
+        self.assertEqual(viewer.buffer_details([row], frames, declarations), [
+            dict(publisher="publish", save="resume", caller="throw", terminal="jump",
+                 state_field_offset=88, buffer_offset=8, status_offset=24, allocation_bytes=32,
+                 live_handler_proved=False, provider_qualified=False)])
+        with self.assertRaises(ValueError):
+            viewer.buffer_details([row, row], frames, declarations)
+        for target, key, value in [
+            (row, "state_field_offset", False), (row, "live_handler_proved", True),
+            (row, "provider_qualified", True), (row["buffer_transport"], "leaf", False),
+            (save, "allocation_bytes", 64), (save, "publish_instruction", 9),
+            (save["origin"], "allocation", 4), (save, "callee_function_index", 3),
+            (stop, "load_instruction", True), (stop, "integer_bits", "2"), (stop, "argument", 5),
+            (stop, "status_offset", 8), (stop, "status_offset", 32), (stop, "guard_block", 1),
+            (throw["site"], "block", True), (throw["site"], "instruction", 3.0),
+            (throw["canonical_signature"], "variadic", True), (throw["callee"], "definition_present", True),
+            (save, "state_parameter", 2), (stop, "status_parameter", 3), (row, "state_field_offset", 2**63),
+            (stop, "loaded", 6), (save, "previous", 7),
+            (throw["raw_site_effects"], "noreturn", False), (throw["callee"], "symbol", "resume"),
+        ]:
+            before = target[key]
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                target[key] = value
+                viewer.buffer_details([row], frames, declarations)
+            target[key] = before
+
+    def test_buffer_receipts_require_matching_v2_frames(self):
+        def add(c):
+            c["units"][0]["nonlocal_buffer_candidates"] = []
+        self.save_frames(add)
+        view = viewer.summarize(self.root, True)
+        unit, = view["targets"][0]["nonlocal_control"]["frame_evidence"]["units"]
+        self.assertEqual(unit["buffer_candidates"], [])
+        self.save_frames(add, historical=True)
+        with self.assertRaisesRegex(ValueError, "unmatched nonlocal buffer"):
+            viewer.summarize(self.root, True)
+
     def test_frames_show_reported_object_and_open_provider_separately_from_admission(self):
         self.save_frames()
         view = json.loads(self.invoke(self.root, "--trace", "entry", "--json").stdout)
