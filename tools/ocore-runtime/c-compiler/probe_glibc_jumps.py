@@ -5,7 +5,9 @@ Use trusted local probe_cxa_atexit.py evidence with its matching checkout,
 prepare_linux_tools.py pins and original glibc .dsc package directories.
 Reuse the configured GCC builds to obtain the actual selected Make rules.
 Clang capture is a separate frontend profile. Use --with-cleanup for the
-x86-64 thread cleanup callback. Assembly entries, signal operations,
+x86-64 thread cleanup callback. Use --with-cross-cleanup for all three
+targets with early cross Clang declarations. The cleanup objects are
+diagnostic only. Assembly entries, signal operations,
 dynamic callback providers and complete runtime linkage remain unresolved.
 Use --with-sigprocmask to include its Linux C provider and explicitly
 select the static Linux TLS profile. This profile cannot qualify a DSO.
@@ -38,6 +40,7 @@ UNWIND = inventory.UNWIND
 UNWIND_MANIFEST = HELPER.with_name("glibc-jmp-unwind.lock.json")
 EARLY_MANIFEST = HELPER.with_name("glibc-early-strtod.lock.json")
 CROSS_UNWIND_MANIFEST = HELPER.with_name("glibc-cross-unwind.lock.json")
+CROSS_CLEANUP_MANIFEST = HELPER.with_name("glibc-cross-cleanup.lock.json")
 CLEANUP = inventory.CLEANUP
 CLEANUP_MANIFEST = HELPER.with_name("glibc-pthread-cleanup.lock.json")
 TLS = "linux-elf-static-nonpreemptive-v1"
@@ -189,7 +192,7 @@ def check_unwind_include(event, directory, name=UNWIND, *, early=False):
     require((source / spelling).resolve(strict=True) == header, "changed generated header destination")
     headers = [spelling, "../include/libc-symbols.h"]
     if early:
-        require(name == UNWIND, "unexpected early declaration for cleanup")
+        require(name in (UNWIND, CLEANUP), "unexpected early declaration action")
         headers.append(os.path.relpath(directory / "declarations/hidden.h", source))
     for args in (event["argv"], *(unit["replay_argv"] for unit in event["units"])):
         forced = [args[i + 1] for i, a in enumerate(args) if a == "-include" and i + 1 < len(args)]
@@ -217,6 +220,9 @@ def early_strtod(source, manifest):
 
 
 def early_actions(lane):
+    if "cross_cleanup_manifest" in lane:
+        require("cross_unwind_manifest" in lane, "missing cross unwind inputs")
+        return list(inventory.WITH_CLEANUP[2:])
     return [UNWIND, ERRNO, SIGNAL] if "cross_unwind_manifest" in lane else [ERRNO, SIGNAL]
 
 
@@ -243,7 +249,7 @@ def original_dependencies(lane, directory, action, unit, name):
     require(action["cwd"] == str(cwd) and path == Path(extra["generated"]["path"])
             and (cwd / spelling).resolve(strict=True) == path, "changed early declaration roots")
     modules = directory / "configured/libc-modules.h"
-    forced = [os.path.relpath(modules, cwd) if name == UNWIND else str(modules), "../include/libc-symbols.h"]
+    forced = [os.path.relpath(modules, cwd) if name in (UNWIND, CLEANUP) else str(modules), "../include/libc-symbols.h"]
     if selected:
         forced.append(spelling)
     for argv in (action["argv"], unit["replay_argv"]):
@@ -327,11 +333,9 @@ def compile_command(directory, args):
     return [sys.executable, "-IB", "-c", launch, *args]
 
 
-def compile_recipe(lane, directory, spec, config, original):
+def compiler_command(directory, spec, config, original):
     tools = config["tools"]
     file = directory / "recipe.json"
-    file.write_text(json.dumps(original, indent=2) + "\n")
-    lane["recipe"] = pin(file)
     options = [option for option in spec["frontend_tools"] if option.startswith("--native-runtime-")]
     require(set(options) == {"--native-runtime-cc", "--native-runtime-cxx", "--native-runtime-llvm-nm",
                              "--native-runtime-llvm-dis"}, "unexpected original frontend tool set")
@@ -343,8 +347,15 @@ def compile_recipe(lane, directory, spec, config, original):
     lib = tools["llvm_library"]
     args.extend(("--llvm-library", checked(lib), "--llvm-sha256", lib["sha256"], "--native-runtime-jobs", "1",
                  "--native-isa", spec["target"], "--native-runtime-output", "obj", "-o", directory / "product"))
+    return compile_command(directory, args)
+
+
+def compile_recipe(lane, directory, spec, config, original):
+    file = directory / "recipe.json"
+    file.write_text(json.dumps(original, indent=2) + "\n")
+    lane["recipe"] = pin(file)
     runner = p.imp.Replay(lane, directory, config, None)
-    row = runner.command(compile_command(directory, args), directory, "compile")
+    row = runner.command(compiler_command(directory, spec, config, original), directory, "compile")
     require(row["status"] == 1, "expected a diagnostic with unresolved providers")
     checked(lane["recipe"])
 
@@ -484,32 +495,33 @@ def check_cleanup(module):
 
 
 
-def check_cleanup_loop(blocks, signature):
+def check_cleanup_loop(blocks, signature, *, record=14, first=11, callee=24, integer=2):
     # Check the actual field accesses in the emitted module as well as the
     # provenance IDs. In particular, the next pointer is loaded after the call.
     def value(index):
         return dict(kind="value", id=index)
 
     def instruction(index, op, **fields):
-        return dict(result=None if index is None else dict(id=index, ty=3 if index == 29 else 0),
+        return dict(result=None if index is None else dict(id=index, ty=3 if index == callee + 5 else 0),
                     operation=dict(op=op, **fields))
 
     def load(index, pointer):
         return instruction(index, "load", pointer=value(pointer), alignment=8, volatile=False)
 
     def field(index, offset):
-        return instruction(index, "gep", base=value(14), offset=dict(kind="int", ty=2, bits=offset), inbounds=True)
+        return instruction(index, "gep", base=value(record), offset=dict(kind="int", ty=integer, bits=offset), inbounds=True)
 
     header, = [b for b in blocks if b["id"] == 2]
-    incoming = [dict(block=1, value=value(11)), dict(block=4, value=value(28))]
-    require(exact(header["instructions"][0]) == exact(instruction(14, "phi", incoming=incoming)),
+    incoming = [dict(block=1, value=value(first)), dict(block=4, value=value(callee + 4))]
+    require(exact(header["instructions"][0]) == exact(instruction(record, "phi", incoming=incoming)),
             "changed cleanup loop header")
     body, = [b for b in blocks if b["id"] == 4]
-    call = instruction(None, "call", callee=value(24), args=[value(26)], signature=signature)
-    end = instruction(29, "i_cmp", predicate="eq", lhs=value(28), rhs=dict(kind="null", ty=0))
-    expect(body, id=4, instructions=[load(24, 14), field(25, "8"), load(26, 25), call,
-                                    field(27, "24"), load(28, 27), end],
-           terminator=dict(op="branch", condition=value(29), on_true=5, on_false=2))
+    address, argument, link, following, done = range(callee + 1, callee + 6)
+    call = instruction(None, "call", callee=value(callee), args=[value(argument)], signature=signature)
+    end = instruction(done, "i_cmp", predicate="eq", lhs=value(following), rhs=dict(kind="null", ty=0))
+    expect(body, id=4, instructions=[load(callee, record), field(address, "8"), load(argument, address), call,
+                                    field(link, "24"), load(following, link), end],
+           terminator=dict(op="branch", condition=value(done), on_true=5, on_false=2))
     require(sum(row["operation"]["op"] == "call" for b in blocks for row in b["instructions"]) == 1,
             "changed cleanup call count")
 
@@ -535,6 +547,81 @@ def cross_signal_cpu(fn, arch):
     require(hashlib.sha256(exact(fn["source_abi"])).hexdigest() == profile[arch], "changed signal CPU profile")
 
 
+def check_cross_cleanup(module, arch):
+    """Bind the entry thread register, callback record and guard to the selected glibc profiles."""
+    cross_profile(module, arch)
+    rv = arch == "riscv64"
+    key = "riscv64-lp64d" if rv else "aarch64-aapcs64"
+    owner, alias = "__GI___pthread_cleanup_upto", "__pthread_cleanup_upto"
+    intrinsic = "llvm.read_register.i64" if rv else "llvm.thread.pointer.p0"
+    source = "riscv64_llvm_read_register_tp" if rv else "aarch64_llvm_thread_pointer"
+    integer, void = (2, 1) if rv else (1, 2)
+    signature = dict(params=[0, 0], result=void, abi="c", variadic=False, param_attributes=[[], []],
+                     result_attributes=[], return_storage=None)
+    types = [dict(kind="pointer", address_space=0), dict(kind="void"), dict(kind="int", bits=64), dict(kind="int", bits=1)]
+    if rv:
+        types.append(dict(kind="metadata"))
+    else:
+        types[1], types[2] = types[2], types[1]
+    types.extend([dict(kind="int", bits=8), dict(kind="function", signature=signature)])
+    guard = dict(name="__pointer_chk_guard", ty=integer, linkage="external", visibility="default", comdat=None,
+                 alignment=8, thread_local=False, tls_model=None, initializer=None, constant=False,
+                 declaration_section=".data.rel.ro")
+    expect(module, types=types, globals=[] if rv else [guard], comdats=[],
+           aliases=[dict(name=alias, ty=len(types) - 1, aliasee=owner, linkage="external", visibility="default")],
+           stack_protection=[dict(function=owner, kind="sspstrong", buffer_size=8)])
+    fn, declaration = module["functions"]
+    cross_signal_cpu(fn, arch)
+    expect(fn, name=owner, linkage="external", visibility="hidden", signature=signature, entry=0, alignment=0,
+           params=[dict(id=0, ty=0), dict(id=1, ty=0)])
+    require("call_target_constraints" not in fn and "x86_branch_protection" not in module
+            and "x86_record_callbacks" not in module["provenance"], "unexpected callback constraints or profile")
+    expect(module["provenance"], source_function_count=2, source_global_count=int(not rv),
+           source_alias_count=1, referenced_comdat_count=0)
+    decl = dict(signature, params=[4] if rv else [], param_attributes=[[]] if rv else [], result=integer if rv else 0)
+    expected = dict(name=intrinsic, intrinsic=intrinsic, entry=None, blocks=[], alignment=0,
+                    linkage="external", visibility="default", comdat=None, managed_method=None, exception_handling=None,
+                    signature=decl, params=[dict(id=0, ty=4)] if rv else [])
+    require(exact(declaration) == exact(expected), "changed thread pointer declaration")
+    record, first, callee = (16, 13, 23) if rv else (15, 12, 24)
+    site = dict(function=owner, block=4, source_instruction=3)
+    callback = dict(profile=arch + "_linux_record_callback_v1", site=site, instruction=3, record=record, callee=callee,
+                    argument_address=callee + 1, argument=callee + 2, next_address=callee + 3, next=callee + 4)
+    frozen = read(pin(CROSS_CLEANUP_MANIFEST))["targets"][key]
+    expect(module["provenance"], input_sha256=frozen["llvm_sha256"], linux_record_callbacks=[callback])
+    blocks = fn["blocks"]
+    # Include the unsigned stack comparisons, guard use and exit PHI in the frozen action.
+    body = ("49e39c202666a353db46fc1f7000fdd2ab5a7c4628200907c28170a6a0088372" if rv else
+            "087778b089b00d499abffb11770b517d9549b883ee3e5624a44a5fdead844a48")
+    require(hashlib.sha256(exact(blocks)).hexdigest() == body, "changed cleanup blocks")
+    entry = blocks[0]["instructions"]
+    expect(entry[0], result=dict(id=2, ty=integer if rv else 0), operation=dict(op="thread_pointer", source=source))
+    if rv:
+        expect(entry[1], result=dict(id=3, ty=0),
+               operation=dict(op="cast", kind="int_to_ptr", value=dict(kind="value", id=2)))
+    # The cleanup list head is both read at entry and updated on exit.
+    head = dict(kind="value", id=first - 1)
+    expect(entry[-3], result=dict(id=head["id"], ty=0), operation=dict(
+        op="gep", base=dict(kind="value", id=3 if rv else 2), inbounds=True,
+        offset=dict(kind="int", ty=integer, bits=str((1 << 64) - (1640 if rv else 1608)))))
+    expect(entry[-2], result=dict(id=first, ty=0), operation=dict(op="load", pointer=head, alignment=8, volatile=False))
+    expect(blocks[5]["instructions"][-1], result=None, operation=dict(
+        op="store", pointer=head, value=dict(kind="value", id=callee + 6), alignment=8, volatile=False))
+    if not rv:
+        expect(blocks[2]["instructions"][4], result=dict(id=19, ty=integer), operation=dict(
+            op="load", pointer=dict(kind="symbol", ty=0, name=guard["name"]), alignment=8, volatile=False))
+    check_cleanup_loop(blocks, dict(signature, params=[0], param_attributes=[[]]),
+                       record=record, first=first, callee=callee, integer=integer)
+    common = dict(architecture=arch, execution_environment="linux_compatible_user_process_v1",
+                  privilege="user_mode_only", provider_qualified=False)
+    thread = dict(schema="ocore.linux-thread-pointer/v1", tls_profile=TLS.replace("-", "_"), function=owner,
+                  block=0, instruction=0, result=2, source=source, intrinsic=intrinsic,
+                  register="tp" if rv else "tpidr_el0", **common)
+    interface = dict(schema="ocore.linux-record-callback/v1", sites=[callback], thread_context=thread,
+                     target_abi="lp64d_c_void_ptr" if rv else "aapcs64_c_void_ptr", dynamic_targets_resolved=False, **common)
+    return dict(definitions=[owner], entry_aliases={alias: (owner, "external")}, cleanup_interface=interface)
+
+
 def signal_signature(module, fn, arch):
     """Function type IDs are module-local. The bare alias type has no ABI attributes."""
     cross_profile(module, arch)
@@ -552,8 +639,7 @@ def check_module(module, name, host, *, arch=None):
     if name in (ERRNO, SIGNAL) and not host:
         cross_profile(module, arch)
     if name == CLEANUP:
-        require(host, "cleanup requires the x86-64 source profile")
-        return check_cleanup(module)
+        return check_cleanup(module) if host else check_cross_cleanup(module, arch)
     if name == UNWIND:
         return check_unwind(module, arch="x86_64" if host else arch)
     if name == ERRNO:
@@ -738,6 +824,58 @@ def cross_unwind_relocations(elf, arch, gcc, owned):
     require(elf.relocations(".rela.text") == entries, "changed cleanup tail relocation")
 
 
+def cross_cleanup_relocations(elf, arch, gcc, owned):
+    """Check all .text references and keep the actual producer's undefined guard type."""
+    text, code = cross_text(elf)
+    reference = cross_cleanup_layout(elf, arch, gcc, owned, text, len(code))
+    digests = {
+        "aarch64": ("9c72f2030c86c5a1429f2f0150fddfbfb34639eb3495d60832b42f0d9ac96ff4",
+                    "390c345bcc894cf10c6a431c99d4c8aa2221d74991e352bcefe8dc5974b5a1f2",
+                    "a2c6e0af672ceff9da2985833f549597fb01de771aa2c383d13e40b2ff2e64cc"),
+        "riscv64": ("bd6924b0591ac4df07e3cb31e0f7ebdf911a2fc657b467bef82419e06e4fca31",
+                    "a84bcf21b707ffcee1a72ae2b5e54dc6b99d73253e94db1a3c20884edfea3c8e",
+                    "87635fdde25e3107652d1bed8f1449a527fc842f9620058e285229275913a916"),
+    }
+    require(hashlib.sha256(code).hexdigest() == digests[arch][2 if owned else 0 if gcc else 1],
+            "changed cleanup instructions")
+    return reference
+
+
+def cross_cleanup_layout(elf, arch, gcc, owned, text, size):
+    rv = arch == "riscv64"
+    alignment = 4 if owned else (2 if rv else 16 if gcc else 4)
+    require(size > 0 and elf.sections[text][8] == alignment, "wrong cleanup extent or alignment")
+    for name, visibility in (("__GI___pthread_cleanup_upto", 2), ("__pthread_cleanup_upto", 0)):
+        require(elf.symbol(name)[1:] == (18, visibility, text, 0, size), "wrong cleanup alias")
+    # glibc's header-only symbol references have no text relocations.
+    names = {"__GI_memmove", "__GI_memset", "__GI_memcpy", "__stack_chk_fail_local"}
+    for symbol in names:
+        require(elf.symbol(symbol)[1:] == (16, 2 if symbol == "__stack_chk_fail_local" else 0, 0, 0, 0),
+                "wrong cleanup header symbol")
+    if not rv:
+        names.add("__pointer_chk_guard")
+    require(sorted(s[0] for s in elf.symbols if s[1] >> 4 and not s[3]) == sorted(names),
+            "changed cleanup declarations")
+    if not rv:
+        index, *guard = elf.symbol("__pointer_chk_guard")
+        require(guard == [17 if owned else 16, 0, 0, 0, 0], "wrong pointer guard type or visibility")
+        high, low = (376, 380) if owned else (56, 60) if gcc else (44, 56)
+        require(elf.relocations(".rela.text") == [(high, index << 32 | 311, 0), (low, index << 32 | 312, 0)],
+                "changed pointer guard GOT relocations")
+        return dict(symbol="__pointer_chk_guard", kind="OBJECT" if owned else "NOTYPE", got_offsets=[high, low])
+    if owned:
+        require(".rela.text" not in elf.index, "unexpected owned RV64 cleanup relocation")
+        return None
+    # Both producers relocate only local control flow on RV64.
+    layout = ([(36, 44, 80), (42, 45, 58), (44, 16, 78), (56, 44, 78), (70, 16, 44), (76, 45, 82)] if gcc else
+              [(20, 44, 72), (50, 16, 72), (54, 16, 70), (66, 44, 38), (68, 45, 72)])
+    relocations = elf.relocations(".rela.text")
+    require(len(relocations) == len(layout), "missing RV64 cleanup relocation")
+    for (offset, info, addend), (site, kind, target) in zip(relocations, layout):
+        require((offset, info & 0xffffffff, addend) == (site, kind, 0) and info >> 32 < len(elf.symbols)
+                and elf.symbols[info >> 32][1:] == (0, 0, text, target, 0), "wrong RV64 cleanup branch")
+
+
 def cross_signal_relocations(elf, arch, gcc, owned):
     """Check the three pinned .text relocation streams, including RV64 relaxation pairs."""
     rv = arch == "riscv64"
@@ -786,7 +924,7 @@ def symbols(table, name, host, gcc, *, arch=None, object_path=None, owned=False)
     rows = [line.split() for line in table.splitlines() if len(line.split()) == 8]
     if arch is not None:
         require(arch in ("x86_64", "aarch64", "riscv64") and host == (arch == "x86_64"), "wrong target")
-    if not host and name in (ERRNO, SIGNAL, UNWIND):
+    if not host and name in (ERRNO, SIGNAL, UNWIND, CLEANUP):
         require(arch and object_path and not (owned and gcc), "missing cross target or object")
         elf = cross_elf()(Path(object_path).read_bytes(), 243 if arch == "riscv64" else 183, 1)
         if name == ERRNO:
@@ -797,6 +935,12 @@ def symbols(table, name, host, gcc, *, arch=None, object_path=None, owned=False)
                 defined = ("_longjmp_unwind",)
                 undefined = p.one(r for r in rows if r[7] == "__GI___pthread_cleanup_upto")
                 require(undefined[0] == str(elf.symbol(undefined[7])[0]) + ":", "crossed cleanup symbol")
+            elif name == CLEANUP:
+                reference = cross_cleanup_relocations(elf, arch, gcc, owned)
+                defined = ("__GI___pthread_cleanup_upto", "__pthread_cleanup_upto")
+                if arch == "aarch64":
+                    guard = p.one(r for r in rows if r[7] == "__pointer_chk_guard")
+                    require(guard[0] == str(elf.symbol(guard[7])[0]) + ":", "crossed guard symbol")
             else:
                 cross_signal_relocations(elf, arch, gcc, owned)
                 defined = ("__GI___sigprocmask", "__sigprocmask", "sigprocmask")
@@ -850,10 +994,9 @@ def symbols(table, name, host, gcc, *, arch=None, object_path=None, owned=False)
         functions = {"_longjmp_unwind": ("GLOBAL", "DEFAULT")}
         undefined = {"__GI___pthread_cleanup_upto": "DEFAULT" if gcc else "HIDDEN"}
     if name == CLEANUP:
-        require(host, "unexpected cleanup target")
         owner, aliases = "__GI___pthread_cleanup_upto", ["__pthread_cleanup_upto"]
         functions = {owner: ("GLOBAL", "HIDDEN"), aliases[0]: ("GLOBAL", "DEFAULT")}
-        undefined = {}
+        undefined = {"__pointer_chk_guard": "DEFAULT"} if arch == "aarch64" else {}
     entries = {}
     require(sorted(r[7] for r in rows if r[3] == "FUNC" and r[6] != "UND") == sorted(functions),
             "missing or extra ELF entry")
@@ -872,10 +1015,15 @@ def symbols(table, name, host, gcc, *, arch=None, object_path=None, owned=False)
     for symbol, visibility in undefined.items():
         row = p.one(r for r in rows if r[7] == symbol)
         kind = "TLS" if symbol == "__libc_errno" else "NOTYPE"
+        if symbol == "__pointer_chk_guard":
+            kind = reference["kind"]
         require(row[3:7] == [kind, "GLOBAL", visibility, "UND"] and int(row[1], 16) == int(row[2]) == 0,
                 "changed original unresolved reference")
     # Selected undefined symbol rows, not an inventory of all provider relocations.
-    return dict(entries=entries, bindings=functions, required_references=undefined)
+    result = dict(entries=entries, bindings=functions, required_references=undefined)
+    if not host and name == CLEANUP:
+        result["pointer_guard_reference"] = reference
+    return result
 
 
 def readmit(record, row, directory, target, config, reader, name, gcc, clang):
@@ -902,7 +1050,7 @@ def readmit(record, row, directory, target, config, reader, name, gcc, clang):
     if name == CLEANUP:
         # This re-import compares the original body and object only. The driver
         # explicitly withheld the unit from group admission after emission.
-        record.update(status="VERIFIED_EMITTED_DIAGNOSTIC", lowered=False, failure=CALLBACK_FAILURE)
+        record.update(status="VERIFIED_EMITTED_DIAGNOSTIC", lowered=False, failure=callback_failure(arch))
     else:
         record["status"] = "UNIT_READMITTED"
 
@@ -910,12 +1058,19 @@ def readmit(record, row, directory, target, config, reader, name, gcc, clang):
 CALLBACK_FAILURE = "symbol closure requires resolved and verified dynamic x86 record callback targets"
 
 
-def check_cleanup_diagnostic(row, record, interface):
+def callback_failure(arch):
+    require(arch in ("x86_64", "aarch64", "riscv64"), "unsupported callback architecture")
+    if arch == "x86_64":
+        return CALLBACK_FAILURE
+    return "symbol closure requires resolved and verified dynamic Linux record callback targets"
+
+
+def check_cleanup_diagnostic(row, record, interface, *, arch="x86_64"):
     """Require three bound verification receipts and exact object reproduction."""
     held = record["readmission"]
     expect(held, claimed_module=record["claimed_module"], complete_olangc_artifact=False,
            original_inputs=[record["consumed_llvm"]], status="GREEN")
-    expect(row, failure=CALLBACK_FAILURE, required_platform_interfaces=interface,
+    expect(row, failure=callback_failure(arch), required_platform_interfaces=interface,
            platform_resource_closure_complete=False, verification_receipt=record["verification"]["path"],
            verification_sha256=record["verification"]["sha256"])
     expect(row["source_action_contract"], consumed_llvm=record["consumed_llvm"],
@@ -935,7 +1090,7 @@ def check_cleanup_diagnostic(row, record, interface):
                platform_resource_closure_complete=False, required_platform_interfaces=interface)
 
 
-def check_cleanup_custody(row, record, module, capture, interface):
+def check_cleanup_custody(row, record, module, capture, interface, *, arch="x86_64"):
     """Check the driver's nested object and import facts against the held bytes."""
     claimed, original = record["claimed_module"], record["original_llvm"]
     expect(row, module=dict(path=claimed["path"], sha256=claimed["sha256"],
@@ -950,14 +1105,17 @@ def check_cleanup_custody(row, record, module, capture, interface):
     expect(source["capture"], report=capture)
     expect(source["original_unit"], ir=row["input"], id=row["id"], source=record["source"])
     expect(row["object_inventory"], required_platform_interfaces=interface, platform_resource_closure_complete=False)
-    expect(row["object_inventory"]["x86_branch_protection"], feature_and_bits=3, object_reproduction_required=True,
-           provider_closure_complete=False, shadow_stack_execution_qualified=False, hardware_execution_qualified=False)
-    expect(row["independent_object_reproduction"], assembler_stable=True, target="x86_64-unknown-none",
+    if arch == "x86_64":
+        expect(row["object_inventory"]["x86_branch_protection"], feature_and_bits=3, object_reproduction_required=True,
+               provider_closure_complete=False, shadow_stack_execution_qualified=False, hardware_execution_qualified=False)
+    expect(row["independent_object_reproduction"], assembler_stable=True, target=arch + "-unknown-none",
            frontend_target_and_profiles=module["target"])
 
 
-def check_cleanup_failure(coverage, lane):
+def check_cleanup_failure(coverage, lane, *, key=lock.KEY):
     """The verified object is withheld from the group's symbol inventory."""
+    arch = p.linux.ROUTES[key][1]
+    failure = callback_failure(arch)
     units = lane["units"]
     require(set(units) == set(inventory.WITH_CLEANUP), "changed six-action group")
     expect(lane, status="DYNAMIC_CALLBACK_BLOCKED", remaining_issues=coverage["issues"])
@@ -965,17 +1123,17 @@ def check_cleanup_failure(coverage, lane):
     for name in inventory.WITH_UNWIND:
         expect(units[name], status="UNIT_READMITTED")
     record = units[CLEANUP]
-    expect(record, status="VERIFIED_EMITTED_DIAGNOSTIC", lowered=False, failure=CALLBACK_FAILURE)
+    expect(record, status="VERIFIED_EMITTED_DIAGNOSTIC", lowered=False, failure=failure)
     module = read(record["claimed_module"])
-    expected = check_cleanup(module)
+    expected = check_module(module, CLEANUP, key == lock.KEY, arch=arch)
     expect(record, **expected)
     interface = [expected["cleanup_interface"]]
     obligations = dict(required_platform_interfaces=[dict(unit=record["id"], interfaces=interface)],
                        platform_resource_closure_complete=False)
-    expect(coverage, name=inventory.CLEANUP_GROUP + lock.KEY, captured_unit_count=6, required_lowering_unit_count=6,
+    expect(coverage, name=inventory.CLEANUP_GROUP + key, captured_unit_count=6, required_lowering_unit_count=6,
            lowered_unit_count=5, unit_lowering_complete=False, module_set_complete=False,
            capture_complete=True, capture_report=lane["capture"]["path"], capture_sha256=lane["capture"]["sha256"],
-           tls_profile=TLS.replace("-", "_"), tls_platform_execution_qualified=False, requested_target="x86_64-unknown-none",
+           tls_profile=TLS.replace("-", "_"), tls_platform_execution_qualified=False, requested_target=arch + "-unknown-none",
            module_set_artifact=None, native_module_dependency_closure_complete=False,
            symbol_closure_complete=False, **GATES, **obligations)
     require(len(coverage["units"]) == len({u["id"] for u in units.values()}) == 6, "changed coverage unit set")
@@ -983,14 +1141,17 @@ def check_cleanup_failure(coverage, lane):
         row, = [r for r in coverage["units"] if r["id"] == unit["id"]]
         expect(row, verified=True, required_for_lowering=True, lowered=name != CLEANUP, object=unit["object"])
         if name == CLEANUP:
-            check_cleanup_diagnostic(row, record, interface)
-            check_cleanup_custody(row, record, module, lane["capture"], interface)
+            check_cleanup_diagnostic(row, record, interface, arch=arch)
+            check_cleanup_custody(row, record, module, lane["capture"], interface, arch=arch)
     table = coverage["symbol_inventory"]
     expect(table, closed=False, source_inventory_complete=False, inventory_complete=False, **obligations)
-    require(f"unit {record['id']}: {CALLBACK_FAILURE}" in coverage["issues"], "missing dynamic callback issue")
+    require(f"unit {record['id']}: {failure}" in coverage["issues"], "missing dynamic callback issue")
     outstanding = sorted(r["symbol"] for r in table["declarations"] if r["compatible"] is False)
     symbol = "__GI___pthread_cleanup_upto"
-    require(outstanding == [symbol, "__GI___pthread_sigmask", "__longjmp", "__longjmp_cancel"],
+    unresolved = [symbol, "__GI___pthread_sigmask", "__longjmp"]
+    if key == lock.KEY:
+        unresolved.append("__longjmp_cancel")
+    require(outstanding == unresolved,
             "changed outstanding declarations")
     caller = json.dumps([coverage["name"], units[UNWIND]["id"]], separators=(",", ":"))
     require(table["image_visibility"][symbol] == "hidden"
@@ -1004,7 +1165,7 @@ def check_cleanup_failure(coverage, lane):
            contract=contract, abi_adaptation=None, storage_refinement=None)
     edge, = [r for r in table["definition_references"] if r["symbol"] == symbol]
     expect(edge, resolved=False, builtin=False, resolved_unit=None, unit=caller, definition="_longjmp_unwind")
-    expect(lane, cleanup_obligation=dict(failure=CALLBACK_FAILURE, outstanding=outstanding, **obligations))
+    expect(lane, cleanup_obligation=dict(failure=failure, outstanding=outstanding, **obligations))
 
 
 def signal_edges(modules, *, arch="x86_64"):
@@ -1266,7 +1427,8 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
     source = product / "capture/source-origin/source"
     build, mirror = product / "build", directory / "configured"
     if "early_manifest" in lane:
-        expected_names = inventory.WITH_UNWIND if "cross_unwind_manifest" in lane else inventory.WITH_ERRNO
+        expected_names = (inventory.WITH_CLEANUP if "cross_cleanup_manifest" in lane else
+                          inventory.WITH_UNWIND if "cross_unwind_manifest" in lane else inventory.WITH_ERRNO)
         require(names == expected_names and spec["id"] != lock.KEY, "unexpected early declaration profile")
         expected_header, captured = early_strtod(source, read(lane["early_manifest"]))
         extra = lane["early_declaration"]
@@ -1335,7 +1497,7 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
         rec = lane["units"][name] = dict(id=unit["id"], source=src, original_llvm=llvm,
                                          consumed_llvm=consumed, metadata=diagnostics, status="FAILED")
         if name == CLEANUP:
-            expect(row, lowered=False, verified=True, failure=CALLBACK_FAILURE)
+            expect(row, lowered=False, verified=True, failure=callback_failure(p.linux.ROUTES[spec["id"]][1]))
         elif row["lowered"] is False:
             expect(row, verified=False, failure=f"O-core compiler failed (exit status: 1); see {folder / 'import.log'}")
             expect(row["source_action_contract"], imported_mir=None, emitted_object=None, verification=None)
@@ -1364,11 +1526,11 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
     complete = all(record["status"] == "UNIT_READMITTED" for record in lane["units"].values())
     expect(coverage, unit_lowering_complete=complete)
     if SIGNAL in names:
+        arch = p.linux.ROUTES[spec["id"]][1]
+        if "cross_unwind_manifest" in lane:
+            cross_unwind_caller(read(lane["units"]["longjmp"]["claimed_module"]), arch)
         if CLEANUP not in names:
             require(complete, "missing member of the signal group")
-            arch = p.linux.ROUTES[spec["id"]][1]
-            if "cross_unwind_manifest" in lane:
-                cross_unwind_caller(read(lane["units"]["longjmp"]["claimed_module"]), arch)
             lane["signal_resolution"] = signal_resolution(coverage, lane["units"], arch=arch)
         lane["signal_calls"] = signal_edges({k: read(lane["units"][k]["claimed_module"]) for k in inventory.GROUP},
                                            arch=p.linux.ROUTES[spec["id"]][1])
@@ -1379,10 +1541,10 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
     if CLEANUP in names:
         outstanding = sorted(r["symbol"] for r in coverage["symbol_inventory"]["declarations"] if not r["compatible"])
         lane.update(status="DYNAMIC_CALLBACK_BLOCKED",
-                    cleanup_obligation=dict(failure=CALLBACK_FAILURE, outstanding=outstanding,
+                    cleanup_obligation=dict(failure=callback_failure(arch), outstanding=outstanding,
                                             required_platform_interfaces=coverage["required_platform_interfaces"],
                                             platform_resource_closure_complete=False))
-        check_cleanup_failure(coverage, lane)
+        check_cleanup_failure(coverage, lane, key=spec["id"])
 
 
 def run_lane(lane, directory, context, config, held, spec, selected, packages, original):
@@ -1494,13 +1656,15 @@ def observe(out, directory, archives):
             for name, hashes in units.items():
                 require(set(hashes) == {"llvm_sha256", "headers_sha256"}, "unexpected cross frontend fields")
                 frozen["targets"][key][name].update(hashes)
-    if "cross_unwind_manifest" in out:
-        extended = read(out["cross_unwind_manifest"])
-        expect(extended, schema="ostadix.glibc-cross-unwind/v1")
-        require(set(extended["targets"]) == set(early["targets"]), "incomplete cross unwind pins")
-        for key, hashes in extended["targets"].items():
-            require(set(hashes) == {"llvm_sha256", "headers_sha256"}, "unexpected cross unwind fields")
-            frozen["targets"][key][UNWIND].update(hashes)
+    for action, kind in ((UNWIND, "unwind"), (CLEANUP, "cleanup")):
+        field = f"cross_{kind}_manifest"
+        if field in out:
+            extended = read(out[field])
+            expect(extended, schema=f"ostadix.glibc-cross-{kind}/v1")
+            require(set(extended["targets"]) == set(early["targets"]), "incomplete cross " + kind + " pins")
+            for key, hashes in extended["targets"].items():
+                require(set(hashes) == {"llvm_sha256", "headers_sha256"}, "unexpected cross " + kind + " fields")
+                frozen["targets"][key][action].update(hashes)
     previous = {}
     for key, spec in context["targets"].items():
         lane = out["lanes"][key] = dict(status="FAILED", commands=[])
@@ -1509,6 +1673,8 @@ def observe(out, directory, archives):
                 lane["early_manifest"] = out["early_manifest"]
                 if "cross_unwind_manifest" in out:
                     lane["cross_unwind_manifest"] = out["cross_unwind_manifest"]
+                if "cross_cleanup_manifest" in out:
+                    lane["cross_cleanup_manifest"] = out["cross_cleanup_manifest"]
             directory_key = directory / key
             directory_key.mkdir(mode=0o700)
             held = previous[key] = inputs.lane(context, key)
@@ -1545,6 +1711,8 @@ def observe(out, directory, archives):
         checked(out["early_manifest"])
     if "cross_unwind_manifest" in out:
         checked(out["cross_unwind_manifest"])
+    if "cross_cleanup_manifest" in out:
+        checked(out["cross_cleanup_manifest"])
     if not out["failures"]:
         out["status"] = "BLOCKED"
         out["selected_units_readmitted"] = all(
@@ -1567,7 +1735,14 @@ def main():
                         help="build four actions per target with the original glibc 2.39 strtod declarations included early for cross Clang")
     parser.add_argument("--with-cross-unwind", action="store_true",
                         help="build five actions per target with early cross Clang declarations and depth-zero frame addresses")
+    parser.add_argument("--with-cross-cleanup", action="store_true",
+                        help="build six actions per target with early cross Clang declarations and unresolved callbacks")
     args = parser.parse_args()
+    if args.with_cross_cleanup:
+        if (args.with_unwind or args.with_cleanup or args.with_sigprocmask or args.with_errno
+                or args.with_cross_errno or args.with_cross_unwind):
+            parser.error("--with-cross-cleanup selects a separate six-action build")
+        args.with_cleanup = True
     if args.with_cross_unwind:
         if args.with_unwind or args.with_cleanup or args.with_sigprocmask or args.with_errno or args.with_cross_errno:
             parser.error("--with-cross-unwind selects a separate five-action build")
@@ -1596,6 +1771,10 @@ def main():
         if args.with_cross_unwind:
             out.update(schema="ostadix.glibc-jump-cross-unwind-probe/v1", early_manifest=pin(EARLY_MANIFEST),
                        cross_unwind_manifest=pin(CROSS_UNWIND_MANIFEST))
+        if args.with_cross_cleanup:
+            out.update(schema="ostadix.glibc-jump-cross-cleanup-probe/v1", early_manifest=pin(EARLY_MANIFEST),
+                       cross_unwind_manifest=pin(CROSS_UNWIND_MANIFEST),
+                       cross_cleanup_manifest=pin(CROSS_CLEANUP_MANIFEST))
         observe(out, directory, dict(host=args.host_archives, cross=args.cross_archives))
     except Exception as error:
         out["failures"].append(f"{type(error).__name__}: {error}")

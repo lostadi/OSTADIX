@@ -54,7 +54,7 @@ class TraceControls(unittest.TestCase):
                 trace.held({**report, **extra}, report["toolchain"])
         modes = {"": "without a profile flag", "-errno": "with --with-errno", "-unwind": "with --with-unwind",
                  "-cleanup": "with --with-cleanup", "-cross-errno": "with --with-cross-errno",
-                 "-cross-unwind": "with --with-cross-unwind"}
+                 "-cross-unwind": "with --with-cross-unwind", "-cross-cleanup": "with --with-cross-cleanup"}
         for actual, hint in modes.items():
             for expected, required in modes.items():
                 if actual == expected:

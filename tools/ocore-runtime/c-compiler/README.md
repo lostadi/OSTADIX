@@ -1190,6 +1190,43 @@ target, guard and published head. A stale read would change the result.
 `MATCHED` covers these controlled calls only. The source report retains
 its unresolved providers and both cross-target failures.
 
+### Trace cleanup callbacks on three Linux targets
+
+Add `pthread_cleanup_upto.c` to the five sources in the cross-unwind
+build. Keep the same prerequisites and use a fresh output directory for
+each step. Choose the CLI or MCP for each command. For the MCP client,
+replace the initial `o` with `ostadix-mcp-client --background --cli`.
+Save the job ID and wait for the source job before running the trace.
+The compiler guide includes the equivalent `o_cli` argument arrays.
+
+```sh
+o glibc-jumps --with-cross-cleanup \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --output "$RUN/cross-cleanup"
+```
+
+The [source check](../validation/glibc-cross-cleanup-actions-20261231.json)
+exits 1 with `BLOCKED` because the callback targets remain unresolved.
+Inspect `jumps.json`. Continue only when there are no failures,
+`selected_units_readmitted` is false and each target reports
+`DYNAMIC_CALLBACK_BLOCKED`. Each target must have five `UNIT_READMITTED`
+entries and one `VERIFIED_EMITTED_DIAGNOSTIC` for `pthread_cleanup_upto`.
+
+```sh
+o glibc-jump-trace --with-cross-cleanup \
+  --jumps "$RUN/cross-cleanup/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/cross-cleanup-traces"
+```
+
+The [trace](../validation/glibc-cross-cleanup-traces-20261231.json)
+compares the original GCC, Clang and O-core objects with controlled
+callbacks. On native x86-64 Linux and in QEMU user mode for AArch64 and
+RV64GC, 48 diagnostic links produced 3,648 matching records and 5,760
+visits. The controls changed 636 visit sequences. CLI and MCP runs
+produced identical bytes in all 51 output streams. A `MATCHED` trace
+leaves thread setup, real callback targets and provider closure open.
+
 ### Reproduce the original GCC assembly
 
 Use the retained three-target `provider.json` from the coherent RAM

@@ -955,6 +955,35 @@ changed 168 visit sequences. They exercised changes to the next record,
 target, guard and published head. A stale read would change the result.
 <code>MATCHED</code> covers these controlled calls only. The source report retains
 its unresolved providers and both cross-target failures.</p>
+<h3>Trace cleanup callbacks on three Linux targets</h3>
+<p>Add <code>pthread_cleanup_upto.c</code> to the five sources in the cross-unwind
+build. Keep the same prerequisites and use a fresh output directory for
+each step. Choose the CLI or MCP for each command. For the MCP client,
+replace the initial <code>o</code> with <code>ostadix-mcp-client --background --cli</code>.
+Save the job ID and wait for the source job before running the trace.
+The compiler guide includes the equivalent <code>o_cli</code> argument arrays.</p>
+<pre><code class="language-sh">o glibc-jumps --with-cross-cleanup \
+  --provider &quot;$RUN/atexit-coherent/provider.json&quot; --tools &quot;$TOOLS&quot; \
+  --host-archives &quot;$HOST_PACKAGE_DIR&quot; --cross-archives &quot;$CROSS_PACKAGE_DIR&quot; \
+  --output &quot;$RUN/cross-cleanup&quot;
+</code></pre>
+<p>The <a href="../validation/glibc-cross-cleanup-actions-20261231.json">source check</a>
+exits 1 with <code>BLOCKED</code> because the callback targets remain unresolved.
+Inspect <code>jumps.json</code>. Continue only when there are no failures,
+<code>selected_units_readmitted</code> is false and each target reports
+<code>DYNAMIC_CALLBACK_BLOCKED</code>. Each target must have five <code>UNIT_READMITTED</code>
+entries and one <code>VERIFIED_EMITTED_DIAGNOSTIC</code> for <code>pthread_cleanup_upto</code>.</p>
+<pre><code class="language-sh">o glibc-jump-trace --with-cross-cleanup \
+  --jumps &quot;$RUN/cross-cleanup/jumps.json&quot; --tools &quot;$TOOLS&quot; \
+  --output &quot;$RUN/cross-cleanup-traces&quot;
+</code></pre>
+<p>The <a href="../validation/glibc-cross-cleanup-traces-20261231.json">trace</a>
+compares the original GCC, Clang and O-core objects with controlled
+callbacks. On native x86-64 Linux and in QEMU user mode for AArch64 and
+RV64GC, 48 diagnostic links produced 3,648 matching records and 5,760
+visits. The controls changed 636 visit sequences. CLI and MCP runs
+produced identical bytes in all 51 output streams. A <code>MATCHED</code> trace
+leaves thread setup, real callback targets and provider closure open.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests

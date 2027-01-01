@@ -73,8 +73,8 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("lua-frames", "compiler", "Rebuild Lua ldo.c jump frames from a trusted local runtime-check report. Compare the typed setjmp buffer layout, object bytes and call sites on all recorded Linux targets.", "tools/ocore-runtime/lua/jump_frames.py", "python3", "compiler", "tools/ocore-runtime/lua/README.md"),
-    script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. Use --with-cross-errno for four files or --with-cross-unwind for five with early declarations on AArch64 and RV64GC.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
-    script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. Use --with-cross-errno for errno or --with-cross-unwind for the frame handoff on all three targets.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
@@ -405,13 +405,13 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows the required local files without running the compiler"
         }),
         json!({
-            "id":"glibc-jumps", "summary":"Inspect prerequisites for the glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets, including --with-cleanup, --with-cross-errno and --with-cross-unwind on AArch64 and RV64GC.",
+            "id":"glibc-jumps", "summary":"Inspect prerequisites for the glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets, including --with-cleanup, --with-cross-errno, --with-cross-unwind and --with-cross-cleanup callback checks on AArch64 and RV64GC.",
             "guide_topic":"compiler", "human":"o glibc-jumps --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jumps","args":["--help"]}},
             "effect":"shows required local build inputs without compiling or running glibc"
         }),
         json!({
-            "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted jumps.json, including --with-errno, --with-unwind and --with-cleanup callback cases, plus --with-cross-errno and --with-cross-unwind for AArch64 and RV64GC.",
+            "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted jumps.json, including --with-errno, --with-unwind and --with-cleanup callback cases, plus --with-cross-errno, --with-cross-unwind and --with-cross-cleanup for AArch64 and RV64GC.",
             "guide_topic":"compiler", "human":"o glibc-jump-trace --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-trace","args":["--help"]}},
             "effect":"shows native x86-64 and QEMU user requirements without building or running images"
@@ -784,6 +784,16 @@ Use --with-cross-unwind for five source files on each target. This includes jmp-
   o_cli {"command":"glibc-jump-trace","args":["--with-cross-unwind","--jumps","CROSS_FIVE/jumps.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
 Check the job exit code and traces.json. The trace uses an inert cleanup recorder on x86-64 Linux and QEMU user mode for AArch64 and RV64GC. Live stack unwinding remains open.
 
+Trace glibc cleanup callbacks across three Linux targets
+Use --with-cross-cleanup for both steps. This adds pthread_cleanup_upto.c to the five-file cross build. Keep the source job ID. Exit 1 with BLOCKED is expected while the dynamic targets are unresolved.
+  o glibc-jumps --with-cross-cleanup --provider provider.json --tools tools.json --host-archives HOST --cross-archives CROSS --output CROSS_SIX
+  o_cli {"command":"glibc-jumps","args":["--with-cross-cleanup","--provider","provider.json","--tools","tools.json","--host-archives","HOST","--cross-archives","CROSS","--output","CROSS_SIX"],"background":true}
+Before tracing, inspect CROSS_SIX/jumps.json. Require no failures, selected_units_readmitted=false and DYNAMIC_CALLBACK_BLOCKED on all three targets. Each lane must have five UNIT_READMITTED entries and one VERIFIED_EMITTED_DIAGNOSTIC for pthread_cleanup_upto.
+  o glibc-jump-trace --with-cross-cleanup --jumps CROSS_SIX/jumps.json --tools tools.json --output NEW_DIR
+  ostadix-mcp-client --background --cli glibc-jump-trace --with-cross-cleanup --jumps CROSS_SIX/jumps.json --tools tools.json --output NEW_DIR
+  o_cli {"command":"glibc-jump-trace","args":["--with-cross-cleanup","--jumps","CROSS_SIX/jumps.json","--tools","tools.json","--output","NEW_DIR"],"background":true}
+Check the trace job exit code and NEW_DIR/traces.json. The test uses inert callbacks on native x86-64 and QEMU user mode for AArch64 and RV64GC. A match leaves dynamic target and provider closure open.
+
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
   o_cli {"command":"musl-process","args":["--help"]}
@@ -1081,6 +1091,8 @@ mod tests {
             "glibc callback",
             "glibc cross errno",
             "glibc cross unwind",
+            "glibc cross cleanup",
+            "glibc cleanup callback",
             "jumps.json",
         ] {
             let found = catalog(Path::new("."), Some(query));
@@ -1113,6 +1125,13 @@ mod tests {
         assert!(guide.contains("selected_units_readmitted stays false"));
         assert!(guide.contains("--cli glibc-jump-trace --with-cleanup"));
         assert!(guide.contains(r#""args":["--with-cleanup","--jumps","SIX/jumps.json""#));
+        assert!(guide.contains("o glibc-jumps --with-cross-cleanup"));
+        assert!(guide.contains("o glibc-jump-trace --with-cross-cleanup"));
+        assert!(guide.contains("DYNAMIC_CALLBACK_BLOCKED"));
+        assert!(guide.contains("selected_units_readmitted=false"));
+        assert!(
+            guide.contains(r#""args":["--with-cross-cleanup","--jumps","CROSS_SIX/jumps.json""#)
+        );
         assert!(guide.contains("o glibc-jumps --with-cross-unwind"));
         assert!(guide.contains("o glibc-jump-trace --with-cross-unwind"));
         assert!(

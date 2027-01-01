@@ -44,6 +44,74 @@ class Fixture:
 
 
 class CrossErrno(unittest.TestCase):
+    @staticmethod
+    def cleanup(rv, gcc, owned):
+        elf = Fixture(rv)
+        size = ((708 if owned else 102 if gcc else 92) if rv else (728 if owned else 172 if gcc else 156))
+        elf.sections[5] = section(1, 6, size=size, align=4 if owned else (2 if rv else 16 if gcc else 4))
+        elf.data = lambda *args: bytes(size)
+        elf.symbols = [("", 0, 0, 0, 0, 0)]
+        layout = []
+        if rv and not owned:
+            layout = ([(36, 44, 80), (42, 45, 58), (44, 16, 78), (56, 44, 78), (70, 16, 44), (76, 45, 82)] if gcc else
+                      [(20, 44, 72), (50, 16, 72), (54, 16, 70), (66, 44, 38), (68, 45, 72)])
+        elf.symbols.extend((".L", 0, 0, 5, dest, 0) for _, _, dest in layout)
+        elf.sections[1] = section(2, info=len(elf.symbols))
+        elf.symbols.extend((name, 16, 0, 0, 0, 0) for name in ("__GI_memmove", "__GI_memset", "__GI_memcpy"))
+        elf.symbols.extend([("__stack_chk_fail_local", 16, 2, 0, 0, 0),
+                            ("__GI___pthread_cleanup_upto", 18, 2, 5, 0, size),
+                            ("__pthread_cleanup_upto", 18, 0, 5, 0, size)])
+        if not rv or not owned:
+            elf.index[".rela.text"] = len(elf.sections)
+            elf.sections.append(section(4, 64, 0, 1, 5))
+        if rv:
+            elf.rela = [(site, (i + 1) << 32 | kind, 0) for i, (site, kind, _) in enumerate(layout)]
+        else:
+            symbol = len(elf.symbols) << 32
+            elf.symbols.append(("__pointer_chk_guard", 17 if owned else 16, 0, 0, 0, 0))
+            hi, lo = (376, 380) if owned else (56, 60) if gcc else (44, 56)
+            elf.rela = [(hi, symbol | 311, 0), (lo, symbol | 312, 0)]
+        return elf
+
+    def test_cross_cleanup_guard_symbol_and_text_relocations(self):
+        for gcc, owned in ((True, False), (False, False), (False, True)):
+            for arch in ("aarch64", "riscv64"):
+                rv = arch == "riscv64"
+                elf = self.cleanup(rv, gcc, owned)
+                size = elf.sections[5][5]
+                guard = jump.cross_cleanup_layout(elf, arch, gcc, owned, 5, size)
+                with self.assertRaisesRegex(ValueError, "instructions"):
+                    jump.cross_cleanup_relocations(elf, arch, gcc, owned)
+                wrong = deepcopy(elf)
+                wrong.sections[5] = section(1, 6, size=size, align=1)
+                with self.assertRaisesRegex(ValueError, "alignment"):
+                    jump.cross_cleanup_relocations(wrong, arch, gcc, owned)
+                if rv:
+                    self.assertIsNone(guard)
+                else:
+                    self.assertEqual(guard["kind"], "OBJECT" if owned else "NOTYPE")
+                for i in range(len(elf.rela)):
+                    for field in (0, 1, 2):
+                        other = deepcopy(elf)
+                        row = list(other.rela[i])
+                        row[field] += 1
+                        other.rela[i] = tuple(row)
+                        with self.assertRaises(ValueError):
+                            jump.cross_cleanup_relocations(other, arch, gcc, owned)
+                other = deepcopy(elf)
+                if rv and owned:
+                    other.index[".rela.text"] = len(other.sections)
+                    other.sections.append(section(4, 64, 0, 1, 5))
+                elif rv:
+                    other.symbols[1] = (".L", 0, 0, 5, 0, 0)
+                else:
+                    other.symbols[-1] = ("__pointer_chk_guard", 16 if owned else 17, 0, 0, 0, 0)
+                with self.assertRaises(ValueError):
+                    jump.cross_cleanup_relocations(other, arch, gcc, owned)
+                elf.symbols[elf.symbol("__pthread_cleanup_upto")[0]] = ("__pthread_cleanup_upto", 18, 0, 5, 0, 4)
+                with self.assertRaises(ValueError):
+                    jump.cross_cleanup_relocations(elf, arch, gcc, owned)
+
     def test_debug_labels_and_storage_markers(self):
         for arch in ("aarch64", "riscv64"):
             rv = arch == "riscv64"

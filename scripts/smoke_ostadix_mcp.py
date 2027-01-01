@@ -435,14 +435,14 @@ def _run_agent_surface_smoke(
                 raise SmokeError("missing Lua frame replay requirements")
             continue
         if key == "glibc-jumps":
-            if not all(flag in results[0] for flag in ("--host-archives", "--cross-archives", "--with-cleanup", "--with-cross-errno", "--with-cross-unwind")):
+            if not all(flag in results[0] for flag in ("--host-archives", "--cross-archives", "--with-cleanup", "--with-cross-errno", "--with-cross-unwind", "--with-cross-cleanup")):
                 raise SmokeError("missing glibc source archive prerequisites")
             continue
         if key == "glibc-jump-trace":
             usage = " ".join(results[0].split())
             if not all(s in usage for s in ("--jumps", "--tools", "--output", "trusted local two-action",
                                              "native x86-64", "QEMU user", "--with-sigprocmask",
-                                             "--with-errno", "--with-unwind", "--with-cleanup", "--with-cross-errno", "--with-cross-unwind", "traces.json")):
+                                             "--with-errno", "--with-unwind", "--with-cleanup", "--with-cross-errno", "--with-cross-unwind", "--with-cross-cleanup", "traces.json")):
                 raise SmokeError("missing jump trace input or execution guidance")
             continue
         if key == "musl-process":

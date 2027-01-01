@@ -16,6 +16,50 @@ SPEC.loader.exec_module(jump)
 
 
 class JumpInventoryTests(unittest.TestCase):
+    def test_cross_cleanup_requires_explicit_separate_profile(self):
+        lock = jump.read(jump.pin(jump.CROSS_CLEANUP_MANIFEST))
+        self.assertEqual(lock["schema"], "ostadix.glibc-cross-cleanup/v1")
+        self.assertEqual(set(lock["targets"]), set(jump.p.linux.ROUTES) - {jump.lock.KEY})
+        for row in lock["targets"].values():
+            self.assertEqual(set(row), {"headers_sha256", "llvm_sha256"})
+            for digest in row.values():
+                self.assertRegex(digest, "^[0-9a-f]{64}$")
+        out = self.root / "never"
+        args = [sys.executable, "-IB", jump.__file__, "--with-cross-cleanup", "--output", out,
+                "--host-archives", out, "--cross-archives", out, "--tools", out, "--provider", out]
+        for flag in ("cleanup", "unwind", "errno", "sigprocmask", "cross-errno", "cross-unwind"):
+            result = subprocess.run([*args, "--with-" + flag], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"separate six-action build", result.stderr)
+            self.assertFalse(out.exists())
+
+    def test_cross_cleanup_requires_both_relative_headers(self):
+        cwd = self.root / "product/capture/source-origin/source/nptl"
+        cwd.mkdir(parents=True)
+        generated = self.root / "configured/libc-modules.h"
+        hidden = self.root / "declarations/hidden.h"
+        for path in (generated, hidden):
+            path.parent.mkdir()
+            path.write_text(path.name)
+        prefix = ["-include", os.path.relpath(generated, cwd), "-include", "../include/libc-symbols.h"]
+        suffix = ["-include", os.path.relpath(hidden, cwd)]
+        args = prefix + suffix
+        deps = [jump.pin(generated), jump.pin(hidden)]
+        unit = dict(dependencies=deps, replay_argv=[*args, "-o", "output.ll"])
+        event = dict(cwd=str(cwd), argv=args, units=[unit])
+        lane = dict(early_manifest={}, cross_unwind_manifest={}, cross_cleanup_manifest={},
+                    early_declaration=dict(actions=[jump.UNWIND, jump.ERRNO, jump.SIGNAL, jump.CLEANUP],
+                                           generated=jump.pin(hidden)))
+        jump.check_unwind_include(event, self.root, jump.CLEANUP, early=True)
+        self.assertEqual(jump.original_dependencies(lane, self.root, event, unit, jump.CLEANUP), deps[:1])
+        for stale in (dict(unit, replay_argv=prefix), dict(unit, replay_argv=suffix + prefix),
+                      dict(unit, dependencies=deps[:1]), dict(unit, dependencies=deps + deps[-1:])):
+            with self.assertRaises(ValueError):
+                jump.original_dependencies(lane, self.root, event, stale, jump.CLEANUP)
+        del lane["cross_unwind_manifest"]
+        with self.assertRaises(ValueError):
+            jump.early_actions(lane)
+
     def test_build_mask_is_fixed_inside_private_child_only(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -452,6 +496,16 @@ class JumpInventoryTests(unittest.TestCase):
                    platform_resource_closure_complete=False, source_action_contract=source,
                    independent_object_reproduction=proof)
         jump.check_cleanup_diagnostic(row, record, interface)
+        for arch in ("aarch64", "riscv64"):
+            cross = dict(row, failure=jump.callback_failure(arch))
+            jump.check_cleanup_diagnostic(cross, record, interface, arch=arch)
+            false_claim = dict(receipt, required_platform_interfaces=[dict(interface[0], provider_qualified=True)])
+            altered = file("altered", json.dumps(false_claim).encode())
+            with self.assertRaisesRegex(ValueError, "required_platform_interfaces"):
+                jump.check_cleanup_diagnostic(cross, dict(record, readmission=dict(held, verification=altered)),
+                                              interface, arch=arch)
+            with self.assertRaisesRegex(ValueError, "failure"):
+                jump.check_cleanup_diagnostic(row, record, interface, arch=arch)
         for key, value in (("failure", ""), ("required_platform_interfaces", []),
                            ("platform_resource_closure_complete", True), ("verification_sha256", "0" * 64),
                            ("independent_object_reproduction", dict(proof, status=False)),

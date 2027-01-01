@@ -26,6 +26,22 @@ Elf file type is EXEC (Executable file)
 
 
 class CrossTrace(unittest.TestCase):
+    def test_cross_cleanup_cannot_claim_full_admission(self):
+        report = dict(schema="ostadix.glibc-jump-cross-cleanup-probe/v1", status="BLOCKED",
+                      selected_units_readmitted=False, tls_profile=cross.jump.TLS, failures=[],
+                      toolchain={}, lanes={}, **cross.jump.LIMITS)
+        with self.assertRaisesRegex(ValueError, "matrix"):
+            cross.inputs.held(report, {}, Path("."), with_cleanup=True)
+        for field, wrong in (("selected_units_readmitted", True), ("selected_units_readmitted", 0),
+                             ("status", "MATCHED"), ("provider_qualified", True), ("lowering_complete", True)):
+            with self.assertRaisesRegex(ValueError, field):
+                cross.inputs.held({**report, field: wrong}, {}, Path("."), with_cleanup=True)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            cross.inputs.held(report, {}, Path("."), with_cleanup=True, with_unwind=True)
+        for flags in ({}, {"with_unwind": True}):
+            with self.assertRaisesRegex(ValueError, "with-cross-cleanup"):
+                cross.inputs.held(report, {}, Path("."), **flags)
+
     def test_unsupported_profiles_do_not_dispatch(self):
         with TemporaryDirectory() as tmp, patch.object(cross.subprocess, "run", side_effect=AssertionError):
             report = dict(jumps=cross.pin(__file__), tools=cross.pin(__file__), commands=[], lanes={})

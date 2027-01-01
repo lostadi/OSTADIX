@@ -1,4 +1,4 @@
-"""Reconcile trusted cross errno or cross unwind receipts before a diagnostic link."""
+"""Reconcile trusted cross errno, unwind or cleanup receipts before a diagnostic link."""
 
 import importlib.util
 from pathlib import Path
@@ -17,8 +17,11 @@ def original(lane, base, target, prior, roots, selected):
     names = jump.action_names(selected)
     mirror = base / "configured"
     expect(lane, gcc_tools=jump.inputs.producers(arch, roots[2], prior, prior["compile"]["argv"]))
-    require(len(lane["commands"]) == 4, "unexpected build command count")
-    for row, folder, label in zip(lane["commands"][:3], ("csu", "setjmp", "signal"), ("errno", "jumps", "signal")):
+    labels = {"csu": "errno", "setjmp": "jumps", "signal": "signal"}
+    if jump.CLEANUP in names:
+        labels["nptl"] = "cleanup"
+    require(len(lane["commands"]) == len(labels) + 1, "unexpected build command count")
+    for row, (folder, label) in zip(lane["commands"][:-1], labels.items()):
         targets = [roots[1] / folder / (name + ".os") for name in names if jump.inventory.folder(name) == folder]
         argv = ["/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev",
                 "--bind", mirror, roots[1], "--unshare-net", "--chdir", roots[1], "--", "/usr/bin/make",
@@ -29,7 +32,7 @@ def original(lane, base, target, prior, roots, selected):
            stdout=pin(base / "compile.stdout"), stderr=pin(base / "compile.stderr"))
     for name in names:
         folder = jump.inventory.folder(name)
-        label = "jumps" if folder == "setjmp" else "errno" if name == jump.ERRNO else "signal"
+        label = labels[folder]
         target_file = roots[1] / folder / (name + ".os")
         log = pin(base / f"make-{label}.stdout")
         argv = p.one(shlex.split(line) for line in checked(log).read_text().splitlines() if f"-o {target_file} " in line)
@@ -84,6 +87,18 @@ def capture(lane, base, target, roots, package, selected, config):
            lowering=pin(product / "lowered/coverage.json"))
     recipe = read(lane["recipe"])
     expected = jump.recipe(lane, roots, base, target, config, package)
+    cleanup = jump.CLEANUP in selected
+    if cleanup:
+        # Reconstruct the failed group command. Never execute its recorded arguments.
+        arch = p.linux.ROUTES[target["id"]][1]
+        suffix = "" if arch == "riscv64" else "_" + arch
+        roles = {"--native-runtime-cc": "cc" + suffix, "--native-runtime-cxx": "cxx" + suffix,
+                 "--native-runtime-llvm-nm": "nm", "--native-runtime-llvm-dis": "dis"}
+        args = jump.compiler_command(base, dict(target, frontend_tools=roles), config, recipe)
+        wrapper = ["/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev",
+                   "--bind", base, base, "--unshare-net", "--chdir", base, "--"]
+        expect(lane["commands"][-1], argv=list(map(str, [*wrapper, *args])),
+               environment=p.imp.Replay({}, base, config, None).environment)
     # A trace checkout may differ from the original receipt's checkout.
     helper = recipe["source_inventory_helper"]
     require(checked(helper).read_bytes() == jump.HELPER.read_bytes(), "changed inventory helper")
@@ -102,7 +117,7 @@ def capture(lane, base, target, roots, package, selected, config):
     expect(coverage, capture_report=lane["capture"]["path"], capture_sha256=lane["capture"]["sha256"],
            compiler=compiler["path"], compiler_sha256=compiler["sha256"], requested_target=target["target"],
            output_kind="obj", capture_complete=True, source_lowering_preflight_complete=True,
-           captured_unit_count=len(selected), unit_lowering_complete=True, module_set_complete=False,
+           captured_unit_count=len(selected), unit_lowering_complete=not cleanup, module_set_complete=False,
            symbol_closure_complete=False, tls_profile=jump.TLS.replace("-", "_"), **jump.GATES)
     require(len(journal["units"]) == len(coverage["units"]) == len(selected), "wrong unit count")
     # Never import code from a path provided by a saved receipt.
@@ -115,16 +130,18 @@ def capture(lane, base, target, roots, package, selected, config):
         result = lane["units"][name]
         unit, = action["units"]
         expect(action, frontend=journal["tools"]["clang"], capture_worker=journal["capture_worker"]["artifact"])
-        expect(result, id=unit["id"], status="UNIT_READMITTED", source=src,
+        status = "VERIFIED_EMITTED_DIAGNOSTIC" if name == jump.CLEANUP else "UNIT_READMITTED"
+        expect(result, id=unit["id"], status=status, source=src,
                original_llvm=pin(product / "capture/units" / action["id"] / "unit-0.ll"))
         require(src["sha256"] == lane["gcc"][name]["inputs"][0]["sha256"]
                 and jump.exact(unit) == jump.exact(p.one(u for u in journal["units"] if u["id"] == unit["id"])),
                 "crossed original source unit")
         expect(unit["ir"], **result["original_llvm"])
         expect(result["original_llvm"], sha256=selected[name]["llvm_sha256"])
-        if name == jump.UNWIND:
-            generated = jump.check_unwind_include(action, base, early="early_manifest" in lane)
-            expect(lane, unwind_include=generated)
+        if name in (jump.UNWIND, jump.CLEANUP):
+            generated = jump.check_unwind_include(action, base, name, early="early_manifest" in lane)
+            field = "cleanup_include" if name == jump.CLEANUP else "unwind_include"
+            expect(lane, **{field: generated})
             require(generated["generated_header"] in lane["gcc"][name]["inputs"], "unpaired unwind header")
         deps = jump.original_dependencies(lane, base, action, unit, name)
         require(jump.digest_headers(deps, (source, mirror, *roots[2:])) == selected[name]["headers_sha256"],
@@ -138,15 +155,21 @@ def capture(lane, base, target, roots, package, selected, config):
     modules = {name: read(lane["units"][name]["claimed_module"]) for name in jump.inventory.GROUP}
     if "cross_unwind_manifest" in lane:
         jump.cross_unwind_caller(modules["longjmp"], arch)
-    expect(lane, signal_resolution=jump.signal_resolution(coverage, lane["units"], arch=arch),
-           signal_calls=jump.signal_edges(modules, arch=arch), remaining_issues=coverage["issues"])
+    expect(lane, signal_calls=jump.signal_edges(modules, arch=arch), remaining_issues=coverage["issues"])
+    if cleanup:
+        jump.check_cleanup_failure(coverage, lane, key=target["id"])
+    else:
+        expect(lane, signal_resolution=jump.signal_resolution(coverage, lane["units"], arch=arch))
 
 
-def held(source, tools, directory, *, with_unwind=False):
-    kind = "unwind" if with_unwind else "errno"
+def held(source, tools, directory, *, with_unwind=False, with_cleanup=False):
+    require(not (with_unwind and with_cleanup), "conflicting cross profiles")
+    kind = "cleanup" if with_cleanup else "unwind" if with_unwind else "errno"
+    with_unwind = with_unwind or with_cleanup
     trace.require_profile(source, f"ostadix.glibc-jump-cross-{kind}-probe/v1")
-    names = jump.inventory.WITH_UNWIND if with_unwind else jump.inventory.WITH_ERRNO
-    expect(source, status="BLOCKED", toolchain=tools, selected_units_readmitted=True,
+    names = (jump.inventory.WITH_CLEANUP if with_cleanup else
+             jump.inventory.WITH_UNWIND if with_unwind else jump.inventory.WITH_ERRNO)
+    expect(source, status="BLOCKED", toolchain=tools, selected_units_readmitted=not with_cleanup,
            tls_profile=jump.TLS, failures=[], **jump.LIMITS)
     require(set(source["lanes"]) == set(p.linux.ROUTES) and
             {a: m for _, a, m in p.linux.ROUTES.values()} == trace.ROUTES, "unexpected target matrix")
@@ -154,6 +177,8 @@ def held(source, tools, directory, *, with_unwind=False):
              "early_manifest": jump.EARLY_MANIFEST}
     if with_unwind:
         locks.update(unwind_manifest=jump.UNWIND_MANIFEST, cross_unwind_manifest=jump.CROSS_UNWIND_MANIFEST)
+    if with_cleanup:
+        locks.update(cleanup_manifest=jump.CLEANUP_MANIFEST, cross_cleanup_manifest=jump.CROSS_CLEANUP_MANIFEST)
     require({k for k in source if k.endswith("_manifest")} == locks.keys(), "changed jump profile")
     catalog, = source["commands"]
     expect(catalog, stdout=pin(directory / "targets.stdout"), cwd=str(directory), status=0, exit_code=0)
@@ -169,21 +194,27 @@ def held(source, tools, directory, *, with_unwind=False):
     extras = [(jump.SIGNAL, "signal_manifest"), (jump.ERRNO, "errno_manifest")]
     if with_unwind:
         extras.append((jump.UNWIND, "unwind_manifest"))
+    if with_cleanup:
+        extras.append((jump.CLEANUP, "cleanup_manifest"))
     for name, field in extras:
         for key, selected in read(source[field])["targets"].items():
             manifests[key][name] = selected
     early, config = read(source["early_manifest"]), read(tools)
-    if with_unwind:
-        extensions = read(source["cross_unwind_manifest"])["targets"]
-        require(set(extensions) == set(early["targets"]), "incomplete cross unwind inputs")
-        for key, hashes in extensions.items():
-            manifests[key][jump.UNWIND].update(hashes)
+    for action, field in ((jump.UNWIND, "cross_unwind_manifest"), (jump.CLEANUP, "cross_cleanup_manifest")):
+        if field in locks:
+            extensions = read(source[field])["targets"]
+            require(set(extensions) == set(early["targets"]), "incomplete cross inputs")
+            for key, hashes in extensions.items():
+                manifests[key][action].update(hashes)
     rebuild = read(source["provider"])["objects"]
     prior = read(rebuild)["lanes"]
     for key, lane in source["lanes"].items():
         base, arch = directory / key, p.linux.ROUTES[key][1]
         host = key == errno.KEY
-        expect(lane, status="SELECTED_UNITS_READMITTED")
+        expect(lane, status="DYNAMIC_CALLBACK_BLOCKED" if with_cleanup else "SELECTED_UNITS_READMITTED")
+        require(("cleanup_include" in lane) == with_cleanup
+                and ("cleanup_obligation" in lane) == with_cleanup
+                and ("cross_cleanup_manifest" in lane) == (with_cleanup and not host), "wrong cleanup input profile")
         require(set(lane["units"]) == set(lane["gcc"]) == set(names), "incomplete cross capture")
         require(("unwind_include" in lane) == with_unwind
                 and ("cross_unwind_manifest" in lane) == (with_unwind and not host),
@@ -200,6 +231,8 @@ def held(source, tools, directory, *, with_unwind=False):
         else:
             if with_unwind:
                 expect(lane, cross_unwind_manifest=source["cross_unwind_manifest"])
+            if with_cleanup:
+                expect(lane, cross_cleanup_manifest=source["cross_cleanup_manifest"])
             for name, fields in early["targets"][key].items():
                 manifests[key][name].update(fields)
             data, inputs = jump.early_strtod(roots[0], early)
@@ -215,7 +248,8 @@ def held(source, tools, directory, *, with_unwind=False):
     return manifests
 
 
-def paired(lane, root, arch, selected, runner, *, with_unwind=False):
+def paired(lane, root, arch, selected, runner, *, with_unwind=False, with_cleanup=False):
+    require(not (with_unwind and with_cleanup), "conflicting cross profiles")
     require(p.linux.ROUTES[root.name][1] == arch, "wrong target lane")
-    return trace.paired(lane, root, arch, selected, runner,
-                        with_cross_errno=not with_unwind, with_cross_unwind=with_unwind)
+    return trace.paired(lane, root, arch, selected, runner, with_cross_cleanup=with_cleanup,
+                        with_cross_errno=not (with_unwind or with_cleanup), with_cross_unwind=with_unwind)
