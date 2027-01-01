@@ -1081,12 +1081,29 @@ original frontend's recursive integer/pointer parameter and result types,
 extension attributes, register-block placement, stack arguments and implicit
 result storage. Source-language aggregate coercions remain those of the
 original frontend; they are not reconstructed from a struct's byte size.
-`byval` and floating-point aggregate classification, including HFA, remain
-explicit unsupported whole-unit contracts. First-class scalar floating-point
+Floating-point aggregate classification, including HFA, remains unsupported.
+First-class scalar floating-point
 parameters and results are classified for LLVM C signatures on all three ISAs,
 and f32/f64 for `fastcc` with a source ABI witness; this classification has
 unit tests and is not qualified. Imported C variadics have the separate
 realization described below.
+
+On x86-64 Linux SysV, a fixed C signature can pass an aggregate using LLVM
+`byval`. The source pointer stays in address space zero. Each entry in
+`argument_storage` identifies its parameter, storage type and explicit
+alignment of 8 or 16 bytes. The struct or array must have positive size and
+fit that alignment. Direct calls must agree with the declaration. Across
+translation units, `olangc` compares the storage layout and alignment.
+
+The caller copies the allocation into the outgoing stack area. A copy
+consumes no argument register. Its stack slot rounds up to eight bytes, but
+the caller reads only the original allocation. The callee can modify the
+copy without changing the caller's value. The result must be scalar or void.
+The integer-only strict FP profile accepts only integer and pointer payloads.
+Indirect calls to these functions, address-taking, aliases, exception handling,
+stack protection, `returns_twice`, `sret` combinations and other target ABIs
+remain unsupported for this contract.
+
 Typed LLVM `sret` keeps a void result and its original pointer parameter in the
 first or second position. The signature records the sized in-memory result type
 as `return_storage`; declarations, definitions, calls and alias bindings must
@@ -1357,7 +1374,7 @@ conversion call named compiler-rt helpers that remain external provider
 obligations, and x87 values are supported on x86-64 for transport and direct
 `fptrunc` to f32 or f64. The x87 store rounds once at the destination width
 with the caller's control word. Other x87 numeric conversions, floating remainder,
-x87 arithmetic, floating-point aggregates and HFA classification, `byval`,
+x87 arithmetic, floating-point aggregates and HFA classification, general `byval`,
 vector call ABI, variadic aggregate ABI forms outside the profile above,
 dynamic TLS/DSO loading, additional unwind models,
 general dynamic stack allocation,
@@ -1735,8 +1752,14 @@ C/C++ runs each match 120,243 checks with digest `2abfb0a55e38535c`.
 Direct, indirect and alias calls cover aggregate results, register overflow,
 stack arguments, nested clobbers, explicit result storage and large `fastcc`
 frames. Independent source inventories retain all calls and 310 exact owned
-memory-intrinsic mappings. Seven unsupported `byval` units reject object output
-with the intended diagnostics. This matrix uses RV64 LP64; the genuine LP64D
+memory-intrinsic mappings. The fixed `byval` test additionally exercises
+x86-64 Linux Clang and O-core in all four caller and callee combinations
+with LLVM text and bitcode. Each run mutates both private copies and checks
+the original values. A 19-byte struct precedes a 16-byte-aligned struct,
+with six register integers and an additional stack integer. Eight positive
+runs and eight altered expectations check this profile. Explicit `byval`
+on AArch64 and RV64 still rejects object output. This matrix uses RV64
+LP64. The genuine LP64D
 scalar/result-storage evidence above remains separate. The matrix does not
 observe x86's implicit hidden-pointer return in `rax`, and aggregate padding
 remains unobserved. Floating-point, exception handling, full compiler/runtime

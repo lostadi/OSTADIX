@@ -349,6 +349,40 @@ argument while ARMv7 passes and returns a pair of doubles.</p>
 comparison. The comparison checks the original partition, report and every
 site, allowing only the fresh proposed inventory&#39;s output path to differ.
 No backend, import, provider closure or execution profile is admitted.</p>
+<h2>Run an original musl callback implementation on x86-64 Linux</h2>
+<p>The <a href="../validation/musl-fopencookie-20270101.json">native comparison</a>
+exercises the original <code>src/stdio/fopencookie.c</code>. Its third argument is
+a struct containing four function pointers. O-core compiles the whole
+translation unit, including the internal callbacks, from the original LLVM
+input. The remaining code in each executable comes from the test caller,
+the original startup objects and the original musl archive.</p>
+<p>Start with the source and build directories from the pinned
+<code>x86_64.static.recipe.json</code> run. Keep the installed headers, generated
+headers and <code>lib/libc.a</code>. Use Python 3.10 or newer, the Linux x64 LLVM
+22.1.6 SDK, x86-64 Linux GCC, GNU ld.bfd, the shared LLVM library from
+Rust 1.97.1 stable and a current <code>ocorec</code>. Run on native x86-64 Linux.</p>
+<pre><code class="language-bash">cargo +1.97.1 build --locked --bin ocorec
+python3 -IB tools/ocore-runtime/libc/compare_cookie.py \
+  --source &quot;$MUSL_SOURCE&quot; --build &quot;$lane/build&quot; --llvm-bin &quot;$LLVM_BIN&quot; \
+  --ocorec target/debug/ocorec --output &quot;$lane/cookie-comparison&quot;
+</code></pre>
+<p>Choose a new output directory. Supply <code>--llvm-library FILE</code> when the
+pinned library is outside the default rustup installation. To compare an
+original capture as well, add <code>--llvm-ir FILE --llvm-ir-sha256 DIGEST</code>.
+This mode checks the complete IR bytes, including original filenames.
+After moving the source tree, leave both options out to regenerate the
+IR. Both modes reproduce the original archive member before testing it.</p>
+<p><code>summary.json</code> records the callback trace, image identities and refusal
+checks. <code>report.json</code> retains local commands and paths. The comparison
+uses Clang and GCC callers with LLD and GNU ld.bfd. It checks three
+implementations per pairing, using the archive, its extracted member and
+the O-core object. All 12 traces matched. Changing each callback produced
+48 expected failures. Four links with no provider and four LLVM inputs
+with unsupported arguments in unused functions were also rejected.</p>
+<p>Across the <a href="../validation/sysv-byval-inventory-20270101.json">23 x86-64 musl units that use byval</a>,
+only <code>fopencookie.c</code> reached native emission. Eighteen have an unsupported
+aggregate result and four require strict extended-precision transport.
+This comparison does not establish complete libc or cross-ISA execution.</p>
 <h2>Inventory tests</h2>
 <p>Run the inventory regression gate with:</p>
 <pre><code class="language-bash">python3 -m unittest discover -s tools/ocore-runtime/libc -p &#39;test_*.py&#39; -v

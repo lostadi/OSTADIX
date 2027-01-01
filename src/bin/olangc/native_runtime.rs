@@ -601,14 +601,21 @@ fn signature_contract(
             "ty":storage_contract(module, storage.ty, active)?}))
         })
         .transpose()?;
-    Ok(
-        json!({"kind":"function", "params":parameters?, "result":type_contract(module,signature.result,active)?,
+    let mut contract = json!({"kind":"function", "params":parameters?, "result":type_contract(module,signature.result,active)?,
               "abi":signature.abi, "variadic":signature.variadic, "param_attributes":attributes,
-              "result_attributes":result_attributes, "return_storage":return_storage}),
-    )
+              "result_attributes":result_attributes, "return_storage":return_storage});
+    if !signature.argument_storage.is_empty() {
+        let mut copies = Vec::new();
+        for storage in &signature.argument_storage {
+            copies.push(json!({"param":storage.param, "alignment":storage.alignment,
+                               "ty":storage_contract(module, storage.ty, active)?}));
+        }
+        contract["argument_storage"] = Value::Array(copies);
+    }
+    Ok(contract)
 }
 
-/// Return-storage ABI identity includes memory layout, not module-local type
+/// Typed storage ABI identity includes memory layout, not module-local type
 /// indices or the spelling of an otherwise equivalent LLVM DataLayout.
 fn storage_contract(
     module: &NativeModule,
@@ -5579,8 +5586,25 @@ mod tests {
             contract(&first),
             contract(&module(false, "e-p:64:64-i64:32"))
         );
+        let byval = |mut m: NativeModule, alignment| {
+            m.target.triple = "x86_64-unknown-linux-gnu".into();
+            let sig = &mut m.functions[0].signature;
+            let storage = sig.return_storage.take().unwrap();
+            sig.argument_storage
+                .push(o_lang::ocore::native_ir::ArgumentStorage {
+                    param: storage.param,
+                    ty: storage.ty,
+                    alignment,
+                });
+            contract(&m)
+        };
+        let copies = byval(first.clone(), 8);
+        assert_eq!(copies, byval(reordered.clone(), 8));
+        assert_ne!(copies, byval(first.clone(), 16));
+        assert_ne!(copies, byval(module(false, "e-p:64:64-i64:32"), 8));
         let mut erased = first.clone();
         erased.functions[0].signature.return_storage = None;
+        assert_ne!(copies, contract(&erased));
         assert_ne!(contract(&first), contract(&erased));
         let mut moved = first.clone();
         moved.functions[0].signature.params = vec![3, 3];

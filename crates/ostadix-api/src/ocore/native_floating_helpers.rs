@@ -285,6 +285,7 @@ impl HelperRequirement {
         signature.abi == "c"
             && !signature.variadic
             && signature.return_storage.is_none()
+            && signature.argument_storage.is_empty()
             && signature.result_attributes.is_empty()
             && (signature.param_attributes.is_empty()
                 || (signature.param_attributes.len() == signature.params.len()

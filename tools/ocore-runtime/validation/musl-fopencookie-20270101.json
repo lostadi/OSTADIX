@@ -1,0 +1,256 @@
+{
+  "schema": "ostadix.musl-cookie-comparison/v1",
+  "status": "MATCHED",
+  "target": "x86_64-unknown-linux-musl",
+  "execution": "native Linux x86-64 static",
+  "scope": "Only fopencookie.c and its internal callbacks use O-core in the owned image.",
+  "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "runtime_complete": false,
+  "provider_resolution_complete": false,
+  "native_execution_qualified": false,
+  "cross_isa_equivalence": false,
+  "runs": [
+    {
+      "caller": "clang",
+      "linker": "ld.lld",
+      "variant": "archive",
+      "caller_sha256": "bc4e4dd1724df3b902e47259f65d0d6ee3b0bb5b525640eeca2d0db2515a25ca",
+      "image_sha256": "8350ca03c17b3741c6b0c2e078c9276af3a6e284d2d7c59dffe67b3befcb5c45",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "clang",
+      "linker": "ld.lld",
+      "variant": "member",
+      "caller_sha256": "bc4e4dd1724df3b902e47259f65d0d6ee3b0bb5b525640eeca2d0db2515a25ca",
+      "image_sha256": "a15b43d40e10cc8f25a63e84ddd2decaa72471422dac057a79023764e07ec0eb",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "clang",
+      "linker": "ld.lld",
+      "variant": "owned",
+      "caller_sha256": "bc4e4dd1724df3b902e47259f65d0d6ee3b0bb5b525640eeca2d0db2515a25ca",
+      "image_sha256": "db8e595f04a0e45f162ce225794bb671ff996687eeccefd091c6987605799ea1",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "clang",
+      "linker": "ld.bfd",
+      "variant": "archive",
+      "caller_sha256": "bc4e4dd1724df3b902e47259f65d0d6ee3b0bb5b525640eeca2d0db2515a25ca",
+      "image_sha256": "672bcbec2580ae2328d8d061c9cb5039194044f1ad6abfd3506e34dbbb3cd452",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "clang",
+      "linker": "ld.bfd",
+      "variant": "member",
+      "caller_sha256": "bc4e4dd1724df3b902e47259f65d0d6ee3b0bb5b525640eeca2d0db2515a25ca",
+      "image_sha256": "50731da06b49d1ac77170314058bd2810a723c84fe3cd684ab99347473d5ccf7",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "clang",
+      "linker": "ld.bfd",
+      "variant": "owned",
+      "caller_sha256": "bc4e4dd1724df3b902e47259f65d0d6ee3b0bb5b525640eeca2d0db2515a25ca",
+      "image_sha256": "d28819819a8e68fd12c79e19f75630c374dc70bb2518dc56f16d46ed6e6252a5",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "gcc",
+      "linker": "ld.lld",
+      "variant": "archive",
+      "caller_sha256": "b90536e9dd5d231e52f763a7a3e6896023d8c2b4546f5a1cbcf65a54a9c98bb1",
+      "image_sha256": "77ddd0ed9a68bcd04f7062dfbc11ebd898890543145f64d106752241f434fe1c",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "gcc",
+      "linker": "ld.lld",
+      "variant": "member",
+      "caller_sha256": "b90536e9dd5d231e52f763a7a3e6896023d8c2b4546f5a1cbcf65a54a9c98bb1",
+      "image_sha256": "5893a9180b6f5d3fa34c0eda207c0005092d4af46cf824112dcbec932b0141d5",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "gcc",
+      "linker": "ld.lld",
+      "variant": "owned",
+      "caller_sha256": "b90536e9dd5d231e52f763a7a3e6896023d8c2b4546f5a1cbcf65a54a9c98bb1",
+      "image_sha256": "50ac67b781a0d1e08c5dd9fba5d70e839600f2e1e40f42735f75813ececbde91",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "gcc",
+      "linker": "ld.bfd",
+      "variant": "archive",
+      "caller_sha256": "b90536e9dd5d231e52f763a7a3e6896023d8c2b4546f5a1cbcf65a54a9c98bb1",
+      "image_sha256": "dd99beedfe366c26862710c1e5ac745e730930025ed023caed0d84fcdfbbb713",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "gcc",
+      "linker": "ld.bfd",
+      "variant": "member",
+      "caller_sha256": "b90536e9dd5d231e52f763a7a3e6896023d8c2b4546f5a1cbcf65a54a9c98bb1",
+      "image_sha256": "83d16a2d3a09faae7a538a1651aefbe845be29e11ba82747b2d6cdc8312404bf",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    },
+    {
+      "caller": "gcc",
+      "linker": "ld.bfd",
+      "variant": "owned",
+      "caller_sha256": "b90536e9dd5d231e52f763a7a3e6896023d8c2b4546f5a1cbcf65a54a9c98bb1",
+      "image_sha256": "243813564beadd069a9562524ca5809e505b5b5d44604e32d9743c07eacb3a98",
+      "cases": {
+        "ordinary": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435",
+        "r": "045ae0380e4a5df574c7edbf99669eaef0da8b035fa6f1a19b45a2501ee45eea",
+        "w": "363bf75b930bd4869e0bb191ca4ad03103628a4e3ad6627df48773d9de687db1",
+        "s": "42be1d1fa3cac32bd36278b31802e76058e61a6df1fc7965103a89e08b148d4f",
+        "c": "0f580c4cbde76d672ce22ae51943a9052c0914e5b77b1d34a0d5a957677b4ec3"
+      }
+    }
+  ],
+  "omissions": [
+    "clang-ld.lld",
+    "clang-ld.bfd",
+    "gcc-ld.lld",
+    "gcc-ld.bfd"
+  ],
+  "cold_refusals": [
+    "scalar.ll",
+    "scalar.bc",
+    "alignment.ll",
+    "alignment.bc"
+  ],
+  "host": {
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "inputs": {
+    "script": "d672e924144d34a54da7a840965c249beb2efa386f282e5e42bdcb57dcdf40e1",
+    "probe": "ff20dc6c74820232265f5070202a5b3ba978f401a5181e42c62d0d108f3b8cc9",
+    "src/stdio/fopencookie.c": "ddb2c119cc721d1d3a936b4b42e15fcff86d7d956b50e3c838e62d8ea547e0bd",
+    "source_includes": "c72ba3a6d333033ed02d67e38cd4732c69f3671cd3d60c78fcb110450a8d6265",
+    "build_includes": "1438b75115ef5d3f293bbefbac994cf9bf8456769815bf572931d1bf4854d923",
+    "generated_version": "5098e3a8f94aacf5587a6cb22b8b1699919876fc269f6a7e9d3a96521b07f4b6",
+    "crt1.o": "d503f05585657ccec5e4f223a664e88991e2a068cc6586734e9ef1feb04543b4",
+    "crti.o": "d139d7bb84b5c6ca330e0449267211204714c0df175b658d0d0dff1cdb3184f6",
+    "crtn.o": "3a186a7d302d8dcc2ada69820b33c4b3a5bf17075af2b341086ad21314e59746",
+    "libc.a": "869d2dee05766833605380f9b16818be0100ad9119d0824dde53d94d5564381d",
+    "capture": "1469946b0056c86c9510740e02c9c8d82db1c19f3e0868ec3dbda91c9ea3ff5b",
+    "libLLVM": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "tools": {
+      "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "llvm-ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "llvm-as": "320392690e320788ea6a47e3fef57ddc87204000f88a54be72ea5070e55e8496",
+      "llvm-readelf": "bda81a3a19843085a196a87ccab98a9beca60c0e2e57f91b2952e298d1c9001a",
+      "ocorec": "6a34c2a8426346da0ca4a8a54b1106a303015dc0b2d0e286b6851e7b2b37c0da",
+      "driver_python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "gcc": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+      "ld.bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+      "python3": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+    }
+  },
+  "versions": {
+    "clang": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+    "ld.lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+    "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "ld.bfd": "GNU ld (GNU Binutils for Ubuntu) 2.46",
+    "python3": "Python 3.14.4"
+  },
+  "ir_sha256": "1469946b0056c86c9510740e02c9c8d82db1c19f3e0868ec3dbda91c9ea3ff5b",
+  "member_sha256": "23f454f86231347dba03b71516ed92aa6f704a1c1c8aa776f6da9c2260275b20",
+  "without_sha256": "0ec23cb7023a13ac8e737c5921523c24a4f66cc275f1e3b4b66a58cb558d861a",
+  "module": {
+    "functions": 11,
+    "argument_storage": {
+      "param": 2,
+      "ty": 3,
+      "alignment": 8
+    },
+    "indirect_sites": [
+      "cookieread",
+      "cookieread",
+      "cookiewrite",
+      "cookieseek",
+      "cookieclose"
+    ]
+  },
+  "mir_sha256": "4603520e9c5acf1829b0f36b0e6d4127f8a08c5205582cf7a41e7ac5141b9536",
+  "owned_sha256": "9f71d6b33b8016cd3b134039ad315ba9b784e05ed3e1e65fd9fe44bf5edeb67a",
+  "ordinary": 12,
+  "changed_callbacks": 48,
+  "stdout": "A R 0 4 4\nA R 4 1024 5\nA S 9 -6 1 3\nA W 3 2\nA W 5 0\nA S 5 0 0 0\nA R 0 8 8\nA R 8 1024 1\nA R 9 1024 0\nA C 5 2 2 1\nB R 0 1 -1\nB R 0 1 1\nB S 1 -1 2 8\nB W 8 1\nB S 8 0 0 0\nB S 8 8589934629 0 8589934629\nB S 8589934629 0 1 8589934629\nB C 2 1 4 1\nPASS abcxyfghi 123456789 8589934629\n",
+  "stdout_sha256": "a1831dcabd93fb2e74aadd23c07e6e7ee584a8df930b55fb7a4b2bf11207b435"
+}

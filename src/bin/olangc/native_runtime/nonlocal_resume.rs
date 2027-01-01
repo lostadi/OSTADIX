@@ -84,6 +84,7 @@ fn callback(
         || signature.abi != "c"
         || signature.variadic
         || signature.return_storage.is_some()
+        || !signature.argument_storage.is_empty()
         || !matches!(cx.module.types[signature.result], Type::Void)
         || signature.param_attributes.iter().any(|a| !a.is_empty())
         || !signature.result_attributes.is_empty()

@@ -791,6 +791,8 @@ class Importer:
         self.symbol_values = {}
         self.metadata_personalities = set()
         self.exception_handling = None
+        self.byval_signatures = {}
+        self.indirect_callees = set()
         self.symbol = ""
         self.strict_fp_sites = set()
         self.constrained_mul_seen = False
@@ -805,7 +807,7 @@ class Importer:
         for name in self.ERASED | self.ERASED_RESTRICTIONS | {"returns_twice", "noreturn",
                 "signext", "zeroext", "uwtable", "align", "dereferenceable", "dereferenceable_or_null",
                 "immarg", "dead_on_unwind", "dead_on_return", "allockind", "allocsize", "allocalign", "allocptr",
-                "writable", "returned", "builtin", "sret",
+                "writable", "returned", "builtin", "sret", "byval",
                 "nocreateundeforpoison", "strictfp", "sspstrong"}:
             kind = api.GetEnumAttributeKindForName(name.encode(), len(name))
             if kind:
@@ -1426,7 +1428,7 @@ class Importer:
         self.refinements.add(f"{self.symbol}: retained sspstrong with stack-protector-buffer-size={sizes[0]}. "
                              "All original blocks lack alloca storage. The verifier checks the imported body again.")
 
-    def attrs(self, value, index, call=False, intrinsic=None, attribute_type=None):
+    def attrs(self, value, index, call=False, intrinsic=None, attribute_type=None, *, byval=False):
         a = self.a
         attributes = list(self.attribute_records(value, index, call))
         protected = any(a.IsEnumAttribute(attr) and self.attribute_names.get(a.GetEnumAttributeKind(attr))
@@ -1479,6 +1481,10 @@ class Importer:
                 self.reject(f"unsupported string attribute {key}={text}")
             kind = a.GetEnumAttributeKind(attribute)
             name = self.attribute_names.get(kind)
+            if byval and name in {"byval", "align"}:
+                # Both fields belong to this slot's typed argument storage.
+                # In particular, align cannot be erased as a pointer hint.
+                continue
             if name == "sspstrong":
                 if (call or index != 0xffffffff or intrinsic or not a.IsEnumAttribute(attribute)
                         or a.GetEnumAttributeValue(attribute) != 0 or not a.GetFirstBasicBlock(value)):
@@ -1781,14 +1787,63 @@ class Importer:
                 self.reject(f"unsupported attribute kind {kind} at index {index}")
         return sorted(preserved)
 
-    def return_storage(self, owner, call, params, result_type, intrinsic):
+    def byval_parameter(self, parameter, parameter_type, attribute, attributes, call):
         a = self.a
-        storage = None
+        kind = a.GetEnumAttributeKind(attribute)
+        unsupported = f"unsupported attribute kind {kind} at index {parameter + 1}: byval"
+        if (not a.IsTypeAttribute(attribute) or a.GetTypeKind(parameter_type) != 12
+                or a.GetPointerAddressSpace(parameter_type) != 0):
+            self.reject(f"{unsupported} requires a typed AS0 pointer parameter")
+        payload = a.GetTypeAttributeValue(attribute)
+        if not payload or a.GetTypeKind(payload) not in {10, 11} or not a.TypeIsSized(payload):
+            self.reject(f"{unsupported} requires a sized struct or array")
+        alignments = [a.GetEnumAttributeValue(item) for item in attributes if a.IsEnumAttribute(item)
+                      and self.attribute_names.get(a.GetEnumAttributeKind(item)) == "align"]
+        if alignments not in ([8], [16]):
+            self.reject(f"{unsupported} requires explicit align 8 or 16")
+        alignment = alignments[0]
+        # Use the module's type graph, including arrays' element types. Reject
+        # unsupported nested types before asking LLVM for a fixed byte size.
+        ty = self.ty(payload)
+        pending, seen = [ty], set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            part = self.types[current]
+            if part["kind"] == "array":
+                pending.append(part["element"])
+            elif part["kind"] == "struct":
+                pending.extend(part["fields"])
+            elif not (part["kind"] in {"int", "pointer"}
+                      or part["kind"] == "float" and part["bits"] in {32, 64, 80}):
+                self.reject(f"{unsupported} contains an unsupported memory type")
+        size = a.ABISizeOfType(self.layout, payload)
+        if not size or a.ABIAlignmentOfType(self.layout, payload) > alignment:
+            self.reject(f"{unsupported} requires positive allocation size and sufficient alignment")
+        site = "callsite" if call else "function"
+        self.refinements.add(f"{self.symbol}: {site} typed byval parameter {parameter} retains its "
+                             f"AS0 pointer, payload type, {size} allocation bytes and explicit alignment "
+                             f"{alignment}. The caller must copy the full allocation into its outgoing "
+                             "argument area. No declaration-to-callsite inference.")
+        return {"param": parameter, "ty": ty, "alignment": alignment}
+
+    def signature_storage(self, owner, call, params, result_type, intrinsic):
+        a = self.a
+        storage, arguments = None, []
         for parameter, parameter_type in enumerate(params):
             attributes = self.attribute_records(owner, parameter + 1, call)
             for attribute in attributes:
-                if (a.IsStringAttribute(attribute)
-                        or self.attribute_names.get(a.GetEnumAttributeKind(attribute)) != "sret"):
+                if a.IsStringAttribute(attribute):
+                    continue
+                name = self.attribute_names.get(a.GetEnumAttributeKind(attribute))
+                if name == "byval":
+                    if arguments and arguments[-1]["param"] == parameter:
+                        self.reject("duplicate byval argument storage")
+                    arguments.append(self.byval_parameter(parameter, parameter_type, attribute, attributes, call))
+                    continue
+                if name != "sret":
                     continue
                 if (intrinsic is not None or not a.IsTypeAttribute(attribute)
                         or storage is not None or parameter not in {0, 1}
@@ -1809,7 +1864,38 @@ class Importer:
                 site = "callsite" if call else "function"
                 self.refinements.add(f"{self.symbol}: {site} typed sret parameter {parameter} retains exact in-memory type and explicit alignment {alignment}; original pointer, parameter order, void result, calls and stores retained; caller must provide valid properly aligned return storage; no scalar return or callee attribute inference")
                 self.refinements.add("sret ABI metadata validated after pinned LLVM parsing and type-attribute normalization; input_sha256 binds the original bytes; explicit function and callsite return-storage contracts require native ABI validation")
-        return storage
+        if arguments:
+            triple = (a.GetTarget(self.module) or b"").decode()
+            if (not re.fullmatch(r"x86_64-[^-]+-linux-(?:gnu|musl)", triple)
+                    or self.target_abi is not None or intrinsic or storage is not None
+                    or a.GetTypeKind(result_type) not in {0, 2, 3, 4, 5, 8, 12}):
+                self.reject("byval requires x86-64 Linux SysV C, scalar or void result and no sret or intrinsic")
+            if call and (a.GetInstructionOpcode(owner) != 45 or not a.IsAFunction(a.GetCalledValue(owner))):
+                self.reject("byval requires an ordinary direct call")
+        return storage, arguments
+
+    def check_byval_uses(self):
+        """LLVM opaque pointer types alone cannot prove ABI agreement."""
+        a = self.a
+        original = self.symbol
+        for owner, signature in self.byval_signatures.items():
+            if a.IsAFunction(owner):
+                self.symbol = a.name(owner)
+                if owner in self.indirect_callees:
+                    self.reject("byval functions cannot be indirect callees metadata targets")
+                for use in a.sequence(a.GetFirstUse, a.GetNextUse, owner):
+                    site = a.GetUser(use)
+                    if (not a.IsAInstruction(site) or a.GetInstructionOpcode(site) != 45
+                            or a.GetCalledValue(site) != owner
+                            or any(a.GetOperand(site, i) == owner for i in range(a.GetNumArgOperands(site)))):
+                        self.reject("byval functions require ordinary direct uses")
+                    if self.byval_signatures.get(site) != signature:
+                        self.reject("direct byval call differs from the declared ABI")
+            else:
+                self.symbol = a.name(a.GetBasicBlockParent(a.GetInstructionParent(owner)))
+                if self.byval_signatures.get(a.GetCalledValue(owner)) != signature:
+                    self.reject("direct byval call differs from the declared ABI")
+        self.symbol = original
 
     def signature(self, llvm_type, owner=None, call=False, intrinsic=None):
         a = self.a
@@ -1857,9 +1943,14 @@ class Importer:
             if convention == 8 or any(a.GetTypeKind(ty) in {10, 11} for ty in [result_type, *params]):
                 site = "callsite" if call else "function"
                 self.refinements.add(f"{self.symbol}: {site} exact calling convention {convention} retained as {abi}; original aggregate parameter/result types, parameter order and explicit ABI attributes retained; native target/profile ABI classification required; no signature flattening, callee inheritance or convention substitution")
-            storage = self.return_storage(owner, call, params, result_type, intrinsic)
+            storage, arguments = self.signature_storage(owner, call, params, result_type, intrinsic)
             if storage is not None:
                 signature["return_storage"] = storage
+            if arguments:
+                if convention or variadic:
+                    self.reject("byval requires a fixed C signature")
+                signature["argument_storage"] = arguments
+                self.byval_signatures[owner] = signature
             self.attrs(owner, 0xffffffff, call, intrinsic)
             signature["result_attributes"] = self.attrs(owner, 0, call, intrinsic, result_type)
             attribute_types = list(params)
@@ -1873,7 +1964,8 @@ class Importer:
                            for attr in self.attribute_records(owner, i + 1, True)):
                         self.reject("return storage cannot annotate a variadic trailing argument")
                 self.refinements.add(f"{self.symbol}: variadic call retains the original fixed parameter prefix, every actual operand type and each actual argument's independent ABI attributes, including the unnamed tail; no default promotion, declaration attribute inheritance or argument filtering")
-            signature["param_attributes"] = [self.attrs(owner, i + 1, call, intrinsic, param)
+            byval = {item["param"] for item in arguments}
+            signature["param_attributes"] = [self.attrs(owner, i + 1, call, intrinsic, param, byval=i in byval)
                                              for i, param in enumerate(attribute_types)]
             if metadata_personality:
                 if (signature["param_attributes"] or signature["result_attributes"]
@@ -3105,7 +3197,10 @@ class Importer:
                            for target in operands):
                         self.reject("callees metadata members require ordinary original Function values")
                     names = [a.name(target) for target in operands]
-                    if direct:
+                    if not direct:
+                        # Metadata references do not appear in LLVM's use list.
+                        self.indirect_callees.update(operands)
+                    else:
                         if a.name(callee) not in names:
                             self.reject("direct callees promise does not include its actual original target")
                         signature = self.signature(a.GetCalledFunctionType(value), owner=value, call=True)
@@ -4739,6 +4834,12 @@ class Importer:
                     "intrinsic": a.name(callee) if callee and a.IsAFunction(callee) and a.GetIntrinsicID(callee) else None})
             debug_blocks.append({"block": self.block_ids[block], "instructions": debug_instructions})
             imported.append({"id": self.block_ids[block], "instructions": instructions, "terminator": self.terminator(terminator)})
+        if self.byval_signatures and (value in self.byval_signatures
+                                      or any(i in self.byval_signatures for i in self.instruction_positions)):
+            if (self.exception_handling is not None or self.returns_twice_frame
+                    or function_effects.get("returns_twice")
+                    or any(row["function"] == self.symbol for row in self.stack_protection)):
+                self.reject("byval functions and callers exclude EH, returns_twice and stack protection")
         # A direct declaration or a call site can expose the frame. Keep the
         # original element identity even when several layouts have equal size.
         if self.returns_twice_frame:
@@ -5055,6 +5156,7 @@ class Importer:
                 globals_.append(global_)
             self.capture_noalias_source_roots(source_functions)
             functions = [self.function(value) for value in source_functions]
+            self.check_byval_uses()
             register_decls = [f["intrinsic"] for f in functions if f["intrinsic"] in self.THREAD_POINTERS]
             if (len(register_decls) != int(self.thread_pointer_site is not None)
                     or bool(self.thread_register) != ("llvm.read_register.i64" in register_decls)):
@@ -5098,6 +5200,8 @@ class Importer:
                 target["strict_fp_profile"] = "scalar_dynamic_mul_register_barrier_v1"
             elif self.strict_fp_sites:
                 target["strict_fp_profile"] = ("scalar_dynamic_mul_v1" if self.constrained_mul_seen else "integer_linux_syscall_v1" if self.linux_syscall_profile else "integer_only_v1")
+            if self.byval_signatures and target.get("strict_fp_profile") not in (None, "integer_only_v1"):
+                self.reject("byval allows only the audited integer-only strict FP profile")
             if self.thread_pointer_site is not None:
                 if target.get("strict_fp_profile") not in (None, "integer_only_v1"):
                     self.reject("unsupported thread-pointer strict FP profile")
@@ -5259,6 +5363,8 @@ class Importer:
                 value_type(parameter)
             if record.get("return_storage") is not None:
                 value_type(record["return_storage"]["ty"])
+            for storage in record.get("argument_storage", ()):
+                value_type(storage["ty"])
 
         for function in functions:
             self.symbol = function["name"]

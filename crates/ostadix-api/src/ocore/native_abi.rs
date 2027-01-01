@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use super::native_ir::{
-    error_diagnostic, Function, NativeModule, Signature, SourceAbiWitness, Type, TypeId,
+    error_diagnostic, Function, NativeModule, Signature, SourceAbiWitness, StrictFpProfile, Type, TypeId,
 };
 use super::native_verify::{type_layouts, value_leaf_layouts};
 use super::Diagnostic;
@@ -318,8 +318,20 @@ pub struct ReturnStoragePlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ArgumentCopy {
+    pub param: usize,
+    pub ty: TypeId,
+    pub offset: u64,
+    pub size: u64,
+    pub alignment: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct AbiPlan {
     pub args: Vec<AbiPart>,
+    /// Caller-owned stack copies, separate from scalar register/stack parts.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<ArgumentCopy>,
     pub results: Vec<AbiPart>,
     pub storage: Option<ReturnStoragePlan>,
     pub stack_bytes: u64,
@@ -563,6 +575,7 @@ impl<'a> AbiContext<'a> {
             args,
             results,
             storage: None,
+            copies: Vec::new(),
             stack_bytes: 0,
             stack_alignment: 16,
             variadic: None,
@@ -653,7 +666,30 @@ impl<'a> AbiContext<'a> {
         };
         let mut args = Vec::new();
         let mut variadic = None;
+        let mut byval = signature.argument_storage.iter().peekable();
+        let mut copies = Vec::new();
         for (param, ty) in actual_types.iter().copied().enumerate() {
+            if let Some(copy) = byval.next_if(|copy| copy.param == param) {
+                let (size, natural) = self.allocation(copy.ty)?;
+                let alignment = u64::from(copy.alignment);
+                if size == 0 || alignment < natural || self.source_stack_alignment < alignment {
+                    return Err(fail(
+                        "byval requires nonempty storage with supported stack alignment",
+                    ));
+                }
+                // SysV MEMORY class. The copy consumes no integer or SSE
+                // register. Only the stack slot rounds up to eight bytes.
+                let offset = align_up(placement.stack, alignment)?;
+                placement.stack = add(offset, align_up(size, 8)?)?;
+                copies.push(ArgumentCopy {
+                    param,
+                    ty: copy.ty,
+                    offset,
+                    size,
+                    alignment,
+                });
+                continue;
+            }
             if signature.variadic && param == named_count {
                 variadic = Some(placement.variadic());
             }
@@ -814,6 +850,7 @@ impl<'a> AbiContext<'a> {
             args,
             results,
             storage,
+            copies,
             stack_bytes: align_up(placement.stack, 16)?,
             stack_alignment: 16,
             variadic,
@@ -1319,6 +1356,43 @@ pub fn audit_signature(
     if !matches!(ty(sig.result)?, Type::Void) {
         roots.push((sig.result, false, false));
     }
+    if !sig.argument_storage.is_empty() {
+        let parts: Vec<_> = module.target.triple.split('-').collect();
+        if target != Target::X86_64UnknownNone
+            || !matches!(parts.as_slice(), ["x86_64", _, "linux", "gnu" | "musl"])
+            || sig.abi != "c"
+            || sig.variadic
+            || sig.return_storage.is_some()
+            || !matches!(module.target.strict_fp_profile, None | Some(StrictFpProfile::IntegerOnlyV1))
+            || !matches!(
+                ty(sig.result)?,
+                Type::Void | Type::Int { .. } | Type::Pointer { .. } | Type::Float { .. }
+            )
+        {
+            return Err(fail(
+                "byval requires fixed Linux x86-64 SysV C with a scalar or void result",
+            ));
+        }
+        let mut previous = None;
+        for copy in &sig.argument_storage {
+            if previous.is_some_and(|index| copy.param <= index)
+                || !matches!(copy.alignment, 8 | 16)
+                || !sig
+                    .params
+                    .get(copy.param)
+                    .is_some_and(|id| matches!(ty(*id), Ok(Type::Pointer { address_space: 0 })))
+                || !matches!(ty(copy.ty)?, Type::Array { .. } | Type::Struct { .. })
+                || sig
+                    .param_attributes
+                    .get(copy.param)
+                    .is_some_and(|attrs| !attrs.is_empty())
+            {
+                return Err(fail("byval requires ordered unique AS0 aggregate copy parameters with explicit alignment 8 or 16"));
+            }
+            previous = Some(copy.param);
+            roots.push((copy.ty, false, true));
+        }
+    }
     if let Some(storage) = &sig.return_storage {
         if storage.param > 1
             || !matches!(ty(sig.result)?, Type::Void)
@@ -1344,6 +1418,7 @@ pub fn audit_signature(
             Type::Int { bits: 1..=64 } | Type::Pointer { address_space: 0 } => (),
             Type::Int { bits: 128 } if storage || (!nested && sig.abi == "c") => (),
             Type::Int { bits: 128 } => return Err(fail("i128 aggregate value ABI and fastcc require explicit lowering")),
+            Type::Float { .. } if !sig.argument_storage.is_empty() && module.target.strict_fp_profile.is_some() => return Err(fail("strict byval requires an integer-only signature and storage")),
             Type::Float { bits } if storage => audit_float_format(target, *bits)?,
             Type::Float { bits } if !nested => audit_float_type(module, target, &sig.abi, *bits)?,
             Type::Float { .. } => return Err(fail("floating-point aggregate ABI/HFA requires explicit lowering")),
@@ -1943,6 +2018,38 @@ mod tests {
     }
 
     #[test]
+    fn byval_copies_share_the_stack_cursor_without_consuming_argument_registers() {
+        use super::super::native_ir::ArgumentStorage;
+        let target = Target::X86_64UnknownNone;
+        let mut m = module(target);
+        let odd = m.types.len();
+        m.types.push(Type::Array { element: 4, len: 19 });
+        let mut s = signature(vec![2, 1, 1, 1, 1, 1, 1, 2, 1], 1, "c");
+        s.argument_storage = vec![
+            ArgumentStorage { param: 0, ty: odd, alignment: 8 },
+            ArgumentStorage { param: 7, ty: odd, alignment: 16 },
+        ];
+        let plan = plan(&m, target, &s).unwrap();
+        assert_eq!(plan.copies.len(), 2);
+        assert_eq!(plan.copies[0].size, 19);
+        assert_eq!(plan.copies[0].offset, 0);
+        assert_eq!(plan.copies[1].offset, 32);
+        assert_eq!(plan.args.len(), 7);
+        assert_eq!(plan.args[0].location, AbiLocation::Register("rdi"));
+        assert_eq!(plan.args[5].location, AbiLocation::Register("r9"));
+        assert_eq!(plan.args[6].location, AbiLocation::Stack { offset: 56 });
+        assert_eq!(plan.stack_bytes, 64);
+        let mut reversed = s.clone();
+        reversed.argument_storage.reverse();
+        assert!(audit_signature(&m, target, &reversed).is_err());
+        for target in [Target::Aarch64UnknownNone, Target::Riscv64UnknownNone] {
+            let mut other = module(target);
+            other.types = m.types.clone();
+            assert!(audit_signature(&other, target, &s).is_err());
+        }
+    }
+
+    #[test]
     fn metadata_is_unsized_and_cannot_enter_any_native_call_abi() {
         for target in [
             Target::X86_64UnknownNone,
@@ -1977,6 +2084,7 @@ mod tests {
             variadic: false,
             param_attributes: vec![],
             result_attributes: vec![],
+            argument_storage: Vec::new(),
             return_storage: None,
         }
     }

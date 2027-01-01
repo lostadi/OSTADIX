@@ -1111,13 +1111,27 @@ original frontend&#39;s recursive integer/pointer parameter and result types,
 extension attributes, register-block placement, stack arguments and implicit
 result storage. Source-language aggregate coercions remain those of the
 original frontend; they are not reconstructed from a struct&#39;s byte size.
-<code>byval</code> and floating-point aggregate classification, including HFA, remain
-explicit unsupported whole-unit contracts. First-class scalar floating-point
+Floating-point aggregate classification, including HFA, remains unsupported.
+First-class scalar floating-point
 parameters and results are classified for LLVM C signatures on all three ISAs,
 and f32/f64 for <code>fastcc</code> with a source ABI witness; this classification has
 unit tests and is not qualified. Imported C variadics have the separate
-realization described below.
-Typed LLVM <code>sret</code> keeps a void result and its original pointer parameter in the
+realization described below.</p>
+<p>On x86-64 Linux SysV, a fixed C signature can pass an aggregate using LLVM
+<code>byval</code>. The source pointer stays in address space zero. Each entry in
+<code>argument_storage</code> identifies its parameter, storage type and explicit
+alignment of 8 or 16 bytes. The struct or array must have positive size and
+fit that alignment. Direct calls must agree with the declaration. Across
+translation units, <code>olangc</code> compares the storage layout and alignment.</p>
+<p>The caller copies the allocation into the outgoing stack area. A copy
+consumes no argument register. Its stack slot rounds up to eight bytes, but
+the caller reads only the original allocation. The callee can modify the
+copy without changing the caller&#39;s value. The result must be scalar or void.
+The integer-only strict FP profile accepts only integer and pointer payloads.
+Indirect calls to these functions, address-taking, aliases, exception handling,
+stack protection, <code>returns_twice</code>, <code>sret</code> combinations and other target ABIs
+remain unsupported for this contract.</p>
+<p>Typed LLVM <code>sret</code> keeps a void result and its original pointer parameter in the
 first or second position. The signature records the sized in-memory result type
 as <code>return_storage</code>; declarations, definitions, calls and alias bindings must
 agree. x86-64 and RV64 keep the pointer in its ordinary argument position;
@@ -1367,7 +1381,7 @@ conversion call named compiler-rt helpers that remain external provider
 obligations, and x87 values are supported on x86-64 for transport and direct
 <code>fptrunc</code> to f32 or f64. The x87 store rounds once at the destination width
 with the caller&#39;s control word. Other x87 numeric conversions, floating remainder,
-x87 arithmetic, floating-point aggregates and HFA classification, <code>byval</code>,
+x87 arithmetic, floating-point aggregates and HFA classification, general <code>byval</code>,
 vector call ABI, variadic aggregate ABI forms outside the profile above,
 dynamic TLS/DSO loading, additional unwind models,
 general dynamic stack allocation,
@@ -1731,8 +1745,14 @@ C/C++ runs each match 120,243 checks with digest <code>2abfb0a55e38535c</code>.
 Direct, indirect and alias calls cover aggregate results, register overflow,
 stack arguments, nested clobbers, explicit result storage and large <code>fastcc</code>
 frames. Independent source inventories retain all calls and 310 exact owned
-memory-intrinsic mappings. Seven unsupported <code>byval</code> units reject object output
-with the intended diagnostics. This matrix uses RV64 LP64; the genuine LP64D
+memory-intrinsic mappings. The fixed <code>byval</code> test additionally exercises
+x86-64 Linux Clang and O-core in all four caller and callee combinations
+with LLVM text and bitcode. Each run mutates both private copies and checks
+the original values. A 19-byte struct precedes a 16-byte-aligned struct,
+with six register integers and an additional stack integer. Eight positive
+runs and eight altered expectations check this profile. Explicit <code>byval</code>
+on AArch64 and RV64 still rejects object output. This matrix uses RV64
+LP64. The genuine LP64D
 scalar/result-storage evidence above remains separate. The matrix does not
 observe x86&#39;s implicit hidden-pointer return in <code>rax</code>, and aggregate padding
 remains unobserved. Floating-point, exception handling, full compiler/runtime

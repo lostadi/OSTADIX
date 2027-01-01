@@ -42,6 +42,31 @@ class FutexInventoryTests(unittest.TestCase):
         independent.check_inventory(source, module)
         return source, module
 
+    def test_nested_syscall_and_barrier_signatures_forbid_storage(self):
+        barrier = """
+define double @identity(double %x) {
+  %r = call double asm sideeffect "", "=w,0"(double %x), !srcloc !0
+  ret double %r
+}
+!0 = distinct !{i16 7, i64 9}
+"""
+        path = self.write(barrier, "aarch64-unknown-linux-musl", "e-p:64:64-i64:64-f64:64")
+        original = self.reader.read(path)
+        translated = baseline.importer.import_module(path, library_path=self.library,
+                                                     expected_sha256=self.library_sha256)
+        for op, src, module in (("fp_register_barrier", original, translated),
+                                ("linux_syscall", *self.inventory(BODY))):
+            independent.check_inventory(src, module)
+            for field, value in (("return_storage", {"param": 0, "ty": 0}),
+                                 ("argument_storage", [{"param": 0, "ty": 0, "alignment": 8}])):
+                with self.subTest(operation=op, field=field):
+                    candidate = copy.deepcopy(module)
+                    item, = [i["operation"] for fn in candidate["functions"] for block in fn["blocks"]
+                             for i in block["instructions"] if i["operation"]["op"] == op]
+                    item["source"]["signature"][field] = value
+                    with self.assertRaisesRegex(independent.InventoryMismatch, "ABI storage"):
+                        independent.check_inventory(src, candidate)
+
     def test_canonical_and_absent_target_attributes(self):
         self.inventory(BODY)
         self.inventory(BODY.replace(CPU, ""))

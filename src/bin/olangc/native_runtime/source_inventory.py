@@ -351,6 +351,77 @@ class Reader:
         (self.GetCallSiteAttributes if call else self.GetAttributesAtIndex)(value, index, attributes)
         return attributes
 
+    def byval_arguments(self, owner, call=False):
+        """Recover typed, explicitly aligned argument copies at this exact site."""
+        count = self.GetNumArgOperands(owner) if call else self.CountParams(owner)
+        typed = []
+        for index in range(count):
+            attrs = self.slot_attributes(owner, index + 1, call)
+            typed.extend((index, attr, attrs) for attr in attrs if self.IsTypeAttribute(attr))
+        byval = self.GetEnumAttributeKindForName(b"byval", 5)
+        if not any(self.GetEnumAttributeKind(attr) == byval for _, attr, _ in typed):
+            return []
+        signature = (self.GetCalledFunctionType if call else self.GlobalGetValueType)(owner)
+        convention = (self.GetInstructionCallConv if call else self.GetFunctionCallConv)(owner)
+        if (not re.fullmatch("x86_64-[^-]+-linux-(?:gnu|musl)", self.source_target)
+                or self.source_data_layout not in (X86_LINUX_DATA_LAYOUT,
+                    "e-p:64:64-i64:64-i128:128-n8:16:32:64-S128-f80:128")
+                or self.IsFunctionVarArg(signature)
+                or convention or self.CountParamTypes(signature) != count
+                or self.GetTypeKind(self.GetReturnType(signature)) not in (0, 2, 3, 4, 5, 8, 12)
+                or self.control_effects(owner, call)["returns_twice"]):
+            raise InventoryMismatch("typed ABI storage: byval requires ordinary x86-64 Linux fixed C ABI")
+        if call:
+            target = self.GetCalledValue(owner)
+            if (self.GetInstructionOpcode(owner) != 45 or not self.IsAFunction(target)
+                    or self.GetIntrinsicID(target) or self.GetNumOperandBundles(owner)
+                    or self.GetCalledFunctionType(owner) != self.GlobalGetValueType(target)
+                    or self.extension_vectors(owner, True) != self.extension_vectors(target)):
+                raise InventoryMismatch("byval requires an ordinary matching direct call")
+        else:
+            if self.GetIntrinsicID(owner) or not self.name(owner):
+                raise InventoryMismatch("byval requires a named ordinary function")
+            for use in self.sequence(self.GetFirstUse, self.GetNextUse, owner):
+                site = self.GetUser(use)
+                if (not self.IsAInstruction(site) or self.GetInstructionOpcode(site) != 45
+                        or self.GetCalledValue(site) != owner
+                        or any(self.GetOperand(site, i) == owner for i in range(self.GetNumArgOperands(site)))):
+                    raise InventoryMismatch("unsupported address use of byval function")
+
+        def allowed(shape):
+            kind = shape["kind"]
+            if kind == "float":
+                self.byval_uses_fp = True
+            if kind == "struct":
+                return all(allowed(field) for field in shape["fields"])
+            if kind == "array":
+                return allowed(shape["element"])
+            return ((kind == "int" and (1 <= shape["bits"] <= 64 or shape["bits"] == 128))
+                    or (kind == "float" and shape["bits"] in (32, 64, 80))
+                    or (kind == "pointer" and not shape["address_space"]))
+
+        params = (c.c_void_p * count)()
+        self.GetParamTypes(signature, params)
+        self.byval_uses_fp |= any(self.GetTypeKind(t) in (2, 3, 4, 5) for t in (self.GetReturnType(signature), *params))
+        copies = []
+        align = self.GetEnumAttributeKindForName(b"align", 5)
+        for index, attr, attrs in typed:
+            payload = self.GetTypeAttributeValue(attr)
+            alignments = [self.GetEnumAttributeValue(a) for a in attrs
+                          if self.IsEnumAttribute(a) and self.GetEnumAttributeKind(a) == align]
+            if (self.GetEnumAttributeKind(attr) != byval or self.GetTypeKind(params[index]) != 12
+                    or self.GetPointerAddressSpace(params[index]) or not payload
+                    or self.GetTypeKind(payload) not in (10, 11) or not self.TypeIsSized(payload)
+                    or alignments not in ([8], [16])):
+                raise InventoryMismatch("invalid byval parameter, alignment or conflicting typed storage")
+            shape = self.shape(payload)
+            if (not allowed(shape) or not self.ABISizeOfType(self.layout, payload)
+                    or self.ABIAlignmentOfType(self.layout, payload) > alignments[0]):
+                raise InventoryMismatch("unsupported byval type, size or alignment")
+            copies.append(dict(param=index, type=shape, alignment=alignments[0]))
+        self.byval_payloads[owner] = [self.GetTypeAttributeValue(a) for _, a, _ in typed]
+        return copies
+
     def protected_signature(self, value, call=False):
         """Check both sides of each direct call. Opaque pointers can hide storage ABI attributes."""
         signature = (self.GetCalledFunctionType if call else self.GlobalGetValueType)(value)
@@ -2082,6 +2153,11 @@ class Reader:
                 output["x86_branch_protection"] = cet
             effects = {f: self.control_effects(f)
                        for f in self.sequence(self.GetFirstFunction, self.GetNextFunction, module)}
+            self.byval_payloads = {}
+            self.byval_uses_fp = False
+            copies = {fn: self.byval_arguments(fn) for fn in effects}
+            if any(copies.values()):
+                self.check_linux_abi_flag(module, False)
             for function in effects:
                 name = self.name(function)
                 if self.GetSection(function) is not None:
@@ -2249,6 +2325,10 @@ class Reader:
                             self.stack_policy(instruction, (), call=True)
                             output["strict_fp_required"] |= self.strict_fp(instruction, call=True)
                             callee = self.GetCalledValue(instruction)
+                            byval = self.byval_arguments(instruction, call=True)
+                            if (byval != copies.get(callee, [])
+                                    or self.byval_payloads.get(instruction) != self.byval_payloads.get(callee)):
+                                raise InventoryMismatch("byval call and declaration disagree")
                             if self.IsAInlineAsm(callee) and instruction not in registers:
                                 shape = self.shape(self.TypeOf(instruction))
                                 if shape.get("kind") == "float":
@@ -2290,6 +2370,7 @@ class Reader:
                                     "result_id": values.get(instruction),
                                     "type": self.shape(self.GetCalledFunctionType(instruction)),
                                     "calling_convention": self.GetInstructionCallConv(instruction),
+                                    **({"argument_storage": byval} if byval else {}),
                                     "extension_attributes": self.extension_vectors(instruction, call=True),
                                     "arg_types": [self.shape(self.TypeOf(value)) for value in args],
                                     "args": [self.operand(value, values) for value in args],
@@ -2319,6 +2400,8 @@ class Reader:
                                     if any(not item or not self.IsAFunction(item) or self.GetIntrinsicID(item)
                                            for item in members):
                                         raise InventoryMismatch("callees requires ordinary original function members")
+                                    if any(copies[item] for item in members):
+                                        raise InventoryMismatch("indirect target uses byval storage")
                                     targets = [self.name(item) for item in members]
                                 ssa_calls.append({"block": block_id, "source_instruction": ordinal,
                                     "op": {5: "invoke", 45: "call", 67: "callbr"}[opcode],
@@ -2352,7 +2435,12 @@ class Reader:
                                         "call_or_declaration_strictfp": self.strict_fp(instruction, call=True) or self.strict_fp(callee)}
                                 if intrinsic_name == "llvm.ptrmask.p0.i64":
                                     sites[-1]["return_alignment"] = self.call_return_alignment(instruction)
+                if copies[function] or any("argument_storage" in site for site in direct_calls):
+                    if (policy or self.HasPersonalityFn(function) or effects[function]["returns_twice"]
+                            or has_checkpoint):
+                        raise InventoryMismatch("unsupported protected or nonlocal byval function")
                 output["functions"][name] = {"type": self.shape(self.GlobalGetValueType(function)),
+                    **({"argument_storage": copies[function]} if copies[function] else {}),
                     "source_abi": self.source_abi_witness(function),
                     "defined": bool(self.GetFirstBasicBlock(function)), "calling_convention": self.GetFunctionCallConv(function),
                     "intrinsic_id": self.GetIntrinsicID(function), "intrinsic_uses": dict(uses),
@@ -2466,6 +2554,8 @@ class Reader:
                     output[field] = hashlib.sha256(asm).hexdigest()
             if artifact(path) != source:
                 raise InventoryMismatch("source changed during independent inventory")
+            if self.byval_uses_fp and output["strict_fp_required"]:
+                raise InventoryMismatch("strict FP byval requires integer-only payloads and interfaces")
             return output
         finally:
             if error.value:
@@ -3044,6 +3134,31 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
     return found
 
 
+def check_argument_storage(original, signature, types):
+    """Compare shapes rather than module-local type IDs. No implicit copy."""
+    expected = original.get("argument_storage")
+    if expected is None:
+        if "argument_storage" in signature:
+            raise InventoryMismatch("unexpected native argument storage")
+        return
+    copies = signature.get("argument_storage")
+    if (not isinstance(copies, list) or len(copies) != len(expected) or not copies
+            or signature.get("return_storage") is not None or signature.get("abi") != "c"
+            or signature.get("variadic") is not False):
+        raise InventoryMismatch("changed byval signature or argument count")
+    for entry, source in zip(copies, expected):
+        if (not isinstance(entry, dict) or set(entry) != {"param", "ty", "alignment"}
+                or type(entry["param"]) is not int or type(entry["alignment"]) is not int
+                or entry["param"] != source["param"] or entry["alignment"] != source["alignment"]):
+            raise InventoryMismatch("changed byval argument position or alignment")
+        try:
+            shape = native_shape(types, entry["ty"])
+        except (ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
+            raise InventoryMismatch("invalid byval payload type") from exc
+        if json.dumps(shape, sort_keys=True) != json.dumps(source["type"], sort_keys=True):
+            raise InventoryMismatch("changed byval argument memory type")
+
+
 def native_extension_vectors(signature, actual_count=None):
     count = len(signature["params"]) if actual_count is None else actual_count
     attrs = signature.get("param_attributes", [])
@@ -3099,6 +3214,7 @@ def check_direct_call_extensions(original, function, types):
                     or [operand_type(value) for value in operation["args"]] != site["arg_types"]
                     or native_extension_vectors(signature, len(operation["args"])) != site["extension_attributes"]):
                 continue
+            check_argument_storage(site, signature, types)
             found = (block, index)
             break
         if found is None:
@@ -3340,6 +3456,8 @@ def check_linux_syscall_sites(original, translated, types, *, sigmask=None):
         if witness.pop("schema",None) != expected_schema:
             raise InventoryMismatch("Linux syscall source schema changed")
         signature = witness.pop("signature")
+        if "argument_storage" in signature or signature.get("return_storage") is not None:
+            raise InventoryMismatch("unexpected ABI storage in instruction source signature")
         shape = {"kind":"function", "params":[native_shape(types,ty) for ty in signature["params"]],
                  "result":native_shape(types,signature["result"]),"variadic":signature["variadic"]}
         expected = {key:value for key,value in site.items() if key not in {"signature","extension_attributes","args","result_id","result_type","futex_inputs"}}
@@ -3374,6 +3492,8 @@ def check_fp_register_barrier_sites(original, translated, types):
         if witness.pop("schema", None) != "ocore.llvm-fp-register-barrier-source/v1":
             raise InventoryMismatch("FP register barrier source schema changed")
         signature = witness.pop("signature")
+        if "argument_storage" in signature or signature.get("return_storage") is not None:
+            raise InventoryMismatch("unexpected ABI storage in instruction source signature")
         shape = {"kind":"function", "params":[native_shape(types,x) for x in signature["params"]],
                  "result":native_shape(types,signature["result"]),"variadic":signature["variadic"]}
         expected = {key:value for key,value in site.items()
@@ -4255,6 +4375,16 @@ def check_inventory(source, module):
                 require(signature["abi"] == {0: "c", 8: "fastcc"}.get(original["calling_convention"]), f"calling convention changed: {name}")
                 require(translated.get("source_abi") == original["source_abi"], f"function source ABI witness changed: {name}")
                 mappings["function_source_abi_witnesses"].append({"function": name, "source_abi": original["source_abi"]})
+                check_argument_storage(original, signature, types)
+                if "argument_storage" in original:
+                    target = module["target"]
+                    strict = "integer_only_v1" if source["strict_fp_required"] else None
+                    require(target.get("abi") is None and target.get("strict_fp_profile") == strict
+                            and not any(k.endswith("_profile") and k != "strict_fp_profile" and v is not None
+                                        for k, v in target.items()) and target.get("little_endian") is True
+                            and target.get("pointer_bits") == 64, "unexpected byval target profile")
+                    mappings.setdefault("argument_storage", []).append({
+                        "function": name, "arguments": original["argument_storage"]})
                 require(native_extension_vectors(signature) == original["extension_attributes"],
                         f"function integer extension attributes changed: {name}")
                 mappings["declaration_extension_vectors"].append({"function": name, "extensions": original["extension_attributes"]})
@@ -4272,6 +4402,12 @@ def check_inventory(source, module):
                 calls, consumed_calls, candidates = check_direct_call_extensions(original, translated, types)
                 for block_id, index, result, operation in candidates:
                     callee = operation["callee"]
+                    if "argument_storage" in operation["signature"]:
+                        require((block_id, index) in consumed_calls and operation["op"] == "call"
+                                and callee.get("kind") == "symbol" and callee.get("name") in ordinary_names
+                                and operation["signature"]["argument_storage"]
+                                == native[callee["name"]]["signature"].get("argument_storage"),
+                                "unwitnessed or inconsistent byval call")
                     if callee.get("kind") == "symbol" and callee.get("name") in ordinary_names:
                         require((block_id, index) in consumed_calls, f"unaccounted ordinary direct call: {name}")
                 mappings["ordinary_direct_call_extensions"].extend(calls)

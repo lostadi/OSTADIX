@@ -172,6 +172,7 @@ fn verify_record_shape<P>(
         sig.abi == "c"
             && !sig.variadic
             && sig.return_storage.is_none()
+            && sig.argument_storage.is_empty()
             && sig.params.len() == count
             && sig.params.iter().copied().all(ptr)
             && matches!(module.types.get(sig.result), Some(Type::Void))
@@ -465,6 +466,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                 || matches!(module.types.get(sig.result), Some(Type::Void)))
             || sig.variadic
             || sig.return_storage.is_some()
+            || !sig.argument_storage.is_empty()
         {
             return Err(reject(
                 "expected ordinary fixed C functions and strong symbols",
@@ -729,6 +731,7 @@ pub(super) fn frame_tail_target<'a>(
             && !sig.variadic
             && matches!(module.types.get(sig.result), Some(Type::Void))
             && sig.return_storage.is_none()
+            && sig.argument_storage.is_empty()
             && sig.result_attributes.is_empty()
             && if signed_second {
                 matches!(sig.param_attributes.as_slice(), [a, b] if a.is_empty() && b == &["signext"])

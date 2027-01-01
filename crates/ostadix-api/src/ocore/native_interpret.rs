@@ -550,7 +550,7 @@ impl<'a> Prepared<'a> {
         if signature.return_storage.is_some() {
             return Err(fail("return-storage memory effects are not implemented by the scalar reference interpreter"));
         }
-        if signature.abi != "c" || signature.variadic {
+        if signature.abi != "c" || signature.variadic || !signature.argument_storage.is_empty() {
             return Err(fail("only fixed scalar C call signatures are implemented"));
         }
         for ty in &signature.params {
@@ -845,6 +845,7 @@ mod tests {
             variadic: false,
             param_attributes: vec![],
             result_attributes: vec![],
+            argument_storage: Vec::new(),
             return_storage: None,
         }
     }

@@ -1910,6 +1910,18 @@ impl<'a> Verifier<'a> {
             self.attributes(attrs, sig.params[index], context)?;
         }
         self.attributes(&sig.result_attributes, sig.result, context)?;
+        if !sig.argument_storage.is_empty() {
+            super::native_abi::audit_signature(self.module, super::Target::X86_64UnknownNone, sig)?;
+            for copy in &sig.argument_storage {
+                let layout = self.sized(copy.ty, context)?;
+                if layout.size == 0 || layout.align > u64::from(copy.alignment) {
+                    return Err(fail(
+                        context,
+                        "byval requires nonempty storage and alignment covering its type",
+                    ));
+                }
+            }
+        }
         if let Some(storage) = &sig.return_storage {
             if storage.param > 1 {
                 return Err(fail(
@@ -1941,6 +1953,12 @@ impl<'a> Verifier<'a> {
     }
 
     fn metadata_signature(&self, sig: &Signature, context: &str) -> Result<()> {
+        if !sig.argument_storage.is_empty() {
+            return Err(fail(
+                context,
+                "metadata intrinsic cannot have byval parameters",
+            ));
+        }
         let constrained = sig.params.len() == 4
             && matches!(self.ty(sig.result, context)?, Type::Float { bits: 32 | 64 })
             && self.same_type(sig.params[0], sig.result, context).is_ok()
@@ -1985,7 +2003,8 @@ impl<'a> Verifier<'a> {
     // but not a declaration's calling convention or parameter ABI attributes.
     // Explicitly attributed native types still require the complete contract.
     fn function_value_signature_matches(&self, value: &Signature, declared: &Signature) -> bool {
-        let bare = value.return_storage.is_none()
+        let bare = value.argument_storage.is_empty()
+            && value.return_storage.is_none()
             && value.result_attributes.is_empty()
             && value.param_attributes.iter().all(Vec::is_empty);
         if !bare {
@@ -2188,6 +2207,13 @@ impl<'a> Verifier<'a> {
                     .symbols
                     .get(name.as_str())
                     .ok_or_else(|| fail(context, format!("unknown symbol {name:?}")))?;
+                if matches!(symbol, Symbol::Function(f) if !f.signature.argument_storage.is_empty())
+                {
+                    return Err(fail(
+                        context,
+                        "byval function address requires a direct call",
+                    ));
+                }
                 if matches!(symbol, Symbol::Function(f) if f.intrinsic.is_some()) {
                     return Err(fail(
                         context,
@@ -2334,6 +2360,7 @@ fn signatures_equal(lhs: &Signature, rhs: &Signature) -> bool {
         && attrs(lhs) == attrs(rhs)
         && lhs.result_attributes == rhs.result_attributes
         && lhs.return_storage == rhs.return_storage
+        && lhs.argument_storage == rhs.argument_storage
 }
 
 // A variadic declaration describes only its fixed prefix; the call separately
@@ -2935,6 +2962,7 @@ pub(super) fn verify_stack_protection(module: &NativeModule) -> Result<()> {
         sig.abi == "c"
             && !sig.variadic
             && sig.return_storage.is_none()
+            && sig.argument_storage.is_empty()
             && (matches!(module.types.get(sig.result), Some(Type::Void)) || scalar(sig.result))
             && sig.params.iter().copied().all(scalar)
             && sig
@@ -3432,6 +3460,9 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
         if let Some(storage) = &sig.return_storage {
             value_type(module, storage.ty)?;
         }
+        for copy in &sig.argument_storage {
+            value_type(module, copy.ty)?;
+        }
         Ok(())
     }
     fn operand(module: &NativeModule, value: &Operand) -> Result<()> {
@@ -3730,6 +3761,12 @@ impl<'a> Verifier<'a> {
                 if function.entry.is_none() || function.linkage == "available_externally" {
                     return Err(fail(&context, "alias target must be an emitted definition"));
                 }
+                if !function.signature.argument_storage.is_empty() {
+                    return Err(fail(
+                        &context,
+                        "byval function alias requires an explicit ABI path",
+                    ));
+                }
                 if function.intrinsic.is_some() {
                     return Err(fail(
                         &context,
@@ -3891,6 +3928,13 @@ impl<'a> Verifier<'a> {
                             "relocation references unknown symbol {:?}",
                             relocation.symbol
                         ),
+                    ));
+                }
+                if matches!(self.symbols.get(relocation.symbol.as_str()), Some(Symbol::Function(f)) if !f.signature.argument_storage.is_empty())
+                {
+                    return Err(fail(
+                        &context,
+                        "byval function address cannot escape through a relocation",
                     ));
                 }
                 if matches!(self.symbols.get(relocation.symbol.as_str()), Some(Symbol::Function(f)) if f.intrinsic.is_some())
@@ -4139,6 +4183,31 @@ impl<'a> Verifier<'a> {
                 }
             }
         }
+        let uses_byval = !function.signature.argument_storage.is_empty()
+            || function
+                .blocks
+                .iter()
+                .flat_map(|b| &b.instructions)
+                .any(|instruction| {
+                    matches!(&instruction.operation, Operation::Call { signature, .. }
+                    if !signature.argument_storage.is_empty())
+                });
+        if uses_byval
+            && (exposed
+                || function.control_effects.returns_twice
+                || function.exception_handling.is_some()
+                || function.intrinsic.is_some()
+                || self
+                    .module
+                    .stack_protection
+                    .iter()
+                    .any(|s| s.function == function.name))
+        {
+            return Err(fail(
+                &context,
+                "byval requires an ordinary function without EH, returns_twice or stack protection",
+            ));
+        }
         if exposed
             && (function.signature.abi != "c"
                 || function.exception_handling.is_some()
@@ -4301,6 +4370,7 @@ impl<'a> Verifier<'a> {
                 || sig.param_attributes.iter().any(|attrs| !attrs.is_empty())
                 || !sig.result_attributes.is_empty()
                 || sig.return_storage.is_some()
+                || !sig.argument_storage.is_empty()
             {
                 return Err(fail(
                     &context,
@@ -4598,7 +4668,15 @@ impl<'a> Verifier<'a> {
                         return Err(fail(&here, "phi predecessor set differs from CFG"));
                     }
                 } else {
-                    for operand in instruction_operands(&instruction.operation) {
+                    let operands = match &instruction.operation {
+                        // The direct symbol was checked by call(). All argument
+                        // uses still require ordinary SSA dominance and typing.
+                        Operation::Call {
+                            signature, args, ..
+                        } if !signature.argument_storage.is_empty() => args.iter().collect(),
+                        op => instruction_operands(op),
+                    };
+                    for operand in operands {
                         self.check_use(operand, &definitions, index, position, &dominance, &here)?;
                     }
                 }
@@ -5124,6 +5202,7 @@ impl<'a> Verifier<'a> {
                     || source.signature.abi != "c"
                     || source.signature.variadic
                     || source.signature.return_storage.is_some()
+                    || !source.signature.argument_storage.is_empty()
                     || !source.signature.result_attributes.is_empty()
                     || !source.signature.param_attributes.is_empty()
                         && source.signature.param_attributes.len() != 1
@@ -5939,7 +6018,27 @@ impl<'a> Verifier<'a> {
             }
             _ => None,
         };
-        let callee_type = match owned_va {
+        // A byval symbol is valid here only. Operand validation elsewhere
+        // rejects address-taking, including a call with erased ABI metadata.
+        let byval_target = if !signature.argument_storage.is_empty() {
+            let Operand::Symbol { name, ty } = callee else {
+                return Err(fail(context, "byval requires a direct named call"));
+            };
+            if !ordinary
+                || !matches!(self.ty(*ty, context)?, Type::Pointer { address_space: 0 })
+                || !matches!(self.symbols.get(name.as_str()), Some(Symbol::Function(f))
+                    if f.name == *name && f.intrinsic.is_none() && signatures_equal(&f.signature, signature))
+            {
+                return Err(fail(
+                    context,
+                    "byval requires an ordinary call with the exact original signature",
+                ));
+            }
+            Some(*ty)
+        } else {
+            None
+        };
+        let callee_type = match owned_va.or(byval_target) {
             Some(ty) => ty,
             None => self.operand(callee, definitions, context)?,
         };
@@ -8463,6 +8562,7 @@ mod tests {
                         variadic: false,
                         param_attributes: vec![],
                         result_attributes: vec![],
+                        argument_storage: Vec::new(),
                         return_storage: None,
                     },
                     args: vec![pointer_bits(2000)],
@@ -11391,6 +11491,7 @@ mod tests {
             variadic: false,
             param_attributes: vec![],
             result_attributes: vec![],
+            argument_storage: Vec::new(),
             return_storage: Some(ReturnStorage {
                 param,
                 ty: storage_ty,
@@ -11427,6 +11528,48 @@ mod tests {
         m.functions.push(caller);
         m.provenance.source_function_count = m.functions.len();
         m
+    }
+
+    #[test]
+    fn byval_requires_exact_ordinary_call_and_sized_aligned_payload() {
+        let mut m = return_storage_module(1);
+        let sig = &mut m.functions[0].signature;
+        let ty = sig.return_storage.take().unwrap().ty;
+        sig.argument_storage.push(ArgumentStorage { param: 1, ty, alignment: 8 });
+        m.functions[1].signature.return_storage = None;
+        fn call(m: &mut NativeModule) -> &mut Signature {
+            let Operation::Call { signature, .. } = &mut m.functions[1].blocks[0].instructions[0].operation else { unreachable!() };
+            signature
+        }
+        *call(&mut m) = m.functions[0].signature.clone();
+        verify(&m).unwrap();
+        let encoded = serde_json::to_value(&m).unwrap();
+        assert!(encoded["functions"][1]["signature"].get("argument_storage").is_none());
+        verify(&serde_json::from_value(encoded).unwrap()).unwrap();
+        let mut strict = m.clone();
+        strict.target.strict_fp_profile = Some(StrictFpProfile::IntegerOnlyV1);
+        verify(&strict).unwrap();
+        let fp = strict.types.len();
+        strict.types.push(Type::Float { bits: 64 });
+        strict.types[ty] = Type::Array { element: fp, len: 3 };
+        assert!(verify(&strict).is_err());
+        strict.target.strict_fp_profile = None;
+        verify(&strict).unwrap();
+        for edit in 0..8 {
+            let mut invalid = m.clone();
+            let copies = &mut call(&mut invalid).argument_storage;
+            match edit {
+                0 => copies.clear(),
+                1 => copies[0].alignment = 16,
+                2 => copies[0].param = 0,
+                3 => copies.push(copies[0].clone()),
+                4 => copies[0].ty = 2,
+                5 => invalid.types[ty] = Type::Array { element: 2, len: 0 },
+                6 => invalid.target.triple = "aarch64-unknown-linux-gnu".into(),
+                _ => invalid.functions[0].control_effects.returns_twice = true,
+            }
+            assert!(verify(&invalid).is_err(), "unexpected byval acceptance {edit}");
+        }
     }
 
     #[test]
@@ -11923,6 +12066,7 @@ mod tests {
             variadic: false,
             param_attributes: vec![],
             result_attributes: vec!["signext".into()],
+            argument_storage: Vec::new(),
             return_storage: None,
         };
         let mut call_signature = provider_signature.clone();
@@ -12408,6 +12552,7 @@ mod tests {
                 variadic: false,
                 param_attributes: vec![],
                 result_attributes: vec![],
+                argument_storage: Vec::new(),
                 return_storage: None,
             },
             args: vec![arg],
@@ -13638,6 +13783,7 @@ mod tests {
             variadic: false,
             param_attributes: vec![],
             result_attributes: vec![],
+            argument_storage: Vec::new(),
             return_storage: None,
         }
     }
@@ -14305,6 +14451,7 @@ mod tests {
             variadic: false,
             param_attributes: vec![vec![]],
             result_attributes: vec![],
+            argument_storage: Vec::new(),
             return_storage: None,
         };
         m.types.push(Type::Function {
@@ -15590,6 +15737,12 @@ fn ordered_fp_register_barrier_never_enters_pure_scalar_leaf() {
     block["terminator"] = json!({"op":"return","value":{"kind":"value","id":3}});
     let parsed: NativeModule = serde_json::from_value(descriptor["module"].clone()).unwrap();
     verify(&parsed).unwrap();
+    let mut changed = parsed.clone();
+    let Operation::FpRegisterBarrier { source, .. } =
+        &mut changed.functions[0].blocks[0].instructions[1].operation
+    else { unreachable!() };
+    source.signature.argument_storage.push(ArgumentStorage { param: 0, ty: 3, alignment: 8 });
+    assert!(verify(&changed).is_err());
     let error = crate::native_leaf::validate_descriptor(&descriptor.to_string(), 1).unwrap_err();
     assert!(
         format!("{error:#}").contains("SSA values must be i1 or i64"),

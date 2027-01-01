@@ -16,7 +16,7 @@ import tempfile
 import unittest
 
 from scripts import ocore_llvm_import as importer
-from scripts.check_ocore_native_equivalence import TARGETS, elf
+from scripts.check_ocore_native_equivalence import TARGETS, elf, execution_prefix
 from tests import test_ocore_native_allocsize as census
 from tests import test_ocore_native_weak as weak
 
@@ -671,17 +671,87 @@ class AggregateAbiNativeTests(unittest.TestCase):
             self.skipTest("reference-first ABI qualification before owned compiler freeze")
         self.differential(True)
 
-    def test_original_byval_parameters_remain_explicit_unsupported_whole_units(self):
+    def byval_pairings(self, reference_only):
+        # A 19-byte object crosses a stack padding boundary before the aligned
+        # second copy. All six integer registers and an ordinary stack argument
+        # remain live. The callee writes both copies. Check the caller's values
+        # independently after return.
+        runner = execution_prefix("x86_64", os.environ.get("OCORE_TEST_QEMU_X86_64"))
+        target, triple, machine, flags = TARGETS["x86_64"]
+        types = C_TYPES + """
+struct Odd { u8 a[19]; };
+struct Aligned { _Alignas(16) u64 a[4]; };
+u64 fold(struct Odd x, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, struct Aligned y, u64 g)
+"""
+        sources = {"caller": types + """;
+u64 run(struct Odd *x, struct Aligned *y) {
+    return fold(*x, 1, 2, 3, 4, 5, 6, *y, 7);
+}
+""", "callee": types + """{
+    x.a[0] += 1;
+    y.a[3] += 2;
+    return x.a[0] + 3*x.a[18] + 5*y.a[0] + 7*y.a[3] +
+           a + 2*b + 3*c + 4*d + 5*e + 6*f + 7*g;
+}
+"""}
+        startup = weak.carrier(0).split("#if defined(__x86_64__)\n__asm__", 1)[1]
+        program = types + """;
+extern u64 run(struct Odd *, struct Aligned *);
+int conformance_main(void) {
+    struct Odd x = {{11, [18]=13}};
+    struct Aligned y = {{17, 19, 23, 29}};
+    u64 expected = 12 + 3*13 + 5*17 + 7*31 + 140;
+#ifdef CORRUPT_ORACLE
+    ++expected;
+#endif
+    return run(&x, &y) != expected || x.a[0]!=11 || y.a[3]!=29 ? 31 : 0;
+}
+#if defined(__x86_64__)
+__asm__""" + startup
+        harness = self.directory / "byval-main.c"
+        harness.write_text(program)
+        self.evidence.watch_source(harness)
+        compiler = [self.sdk / "clang", "--target=" + triple, *flags, "-O0", "-ffreestanding", "-fno-pic", "-fno-pie"]
+        providers = ["clang"] if reference_only else ["clang", "own"]
+        objects, rows = {}, []
+        for role, text in sources.items():
+            src = self.directory / ("byval-" + role + ".c")
+            src.write_text(text)
+            self.evidence.watch_source(src)
+            ir = src.with_suffix(".ll")
+            self.command([*compiler, "-emit-llvm", "-S", src, "-o", ir])
+            self.assertIn("byval(%struct.Odd) align 8", ir.read_text())
+            self.assertIn("byval(%struct.Aligned) align 16", ir.read_text())
+            self.command([self.sdk / "llvm-as", ir, "-o", src.with_suffix(".bc")])
+            for ext in (".ll", ".bc"):
+                for provider in providers:
+                    objects[role, ext, provider] = self.object(src.with_suffix(ext), triple, flags, machine, provider == "own", target)
+        for corrupt in (False, True):
+            obj = harness.with_suffix(".bad.o" if corrupt else ".o")
+            self.command([*compiler, *(["-DCORRUPT_ORACLE"] if corrupt else []), "-c", harness, "-o", obj])
+            for ext in (".ll", ".bc"):
+                for caller in providers:
+                    for callee in providers:
+                        exe = self.directory / f"byval{ext}-{caller}-{callee}-{int(corrupt)}"
+                        self.command([*compiler, "--ld-path=" + self.linker, "-nostdlib", "-static", "-Wl,-e,_start",
+                                      obj, objects["caller", ext, caller], objects["callee", ext, callee], "-o", exe])
+                        elf(exe, machine, 2)
+                        result = self.command([*runner, exe], success=not corrupt)
+                        self.assertEqual(result.returncode, 31 if corrupt else 0)
+                        rows.append(dict(caller=caller, callee=callee, format=ext, corrupt_oracle=corrupt,
+                                         executable=weak.artifact(exe), exit_code=result.returncode))
+        return rows
+
+    def test_original_byval_parameters_require_exact_target_and_copy_semantics(self):
         reference_only = os.environ.get("OCORE_TEST_AGGREGATE_ABI_REFERENCE_ONLY") == "1"
-        byval_kind = int(self.library.GetEnumAttributeKindForName(b"byval", 5))
-        report = {"scope": "original fixed aggregate byval ABI unsupported-profile guards",
+        report = {"scope": "original fixed aggregate byval x86-64 SysV copies and other target refusals",
                   "runtime_complete": False, "compiler_implementation_lowered": False,
                   "test_source": weak.artifact(__file__), "compiler_sha256": self.compiler_sha,
                   "own_rejections_tested": not reference_only, "targets": {}}
         for isa, (target, triple, machine, flags) in TARGETS.items():
             # A genuine C frontend emits byval on x86, while other target ABIs
             # may lower this same source to an ordinary indirect pointer.
-            genuine = self.directory / (isa + "-unsupported-byval.c")
+            genuine = self.directory / (isa + "-source-byval.c")
             genuine.write_text(C_TYPES + "u64 abi_source(struct Big value){return value.a[2];}\n")
             genuine_ir = genuine.with_suffix(".ll")
             self.command([self.sdk / "clang", "--target=" + triple, *flags, "-O0", "-ffreestanding", "-fno-pic", "-fno-pie", "-emit-llvm", "-S", genuine, "-o", genuine_ir])
@@ -689,7 +759,7 @@ class AggregateAbiNativeTests(unittest.TestCase):
             if isa == "x86_64": self.assertTrue(observed_byval)
             source = self.directory / (isa + "-explicit-byval.ll")
             source.write_text(weak.promises.module_text(triple, "%Nine = type {[9 x i64]}\n"
-                "@cold = constant i64 17\ndefine i64 @unsupported_argument(ptr byval(%Nine) align 8 %input){\n"
+                "@cold = constant i64 17\ndefine i64 @copy_argument(ptr byval(%Nine) align 8 %input){\n"
                 " %last=getelementptr %Nine,ptr %input,i64 0,i32 0,i64 8\n %value=load i64,ptr %last,align 8\n ret i64 %value\n}\n"))
             binary = source.with_suffix(".bc"); self.command([self.sdk / "llvm-as", source, "-o", binary])
             inputs = []
@@ -697,15 +767,18 @@ class AggregateAbiNativeTests(unittest.TestCase):
                 inventory = self.original_inventory(input_)
                 original = self.object(input_, triple, flags, machine, False, target)
                 row = {"input": weak.artifact(input_), "original_inventory": inventory, "original_object": weak.artifact(original)}
-                if not reference_only and (input_ != genuine_ir or observed_byval):
+                if not reference_only and isa == "x86_64":
+                    row["own_object"] = weak.artifact(self.object(input_, triple, flags, machine, True, target))
+                elif not reference_only and (input_ != genuine_ir or observed_byval):
                     output = input_.with_name(input_.name + ".rejected.o")
                     failure = self.command([self.compiler, input_, "--input-kind", "llvm-ir", "--target", target, "-o", output], success=False)
                     self.assertNotEqual(failure.returncode, 0)
-                    self.assertIn(f"unsupported attribute kind {byval_kind} at index 1".encode(), failure.stderr)
+                    self.assertIn(b"byval requires x86-64 Linux SysV C", failure.stderr)
                     self.assertFalse(output.exists())
                     row["own_rejection"] = {"exit_code": failure.returncode, "stderr": failure.stderr.decode()}
                 inputs.append(row)
             report["targets"][isa] = {"genuine_source": weak.artifact(genuine), "genuine_c_emits_byval": observed_byval, "inputs": inputs}
+        report["targets"]["x86_64"]["executions"] = self.byval_pairings(reference_only)
         self.assertEqual(weak.artifact(self.compiler)["sha256"], self.compiler_sha)
         (self.directory / "aggregate-abi-byval-profile.json").write_text(json.dumps(report, indent=2) + "\n")
 

@@ -2202,6 +2202,15 @@ impl<'a> Emitter<'a> {
             let param = self.function.params[part.param.unwrap()];
             self.capture_abi_part(out, part, param)?;
         }
+        for copy in &self.abi_plan.copies {
+            let offset = i64::try_from(copy.offset)
+                .ok()
+                .and_then(|value| value.checked_add(self.incoming_stack_base()))
+                .ok_or_else(|| error_diagnostic("incoming byval offset overflow"))?;
+            self.stack_address(out, offset);
+            self.mov(out, "rax", "r11");
+            self.stack_store(out, 0, self.slots[&self.function.params[copy.param].id]);
+        }
         if let Some(slot) = self.guard_slot {
             self.load_stack_guard(out);
             self.stack_store(out, 0, slot);
@@ -3972,6 +3981,18 @@ impl<'a> Emitter<'a> {
             16,
         )?;
         self.adjust_stack(out, stack, true);
+        // x86-64 SysV guarantees DF clear. Copy the original allocation
+        // (including its padding) without reading stack-slot round-up bytes.
+        // Set up register arguments only after the final rdi/rsi/rcx use.
+        for copy in &plan.copies {
+            self.operand(out, 0, &args[copy.param]);
+            writeln!(
+                out,
+                "  mov rsi, rax\n  mov rdi, {}\n  add rdi, rsp\n  mov rcx, {}\n  rep movsb",
+                copy.offset, copy.size
+            )
+            .unwrap();
+        }
         // Stack args first: writing register args afterward cannot overwrite them.
         for part in &plan.args {
             let AbiLocation::Stack { offset } = part.location else {

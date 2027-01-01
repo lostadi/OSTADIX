@@ -721,6 +721,18 @@ pub struct Signature {
     /// result remain in the signature; target lowering assigns its ABI location.
     #[serde(default)]
     pub return_storage: Option<ReturnStorage>,
+    /// LLVM byval arguments in fixed-parameter order. Each operand is an
+    /// address in SSA. The callee receives an address of its own copy.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub argument_storage: Vec<ArgumentStorage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ArgumentStorage {
+    pub param: usize,
+    pub ty: TypeId,
+    pub alignment: u32,
 }
 
 /// Caller-provided storage for a source result, not an LLVM SSA return value.

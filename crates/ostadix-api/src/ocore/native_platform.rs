@@ -705,6 +705,7 @@ pub fn verify(module: &NativeModule) -> Result<()> {
                 }
                 let signature = &source.signature;
                 if signature.variadic || signature.abi != "c" || signature.return_storage.is_some()
+                    || !signature.argument_storage.is_empty()
                     || signature.params.len() != arguments.len() + 1
                     || (!(futex || mask) && signature.params.iter().chain(std::iter::once(&signature.result))
                         .any(|ty| !matches!(module.types.get(*ty), Some(Type::Int { bits: 64 }))))
@@ -1114,6 +1115,16 @@ mod tests {
         module.target.triple="x86_64-unknown-linux-musl".into();
         module.target.linux_syscall_profile=None;
         assert!(crate::ocore::native_verify::verify(&module).is_err());
+    }
+
+    #[test]
+    fn raw_syscall_source_cannot_carry_an_argument_copy() {
+        let mut m = module();
+        let Operation::LinuxSyscall { source, .. } =
+            &mut m.functions[0].blocks[0].instructions[0].operation
+        else { unreachable!() };
+        source.signature.argument_storage.push(ArgumentStorage { param: 0, ty: 0, alignment: 8 });
+        assert!(crate::ocore::native_verify::verify(&m).is_err());
     }
 
     #[test]

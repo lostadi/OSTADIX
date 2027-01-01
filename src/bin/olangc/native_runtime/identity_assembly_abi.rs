@@ -219,6 +219,7 @@ fn plan_declaration(
     if signature.abi != "c"
         || signature.variadic
         || signature.return_storage.is_some()
+        || !signature.argument_storage.is_empty()
         || function.control_effects.returns_twice
         || function.exception_handling.is_some()
         || function.managed_method.is_some()

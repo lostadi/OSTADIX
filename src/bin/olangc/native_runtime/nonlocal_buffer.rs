@@ -68,6 +68,7 @@ impl<'a> Context<'a> {
             f.signature.abi == "c"
                 && !f.signature.variadic
                 && f.signature.return_storage.is_none()
+                && f.signature.argument_storage.is_empty()
                 && f.intrinsic.is_none()
                 && f.managed_method.is_none()
                 && f.exception_handling.is_none()

@@ -330,6 +330,48 @@ comparison. The comparison checks the original partition, report and every
 site, allowing only the fresh proposed inventory's output path to differ.
 No backend, import, provider closure or execution profile is admitted.
 
+## Run an original musl callback implementation on x86-64 Linux
+
+The [native comparison](../validation/musl-fopencookie-20270101.json)
+exercises the original `src/stdio/fopencookie.c`. Its third argument is
+a struct containing four function pointers. O-core compiles the whole
+translation unit, including the internal callbacks, from the original LLVM
+input. The remaining code in each executable comes from the test caller,
+the original startup objects and the original musl archive.
+
+Start with the source and build directories from the pinned
+`x86_64.static.recipe.json` run. Keep the installed headers, generated
+headers and `lib/libc.a`. Use Python 3.10 or newer, the Linux x64 LLVM
+22.1.6 SDK, x86-64 Linux GCC, GNU ld.bfd, the shared LLVM library from
+Rust 1.97.1 stable and a current `ocorec`. Run on native x86-64 Linux.
+
+```bash
+cargo +1.97.1 build --locked --bin ocorec
+python3 -IB tools/ocore-runtime/libc/compare_cookie.py \
+  --source "$MUSL_SOURCE" --build "$lane/build" --llvm-bin "$LLVM_BIN" \
+  --ocorec target/debug/ocorec --output "$lane/cookie-comparison"
+```
+
+Choose a new output directory. Supply `--llvm-library FILE` when the
+pinned library is outside the default rustup installation. To compare an
+original capture as well, add `--llvm-ir FILE --llvm-ir-sha256 DIGEST`.
+This mode checks the complete IR bytes, including original filenames.
+After moving the source tree, leave both options out to regenerate the
+IR. Both modes reproduce the original archive member before testing it.
+
+`summary.json` records the callback trace, image identities and refusal
+checks. `report.json` retains local commands and paths. The comparison
+uses Clang and GCC callers with LLD and GNU ld.bfd. It checks three
+implementations per pairing, using the archive, its extracted member and
+the O-core object. All 12 traces matched. Changing each callback produced
+48 expected failures. Four links with no provider and four LLVM inputs
+with unsupported arguments in unused functions were also rejected.
+
+Across the [23 x86-64 musl units that use byval](../validation/sysv-byval-inventory-20270101.json),
+only `fopencookie.c` reached native emission. Eighteen have an unsupported
+aggregate result and four require strict extended-precision transport.
+This comparison does not establish complete libc or cross-ISA execution.
+
 ## Inventory tests
 
 Run the inventory regression gate with:

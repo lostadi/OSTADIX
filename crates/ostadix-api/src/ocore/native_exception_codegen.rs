@@ -277,6 +277,7 @@ mod tests {
                 variadic: false,
                 param_attributes: vec![],
                 result_attributes: vec![],
+                argument_storage: Vec::new(),
                 return_storage: None,
             },
             params: vec![],

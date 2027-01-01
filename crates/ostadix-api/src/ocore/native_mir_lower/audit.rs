@@ -535,6 +535,7 @@ fn audit_signature(
         param_attributes,
         result_attributes,
         return_storage,
+        argument_storage,
     } = signature;
     if abi != "c" {
         out.at(
@@ -545,6 +546,13 @@ fn audit_signature(
     }
     if *variadic {
         out.at(place, "variadic", "variadic signature");
+    }
+    if !argument_storage.is_empty() {
+        out.at(
+            place,
+            "signature-attribute",
+            "MIR does not carry typed byval arguments",
+        );
     }
     if return_storage.is_some() {
         out.at(

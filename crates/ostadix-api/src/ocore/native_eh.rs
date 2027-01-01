@@ -51,6 +51,7 @@ fn metadata_signature(module: &NativeModule, function: &Function) -> bool {
         && signature.param_attributes.is_empty()
         && signature.result_attributes.is_empty()
         && signature.return_storage.is_none()
+        && signature.argument_storage.is_empty()
 }
 
 fn record_symbols(operand: &Operand, names: &mut BTreeSet<String>) {
@@ -225,6 +226,7 @@ pub fn validate_function_profile(
         && !signature.variadic
         && is_int(module, signature.result, 32)
         && signature.return_storage.is_none()
+        && signature.argument_storage.is_empty()
         && signature.params.len() == 5
         && is_int(module, signature.params[0], 32)
         && is_int(module, signature.params[1], 32)
@@ -269,6 +271,7 @@ pub fn validate_resume_interface(module: &NativeModule) -> Result<(), Diagnostic
             || signature.param_attributes.iter().any(|a| !a.is_empty())
             || !signature.result_attributes.is_empty()
             || signature.return_storage.is_some()
+            || !signature.argument_storage.is_empty()
         {
             return Err(error(function, "_Unwind_Resume requires the external C void(ptrAS0) interface without ABI attributes"));
         }
