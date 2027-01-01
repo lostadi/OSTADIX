@@ -1251,6 +1251,13 @@ For the RV64 GNU jump comparison, keep the original Lua, glibc-jumps --with-cros
   o tool lua-handlers --rv64-jumps CROSS_UNWIND/jumps.json --jump-asm CAPTURE/jump-asm.json --report RUN/report.json --require-resume-flow --output RV64
   o_cli {"command":"lua-handlers","args":["--rv64-jumps","CROSS_UNWIND/jumps.json","--jump-asm","CAPTURE/jump-asm.json","--report","RUN/report.json","--require-resume-flow","--output","RV64"],"background":true}
 
+Compare selected RV64 setjmp and __longjmp in nested Lua handlers
+Use the same three captures, the checked GNU object pair below and both saved selection digests. Keep the matching assembler, SDK libraries and QEMU user available. Use a fresh output directory. Pass only one selection and its digest to check just that routine.
+  o tool lua-handlers --report RUN/report.json --require-rewind --rv64-jumps CROSS_UNWIND/jumps.json --jump-asm CAPTURE/jump-asm.json --rv64-save-selection PAIR/setjmp/unit/selection.json --rv64-save-sha256 SAVE_SHA256 --rv64-restore-selection PAIR/__longjmp/unit/selection.json --rv64-restore-sha256 RESTORE_SHA256 --output PAIRED_GUEST
+  ostadix-mcp-client --background --cli lua-handlers --report RUN/report.json --require-rewind --rv64-jumps CROSS_UNWIND/jumps.json --jump-asm CAPTURE/jump-asm.json --rv64-save-selection PAIR/setjmp/unit/selection.json --rv64-save-sha256 SAVE_SHA256 --rv64-restore-selection PAIR/__longjmp/unit/selection.json --rv64-restore-sha256 RESTORE_SHA256 --output PAIRED_GUEST
+  o_cli {"command":"lua-handlers","args":["--report","RUN/report.json","--require-rewind","--rv64-jumps","CROSS_UNWIND/jumps.json","--jump-asm","CAPTURE/jump-asm.json","--rv64-save-selection","PAIR/setjmp/unit/selection.json","--rv64-save-sha256","SAVE_SHA256","--rv64-restore-selection","PAIR/__longjmp/unit/selection.json","--rv64-restore-sha256","RESTORE_SHA256","--output","PAIRED_GUEST"],"background":true}
+Require exit 0 and HOSTED_MATCH in PAIRED_GUEST/handlers.json, rv64_jumps and each selected result. With both selections, check save, restore and paired against the original nine links. Each image must reproduce 160 observations and 268 cleanup markers. These runs use hosted libc and a test recorder. Production cleanup and provider closure remain open.
+
 To find the source profiles in this checkout, run
   o runtime-check --list-profiles
   o_cli {"command":"runtime-check","args":["--list-profiles","--json"]}
@@ -2141,6 +2148,31 @@ mod tests {
                     "HANDLERS",
                 ],
                 "ostadix.lua-nested-handlers/v1",
+            ),
+            (
+                "lua-handlers",
+                "nested Lua handlers",
+                "check_lua_handlers.py",
+                vec![
+                    "--report",
+                    "RUN/report.json",
+                    "--require-rewind",
+                    "--rv64-jumps",
+                    "CROSS_UNWIND/jumps.json",
+                    "--jump-asm",
+                    "CAPTURE/jump-asm.json",
+                    "--rv64-save-selection",
+                    "PAIR/setjmp/unit/selection.json",
+                    "--rv64-save-sha256",
+                    "SAVE_SHA256",
+                    "--rv64-restore-selection",
+                    "PAIR/__longjmp/unit/selection.json",
+                    "--rv64-restore-sha256",
+                    "RESTORE_SHA256",
+                    "--output",
+                    "PAIRED_GUEST",
+                ],
+                "HOSTED_MATCH",
             ),
             (
                 "glibc-jump-aarch64-save-recipe",

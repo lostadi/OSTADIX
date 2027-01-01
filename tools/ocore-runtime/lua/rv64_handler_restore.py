@@ -7,10 +7,11 @@ import importlib.util
 import json
 from pathlib import Path
 
-PAIR = Path(__file__).resolve().parents[1] / "c-compiler/rv64_jump_pair.py"
-SPEC = importlib.util.spec_from_file_location("rv64_jump_pair", PAIR)
-pair = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(pair)
+CHECK = Path(__file__).resolve().parents[1] / "c-compiler/rv64_save_compare.py"
+SPEC = importlib.util.spec_from_file_location("rv64_save_compare", CHECK)
+save = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(save)
+pair = save.pair
 require, pin, checked = pair.require, pair.pin, pair.syntax.checked
 FORMAT = "ocore-configured-rv64-restore-diagnostic-v1"
 
@@ -122,7 +123,7 @@ def build(h, command, env, flags, config, record, folder, path, digest):
     action = h.read_json(record["assembly"])["lanes"][pair.LANE]["units"]["__longjmp"]
     recipe, report = original(unit, action, selected, compiler)
     evidence = record["restore"] = dict(schema="ostadix.rv64-lua-selected-restore/v1", status="FAILED",
-        selection=selected, compiler=compiler, helpers=[pin(__file__), pin(PAIR)], runs={},
+        selection=selected, compiler=compiler, helpers=[pin(__file__), pin(CHECK), pin(pair.__file__), pin(pair.syntax.__file__)], runs={},
         live_handler_proved=False, control_closure_complete=False, provider_qualified=False,
         unwind_qualified=False, native_execution_qualified=False,
         scope="Only the RV64 restore uses selected assembly. GNU save and test cleanup remain.")
@@ -136,7 +137,9 @@ def build(h, command, env, flags, config, record, folder, path, digest):
         evidence[emit] = pin(name)
         objects.append(h.read_json(evidence[emit]))
     replay, candidate = objects
-    summary = pair.compare("__longjmp", unit.parent, recipe, report, replay)
+    fresh = h.frames.data(evidence["machine-unit"])
+    require(pair.syntax.exact(json.loads(fresh)) == pair.syntax.exact(replay), "changed restore replay")
+    summary = save.checked_summary(unit, recipe, report, fresh, name="__longjmp")
     require(summary["gnu_object"]["instructions"] == 29, "missing GNU object comparison")
     evidence["original"] = summary
     data = check_diagnostic(replay, candidate)
@@ -158,5 +161,7 @@ def build(h, command, env, flags, config, record, folder, path, digest):
     elf = selected_object(raw, expected)
     evidence["code"] = expected
     evidence["rejected"] = altered_controls(raw, elf, expected)
-    require(original(unit, action, selected, compiler) == (recipe, report), "changed configured inputs")
+    require(original(unit, action, selected, compiler) == (recipe, report)
+            and save.checked_summary(unit, recipe, report, fresh, name="__longjmp") == summary,
+            "changed configured inputs")
     return evidence["object"]

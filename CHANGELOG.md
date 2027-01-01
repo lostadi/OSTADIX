@@ -248,6 +248,12 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- Compare O-core selections for RV64 `setjmp` and `__longjmp` separately
+  or together in hosted Lua handler tests. `o guide compiler` and
+  `o_guide` show how to run the comparison and read the results.
+  The object checks now reject changed ELF identification, ABI and
+  entry fields before linking.
+
 - O-core has a serial link that repairs damaged messages, says so, and keeps
   going. Its receiver works out what a damaged message most likely said, marks
   that as a guess with a risk, a *pox*, and works with it at once. The sender is

@@ -77,12 +77,25 @@ class SaveTests(unittest.TestCase):
                 previous.write_bytes(fresh)
                 verify.return_value = {"replay": compare.pin(previous)}
                 compare.checked_summary(unit, {}, {}, fresh)
+                verify.assert_called_once_with("setjmp", unit.parent, {}, {}, {"records": 165})
+                verify.reset_mock()
+                compare.checked_summary(unit, {}, {}, fresh, name="__longjmp")
+                verify.assert_called_once_with("__longjmp", unit.parent, {}, {}, {"records": 165})
                 def changed(*args):
                     previous.write_bytes(b'{}')
                     return {"replay": compare.pin(previous)}
                 verify.side_effect = changed
                 with self.assertRaisesRegex(ValueError, "replay changed"):
                     compare.checked_summary(unit, {}, {}, fresh)
+
+    def test_wrong_abi_identity_or_nonzero_relocatable_entry_on_either_side(self):
+        baseline = bytes(128)
+        for offset in (*range(7, 16), *range(24, 32)):
+            changed = bytearray(baseline)
+            changed[offset] = 1
+            for pair in ((baseline, changed), (changed, baseline), (changed, changed)):
+                with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, "ELF ABI identification"):
+                    compare.compare_objects(*pair)
 
     def test_unbound_elf_is_rejected(self):
         with self.assertRaises((ValueError, IndexError)):

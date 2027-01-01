@@ -656,6 +656,51 @@ GNU `setjmp.S`, hosted libraries and the test cleanup observer. The result
 leaves live frame lifetime, real cleanup, signal handling, unwind behavior,
 cross-module control and complete provider admission open.
 
+### Compare the RV64 save routine alone or together with restore
+
+Use the same three captures, rewind check, host and target as above. Retain
+the SHA-256 of `PAIR/setjmp/unit/selection.json` separately when capturing
+the pair. Keep the original GNU assembler and its SDK libraries in place.
+
+To replace only `setjmp.S`, pass the save selection and digest. To check
+both routines, include the two restore options as shown here. Use a new
+output directory for every invocation.
+
+```sh
+o tool lua-handlers --report "$REPORT" --require-rewind \
+  --rv64-jumps CROSS_UNWIND/jumps.json --jump-asm CAPTURE/jump-asm.json \
+  --rv64-save-selection PAIR/setjmp/unit/selection.json --rv64-save-sha256 "$SAVE_SHA256" \
+  --rv64-restore-selection PAIR/__longjmp/unit/selection.json --rv64-restore-sha256 "$RESTORE_SHA256" \
+  --output "$RUN/paired"
+```
+
+With MCP, pass these arguments to `o_cli` after replacing the paths and
+both digests. Keep the job ID, wait for completion and require exit 0.
+
+```json
+{"command":"lua-handlers","args":["--report","RUN/acceptance/report.json","--require-rewind","--rv64-jumps","CROSS_UNWIND/jumps.json","--jump-asm","CAPTURE/jump-asm.json","--rv64-save-selection","PAIR/setjmp/unit/selection.json","--rv64-save-sha256","SAVE_SHA256","--rv64-restore-selection","PAIR/__longjmp/unit/selection.json","--rv64-restore-sha256","RESTORE_SHA256","--output","RUN/agent-paired"],"background":true}
+```
+
+Check `handlers.json` for `HOSTED_MATCH` at the top level and in
+`rv64_jumps`. Each requested comparison must also report `HOSTED_MATCH`.
+
+| Field under `rv64_jumps` | Save | Restore | When included |
+|---|---|---|---|
+| `runs` | GNU | GNU | Always with the jump comparison |
+| `save.runs` | Selected | GNU | Save requested |
+| `restore.runs` | GNU | Selected | Restore requested |
+| `paired.runs` | Selected | Selected | Both requested |
+
+Each row covers three Lua builds crossed with three C object sets. Each
+selected image must reproduce its GNU baseline's 160 observations and 268
+cleanup markers. Both selections must reproduce the original machine-unit
+replays byte for byte. The save comparison also checks the emitted GNU
+object's code, ISA attributes, frame data, symbol definitions and all 14
+relocations before linking. The [hosted results](../validation/lua-rv64-pair-20270101.json)
+cover QEMU user execution, hosted libc and test cleanup. They leave
+signal masks, real cleanup, live-frame safety, unwind, provider closure
+and production admission open.
+
 ### Follow a child error to the main thread
 
 Use `--main-thread` with the same report to compare child errors with and

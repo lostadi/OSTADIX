@@ -40,12 +40,12 @@ def check_report(report):
            selected_floor_authority_authenticated=False, dependency_closure_complete=False, **pair.GATES)
 
 
-def checked_summary(unit, recipe, report, fresh):
+def checked_summary(unit, recipe, report, fresh, *, name="setjmp"):
     # The pair summary pins the stored replay. Bind that exact file to
     # the fresh result before and after reconstructing the summary.
     previous = unit.parent / "replay.json"
     require(pair.file_bytes(previous) == fresh, "held and fresh replay bytes differ")
-    summary = pair.compare("setjmp", unit.parent, recipe, report, json.loads(fresh))
+    summary = pair.compare(name, unit.parent, recipe, report, json.loads(fresh))
     require(summary["replay"] == pin(previous) and pair.file_bytes(previous) == fresh,
             "held replay changed during comparison")
     return summary
@@ -70,6 +70,8 @@ def diagnostic(replay, selected):
 
 def compare_objects(original, selected):
     """Debug symbols can renumber indices. Compare every referenced symbol in full."""
+    require(all(raw[7:16] == bytes(9) and raw[24:32] == bytes(8) for raw in (original, selected)),
+            "unexpected ELF ABI identification or relocatable entry point")
     elf = oracle.asm.jump.cross_elf()
     before, after = (elf(data, 243, 1) for data in (original, selected))
     require(original[48:52] == selected[48:52] == bytes([5, 0, 0, 0]), "wrong RV64 flags")
@@ -94,6 +96,24 @@ def compare_objects(original, selected):
         require(len(rows[0]) == count and rows[0] == rows[1], "changed " + key)
         results[key] = rows[0]
     return results
+
+
+def altered_controls(original, candidate):
+    elf = oracle.asm.jump.cross_elf()(candidate, 243, 1)
+    offsets = {key: elf.sections[elf.index[key]][4]
+               for key in (".text", ".eh_frame", ".riscv.attributes", ".rela.text", ".rela.eh_frame")}
+    offsets.update(os_abi=7, abi_version=8, padding=9, entry=24)
+    rejected = {}
+    for key, offset in offsets.items():
+        changed = bytearray(candidate)
+        changed[offset] ^= 1
+        try:
+            compare_objects(original, bytes(changed))
+        except ValueError as error:
+            rejected[key] = dict(offset=offset, xor=1, diagnostic=str(error))
+        else:
+            raise ValueError("accepted changed save " + key)
+    return rejected
 
 
 def run(args, result):
@@ -196,17 +216,9 @@ def run(args, result):
     step("as", "assemble", *common, "-misa-spec=20191213", "-o", "selected.o", "selected.s")
     original, candidate = held("original.o"), pair.file_bytes(root / "selected.o")
     result["matches"] = compare_objects(original, candidate)
-    result["rejected"] = []
+    result["mutations"] = altered_controls(original, candidate)
+    result["rejected"] = list(result["mutations"])
     obj = oracle.asm.jump.cross_elf()(candidate, 243, 1)
-    for key in (".text", ".eh_frame", ".riscv.attributes", ".rela.text", ".rela.eh_frame"):
-        changed = bytearray(candidate)
-        changed[obj.sections[obj.index[key]][4]] ^= 1
-        try:
-            compare_objects(original, bytes(changed))
-        except ValueError:
-            result["rejected"].append(key)
-        else:
-            raise ValueError("changed " + key + " accepted")
     text = obj.data(obj.index[".text"], 1)
     for name in ("original", "selected"):
         table = step("readelf", name, "-W", "-s", "-r", "--debug-dump=frames", name + ".o")

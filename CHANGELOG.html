@@ -269,6 +269,12 @@ retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p>Compare O-core selections for RV64 <code>setjmp</code> and <code>__longjmp</code> separately
+or together in hosted Lua handler tests. <code>o guide compiler</code> and
+<code>o_guide</code> show how to run the comparison and read the results.
+The object checks now reject changed ELF identification, ABI and
+entry fields before linking.</p>
+</li>
 <li><p>O-core has a serial link that repairs damaged messages, says so, and keeps
 going. Its receiver works out what a damaged message most likely said, marks
 that as a guess with a risk, a <em>pox</em>, and works with it at once. The sender is

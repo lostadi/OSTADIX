@@ -72,22 +72,54 @@ class JumpComparison(unittest.TestCase):
             with self.assertRaises(ValueError):
                 jumps.same_sdk(config, config, changed)
 
-    def test_restore_options_require_complete_bootstrap_and_checked_rewind(self):
+    def test_selected_combinations_change_only_the_requested_jump_slots(self):
+        base = list(jumps.PROVIDERS)
+        for save in (None, "new-save"):
+            for restore in (None, "new-restore"):
+                with self.subTest(save=save, restore=restore):
+                    got = jumps.substitutions(base, save, restore)
+                    self.assertEqual(got, [save or "setjmp", restore or "__longjmp",
+                                           "sigjmp", "longjmp", "jmp-unwind", "observer"])
+                    self.assertEqual(tuple(base), jumps.PROVIDERS)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            jumps.substitutions(base[:-1], "save", "restore")
+
+    def test_selections_require_complete_bootstrap_and_checked_rewind(self):
         base = ["--output", "unused", "--report", "unused"]
         jumps_args = ["--jump-asm", "asm", "--rv64-jumps", "c"]
-        restore = ["--rv64-restore-selection", "unit/selection.json", "--rv64-restore-sha256", "a" * 64]
-        options = (restore[:2], restore[2:], restore + ["--require-rewind"],
-                   restore + jumps_args + ["--require-resume-flow"],
-                   restore[:-1] + ["A" * 64, "--require-rewind"] + jumps_args)
-        for flags in options:
-            with self.subTest(flags=flags), redirect_stderr(io.StringIO()) as log, self.assertRaises(SystemExit):
-                handlers.main(base + flags)
-            self.assertIn("--rv64-restore-", log.getvalue().splitlines()[-1])
-        for changed in ("require_rewind", "rewind_checked"):
-            info = dict(require_rewind=True, rewind_checked=True)
-            info[changed] = False
-            with self.assertRaisesRegex(ValueError, "handler rewind"):
-                jumps.observe(None, info, None, None, None, "selection.json", "a"*64)
+        for role in ("save", "restore"):
+            prefix = f"--rv64-{role}-"
+            selected = [prefix + "selection", "unit/selection.json", prefix + "sha256", "a" * 64]
+            options = (selected[:2], selected[2:], selected + ["--require-rewind"],
+                       selected + jumps_args + ["--require-resume-flow"],
+                       selected[:-1] + ["A" * 64, "--require-rewind"] + jumps_args)
+            for flags in options:
+                with self.subTest(flags=flags), redirect_stderr(io.StringIO()) as log, self.assertRaises(SystemExit):
+                    handlers.main(base + flags)
+                self.assertIn(prefix, log.getvalue().splitlines()[-1])
+        for save, restore in ((True, False), (False, True), (True, True)):
+            selected = ("selection.json", "a"*64)
+            absent = (None, None)
+            for changed in ("require_rewind", "rewind_checked"):
+                info = dict(require_rewind=True, rewind_checked=True)
+                info[changed] = False
+                with self.assertRaisesRegex(ValueError, "handler rewind"):
+                    jumps.observe(None, info, None, None, None, *(selected if restore else absent),
+                                  *(selected if save else absent))
+        with self.assertRaisesRegex(ValueError, "incomplete save"):
+            jumps.observe(None, {}, None, None, None, "restore.json", "a"*64, "save.json")
+
+    def test_wrong_save_digest_and_crossed_selection_are_refused(self):
+        tool = handlers.helper("rv64_handler_save")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "__longjmp/unit/selection.json"
+            path.parent.mkdir(parents=True)
+            path.write_text("{}")
+            selected = tool.pin(path)
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                tool.build(None, None, None, None, None, None, None, path, "b"*64)
+            with self.assertRaisesRegex(ValueError, "expected setjmp/unit"):
+                tool.original(path.parent, {}, selected)
 
     def test_restore_text_and_unresolved_obligations_are_bound_to_the_replay(self):
         tool = handlers.helper("rv64_handler_restore")

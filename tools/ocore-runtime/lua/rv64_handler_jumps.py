@@ -1,7 +1,7 @@
 """Compare GNU RV64 jump units in the trusted hosted Lua experiment.
 
-These links use original assembly and a test observer in place of pthread
-cleanup. They cannot admit a provider or runtime or qualify native RV64.
+Compare original assembly with optional selected save and restore objects.
+An observer stands in for pthread cleanup. No native or provider admission.
 """
 import importlib.util
 import itertools
@@ -74,11 +74,23 @@ def refused(status, stderr, path, symbol):
         "unexpected omission result for " + symbol)
 
 
-def observe(h, result, out, asm_path, c_path, selection=None, digest=None):
+def substitutions(providers, save=None, restore=None):
+    """Preserve all other inputs and their exact linker order."""
+    require(len(providers) == len(PROVIDERS), "incomplete jump provider list")
+    units = list(providers)
+    for symbol, replacement in (("setjmp", save), ("__longjmp", restore)):
+        if replacement is not None:
+            units[PROVIDERS.index(symbol)] = replacement
+    return units
+
+
+def observe(h, result, out, asm_path, c_path, selection=None, digest=None,
+            save_selection=None, save_digest=None):
     require((selection is None) == (digest is None), "incomplete restore selection")
-    if selection is not None:
+    require((save_selection is None) == (save_digest is None), "incomplete save selection")
+    if selection is not None or save_selection is not None:
         require(result["require_rewind"] is True and result["rewind_checked"] is True,
-                "restore comparison requires verified handler rewind")
+                "selection comparison requires verified handler rewind")
     require(result["schema"] == h.SCHEMA and result["require_resume_flow"] is True
             and result["resume_flow_checked"] is True and not result["failures"], "require all nested handler checks")
     links = h.helper("rv64_handler_links")
@@ -118,13 +130,11 @@ def observe(h, result, out, asm_path, c_path, selection=None, digest=None):
         require(reference["match"] is True and h.frames.data(reference["stdout"]) == oracle,
                 "missing or different hosted baseline")
 
-    def trial(name, origin, route, omit=None, restore=None):
+    def trial(name, origin, route, omit=None, *, save=None, restore=None):
         binary = folder / name
         inputs = h.objects(lane["inputs"], route)
-        providers = [*slots[origin], record["observer"]]
-        if restore is not None:
-            require(omit is None and PROVIDERS[1] == "__longjmp", "expected a complete restore comparison")
-            providers[1] = restore
+        require(omit is None or (restore is None and save is None), "incomplete selection comparison")
+        providers = substitutions([*slots[origin], record["observer"]], save, restore)
         units = [checked(obj) for key, obj in zip(PROVIDERS, providers, strict=True)
                  if key != omit]
         command_line = [cc, *flags, "-pie", "-Wl,-z,text", "-Wl,--no-relax", "-Wl,--version-script=" + str(scope),
@@ -169,20 +179,39 @@ def observe(h, result, out, asm_path, c_path, selection=None, digest=None):
         record["runs"][name] = trial(name, origin, route)
     for key in PROVIDERS:
         record["omissions"][key] = trial("omit-" + key, "owned", "diagnostic", key)
-    if selection is not None:
-        selected = h.helper("rv64_handler_restore").build(
-            h, command, env, flags, config, record, folder, selection, digest)
-        restore = record["restore"]
+
+    def compare(role, prefix, **selected):
         for origin, route in itertools.product(ORIGINS, ROUTES):
             name = origin + "_" + route
-            run = trial("selected_" + name, origin, route, restore=selected)
+            run = trial(prefix + name, origin, route, **selected)
             original = record["runs"][name]
             require(all(h.frames.data(run[k]) == h.frames.data(original[k]) for k in ("stdout", "cleanup")),
-                    "selected restore differs from original " + name)
-            restore["runs"][name] = run
-        for item in [selected, restore["selection"], restore["machine-unit"], restore["rv64-restore"],
-                     restore["source"], *restore["helpers"]]:
-            checked(item)
+                    f"selected {role} differs from original {name}")
+            record[role]["runs"][name] = run
+
+    if selection is not None:
+        restore = h.helper("rv64_handler_restore").build(
+            h, command, env, flags, config, record, folder, selection, digest)
+        compare("restore", "selected_", restore=restore)
+    if save_selection is not None:
+        save = h.helper("rv64_handler_save").build(
+            h, command, env, config, result["readelf"], record, folder, save_selection, save_digest)
+        compare("save", "save_", save=save)
+        if selection is not None:
+            record["paired"] = dict(schema="ostadix.rv64-lua-selected-pair/v1", status="FAILED", runs={},
+                save=save, restore=restore, live_handler_proved=False, control_closure_complete=False,
+                unwind_qualified=False, native_execution_qualified=False, provider_qualified=False,
+                scope="Both selected RV64 units with original C inputs, hosted libc and test cleanup.")
+            compare("paired", "paired_", save=save, restore=restore)
+    for role in ("restore", "save"):
+        if role in record:
+            chosen = record[role]
+            for item in [chosen["object"], chosen["selection"], chosen["machine-unit"], chosen["rv64-" + role],
+                         chosen["source"], *chosen["helpers"], chosen["original"]["report"],
+                         chosen["original"]["replay"], chosen["original"]["artifact"]]:
+                checked(item)
+    if "save" in record:
+        checked(record["save"]["assembler"])
     for item in [record["assembly"], record["jumps"], record["observer"], record["version_script"],
                  *record["helpers"], lane["build"]["object"], result["readelf"], *config["tools"].values(),
                  *(item for group in slots.values() for item in group)]:
@@ -190,6 +219,7 @@ def observe(h, result, out, asm_path, c_path, selection=None, digest=None):
     for route in ROUTES:
         h.objects(lane["inputs"], route)
     h.linux.linux.verify_sysroot(config)
-    if selection is not None:
-        record["restore"]["status"] = "HOSTED_MATCH"
+    for role in ("restore", "save", "paired"):
+        if role in record:
+            record[role]["status"] = "HOSTED_MATCH"
     record["status"] = "HOSTED_MATCH"
