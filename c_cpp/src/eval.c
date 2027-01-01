@@ -81,15 +81,15 @@ static char *dup_cstr(const char *s) {
     return c;
 }
 
-static bool is_pure_backend(const char *lang) {
+static bool is_inline_representation(const char *lang) {
     if (!lang) return false;
     /* Cache-safety contract for generic {lazy}, mirroring the Rust
-     * BackendRegistry: only deterministic inline representation handlers
-     * (plus nix_expr's deterministic expression capture, which never runs a
-     * shim). Unrestricted shim backends (nix, sql, haskell, ...) are impure:
+     * BackendRegistry: only deterministic inline representation handlers.
+     * The intrinsic nix_expr has its own capture path.
+     * Unrestricted shim backends (nix, sql, haskell, ...) are impure:
      * they can observe external state the {lazy} fingerprint does not
      * capture. Use {defer} for them. */
-    const char *pures[] = {"html","markdown","md","latex","tex","text","plain","nix_expr", NULL};
+    const char *pures[] = {"html","markdown","md","latex","tex","text","plain", NULL};
     for (int i=0; pures[i]; ++i) if (strcmp(lang, pures[i])==0) return true;
     return false;
 }
@@ -115,6 +115,10 @@ static bool valid_binding_name(const char *name) {
     return true;
 }
 
+static bool structural_backend(const char *lang) {
+    return strcmp(lang, "quote") == 0 || strcmp(lang, "O") == 0 || strcmp(lang, "o") == 0;
+}
+
 static bool parse_block_options(const char *attr, const char *lang, BlockOptions *out) {
     /* Check permission names and duplicates only. No authority is granted here. */
     static const char *const permissions[] = {"fs_read", "fs_write", "network", "process"};
@@ -123,7 +127,7 @@ static bool parse_block_options(const char *attr, const char *lang, BlockOptions
     out->lazy = false;
     out->defer = false;
     if (!attr) return true;
-    if (strcmp(lang, "quote") == 0 || strcmp(lang, "O") == 0) {
+    if (structural_backend(lang)) {
         fprintf(stderr, "attributes are not valid on the structural `%s` backend\n", lang);
         return false;
     }
@@ -661,13 +665,12 @@ static OValue *eval_call(OEvaluator *ev, const char *fn, ONode **args, size_t na
 static OValue *eval_typed_expr(OEvaluator *ev, const char *lang, uint32_t env_id,
                                const char *attr, ONode **body, size_t body_len, bool *err);
 
-/* html, markdown, latex and text are their own result. NULL for the rest. */
-static OValue *inline_result(const char *lang, const char *source) {
-    if (strcmp(lang, "html") == 0) return oval_html(source);
-    if (strcmp(lang, "markdown") == 0 || strcmp(lang, "md") == 0 ||
-        strcmp(lang, "text") == 0 || strcmp(lang, "plain") == 0 ||
-        strcmp(lang, "latex") == 0 || strcmp(lang, "tex") == 0) return oval_str(source);
-    return NULL;
+/* Only for is_inline_representation(). Allocation failure is an evaluation
+ * error, never a reason to invoke a language shim. */
+static OValue *inline_result(const char *lang, const char *source, bool *err) {
+    OValue *result = strcmp(lang, "html") == 0 ? oval_html(source) : oval_str(source);
+    if (!result) *err = true;
+    return result;
 }
 
 /* Run source in a language's shim, using the full loop (supports O.eval reentrancy for python). */
@@ -715,19 +718,23 @@ static OValue *force_block(OEvaluator *ev, const OValue *req, bool *err) {
         *err = true;
         return NULL;
     }
-    /* A request can also come back from a shim, which could have marked it lazy. */
-    if (kind->cacheable && !is_pure_backend(kind->lang)) {
-        fprintf(stderr, "refusing a {lazy} request for `%s`, which can have effects\n", kind->lang);
+    /* Wire requests bypass source capture. Neither structural blocks nor
+     * intrinsic Nix expressions can be executed as generic Eval requests. */
+    if (structural_backend(kind->lang) || strcmp(kind->lang, "nix_expr") == 0) {
+        fprintf(stderr, "backend `%s` cannot execute an Eval request\n", kind->lang);
         *err = true;
         return NULL;
     }
     const char *source = thunk->data.nix_expr.body ? thunk->data.nix_expr.body : "";
-    OValue *result = inline_result(kind->lang, source);
-    if (!result) {
-        OValue *no_bindings = oval_map();
-        result = run_shim(ev, kind->lang, kind->env_id, source, no_bindings ? no_bindings->data.map : NULL, err);
-        oval_release(no_bindings);
+    if (is_inline_representation(kind->lang)) return inline_result(kind->lang, source, err);
+    if (kind->cacheable) {
+        fprintf(stderr, "refusing a {lazy} request for `%s`, which can have effects\n", kind->lang);
+        *err = true;
+        return NULL;
     }
+    OValue *no_bindings = oval_map();
+    OValue *result = run_shim(ev, kind->lang, kind->env_id, source, no_bindings ? no_bindings->data.map : NULL, err);
+    oval_release(no_bindings);
     return result;
 }
 
@@ -801,7 +808,7 @@ static OValue *capture_block(OEvaluator *ev, const char *lang, uint32_t env_id, 
     if (strcmp(lang, "nix_expr") == 0) {
         fprintf(stderr, "`nix_expr{%s}^` is redundant: nix_expr^ is already lazy\n", lazy ? "lazy" : "defer");
         *err = true;
-    } else if (lazy && !is_pure_backend(lang)) {
+    } else if (lazy && !is_inline_representation(lang)) {
         fprintf(stderr, "`%s{lazy}^` is invalid because %s can have effects. Use `%s{defer}^` instead.\n", lang, lang, lang);
         *err = true;
     }
@@ -865,8 +872,8 @@ static OValue *eval_typed_expr(OEvaluator *ev, const char *lang, uint32_t env_id
     char *bodystr = splice_body(ev, lang, body, body_len, NULL, NULL, err);
     if(*err) {free(bodystr);return NULL;}
 
-    OValue *own_result = inline_result(lang, bodystr);
-    if (own_result) {
+    if (is_inline_representation(lang)) {
+        OValue *own_result = inline_result(lang, bodystr, err);
         free(bodystr);
         return own_result;
     }

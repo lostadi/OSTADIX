@@ -6,6 +6,10 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>C17 rejects evaluation requests returned by a shim for <code>nix_expr</code>, <code>quote</code>,
+<code>O</code> and <code>o</code>. Forcing one with <code>now()</code> or splicing a lazy request could
+previously start another shim. Inline text and HTML blocks now report an
+allocation failure without trying to run a shim.</li>
 <li>C17 <code>{lazy}</code> and <code>{defer}</code> blocks now run. A captured block kept only its own
 text: nested blocks and <code>$values</code> were dropped, <code>now()</code> handed the unrun
 request back and saved it in the disk cache as its own result, and the

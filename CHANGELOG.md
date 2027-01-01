@@ -9,6 +9,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- C17 rejects evaluation requests returned by a shim for `nix_expr`, `quote`,
+  `O` and `o`. Forcing one with `now()` or splicing a lazy request could
+  previously start another shim. Inline text and HTML blocks now report an
+  allocation failure without trying to run a shim.
 - C17 `{lazy}` and `{defer}` blocks now run. A captured block kept only its own
   text: nested blocks and `$values` were dropped, `now()` handed the unrun
   request back and saved it in the disk cache as its own result, and the
