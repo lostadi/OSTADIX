@@ -161,7 +161,7 @@ def controls(target, lane, other, config):
         blocks = body["blocks"]
         entry = blocks[0]
         ins = entry["instructions"]
-        args_handler = (body, types, arch, saving)
+        args_handler = (body, types, arch, saving, jump.noreturn_fields(module))
         # Exercise the isolated typed-body checks, independent of file pins.
         jump.handler(*args_handler)
 
@@ -355,6 +355,19 @@ def original_controls(module, source, req, arch, reject):
         invalid("rebound callback args", "original_arguments", (indirect, "args", wrong),
                 (control, "args", wrong), (site, "original_arguments", wrong))
         if not saving:
+            if jump.noreturn_fields(module):
+                ordinary = dict(returns_twice=False)
+                invalid("missing no-return declaration", "control_effects", (decl, "control_effects", ordinary))
+                for callee in ("_longjmp", "abort", jump.THROW):
+                    transfer, = [s for s in caller["control_call_sites"] if s["callee"].get("name") == callee]
+                    invalid(f"lost noreturn on {callee}", "control_effects", (transfer, "control_effects", ordinary))
+                abort, = [fn for fn in req["functions"] if fn["symbol"] == "abort"]
+                invalid("lost abort source effect", "control_effects",
+                        (source["functions"]["abort"], "control_effects", ordinary))
+                invalid("lost abort requirement", "raw_declaration_effects",
+                        (abort, "raw_declaration_effects", ordinary))
+                invalid("restore marked as a save", "raw_site_effects",
+                        (claim["call_sites"][0], "raw_site_effects", dict(returns_twice=True)))
             rethrow, = [s for s in caller["direct_call_sites"] if s["callee"] == jump.THROW]
             recursive, = [s for s in claim["call_sites"] if s["callee"].get("symbol") == jump.THROW]
             invalid("crossed rethrow index", "callee", (recursive["callee"], "function_index", 0))

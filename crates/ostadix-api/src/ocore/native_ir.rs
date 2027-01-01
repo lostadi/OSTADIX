@@ -963,11 +963,15 @@ pub struct BlockAddressRef {
 pub struct ControlEffects {
     #[serde(default)]
     pub returns_twice: bool,
+    /// The source promises no normal return. This still permits unwinding.
+    /// It identifies neither a restore operation nor a particular provider.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub noreturn: bool,
 }
 
 impl ControlEffects {
     pub fn is_empty(&self) -> bool {
-        !self.returns_twice
+        !self.returns_twice && !self.noreturn
     }
 }
 
@@ -1592,6 +1596,8 @@ pub enum Terminator {
     /// The call result exists only on the normal edge, not in the invoking
     /// block or on its unwind edge. Both successor identities are retained.
     Invoke {
+        #[serde(default, skip_serializing_if = "ControlEffects::is_empty")]
+        control_effects: ControlEffects,
         callee: Operand,
         signature: Signature,
         args: Vec<Operand>,

@@ -85,10 +85,16 @@ def mutate(rejections, label, record, key, value, check, reason):
         record[key] = old
 
 
+def raw_effects(record):
+    flags = record.get("control_effects", {"returns_twice": False})
+    require(isinstance(flags, dict) and set(flags) <= {"returns_twice", "noreturn"}
+            and all(type(flag) is bool for flag in flags.values()) and "returns_twice" in flags,
+            "invalid control effect")
+    return flags
+
+
 def effect(record):
-    flag = record.get("control_effects", {}).get("returns_twice", False)
-    require(type(flag) is bool, "invalid control effect")
-    return flag
+    return raw_effects(record)["returns_twice"]
 
 
 def signature(types, sig):
@@ -158,7 +164,7 @@ def inspect_unit(unit, row, module, originals):
         name = fn["name"]
         defined = fn["entry"] is not None
         abi = signature(module["types"], fn["signature"])
-        decl = {"returns_twice": effect(fn)}
+        decl = raw_effects(fn)
         affected |= effect(fn)
         fields(originals[name], control_effects=decl, defined=defined)
         fields(reported, symbol=name, function_index=i, linkage=fn["linkage"],
@@ -194,12 +200,12 @@ def inspect_unit(unit, row, module, originals):
                 fields(record, site=site, original_callee_operand=operand, callee=callee,
                        original_arguments=op["args"],
                        canonical_signature=signature(module["types"], op["signature"]),
-                       raw_site_effects={"returns_twice": raw},
-                       raw_direct_declaration_effects={"returns_twice": declared} if target else None,
+                       raw_site_effects=raw_effects(op),
+                       raw_direct_declaration_effects=raw_effects(target) if target else None,
                        same_module_effective_returns_twice=local)
                 # LLVM's inventory keeps intrinsic uses separate from ordinary calls.
                 if not (target and originals[symbol]["intrinsic_id"]):
-                    visited.append((block["id"], symbol, raw))
+                    visited.append((block["id"], symbol, raw_effects(op)))
                 else:
                     require(not local, "effectful intrinsic")
                 calls.append((dict(unit=unit, site=site, symbol=symbol, raw_site_returns_twice=raw,
@@ -207,10 +213,10 @@ def inspect_unit(unit, row, module, originals):
                                    same_module_effective_returns_twice=local),
                               signature(module["types"], target["signature"]) if target else None))
         require(not list(sites), "extra per-function site")
-        same(visited, [(s["block"], s["callee"].get("name"), effect(s))
+        same(visited, [(s["block"], s["callee"].get("name"), raw_effects(s))
                        for s in originals[name]["control_call_sites"]], "original control sites")
     providers = [dict(function_index=i, symbol=fn["name"], original_definition_present=fn["entry"] is not None,
-                      raw_declaration_effects={"returns_twice": effect(fn)},
+                      raw_declaration_effects=raw_effects(fn),
                       canonical_signature=signature(module["types"], fn["signature"]),
                       effective_local_sites=effective[fn["name"]], status="unmet")
                  for i, fn in enumerate(funcs) if effect(fn) or fn["name"] in effective]

@@ -82,6 +82,32 @@ the ordinary symbol resolver on a separate collection of contracts. This
 retains candidates from modules rejected later by the admission checks.
 A function that calls a save routine need not itself return twice.
 
+### Distinguish a saved continuation from a call that cannot return normally
+
+The [original-source comparisons](../validation/noreturn-effects-20261231.json)
+track two independent LLVM attributes. In the pinned Lua build,
+`_setjmp` carries `returns_twice`. Both `_longjmp` and `abort` carry
+`noreturn`. The latter promises that control cannot return normally.
+It says nothing about which stack frame is live or which handler will
+receive control. An `invoke` can still unwind.
+
+The native import keeps the source flags on functions, ordinary calls and
+invokes. Read `raw_declaration_effects` for the function and
+`raw_site_effects` for an individual call. For a direct call the
+inventory also records `raw_direct_declaration_effects`. A site can
+have a different set of flags from its callee. A missing flag in a
+historical report does not establish its absence in the original source.
+Intrinsics converted into specialized operations fall outside the ordinary
+call inventory.
+
+The verifier still rejects `returns_twice` on invokes. Code generation
+keeps both invoke successors, even with a `noreturn` promise. The Lua
+frame check recognizes older imports by the recorded attribute erasure
+and checks current declarations and sites separately. Jump-provider
+compatibility and the lifetime of the saved frame remain open.
+
+### Check the retained call inventory
+
 Use a trusted, finished acceptance run. The independent checker reads the
 pinned files without running their commands. It expects the pinned Lua
 source profile, its 34 required translation units and the current three

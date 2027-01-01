@@ -760,6 +760,75 @@ define i64 @worker(ptr dead_on_return %pointer) {
                 self.assertTrue(any("callsite argument index 2" in text for text in records))
                 self.assertTrue(all("no synthesized poison, store elimination" in text for text in records))
 
+    def test_raw_noreturn_is_local_to_each_function_call_and_invoke(self):
+        from tests.ocore_llvm_source_inventory import Reader, check_inventory, InventoryMismatch
+
+        body = """
+declare void @terminal(ptr) noreturn
+declare void @ordinary(ptr)
+declare void @unused() noreturn
+declare i32 @__gxx_personality_v0(...)
+define void @dispatch(ptr %arg, ptr %callback, i1 %take) noreturn {
+  br i1 %take, label %direct, label %other
+direct:
+  call void @terminal(ptr %arg)
+  unreachable
+other:
+  call void %callback(ptr %arg) noreturn
+  unreachable
+}
+define void @throw(ptr %arg) personality ptr @__gxx_personality_v0 {
+  invoke void @ordinary(ptr %arg) noreturn to label %normal unwind label %cleanup
+normal:
+  unreachable
+cleanup:
+  %exception = landingpad { ptr, i32 } cleanup
+  resume { ptr, i32 } %exception
+}
+"""
+        expected = {"returns_twice": False, "noreturn": True}
+        reader = Reader(self.library, self.library_sha256)
+        for triple in TRIPLES:
+            with self.subTest(triple=triple):
+                module = self.import_ir(body, triple=triple)
+                source = reader.read(self.source)
+                check_inventory(source, module)
+                terminal = self.function(module, "terminal")
+                ordinary = self.function(module, "ordinary")
+                dispatch = self.function(module, "dispatch")
+                direct, indirect = self.operations(dispatch)
+                invoke = self.function(module, "throw")["blocks"][0]["terminator"]
+                self.assertEqual((invoke["op"], invoke["normal"], invoke["unwind"]), ("invoke", 1, 2))
+                for item in (terminal, dispatch, self.function(module, "unused"), indirect, invoke):
+                    self.assertEqual(item["control_effects"], expected)
+                    saved = item.pop("control_effects")
+                    with self.assertRaisesRegex(InventoryMismatch, "control"):
+                        check_inventory(source, module)
+                    item["control_effects"] = saved
+                for item in (ordinary, direct):
+                    self.assertNotIn("control_effects", item)
+                    for bad in (expected, {"noreturn": 0}, {"noreturn": 1}, {"restore": True}):
+                        item["control_effects"] = bad
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(source, module)
+                    del item["control_effects"]
+                check_inventory(source, module)
+
+    def test_noreturn_never_bypasses_returns_twice_restrictions(self):
+        body = """declare void @f(ptr) returns_twice
+define void @g(ptr %arg) personality ptr @__gxx_personality_v0 {
+  invoke void @f(ptr %arg) noreturn to label %normal unwind label %cleanup
+normal:
+  unreachable
+cleanup:
+  %exception = landingpad { ptr, i32 } cleanup
+  resume { ptr, i32 } %exception
+}
+declare i32 @__gxx_personality_v0(...)
+"""
+        with self.assertRaisesRegex(importer.ImportFailure, "returns_twice invoke/EH"):
+            self.import_ir(body)
+
     def test_dead_on_return_invoke_keeps_edges_and_byval_is_still_not_erased(self):
         body = """
 declare i32 @__gxx_personality_v0(...)

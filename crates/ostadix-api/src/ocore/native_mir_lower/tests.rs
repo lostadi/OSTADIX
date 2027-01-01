@@ -3071,6 +3071,7 @@ fn refusal_cases() -> Vec<(&'static str, NativeModule, Vec<&'static str>)> {
     let mut setjmp = declare("setjmp", &[], ty(32), None);
     setjmp.control_effects = ControlEffects {
         returns_twice: true,
+        ..ControlEffects::default()
     };
     cases.push((
         "returns-twice",
@@ -3088,6 +3089,7 @@ fn refusal_cases() -> Vec<(&'static str, NativeModule, Vec<&'static str>)> {
                         Operation::Call {
                             control_effects: ControlEffects {
                                 returns_twice: true,
+                                ..ControlEffects::default()
                             },
                             callee: Operand::Symbol {
                                 ty: PTR,
@@ -3329,6 +3331,7 @@ fn exception_module(dead: bool) -> NativeModule {
         7,
         vec![],
         Terminator::Invoke {
+            control_effects: ControlEffects::default(),
             callee: symbol("may_throw"),
             signature: sig(&[ty(64)], ty(64)),
             args: vec![v(1)],

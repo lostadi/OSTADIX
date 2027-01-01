@@ -4238,6 +4238,7 @@ impl<'a> Verifier<'a> {
                     signature,
                     args,
                     result,
+                    control_effects,
                     ..
                 } => {
                     self.call(
@@ -4248,7 +4249,7 @@ impl<'a> Verifier<'a> {
                         &definitions,
                         &here,
                         false,
-                        ControlEffects::default(),
+                        *control_effects,
                     )?;
                     for operand in std::iter::once(callee).chain(args) {
                         self.check_use(operand, &definitions, index, position, &dominance, &here)?;
@@ -11868,6 +11869,7 @@ mod tests {
 
     fn eh_invoke(id: ValueId, arg: Operand, normal: BlockId, unwind: BlockId) -> Terminator {
         Terminator::Invoke {
+            control_effects: ControlEffects::default(),
             callee: Operand::Symbol {
                 ty: 3,
                 name: "may_throw".into(),
@@ -14795,6 +14797,7 @@ mod tests {
                 operation: Operation::Call {
                     control_effects: ControlEffects {
                         returns_twice: true,
+                        ..ControlEffects::default()
                     },
                     callee: Operand::Symbol {
                         ty: pointer,
@@ -14863,7 +14866,8 @@ mod tests {
                 m.effective_returns_twice(
                     &callee,
                     ControlEffects {
-                        returns_twice: site
+                        returns_twice: site,
+                        ..ControlEffects::default()
                     }
                 ),
                 site || declared

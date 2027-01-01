@@ -369,7 +369,7 @@ fn audit_function(out: &mut Collector, cx: &Context<'_>, index: usize, function:
         block: None,
         instruction: None,
     };
-    if control_effects_present(*control_effects) {
+    if returns_twice_present(*control_effects) {
         out.at(
             place,
             "returns-twice",
@@ -494,8 +494,13 @@ fn audit_function(out: &mut Collector, cx: &Context<'_>, index: usize, function:
     }
 }
 
-fn control_effects_present(effects: ControlEffects) -> bool {
-    let ControlEffects { returns_twice } = effects;
+fn returns_twice_present(effects: ControlEffects) -> bool {
+    // This reduced MIR does not optimize away paths or calls based on
+    // noreturn. The original NativeModule retains the raw source promise.
+    let ControlEffects {
+        returns_twice,
+        noreturn: _,
+    } = effects;
     returns_twice
 }
 
@@ -706,7 +711,7 @@ fn audit_operation(
             signature,
             args,
         } => {
-            if control_effects_present(*control_effects) {
+            if returns_twice_present(*control_effects) {
                 out.at(
                     place,
                     "returns-twice",

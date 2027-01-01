@@ -2172,6 +2172,8 @@ impl<'a> Emitter<'a> {
             let terminator_start = out.len();
             match &block.terminator {
                 Terminator::Invoke {
+                    // Keep both successors even for a raw noreturn promise.
+                    control_effects: _,
                     callee,
                     signature,
                     args,

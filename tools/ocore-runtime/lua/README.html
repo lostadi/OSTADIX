@@ -69,6 +69,27 @@ the saved MIR again, checks the module and verification digests, and uses
 the ordinary symbol resolver on a separate collection of contracts. This
 retains candidates from modules rejected later by the admission checks.
 A function that calls a save routine need not itself return twice.</p>
+<h3>Distinguish a saved continuation from a call that cannot return normally</h3>
+<p>The <a href="../validation/noreturn-effects-20261231.json">original-source comparisons</a>
+track two independent LLVM attributes. In the pinned Lua build,
+<code>_setjmp</code> carries <code>returns_twice</code>. Both <code>_longjmp</code> and <code>abort</code> carry
+<code>noreturn</code>. The latter promises that control cannot return normally.
+It says nothing about which stack frame is live or which handler will
+receive control. An <code>invoke</code> can still unwind.</p>
+<p>The native import keeps the source flags on functions, ordinary calls and
+invokes. Read <code>raw_declaration_effects</code> for the function and
+<code>raw_site_effects</code> for an individual call. For a direct call the
+inventory also records <code>raw_direct_declaration_effects</code>. A site can
+have a different set of flags from its callee. A missing flag in a
+historical report does not establish its absence in the original source.
+Intrinsics converted into specialized operations fall outside the ordinary
+call inventory.</p>
+<p>The verifier still rejects <code>returns_twice</code> on invokes. Code generation
+keeps both invoke successors, even with a <code>noreturn</code> promise. The Lua
+frame check recognizes older imports by the recorded attribute erasure
+and checks current declarations and sites separately. Jump-provider
+compatibility and the lifetime of the saved frame remain open.</p>
+<h3>Check the retained call inventory</h3>
 <p>Use a trusted, finished acceptance run. The independent checker reads the
 pinned files without running their commands. It expects the pinned Lua
 source profile, its 34 required translation units and the current three

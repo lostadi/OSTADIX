@@ -263,8 +263,8 @@ class _Module:
         for field in ("exception_handling", "managed_method"):
             if function.get(field) is not None:
                 raise Unsupported(f"{where}: {field} is outside the subset")
-        # [IR] ControlEffects has one field, returns_twice; an empty or all-false
-        # record is the ordinary case.
+        # Like the reduced MIR, never infer an unreachable path or a
+        # nonlocal transfer from a raw noreturn promise.
         if _returns_twice(function.get("control_effects")):
             raise Unsupported(f"{where}: returns_twice is outside the subset")
         if function.get("intrinsic") is not None:
@@ -494,7 +494,8 @@ class _Module:
 def _returns_twice(effects: Any) -> bool:
     if effects is None:
         return False
-    if not isinstance(effects, dict) or set(effects) - {"returns_twice"}:
+    if (not isinstance(effects, dict) or set(effects) - {"returns_twice", "noreturn"}
+            or any(type(flag) is not bool for flag in effects.values())):
         raise Unsupported("malformed control_effects")
     return effects.get("returns_twice") is True
 

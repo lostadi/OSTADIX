@@ -66,7 +66,16 @@ def unconstrained(body):
     require(body.get("call_target_constraints", []) == [], "unexpected call_target_constraints")
 
 
-def handler(body, types, arch, saving):
+def noreturn_fields(module):
+    # A retained pre-change import explicitly recorded this erasure. Do not
+    # silently treat an absent attribute in a current import as legacy.
+    old = "_longjmp: attribute index 4294967295: erased optimization assumption noreturn=0"
+    if old in module["provenance"]["refinements"]:
+        return {}
+    return dict(control_effects=dict(returns_twice=False, noreturn=True))
+
+
+def handler(body, types, arch, saving, terminal):
     """Match the pinned caller's complete typed CFG, including the null fallback.
 
     Equality of static address expressions does not identify the live handler
@@ -152,7 +161,8 @@ def handler(body, types, arch, saving):
             block(0, [gep(2, 0, handler_field), load(3, 2), equal(4, 3, null)], branch(4, 2, 1)),
             block(1, [
                 gep(5, 3, status), store(5, value(1), volatile=True), gep(6, 3, 8),
-                call_ins(None, "_longjmp", signature(void, ptr, word), value(6), dict(kind="int", ty=word, bits="1")),
+                call_ins(None, "_longjmp", signature(void, ptr, word), value(6),
+                         dict(kind="int", ty=word, bits="1"), **terminal),
             ], stop),
             # Null handler: reset this thread. If the main thread has a
             # handler, copy the error object to its stack and rethrow there.
@@ -166,11 +176,11 @@ def handler(body, types, arch, saving):
                 gep(14, 8, main), gep(15, 8, main + 16), load(16, 15), gep(17, 16, 16), store(15, value(17)),
                 gep(18, 0, 16), load(19, 18), gep(20, 19, -16), load(21, 20, wide), store(16, value(21)),
                 gep(22, 19, -8), load(23, 22, byte), gep(24, 16, 8), store(24, value(23)),
-                call_ins(None, THROW, sig, value(14), value(9)),
+                call_ins(None, THROW, sig, value(14), value(9), **terminal),
             ], stop),
             block(4, [gep(25, 8, 256), load(26, 25), equal(27, 26, null)], branch(27, 6, 5)),
             block(5, [call_ins(28, 26, signature(word, ptr), value(0))], dict(op="jump", target=6)),
-            block(6, [call_ins(None, "abort", signature(void))], stop),
+            block(6, [call_ins(None, "abort", signature(void), **terminal)], stop),
         ]
 
     unconstrained(body)
@@ -182,16 +192,19 @@ def handler(body, types, arch, saving):
     for actual, expected in zip(body["blocks"], blocks):
         require(check.exact_json(actual) == check.exact_json(expected),
                 f"unexpected {body['name']} block {expected['id']}")
-    fields(body.get("control_effects", {"returns_twice": False}), returns_twice=False)
+    require(check.exact_json(body.get("control_effects")) == check.exact_json(
+            None if saving else terminal.get("control_effects")),
+            "unexpected handler control_effects")
 
 
-def original_caller(source, module, caller, ci):
+def original_caller(originals, module, functions, ci):
     """Project the checked handler's ordinary calls into the original LLVM inventories.
 
     In these two bodies the instruction ordinals agree, including the lifetime
     intrinsics. An indirect SSA operand identifies no particular live callee.
     """
     body, types = module["functions"][ci], module["types"]
+    source, caller = originals[body["name"]], functions[ci]
 
     def signature(sig):
         kind = dict(kind="function", params=[types[t] for t in sig["params"]],
@@ -207,15 +220,16 @@ def original_caller(source, module, caller, ci):
         return raw
 
     ordinary = dict(returns_twice=False)
+    declaration = body.get("control_effects", ordinary)
     abi = body.get("source_abi")
     require(isinstance(abi, dict) and all(isinstance(abi.get(k), str) and abi[k]
                                          for k in ("target_cpu", "target_features")), "missing source_abi")
     kind, attrs, canonical = signature(body["signature"])
     fields(source, defined=True, linkage="external", visibility="hidden", alignment=0, intrinsic_id=0,
-           calling_convention=0, type=kind, extension_attributes=attrs, control_effects=ordinary,
+           calling_convention=0, type=kind, extension_attributes=attrs, control_effects=declaration,
            source_abi=body["source_abi"], block_ids=[b["id"] for b in body["blocks"]],
            indirect_branches=[], phis=[])
-    fields(caller, canonical_signature=canonical, linkage="external", raw_declaration_effects=ordinary)
+    fields(caller, canonical_signature=canonical, linkage="external", raw_declaration_effects=declaration)
     direct, indirect, controls = [], [], []
     sites = caller["call_sites"]
     for block in body["blocks"]:
@@ -247,6 +261,13 @@ def original_caller(source, module, caller, ci):
                 matches = [(i, f) for i, f in enumerate(module["functions"]) if f["name"] == callee["name"]]
                 require(len(matches) == 1, "missing or duplicate direct callee")
                 index, target = matches[0]
+                # In these pinned handlers each direct declaration and its
+                # call happen to agree. Check the two independently.
+                require(check.exact_json(target.get("control_effects", ordinary)) == check.exact_json(effect),
+                        "unexpected direct declaration control_effects")
+                fields(originals[callee["name"]], control_effects=effect)
+                fields(functions[index], function_index=index, symbol=callee["name"],
+                       raw_declaration_effects=effect)
                 fields(claim, callee=dict(kind="direct_function", symbol=callee["name"], function_index=index,
                                           definition_present=target["entry"] is not None),
                        raw_direct_declaration_effects=effect, same_module_effective_returns_twice=effect["returns_twice"])
@@ -268,7 +289,8 @@ def call(module, original, requirements, arch, saving):
     (ci, body), = [(i, f) for i, f in enumerate(module["functions"]) if f["name"] == caller]
     (di, decl), = [(i, f) for i, f in enumerate(module["functions"]) if f["name"] == symbol]
     site = dict(caller_function_index=ci, block=block, instruction=ordinal)
-    effect = dict(returns_twice=saving)
+    terminal = noreturn_fields(module)
+    effect = dict(returns_twice=True) if saving else terminal.get("control_effects", dict(returns_twice=False))
     ext = ["signext"] if arch == "riscv64" else []
     attributes = dict(params=[[]] if saving else [[], ext], result=ext if saving else [])
     kind = dict(kind="function", variadic=False, params=[PTR] if saving else [PTR, I32],
@@ -288,7 +310,7 @@ def call(module, original, requirements, arch, saving):
     operand = dict(kind="symbol", name=symbol, ty=ptr)
     operands = [value(9)] if saving else [value(6), dict(kind="int", ty=integer, bits="1")]
     result = dict(id=10, ty=integer) if saving else None
-    handler(body, types, arch, saving)
+    handler(body, types, arch, saving, terminal)
     fields(decl, linkage="external", visibility="default", alignment=0, signature=signature,
            entry=None, blocks=[], source_abi=body["source_abi"])
     fields(body["blocks"][block], id=block)
@@ -297,13 +319,14 @@ def call(module, original, requirements, arch, saving):
     fields(ins, result=result)
     fields(ins["operation"], op="call", signature=signature, callee=operand, args=operands)
     for raw in (decl, ins["operation"]):
-        fields(raw.get("control_effects", {"returns_twice": False}), **effect)
+        require(check.exact_json(raw.get("control_effects", {"returns_twice": False})) == check.exact_json(effect),
+                "unexpected jump control_effects")
     functions = requirements["functions"]
     fields(functions[di], function_index=di, symbol=symbol, definition_present=False,
            raw_declaration_effects=effect, canonical_signature=canonical, source_abi=decl["source_abi"])
     fields(functions[ci], function_index=ci, symbol=caller, definition_present=True, source_abi=body["source_abi"],
            source_call_target_constraints=[])
-    original_caller(original["functions"][caller], module, functions[ci], ci)
+    original_caller(original["functions"], module, functions, ci)
     claim = functions[ci]["call_sites"][0]
     fields(claim, site=dict(site, kind="call"), original_arguments=operands, original_callee_operand=operand,
            callee=dict(kind="direct_function", symbol=symbol, function_index=di, definition_present=False),
@@ -479,7 +502,8 @@ def handler_rewind(module, original, requirements, arch):
     canonical = dict(kind, abi="c", param_attributes=attrs["params"], result_attributes=[], return_storage=None)
     signature = dict(params=[ptr, status], result=result, variadic=False, abi="c",
                      param_attributes=attrs["params"], result_attributes=[], return_storage=None)
-    effect = dict(returns_twice=False)
+    terminal = noreturn_fields(module)
+    effect = terminal.get("control_effects", dict(returns_twice=False))
     args = [value(0), value(1)]
     operand = dict(kind="symbol", name=THROW, ty=ptr)
 
@@ -494,7 +518,8 @@ def handler_rewind(module, original, requirements, arch):
         fields(body, entry=0, linkage="external", visibility="hidden", comdat=None, intrinsic=None,
                managed_method=None, exception_handling=None, signature=signature, source_abi=source["source_abi"],
                params=[dict(id=0, ty=ptr), dict(id=1, ty=status)])
-        fields(body.get("control_effects", effect), **effect)
+        require(check.exact_json(body.get("control_effects")) == check.exact_json(terminal.get("control_effects")),
+                "unexpected rewind control_effects")
         fields(requirements["functions"][index], function_index=index, symbol=name, definition_present=True,
                linkage="external", raw_declaration_effects=effect, canonical_signature=canonical,
                source_abi=source["source_abi"], nonlocal_entry_abi_plan=None)
@@ -552,7 +577,7 @@ def handler_rewind(module, original, requirements, arch):
         fields(blocks[block], terminator=dict(op="branch", condition=value(loaded + 1), on_true=yes, on_false=no))
     ins(3, 0, None, "store", pointer=value(2), value=value(7), alignment=8, volatile=False)
     fields(blocks[3], terminator=dict(op="jump", target=4))
-    ins(4, 0, None, "call", callee=operand, signature=signature, args=args)
+    ins(4, 0, None, "call", callee=operand, signature=signature, args=args, **terminal)
     fields(blocks[4], terminator=dict(op="unreachable"))
     return dict(function=REWIND, state_handler_offset=88, previous_offset=0,
                 phi=dict(block=2, result_id=7, result_type=PTR, incoming=incoming),

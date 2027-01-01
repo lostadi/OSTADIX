@@ -660,7 +660,7 @@ class Importer:
     MERGEABLE_DEFINITIONS = {"linkonce", "linkonce_odr", "weak", "weak_odr"}
     # These assumptions may be erased because emission never uses them to optimize.
     # ABI attributes and code generation requirements are handled separately.
-    ERASED = {"noundef", "nonnull", "noalias", "readnone", "readonly", "writeonly", "nounwind", "noreturn",
+    ERASED = {"noundef", "nonnull", "noalias", "readnone", "readonly", "writeonly", "nounwind",
               "norecurse", "nosync", "nofree", "willreturn", "mustprogress", "speculatable",
               "alwaysinline", "noinline", "inlinehint", "optnone", "optsize", "minsize", "cold", "hot", "memory",
               "vscale_range", "nonlazybind", "nobuiltin", "captures", "nocallback"}
@@ -733,7 +733,7 @@ class Importer:
         self.rotate_locations = {}
         self.fp_locations, self.fp_srcloc = {}, {}
         self.attribute_names = {}
-        for name in self.ERASED | self.ERASED_RESTRICTIONS | {"returns_twice",
+        for name in self.ERASED | self.ERASED_RESTRICTIONS | {"returns_twice", "noreturn",
                 "signext", "zeroext", "uwtable", "align", "dereferenceable", "dereferenceable_or_null",
                 "immarg", "dead_on_unwind", "dead_on_return", "allockind", "allocsize", "allocalign", "allocptr",
                 "writable", "returned", "builtin", "sret",
@@ -929,13 +929,18 @@ class Importer:
 
     def control_effects(self, value, call=False):
         # Read only this raw site, never copy declaration effects into a call.
-        kind = self.a.GetEnumAttributeKindForName(b"returns_twice", 13)
+        effects = {}
         for attribute in self.attribute_records(value, 0xffffffff, call):
-            if self.a.IsEnumAttribute(attribute) and self.a.GetEnumAttributeKind(attribute) == kind:
+            if not self.a.IsEnumAttribute(attribute):
+                continue
+            name = self.attribute_names.get(self.a.GetEnumAttributeKind(attribute))
+            if name in {"returns_twice", "noreturn"}:
                 if self.a.GetEnumAttributeValue(attribute) != 0:
-                    self.reject("returns_twice requires the exact zero-payload function control effect")
-                return {"returns_twice": True}
-        return {}
+                    self.reject(f"{name} requires the exact zero-payload function control effect")
+                effects[name] = True
+        if effects:
+            effects.setdefault("returns_twice", False)
+        return effects
 
     AARCH64_PROTECTION_KEYS = {
         "branch-target-enforcement", "guarded-control-stack",
@@ -1004,7 +1009,7 @@ class Importer:
             self.reject("sspstrong requires an explicit canonical positive u32 stack-protector-buffer-size")
         if (a.GetFunctionCallConv(value) != 0 or a.IsFunctionVarArg(a.GlobalGetValueType(value))
                 or a.GetPointerAddressSpace(a.TypeOf(value)) != 0
-                or a.HasPersonalityFn(value) or self.control_effects(value)):
+                or a.HasPersonalityFn(value) or self.control_effects(value).get("returns_twice")):
             self.reject("sspstrong requires a fixed ordinary C definition")
         self.stack_protector_signature(value)
         for block in a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, value):
@@ -1032,7 +1037,8 @@ class Importer:
                             or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee)
                             or a.GetFunctionCallConv(callee) != 0
                             or a.GetInstructionCallConv(inst) != 0 or a.IsFunctionVarArg(a.GetCalledFunctionType(inst))
-                            or self.control_effects(inst, call=True) or self.control_effects(callee)):
+                            or self.control_effects(inst, call=True).get("returns_twice")
+                            or self.control_effects(callee).get("returns_twice")):
                         self.reject("sspstrong requires ordinary fixed direct calls")
                     self.stack_protector_signature(inst, call=True)
                     self.stack_protector_signature(callee)
@@ -1371,11 +1377,14 @@ class Importer:
                 self.refinements.add(f"{self.symbol}: {site} argument index {index}: validated dead_on_return=0 from LLVM22.1.6; erased the poison-on-normal-or-unwind-return memory promise while retaining every original call, memory operation and operand; no synthesized poison, store elimination, aliasing assumption, ABI adaptation or hidden copy; original input_sha256 binds the attribute bytes")
             elif name in {"signext", "zeroext"} and index != 0xffffffff:
                 preserved.append(name)
-            elif name == "returns_twice":
+            elif name in {"returns_twice", "noreturn"}:
                 if (index != 0xffffffff or not a.IsEnumAttribute(attribute)
                         or a.GetEnumAttributeValue(attribute) != 0):
-                    self.reject("returns_twice requires the exact zero-payload function control effect")
-                self.refinements.add(f"{self.symbol}: raw {'callsite' if call else 'function'} returns_twice control effect retained explicitly; no attribute erasure, native frame or original jump-provider qualification")
+                    self.reject(f"{name} requires the exact zero-payload function control effect")
+                if name == "returns_twice":
+                    self.refinements.add(f"{self.symbol}: raw {'callsite' if call else 'function'} returns_twice control effect retained explicitly; no attribute erasure, native frame or original jump-provider qualification")
+                else:
+                    self.refinements.add(f"{self.symbol}: raw {'callsite' if call else 'function'} noreturn promises no normal return. Ordinary calls and invokes keep the raw site separately from declarations. No unwind, nonlocal transfer or provider identity inferred.")
             elif name in self.ERASED and a.IsEnumAttribute(attribute):
                 self.refinements.add(f"{self.symbol}: attribute index {index}: erased optimization assumption {name}={a.GetEnumAttributeValue(attribute)}")
             elif name in self.ERASED_RESTRICTIONS:
@@ -3586,7 +3595,7 @@ class Importer:
                 self.reject("protected intrinsic/inline-assembly call requires separate attribute realization")
             site_effects = self.control_effects(value, call=True)
             declared_effects = self.control_effects(callee) if a.IsAFunction(callee) else {}
-            if site_effects or declared_effects:
+            if site_effects.get("returns_twice") or declared_effects.get("returns_twice"):
                 if (not a.IsAFunction(callee) or intrinsic or signature["abi"] != "c"
                         or signature["variadic"] or self.current_abi != "c"
                         or self.exception_handling is not None):
@@ -3795,7 +3804,9 @@ class Importer:
             callee = a.GetCalledValue(value)
             if a.IsAFunction(callee) and (a.GetIntrinsicID(callee) or a.name(callee).startswith("llvm.")):
                 self.reject("intrinsic cannot be invoked through an ordinary unwind call")
-            if self.control_effects(value, call=True) or (a.IsAFunction(callee) and self.control_effects(callee)):
+            site_effects = self.control_effects(value, call=True)
+            if (site_effects.get("returns_twice") or
+                    (a.IsAFunction(callee) and self.control_effects(callee).get("returns_twice"))):
                 self.reject("returns_twice invoke/EH combinations are unsupported")
             # Invoke is a CallBase but not a CallInst: no TailCallKind getter.
             signature = self.signature(a.GetCalledFunctionType(value), value, call=True)
@@ -3806,6 +3817,7 @@ class Importer:
             self.aarch64_call_protection.append({"site": self.source_sites[value],
                 "callee": self.operand(callee), "attributes": self.aarch64_protection(value, call=True)})
             return {"op": "invoke", "callee": self.operand(callee), "signature": signature,
+                    **({"control_effects": site_effects} if site_effects else {}),
                     "args": args, "result": result, "normal": self.block_ids[a.GetNormalDest(value)],
                     "unwind": self.block_ids[a.GetUnwindDest(value)]}
         if opcode == 58:
@@ -3933,8 +3945,8 @@ class Importer:
         self.current_variadic = signature["variadic"]
         self.current_abi = signature["abi"]
         function_effects = self.control_effects(value)
-        if function_effects and (signature["abi"] != "c" or signature["variadic"]
-                or intrinsic or self.exception_handling is not None):
+        if function_effects.get("returns_twice") and (
+                signature["abi"] != "c" or signature["variadic"] or intrinsic or self.exception_handling is not None):
             self.reject("returns_twice declaration requires an ordinary nonvariadic C function without intrinsic/EH contracts")
         if intrinsic:
             if visibility != "default":

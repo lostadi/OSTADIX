@@ -189,14 +189,15 @@ class Reader:
 
     def control_effects(self, value, call=False):
         attrs = self.slot_attributes(value, 0xffffffff, call)
-        kind = self.GetEnumAttributeKindForName(b"returns_twice", 13)
-        found = False
-        for attribute in attrs:
-            if self.IsEnumAttribute(attribute) and self.GetEnumAttributeKind(attribute) == kind:
-                if self.GetEnumAttributeValue(attribute) != 0:
-                    raise InventoryMismatch("malformed source returns_twice effect")
-                found = True
-        return {"returns_twice": found}
+        effects = {"returns_twice": False}
+        for name in ("returns_twice", "noreturn"):
+            kind = self.GetEnumAttributeKindForName(name.encode(), len(name))
+            for attribute in attrs:
+                if self.IsEnumAttribute(attribute) and self.GetEnumAttributeKind(attribute) == kind:
+                    if self.GetEnumAttributeValue(attribute) != 0:
+                        raise InventoryMismatch(f"malformed source {name} effect")
+                    effects[name] = True
+        return effects
 
     def strict_fp(self, value, call=False):
         attributes = self.slot_attributes(value, 0xffffffff, call)
@@ -2124,12 +2125,15 @@ def check_direct_call_extensions(original, function, types):
     return proofs, consumed, candidates
 
 def normalized_control_effects(value):
-    if not isinstance(value, dict) or set(value) - {"returns_twice"}:
+    if not isinstance(value, dict) or set(value) - {"returns_twice", "noreturn"}:
         raise InventoryMismatch("unknown native control effect")
-    effect = value.get("returns_twice", False)
-    if type(effect) is not bool:
-        raise InventoryMismatch("native returns_twice effect must be boolean")
-    return {"returns_twice": effect}
+    for name, flag in value.items():
+        if type(flag) is not bool:
+            raise InventoryMismatch(f"native {name} effect must be boolean")
+    effects = {"returns_twice": value.get("returns_twice", False)}
+    if value.get("noreturn"):
+        effects["noreturn"] = True
+    return effects
 
 
 def check_control_call_sites(original, function, types, intrinsic_names):

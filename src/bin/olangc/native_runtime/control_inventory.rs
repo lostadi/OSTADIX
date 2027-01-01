@@ -106,7 +106,7 @@ struct CallRequirements {
     original_callee_operand: Value,
     original_arguments: Value,
     canonical_signature: Value,
-    /// Invoke has no raw ControlEffects field in the current MIR schema.
+    /// Ordinary calls always have a record. Unannotated invokes retain null.
     raw_site_effects: Option<ControlEffects>,
     raw_direct_declaration_effects: Option<ControlEffects>,
     /// Exactly the existing local declaration/site OR, never inter-module proof.
@@ -296,6 +296,7 @@ fn collect_verified(
                 callee,
                 signature,
                 args,
+                control_effects,
                 ..
             } = &block.terminator
             {
@@ -311,7 +312,7 @@ fn collect_verified(
                     callee,
                     signature,
                     args,
-                    None,
+                    (!control_effects.is_empty()).then_some(*control_effects),
                 )?);
             }
         }
@@ -498,6 +499,33 @@ mod tests {
         assert!(call.nonlocal_call_abi_plan.is_some());
     }
     #[test]
+    fn noreturn_preserves_raw_origins_without_inventing_nonlocal_transfers() {
+        for (declaration, site) in [(true, false), (false, true), (true, true)] {
+            let mut unit: Value =
+                serde_json::from_slice(&fixture(false, false, false, false)).unwrap();
+            let caller = &mut unit["functions"][0];
+            caller["blocks"][0]["instructions"][0]["operation"]["control_effects"]["noreturn"] =
+                json!(site);
+            caller["blocks"][0]["terminator"] = json!({"op": "unreachable"});
+            unit["functions"][1]["control_effects"]["noreturn"] = json!(declaration);
+            let bytes = serde_json::to_vec(&unit).unwrap();
+            let module = NativeModule::from_json(&bytes).unwrap();
+            assert!(!module.has_nonlocal_control_effects());
+            let report = collect("unit", &module.to_json().unwrap()).unwrap();
+            let call = &report.functions[0].call_sites[0];
+            assert_eq!(call.raw_site_effects.unwrap().noreturn, site);
+            assert_eq!(
+                call.raw_direct_declaration_effects.unwrap().noreturn,
+                declaration
+            );
+            assert!(!call.same_module_effective_returns_twice);
+            assert!(call.nonlocal_call_abi_plan.is_none());
+            assert!(report.returns_twice_provider_requirements.is_empty());
+            assert!(!report.has_nonlocal_effects && !report.provider_qualified);
+        }
+    }
+
+    #[test]
     fn direct_dependencies_remain_requirements_without_provider_inference() {
         let report = collect("unit", &fixture(true, true, false, false)).unwrap();
         assert_eq!(
@@ -656,6 +684,20 @@ mod tests {
         assert!(caller.referenced_symbols.contains("source_personality"));
         assert!(report.returns_twice_provider_requirements.is_empty());
         assert!(!report.provider_qualified && !report.library_exposure_admitted);
+
+        let mut value: Value = serde_json::from_slice(raw).unwrap();
+        let term = &mut value["functions"][0]["blocks"][0]["terminator"];
+        term["control_effects"] = json!({"noreturn":true});
+        let report = collect("invoke-unit", &serde_json::to_vec(&value).unwrap()).unwrap();
+        let call = &report.functions[0].call_sites[0];
+        assert!(call.raw_site_effects.unwrap().noreturn);
+        assert!(!call.raw_direct_declaration_effects.unwrap().noreturn);
+        assert!(!call.same_module_effective_returns_twice);
+        assert!(report.returns_twice_provider_requirements.is_empty());
+        for invalid in [json!({"noreturn":1}), json!({"returns_twice":true})] {
+            value["functions"][0]["blocks"][0]["terminator"]["control_effects"] = invalid;
+            assert!(collect("invoke-unit", &serde_json::to_vec(&value).unwrap()).is_err());
+        }
     }
 
     #[test]
