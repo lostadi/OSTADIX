@@ -1,0 +1,126 @@
+{
+  "schema": "ostadix.rv64-restore-interfaces/v1",
+  "scope": "Human and MCP command comparison of the RV64 synthetic longjmp experiment with recording signal and unwind functions.",
+  "environment": {
+    "system": "Linux",
+    "host": "x86_64",
+    "release": "7.0.14-38-ostadix-native",
+    "execution": "qemu-user",
+    "target": "riscv64-lp64d",
+    "cpu": "rv64"
+  },
+  "helpers": {
+    "rv64_sigjmp_compare.py": {
+      "bytes": 29922,
+      "sha256": "359bf11dfa3707db9b2d37b1f44f018de374a647bd164751f2f267a0f537da90"
+    },
+    "rv64_longjmp_compare.S": {
+      "bytes": 2892,
+      "sha256": "bf528de4ae2108e2cbd257da19fe293d05fecffde02ae7ade547e9d2e1917a2b"
+    },
+    "rv64_setjmp_oracle.py": {
+      "bytes": 17502,
+      "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+    },
+    "check_cross_errno_inputs.py": {
+      "bytes": 16964,
+      "sha256": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1"
+    },
+    "probe_glibc_jumps.py": {
+      "bytes": 109311,
+      "sha256": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40"
+    },
+    "probe_glibc_jump_asm.py": {
+      "bytes": 29215,
+      "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+    },
+    "check_glibc_jumps.py": {
+      "bytes": 28788,
+      "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+    },
+    "rv64_longjmp_oracle.py": {
+      "bytes": 11823,
+      "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+    },
+    "glibc-jump.lock.json": {
+      "bytes": 5441,
+      "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+    },
+    "rv64_longjmp_compare.py": {
+      "bytes": 20952,
+      "sha256": "a850f45658d867353e50bde3241873cf6ad56d0daeea92c2c7b8ebdf112b6094"
+    },
+    "rv64_restore_edge.py": {
+      "bytes": 21850,
+      "sha256": "1d80dfb2e74d32e7a46145125e9ca8f88da3b42587d57ccc08f53701198dc07c"
+    },
+    "rv64_save_edge.py": {
+      "bytes": 31433,
+      "sha256": "17f3727a21e9eacdca18241a882d948eb77ae4f3bc83c48cff12b2879602c229"
+    },
+    "rv64_jump_pair.py": {
+      "bytes": 21526,
+      "sha256": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e"
+    }
+  },
+  "inputs": {
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    }
+  },
+  "guide_arguments": {
+    "command": "glibc-jump-rv64-restore",
+    "args": [
+      "--jump-asm",
+      "CAPTURE/jump-asm.json",
+      "--jumps",
+      "CROSS_UNWIND/jumps.json",
+      "--output",
+      "RESTORE_GUEST"
+    ],
+    "background": true
+  },
+  "binaries": {
+    "o-cli": {
+      "bytes": 79706272,
+      "sha256": "d039c4443930d9ba6b36224d95e9f534415d64247222fa9baa78ce824d89a61c"
+    },
+    "ostadix-mcp": {
+      "bytes": 38576624,
+      "sha256": "84600adf2b670422d14ab898a49d0ccdb92ad22b787c66096513f8b1452ed715"
+    }
+  },
+  "guide_sha256": "e633a28d256a7d6d060a5c772e851a131167ed11416f0c50b8055052329a6fd5",
+  "results": {
+    "cli": {
+      "report": {
+        "bytes": 340405,
+        "sha256": "1f885d5e4b3e68ae1a3b6b56b36c679248e1edd1ac57e3bb5e6c636fbb2c3e27"
+      },
+      "matched": 6720,
+      "images": 84,
+      "checked_files": 706,
+      "help_sha256": "5d291a9ceb4399a1130ed785ad344bf266880a6db5ce8953eefcb7cde72d1c1d"
+    },
+    "mcp": {
+      "report": {
+        "bytes": 340405,
+        "sha256": "1f885d5e4b3e68ae1a3b6b56b36c679248e1edd1ac57e3bb5e6c636fbb2c3e27"
+      },
+      "matched": 6720,
+      "images": 84,
+      "checked_files": 706,
+      "help_sha256": "5d291a9ceb4399a1130ed785ad344bf266880a6db5ce8953eefcb7cde72d1c1d"
+    }
+  },
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false,
+  "equal_reports": true
+}

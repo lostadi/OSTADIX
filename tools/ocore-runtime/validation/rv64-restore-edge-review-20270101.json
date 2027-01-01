@@ -1,0 +1,289 @@
+{
+  "schema": "ostadix.rv64-restore-edge-review/v1",
+  "date": "2027-01-01",
+  "scope": "The two RV64GC static interfaces match the selected glibc 2.39 C and GNU assembly inputs. Linkage, continuation, ABI and runtime qualification remain open.",
+  "host": {
+    "system": "Linux",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "profile": "glibc-2.39-rv64gc-lp64d-static-save-restore-v1",
+  "gates": {
+    "static_interface_checked": true,
+    "provider_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false,
+    "native_execution_qualified": false,
+    "dependency_closure_complete": false,
+    "target_code_executed": false,
+    "final_link_verified": false,
+    "original_abi_qualified": false,
+    "symbol_binding_verified": false,
+    "restore_interface_checked": true
+  },
+  "script_sha256": {
+    "rv64_restore_edge.py": "1d80dfb2e74d32e7a46145125e9ca8f88da3b42587d57ccc08f53701198dc07c",
+    "rv64_save_edge.py": "17f3727a21e9eacdca18241a882d948eb77ae4f3bc83c48cff12b2879602c229",
+    "rv64_sigjmp_compare.py": "359bf11dfa3707db9b2d37b1f44f018de374a647bd164751f2f267a0f537da90",
+    "test_rv64_restore_edge.py": "df3fadd854e2e0115636cfe5c240e46beb15a934b2c7534279b1b3ef9d9c67e5"
+  },
+  "fresh_compilers_sha256": {
+    "olangc": "d5b648292f7ab5d6b7cfbf71e1cc2fbbab6ccf49b12e7497fe5e26701ca22535",
+    "ocorec": "6389008b2d53f7546ade4136459875a29c22565cc238ae1707a19f34dfd8ccd4"
+  },
+  "capture_ocorec_sha256": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f",
+  "jumps_sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b",
+  "assembly": {
+    "syntax": "20623d44ce67f783a9786822cb05088260f0dbea43cfcf5c0755cec96e602b45",
+    "jump_asm": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "runs": [
+    {
+      "pair_source": "cli",
+      "with_restore": true,
+      "pair_sha256": "b1de5111f3d91c70e4d0d2e2c5aa0bf1d329578ddbafa104e885ba92d967b293",
+      "edge_sha256": "11d85403b4c4be12a1b2c27bc0b244866f8951c9e5cea085800fdc9e3a3921bf",
+      "status": "CHECKED"
+    },
+    {
+      "pair_source": "mcp",
+      "with_restore": true,
+      "pair_sha256": "2dbd80138a573f2f34737c02cdf34780509874988de4f88b1322b96d866cdef4",
+      "edge_sha256": "46396e2cacab77e7b1a955672031dd74d5f314cc8dcda11de47cc2e185943274",
+      "status": "CHECKED"
+    },
+    {
+      "pair_source": "cli",
+      "with_restore": false,
+      "pair_sha256": "b1de5111f3d91c70e4d0d2e2c5aa0bf1d329578ddbafa104e885ba92d967b293",
+      "edge_sha256": "9efeee32eab6181fb97b9899917dd1bae73a8392d83f8725d3542e17d582c95c",
+      "status": "CHECKED"
+    }
+  ],
+  "protocol": "Direct Python replay selected the held CLI and MCP pair reports. Both yielded the same edge payloads. Omitting --with-restore kept the original save-only result and schema.",
+  "save": {
+    "c_source_sha256": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b",
+    "assembly_source_sha256": "ac7109ff7bb2c30f096ca17b5f4d269b66d399e2b9a4a5514f69fe50e1bfe2a2",
+    "consumed_llvm_sha256": "030b062319bbdae266c668b411aa8efa9524e498171725d10d979f91ccd8d6c8",
+    "c_module_sha256": "2a89af41f1000910115b1a2e67f25579ef0319365269b026d18061ae51d429bb",
+    "objects_sha256": {
+      "gcc": "3200f020a8dd4ed228e3959f7c257df68b3b54a5525d737a20a7f41e7316c243",
+      "clang": "3ce05222d5f095520267d9b471f61631f345f60eb12c298c114b8e913912a018",
+      "owned": "6ab29f23523d40ffdc5aa81dbdf36d8c0d8fe7540e91936dcf90fbfb19cb7637"
+    },
+    "original_assembly_object_sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a",
+    "assembly_unit_sha256": "4c5bcf1cd31f1c8c63e7a5b23b1efe2428efe8fdf3786a244f4dc8575a47ac78",
+    "assembly_records": 165,
+    "assembly_primitives": 134,
+    "original_assembly_code": {
+      "bytes": 112,
+      "sha256": "8d1e9a0a8e757694f7b0ebb56ea85c8dededc601f0402649303eac664cbeabf2"
+    },
+    "assembly_extents": [
+      {
+        "section_index": 1,
+        "start": 2,
+        "size": 4
+      },
+      {
+        "section_index": 1,
+        "start": 8,
+        "size": 2
+      },
+      {
+        "section_index": 1,
+        "start": 12,
+        "size": 100
+      }
+    ]
+  },
+  "restore": {
+    "c_source_sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9",
+    "assembly_source_sha256": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542",
+    "consumed_llvm_sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995",
+    "c_module_sha256": "37bbbf2acba70e308d9e745c5f3258b819b2ec0307f04b7ea26f429078ca58af",
+    "objects_sha256": {
+      "gcc": "5cc6b95763bd6204036595d0a42e1b46e922d125ea10419a4eb827f5a1182a74",
+      "clang": "2c75df76cd4a200c2821a8dce43e57ad3bee345bf16f55ab25b47ff76cd0a0f6",
+      "owned": "ae95ab094222803371cd7d9beb762f7ce4ae5174399e699655d9829d14f6b973"
+    },
+    "original_assembly_object_sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726",
+    "assembly_unit_sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796",
+    "assembly_records": 145,
+    "assembly_primitives": 144,
+    "original_assembly_code": {
+      "bytes": 104,
+      "sha256": "673e894fda953182d8a9fac824bb0b8f32cd33e140096e5c48a3bcdbb9bb27f4"
+    },
+    "assembly_extents": [
+      {
+        "section_index": 1,
+        "start": 2,
+        "size": 104
+      }
+    ]
+  },
+  "assembly_projection": {
+    "continuation": {
+      "body": 0,
+      "stack_load": 127,
+      "transfer": 142,
+      "stack_pointer": 55,
+      "program_counter": 115
+    },
+    "saved_registers": 26,
+    "bytes": 208,
+    "symbol": "__longjmp",
+    "binding": "global",
+    "visibility": "default",
+    "primitive_count": 144
+  },
+  "fields": {
+    "mask_saved_offset": 208,
+    "mask_pointer_offset": 216
+  },
+  "callers": {
+    "gcc": {
+      "text": {
+        "bytes": 64,
+        "sha256": "7e9d09aa553d6062c6fd5decf3b4a370ff1bf4cc450ca10b5576f36cdc0519ae"
+      },
+      "relocation": "R_RISCV_CALL_PLT",
+      "offset": 38,
+      "index": 102,
+      "undefined": "__longjmp",
+      "visibility": "hidden",
+      "addend": 0
+    },
+    "clang": {
+      "text": {
+        "bytes": 62,
+        "sha256": "2467df7fa09e9c89375fc0294c58693fc9ab49f1a0b06e2b9e408c6fc42e6efd"
+      },
+      "relocation": "R_RISCV_CALL_PLT",
+      "offset": 54,
+      "index": 69,
+      "undefined": "__longjmp",
+      "visibility": "hidden",
+      "addend": 0
+    },
+    "owned": {
+      "text": {
+        "bytes": 324,
+        "sha256": "8d7bfc73be2d57581f8fa15e45213e2e6acdde3f8967cee7702d7f724dffa86b"
+      },
+      "relocation": "R_RISCV_CALL_PLT",
+      "offset": 314,
+      "index": 12,
+      "undefined": "__longjmp",
+      "visibility": "hidden",
+      "addend": 0
+    }
+  },
+  "refusal": {
+    "hidden_reference": "__longjmp",
+    "definitions_referencing_unresolved_symbol": [
+      "__libc_siglongjmp",
+      "__libc_longjmp",
+      "_longjmp",
+      "longjmp",
+      "siglongjmp"
+    ],
+    "unresolved_declaration": true,
+    "pending_transfer_count": 3,
+    "unresolved_continuations": 1,
+    "obligations": [
+      "The hidden C declaration still needs an actual link to the default-visible GNU symbol.",
+      "The saved context must belong to a live frame and remain valid and accessible.",
+      "Unwind, signal handling, SP restoration, continuation and execution remain open."
+    ]
+  },
+  "signed_values": [
+    {
+      "input_i32": -2147483648,
+      "expected_i32": -2147483648,
+      "umax_u32": 2147483648,
+      "x11": "ffffffff80000000",
+      "x10": "ffffffff80000000"
+    },
+    {
+      "input_i32": -13,
+      "expected_i32": -13,
+      "umax_u32": 4294967283,
+      "x11": "fffffffffffffff3",
+      "x10": "fffffffffffffff3"
+    },
+    {
+      "input_i32": -2,
+      "expected_i32": -2,
+      "umax_u32": 4294967294,
+      "x11": "fffffffffffffffe",
+      "x10": "fffffffffffffffe"
+    },
+    {
+      "input_i32": -1,
+      "expected_i32": -1,
+      "umax_u32": 4294967295,
+      "x11": "ffffffffffffffff",
+      "x10": "ffffffffffffffff"
+    },
+    {
+      "input_i32": 0,
+      "expected_i32": 1,
+      "umax_u32": 1,
+      "x11": "0000000000000001",
+      "x10": "0000000000000001"
+    },
+    {
+      "input_i32": 1,
+      "expected_i32": 1,
+      "umax_u32": 1,
+      "x11": "0000000000000001",
+      "x10": "0000000000000001"
+    },
+    {
+      "input_i32": 2,
+      "expected_i32": 2,
+      "umax_u32": 2,
+      "x11": "0000000000000002",
+      "x10": "0000000000000002"
+    },
+    {
+      "input_i32": 2147483647,
+      "expected_i32": 2147483647,
+      "umax_u32": 2147483647,
+      "x11": "000000007fffffff",
+      "x10": "000000007fffffff"
+    }
+  ],
+  "comparison": "The C test preserves nonzero i32 values. The imported unsigned maximum with 1 makes only zero become 1. The emitted comparison uses BGEU at offset 0x112 and sign-extends the argument to x11. SEQZ and ADD preserve that nonzero argument in x10. JALR clears bit 0 of the loaded return address.",
+  "history": [
+    {
+      "status": "FAILED",
+      "diagnostic": "expected global default __longjmp in GNU assembly",
+      "edge_sha256": "5a9c29c9a80f1603089762096929dffc1aef7d1912ef36fe88dbd9f4f26ad4aa",
+      "resolution": "The original .text has two bytes of C.NOP before the 104-byte symbol and two trailing zeros. The corrected comparison checks all 108 bytes and the one alignment relocation."
+    },
+    {
+      "status": "FAILED",
+      "resolution": "Two canonical registry path tests failed in the symlinked staging directory. A complete source export restored canonical paths. The first optional host test lacked libxml2.so.2. The held LLVM 22.1.6 environment supplies its compatibility path."
+    }
+  ],
+  "validation": {
+    "checkout_base_tree": "d2e6c6c8aa26d58ceb1b914216cac6b4239a2ee3",
+    "c_compiler_tests": 391,
+    "skipped": 0,
+    "new_tests": 5,
+    "optional_test": "Separate host x86-64 original C native test enabled with OCORE_TEST_C_NATIVE=1.",
+    "independent_review": {
+      "i32_cases": 131072,
+      "object_mutations_rejected": 664,
+      "projection_mutations_rejected": 1788,
+      "post_readmission_controls": "Two changes to an unused type pass the isolated projection. Fresh readmission rejected both and a changed hidden declaration, leaving both flags false without either edge.",
+      "outcome": "No remaining blocker for the bounded static comparison."
+    }
+  }
+}

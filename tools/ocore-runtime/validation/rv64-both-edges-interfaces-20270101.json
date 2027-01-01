@@ -1,0 +1,317 @@
+{
+  "scope": "Static check of the RV64 glibc save and restore interfaces with sigjmp.c and longjmp.c. No target code runs.",
+  "host": {
+    "os": "Linux",
+    "os_release": "7.0.14-38-ostadix-native",
+    "isa": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "binaries": {
+    "o-cli": "d039c4443930d9ba6b36224d95e9f534415d64247222fa9baa78ce824d89a61c",
+    "ostadix-mcp": "84600adf2b670422d14ab898a49d0ccdb92ad22b787c66096513f8b1452ed715",
+    "olangc": "d5b648292f7ab5d6b7cfbf71e1cc2fbbab6ccf49b12e7497fe5e26701ca22535",
+    "ocorec": "6389008b2d53f7546ade4136459875a29c22565cc238ae1707a19f34dfd8ccd4"
+  },
+  "scripts": {
+    "rv64_save_edge.py": "17f3727a21e9eacdca18241a882d948eb77ae4f3bc83c48cff12b2879602c229",
+    "rv64_restore_edge.py": "1d80dfb2e74d32e7a46145125e9ca8f88da3b42587d57ccc08f53701198dc07c",
+    "rv64_jump_pair.py": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e",
+    "rv64_sigjmp_compare.py": "359bf11dfa3707db9b2d37b1f44f018de374a647bd164751f2f267a0f537da90"
+  },
+  "catalog_sha256": "c178775fdb68bbdf3d84aac01def277090c126d9f45b1b6764f69c61c8dcd92f",
+  "trusted": {
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "cli_pair": {
+      "bytes": 18269,
+      "sha256": "b1de5111f3d91c70e4d0d2e2c5aa0bf1d329578ddbafa104e885ba92d967b293"
+    },
+    "mcp_pair": {
+      "bytes": 18269,
+      "sha256": "2dbd80138a573f2f34737c02cdf34780509874988de4f88b1322b96d866cdef4"
+    }
+  },
+  "runs": {
+    "cli": {
+      "default": {
+        "exit_code": 0,
+        "edge_sha256": "ee3af757bab70b6c1c1b1ee5319f7abc7960b48aa36095b2be045622970fd7dc",
+        "commands": 8
+      },
+      "override": {
+        "exit_code": 0,
+        "restore_commands": 8,
+        "edge_sha256": "f610e49e683fa37cd02d2444904bdfb64f47de55f096ea2f86bc6529386778cc",
+        "commands": 8
+      },
+      "stale_pair": {
+        "exit_code": 1
+      },
+      "stale_jumps": {
+        "exit_code": 1
+      },
+      "source_only": {
+        "exit_code": 1
+      },
+      "absent_compiler": {
+        "exit_code": 1
+      },
+      "reused_output": {
+        "exit_code": 2
+      },
+      "missing_pin": {
+        "exit_code": 2
+      }
+    },
+    "mcp": {
+      "default": {
+        "exit_code": 0,
+        "edge_sha256": "35b87202f03390b812d91a10bfe7398a406fe3e55184fe76dd1cdb3a8037d3bd",
+        "commands": 8
+      },
+      "override": {
+        "exit_code": 0,
+        "restore_commands": 8,
+        "edge_sha256": "dd6deec1a664c61404fe8ab07d8aaaec0c31a5238aa42800dfaca3e6ab65504c",
+        "commands": 8
+      },
+      "stale_pair": {
+        "exit_code": 1
+      },
+      "stale_jumps": {
+        "exit_code": 1
+      },
+      "source_only": {
+        "exit_code": 1
+      },
+      "absent_compiler": {
+        "exit_code": 1
+      },
+      "reused_output": {
+        "exit_code": 2
+      },
+      "missing_pin": {
+        "exit_code": 2
+      }
+    }
+  },
+  "guide_capabilities_and_help_matched": true,
+  "paths": [
+    {
+      "entries": [
+        "_setjmp",
+        "__GI__setjmp"
+      ],
+      "body_path": [
+        0,
+        2
+      ],
+      "x11": "constant zero"
+    },
+    {
+      "entries": [
+        "setjmp"
+      ],
+      "body_path": [
+        1,
+        2
+      ],
+      "x11": "constant one"
+    },
+    {
+      "entries": [
+        "__sigsetjmp",
+        "__GI___sigsetjmp"
+      ],
+      "body_path": [
+        2
+      ],
+      "x11": "caller must supply a sign-extended i32"
+    }
+  ],
+  "obligations": [
+    "The caller must supply ra, a 16-byte aligned stack and valid GP, TP and FP context.",
+    "x10 must address a writable 8-byte aligned jump buffer of at least 344 bytes.",
+    "Local paths require actual symbol binding, alignment and layout.",
+    "The C symbol has default visibility. Its runtime owner is unbound.",
+    "Signal handling, unwind, provider closure and runtime execution remain open."
+  ],
+  "restore": {
+    "c_declaration": {
+      "unit": "[\"glibc-shared-jump-unwind-actions-riscv64-lp64d\",\"9b31fb5826074c46993316847dad57fb:0\"]",
+      "symbol": "__longjmp",
+      "contract": {
+        "params": [
+          {
+            "kind": "pointer",
+            "address_space": 0
+          },
+          {
+            "kind": "int",
+            "bits": 32
+          }
+        ],
+        "result": {
+          "kind": "void"
+        },
+        "abi": "c",
+        "variadic": false,
+        "param_attributes": [
+          [],
+          [
+            "signext"
+          ]
+        ],
+        "result_attributes": [],
+        "return_storage": null,
+        "kind": "function"
+      },
+      "abi_adaptation": null,
+      "resolved_unit": null,
+      "compatible": false,
+      "storage_refinement": null
+    },
+    "callers": {
+      "gcc": {
+        "text": {
+          "bytes": 64,
+          "sha256": "7e9d09aa553d6062c6fd5decf3b4a370ff1bf4cc450ca10b5576f36cdc0519ae"
+        },
+        "relocation": "R_RISCV_CALL_PLT",
+        "offset": 38,
+        "index": 102,
+        "undefined": "__longjmp",
+        "visibility": "hidden",
+        "addend": 0
+      },
+      "clang": {
+        "text": {
+          "bytes": 62,
+          "sha256": "2467df7fa09e9c89375fc0294c58693fc9ab49f1a0b06e2b9e408c6fc42e6efd"
+        },
+        "relocation": "R_RISCV_CALL_PLT",
+        "offset": 54,
+        "index": 69,
+        "undefined": "__longjmp",
+        "visibility": "hidden",
+        "addend": 0
+      },
+      "owned": {
+        "text": {
+          "bytes": 324,
+          "sha256": "8d7bfc73be2d57581f8fa15e45213e2e6acdde3f8967cee7702d7f724dffa86b"
+        },
+        "relocation": "R_RISCV_CALL_PLT",
+        "offset": 314,
+        "index": 12,
+        "undefined": "__longjmp",
+        "visibility": "hidden",
+        "addend": 0
+      }
+    },
+    "assembly": {
+      "continuation": {
+        "body": 0,
+        "stack_load": 127,
+        "transfer": 142,
+        "stack_pointer": 55,
+        "program_counter": 115
+      },
+      "saved_registers": 26,
+      "bytes": 208,
+      "symbol": "__longjmp",
+      "binding": "global",
+      "visibility": "default",
+      "primitive_count": 144
+    },
+    "entry_names": [
+      "__libc_siglongjmp",
+      "__libc_longjmp",
+      "_longjmp",
+      "longjmp",
+      "siglongjmp"
+    ],
+    "values": [
+      {
+        "input_i32": -2147483648,
+        "expected_i32": -2147483648,
+        "umax_u32": 2147483648,
+        "x11": "ffffffff80000000",
+        "x10": "ffffffff80000000"
+      },
+      {
+        "input_i32": -13,
+        "expected_i32": -13,
+        "umax_u32": 4294967283,
+        "x11": "fffffffffffffff3",
+        "x10": "fffffffffffffff3"
+      },
+      {
+        "input_i32": -2,
+        "expected_i32": -2,
+        "umax_u32": 4294967294,
+        "x11": "fffffffffffffffe",
+        "x10": "fffffffffffffffe"
+      },
+      {
+        "input_i32": -1,
+        "expected_i32": -1,
+        "umax_u32": 4294967295,
+        "x11": "ffffffffffffffff",
+        "x10": "ffffffffffffffff"
+      },
+      {
+        "input_i32": 0,
+        "expected_i32": 1,
+        "umax_u32": 1,
+        "x11": "0000000000000001",
+        "x10": "0000000000000001"
+      },
+      {
+        "input_i32": 1,
+        "expected_i32": 1,
+        "umax_u32": 1,
+        "x11": "0000000000000001",
+        "x10": "0000000000000001"
+      },
+      {
+        "input_i32": 2,
+        "expected_i32": 2,
+        "umax_u32": 2,
+        "x11": "0000000000000002",
+        "x10": "0000000000000002"
+      },
+      {
+        "input_i32": 2147483647,
+        "expected_i32": 2147483647,
+        "umax_u32": 2147483647,
+        "x11": "000000007fffffff",
+        "x10": "000000007fffffff"
+      }
+    ],
+    "fields": {
+      "mask_saved_offset": 208,
+      "mask_pointer_offset": 216
+    },
+    "obligations": [
+      "The hidden C declaration still needs an actual link to the default-visible GNU symbol.",
+      "The saved context must belong to a live frame and remain valid and accessible.",
+      "Unwind, signal handling, SP restoration, continuation and execution remain open."
+    ]
+  },
+  "gates": {
+    "target_code_executed": false,
+    "provider_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false,
+    "native_execution_qualified": false,
+    "dependency_closure_complete": false,
+    "original_abi_qualified": false,
+    "symbol_binding_verified": false,
+    "final_link_verified": false
+  }
+}

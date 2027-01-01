@@ -57,10 +57,11 @@ def abi(module, arch="riscv64"):
     expect(decl, name=DEST, linkage="external", visibility="hidden", entry=None, blocks=[])
 
 
-def c_inputs(source, assembly, config, lane_id=LANE):
-    """Reconcile just the sigjmp.c action against recorded and retained bytes."""
+def c_inputs(source, assembly, config, lane_id=LANE, *, name="sigjmp"):
+    """Reconcile one selected setjmp C action against recorded and retained bytes."""
     arch, target_abi = {"riscv64-lp64d": ("riscv64", "lp64d"),
                         "aarch64-aapcs64": ("aarch64", None)}[lane_id]
+    require(name == "sigjmp" or (lane_id == LANE and name == "longjmp"), "unsupported jump action")
     holds = asm.read(pin(source))
     expect(holds, schema="ostadix.glibc-jump-cross-unwind-probe/v1", status="BLOCKED", failures=[],
            provider=assembly["provider"], selected_units_readmitted=True, tls_profile=jump.TLS, **jump.LIMITS)
@@ -73,8 +74,8 @@ def c_inputs(source, assembly, config, lane_id=LANE):
     root = source.resolve().parent / lane_id
     prod, mirror = root / "product", root / "configured"
     tree = prod / "capture/source-origin/source"
-    u, gcc = lane["units"]["sigjmp"], lane["gcc"]["sigjmp"]
-    lock = asm.read(pin(jump.MANIFEST))["targets"][lane_id]["sigjmp"]
+    u, gcc = lane["units"][name], lane["gcc"][name]
+    lock = asm.read(pin(jump.MANIFEST))["targets"][lane_id][name]
     rebuild = asm.read(holds["provider"])["objects"]
     old = asm.read(rebuild)["lanes"][lane_id]["compile"]
     build = Path(old["object"]["path"]).parents[1]
@@ -82,9 +83,9 @@ def c_inputs(source, assembly, config, lane_id=LANE):
              Path(config["clang_targets"][lane_id]["sysroot"]))
     # Recreate the upstream Make action from its output and dependency file.
     lines = (root / "make-jumps.stdout").read_text().splitlines()
-    argv, = [shlex.split(line) for line in lines if f"-o {build}/setjmp/sigjmp.os " in line]
+    argv, = [shlex.split(line) for line in lines if f"-o {build}/setjmp/{name}.os " in line]
     require(pin(argv[0]) == lane["gcc_tools"]["producer"], "wrong GCC")
-    expect(gcc, **jump.gcc_unit(roots, mirror, "sigjmp", argv))
+    expect(gcc, **jump.gcc_unit(roots, mirror, name, argv))
     expect(gcc, **lock["gcc"])
     expect(gcc["diagnostic_object"], **gcc["object"])
     expect(lane, lowering=pin(prod / "lowered/coverage.json"), capture=pin(prod / "capture/report.json"))
@@ -96,8 +97,8 @@ def c_inputs(source, assembly, config, lane_id=LANE):
     require(len(coverage["units"]) == len(journal["units"]) == 5, "wrong action count")
     (i, row), = [(i, r) for i, r in enumerate(coverage["units"]) if r["id"] == u["id"]]
     d = prod / "lowered" / f"unit-{i:06}"
-    expect(u, status="UNIT_READMITTED", source=pin(tree / "setjmp/sigjmp.c"),
-           consumed_llvm=pin(d / "original-input.ll"), reference_object=pin(prod / "build/setjmp/sigjmp.os"),
+    expect(u, status="UNIT_READMITTED", source=pin(tree / f"setjmp/{name}.c"),
+           consumed_llvm=pin(d / "original-input.ll"), reference_object=pin(prod / f"build/setjmp/{name}.os"),
            object=pin(d / "module.o"), claimed_module=pin(d / "module.native-ir.json"),
            verification=pin(d / "verification.json"), metadata=pin(d / "llvm-metadata-diagnostics.json"))
     expect(u["source"], sha256=gcc["inputs"][0]["sha256"], bytes=gcc["inputs"][0]["bytes"])
@@ -125,7 +126,7 @@ def c_inputs(source, assembly, config, lane_id=LANE):
     require(checked(config["tools"]["capture_verifier"]).read_bytes() == local.read_bytes(),
             "wrong capture verifier")
     cross.verify_replay(asm.p.imp.load(local), action, {})
-    deps = jump.original_dependencies(lane, root, action, unit, "sigjmp")
+    deps = jump.original_dependencies(lane, root, action, unit, name)
     require(jump.digest_headers(deps, (tree, mirror, *roots[2:])) == lock["headers_sha256"],
             "changed Clang headers")
     expect(row["independent_object_reproduction"], status=0, exact_byte_identity=True,
@@ -135,7 +136,7 @@ def c_inputs(source, assembly, config, lane_id=LANE):
     # The C capture can use a different O-core compiler. Verify its recorded
     # identities and readmission logs. Never run the recorded commands.
     tools = dict(config["tools"], ocorec=compiler)
-    folder = root / "readmit-sigjmp"
+    folder = root / f"readmit-{name}"
     trace.readmission(u, folder, tools)
     target = dict(id=lane_id, target=arch + "-unknown-none",
                   native_target=dict(pointer_bits=64, little_endian=True, triple=arch + "-unknown-linux-gnu",
@@ -144,8 +145,12 @@ def c_inputs(source, assembly, config, lane_id=LANE):
     require(checked(u["original_llvm"]).read_bytes() == checked(u["consumed_llvm"]).read_bytes()
             and checked(u["object"]).read_bytes() ==
             checked(u["readmission"]["fresh_owned_diagnostic_object"]).read_bytes(), "changed readmission bytes")
-    expect(u, **jump.check_module(module, "sigjmp", False, arch=arch))
-    abi(module, arch)
+    expect(u, **jump.check_module(module, name, False, arch=arch))
+    if name == "sigjmp":
+        abi(module, arch)
+    else:
+        trace.check_abi(module, arch)
+        jump.cross_profile(module, arch)
     return dict(gcc=gcc["object"], clang=u["reference_object"], owned=u["object"]), u, compiler
 
 

@@ -1,0 +1,282 @@
+{
+  "schema": "ostadix.rv64-reciprocal-review/v1",
+  "date": "2027-01-01",
+  "target": "riscv64-lp64d",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "method": "Independent replay of the selected typed interface and separate re-execution of the exact retained synthetic ELF images.",
+  "inputs": {
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    },
+    "pair": {
+      "bytes": 19052,
+      "sha256": "da2c5271b63e3c24eee1d205e77da18ffefaa46b73edeabe9618b48c176225b4"
+    },
+    "static_checker": {
+      "bytes": 21850,
+      "sha256": "1d80dfb2e74d32e7a46145125e9ca8f88da3b42587d57ccc08f53701198dc07c"
+    },
+    "save_checker": {
+      "bytes": 31433,
+      "sha256": "17f3727a21e9eacdca18241a882d948eb77ae4f3bc83c48cff12b2879602c229"
+    },
+    "guest_checker": {
+      "bytes": 20952,
+      "sha256": "a850f45658d867353e50bde3241873cf6ad56d0daeea92c2c7b8ebdf112b6094"
+    },
+    "gcc": {
+      "bytes": 10424,
+      "sha256": "5cc6b95763bd6204036595d0a42e1b46e922d125ea10419a4eb827f5a1182a74"
+    },
+    "clang": {
+      "bytes": 7600,
+      "sha256": "2c75df76cd4a200c2821a8dce43e57ad3bee345bf16f55ab25b47ff76cd0a0f6"
+    },
+    "owned": {
+      "bytes": 1872,
+      "sha256": "ae95ab094222803371cd7d9beb762f7ce4ae5174399e699655d9829d14f6b973"
+    },
+    "consumed_llvm": {
+      "bytes": 16735,
+      "sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995"
+    },
+    "source": {
+      "bytes": 1828,
+      "sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9"
+    },
+    "claimed_module": {
+      "bytes": 43423,
+      "sha256": "37bbbf2acba70e308d9e745c5f3258b819b2ec0307f04b7ea26f429078ca58af"
+    },
+    "assembly": {
+      "bytes": 1767,
+      "sha256": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542"
+    },
+    "gnu_object": {
+      "bytes": 5672,
+      "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+    },
+    "configured": {
+      "bytes": 5993,
+      "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+    }
+  },
+  "tools": {
+    "olangc": {
+      "bytes": 97208040,
+      "sha256": "d5b648292f7ab5d6b7cfbf71e1cc2fbbab6ccf49b12e7497fe5e26701ca22535"
+    },
+    "ocorec": {
+      "bytes": 44833616,
+      "sha256": "6389008b2d53f7546ade4136459875a29c22565cc238ae1707a19f34dfd8ccd4"
+    },
+    "reader": {
+      "bytes": 304247,
+      "sha256": "c977325f9a11fa86596d43ae3b213ac6ee3339ee9e416948bbd95a9b1e851aec"
+    },
+    "qemu": {
+      "bytes": 4669656,
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "qemu_version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+  },
+  "commands": [
+    "python3 -IB tools/ocore-runtime/c-compiler/rv64_save_edge.py --pair \"$PAIR\" --pair-sha256 \"$PAIR_SHA256\" --jumps \"$JUMPS\" --jumps-sha256 \"$JUMPS_SHA256\" --output \"$NEW_STATIC\" --with-restore",
+    "qemu-riscv64 -cpu rv64 IMAGE.elf"
+  ],
+  "static": {
+    "report": {
+      "bytes": 154526,
+      "sha256": "9614906892d027d942b12225f7db0627614f998ba938f715a786a42f51fafacf"
+    },
+    "status": "CHECKED",
+    "save_only": {
+      "bytes": 80240,
+      "sha256": "ed26961f755d0a041676c19015043f53987f517acb4fd989fecd68f4885c9de5"
+    },
+    "save_only_status": "CHECKED",
+    "entry_names": [
+      "__libc_siglongjmp",
+      "__libc_longjmp",
+      "_longjmp",
+      "longjmp",
+      "siglongjmp"
+    ],
+    "abi": "RV64GC LP64D. The C caller applies unsigned 32-bit maximum with 1. The transferred i32 is sign-extended to 64 bits.",
+    "registers": 26,
+    "saved_bytes": 208,
+    "mask_saved_offset": 208,
+    "mask_pointer_offset": 216,
+    "typed_result": {
+      "inputs": 131072,
+      "intervals_inclusive": [
+        [
+          -2147483648,
+          -2147450881
+        ],
+        [
+          -32768,
+          32767
+        ],
+        [
+          2147450880,
+          2147483647
+        ]
+      ],
+      "oracle": "Compared the final 14 typed V10 operations to x10 and x11 for each transferred input. Also checked bare x11=0 maps to x10=1 and clears bit 0 of the odd saved return PC for JALR."
+    },
+    "negative_controls": {
+      "invalid_values": 8,
+      "typed_and_symbol_substitutions": 1788,
+      "c_object_substitutions": 664,
+      "retained_failed_readmissions": [
+        {
+          "mutation": "unused i8 to i9",
+          "exit": 1,
+          "status": "FAILED",
+          "diagnostic": "fresh original LLVM import does not match claimed typed NativeModule",
+          "commands": 4
+        },
+        {
+          "mutation": "unknown type kind",
+          "exit": 1,
+          "status": "FAILED",
+          "diagnostic": "claimed module failed actual native verification",
+          "commands": 1
+        },
+        {
+          "mutation": "hidden definition to default visibility",
+          "exit": 1,
+          "status": "FAILED",
+          "diagnostic": "functions linkage/visibility changed: __libc_siglongjmp",
+          "commands": 2
+        }
+      ]
+    },
+    "obligations": [
+      "The hidden C declaration still needs an actual link to the default-visible GNU symbol.",
+      "The saved context must belong to a live frame and remain valid and accessible.",
+      "Unwind, signal handling, SP restoration, continuation and execution remain open."
+    ],
+    "gates": {
+      "static_interface_checked": true,
+      "provider_qualified": false,
+      "runtime_qualified": false,
+      "isa_equivalence_qualified": false,
+      "ordinary_native_admission": false,
+      "native_execution_qualified": false,
+      "dependency_closure_complete": false,
+      "target_code_executed": false,
+      "final_link_verified": false,
+      "original_abi_qualified": false,
+      "symbol_binding_verified": false,
+      "restore_interface_checked": true
+    }
+  },
+  "guest": {
+    "report": {
+      "bytes": 340405,
+      "sha256": "1f885d5e4b3e68ae1a3b6b56b36c679248e1edd1ac57e3bb5e6c636fbb2c3e27"
+    },
+    "initial_report": {
+      "bytes": 340405,
+      "sha256": "291e2f2d6e931220edd56206a086ae4e3941b70881b01ce9be50ea95029cac53"
+    },
+    "status": "OBSERVED",
+    "execution": "qemu-user",
+    "cpu": "rv64",
+    "files": 706,
+    "commands": 299,
+    "entry_names": [
+      "__libc_siglongjmp",
+      "__libc_longjmp",
+      "_longjmp",
+      "longjmp",
+      "siglongjmp"
+    ],
+    "values": [
+      -2147483648,
+      -13,
+      -2,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "linkers": [
+      "GNU BFD",
+      "LLD"
+    ],
+    "c_objects": [
+      "gcc",
+      "clang",
+      "owned"
+    ],
+    "mask_replies": [
+      "success",
+      "failure"
+    ],
+    "controls": [
+      "original",
+      "flip",
+      "ra",
+      "sp",
+      "gpr",
+      "fp",
+      "value"
+    ],
+    "repetitions": "The two runs differ only in two helper pins. Re-executed private copies of the 84 earlier images after validation and checked each ELF and stdout digest against the final receipt.",
+    "rerun": {
+      "bytes": 26299,
+      "sha256": "4eae437e3b1fc2b4a39368c3f79df2fd5587615eb97b64307693659cb259eef4"
+    },
+    "images": 84,
+    "rows": 6720,
+    "row_bytes": 720,
+    "altered_rows": 5760,
+    "slot_relocations": 1604,
+    "auipc_jalr_targets": 252,
+    "mask_calls": 3360,
+    "output_bytes": 4838400,
+    "all_exits_zero": true,
+    "empty_stderr": true,
+    "stdout_byte_exact": true,
+    "omissions": "12 BFD and 9 LLD links failed. Three additional LLD links retained a hidden undefined __stack_chk_fail_local. No omitted-provider image was executed.",
+    "in_memory_rejections": {
+      "data_rela": 6416,
+      "alias_cross": 320,
+      "linked_c_text": 900,
+      "control_cross": 42,
+      "row": 560,
+      "slot": 630,
+      "header": 18
+    },
+    "gates": {
+      "synthetic_buffers": true,
+      "provider_closure": false,
+      "signal_operations": false,
+      "machine_body_admitted": false,
+      "provider_qualified": false,
+      "native_execution_qualified": false,
+      "runtime_qualified": false,
+      "isa_equivalence_qualified": false
+    }
+  },
+  "review": [
+    "Strengthened ELF identification, stack and alignment checks. The isolated static projection excludes unused types. Readmission rejected both changed unused type claims.",
+    "The five C entry names share an address. Checked every prelink relocation by symbol before comparing linked bytes. Crossed aliases were rejected."
+  ],
+  "limits": "Synthetic restore buffers, guest landing addresses and inert unwind and signal recording only. No live save-to-restore transfer, native hardware execution, provider closure or whole-runtime qualification."
+}

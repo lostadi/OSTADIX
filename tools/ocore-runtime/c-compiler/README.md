@@ -1302,6 +1302,52 @@ symbol binding, layout, unwind and signal handling remain open. The
 [CLI and MCP runs](../validation/rv64-save-edge-interfaces-20270101.json)
 do not execute target code.
 
+### Check the RV64 restore call and compare guest results
+
+To check both directions without executing target code, add
+`--with-restore` to either command above and choose a fresh output directory.
+
+```bash
+o tool glibc-jump-rv64-edge --pair PAIR/pair.json --pair-sha256 PAIR_SHA256 \
+  --jumps CROSS_UNWIND/jumps.json --jumps-sha256 JUMPS_SHA256 \
+  --with-restore --output BOTH_EDGES
+```
+
+In `BOTH_EDGES/edge.json`, require exit 0, `CHECKED` and both
+`static_interface_checked` and `restore_interface_checked` set to true.
+The check reimports the original `longjmp.c` and compares the 26 save
+slots with the 26 restore loads. It checks how zero becomes one and how
+negative integers keep their sign on the way into `__longjmp`.
+See the [static review](../validation/rv64-restore-edge-review-20270101.json)
+and [paired interface results](../validation/rv64-both-edges-interfaces-20270101.json).
+
+To exercise the transfer under QEMU user, use the original trusted assembly
+and cross-unwind captures in place on x86-64 Linux. Keep the same SDK,
+GNU ld, LLD, QEMU user and helper paths. Pick one route and a new directory.
+
+```bash
+o tool glibc-jump-rv64-restore --jump-asm CAPTURE/jump-asm.json \
+  --jumps CROSS_UNWIND/jumps.json --output RESTORE_GUEST
+```
+
+```bash
+ostadix-mcp-client --background --cli glibc-jump-rv64-restore \
+  --jump-asm CAPTURE/jump-asm.json --jumps CROSS_UNWIND/jumps.json \
+  --output RESTORE_GUEST
+```
+
+Wait for exit 0 and `OBSERVED` in `RESTORE_GUEST/report.json`. Keep the
+directory with all raw files. GCC, Clang and O-core each supply a C caller.
+GNU assembly restores synthetic buffers to fixed guest labels. Inert
+functions record unwind and signal calls. The
+[guest run](../validation/rv64-longjmp-rv3-20270101.json) checked 6,720
+rows across 84 images, including altered controls with expected differences.
+The [CLI and MCP reports](../validation/rv64-restore-interfaces-20270101.json)
+matched byte for byte. The
+[independent replay](../validation/rv64-reciprocal-review-20270101.json)
+also checked failure cases. Real stack unwinding, signal changes, a matched
+live save, native execution and provider closure remain open in this test.
+
 ### Compare the RV64 signal-mask save helper
 
 Use the same checkout and retained tools for all three inputs. The assembly

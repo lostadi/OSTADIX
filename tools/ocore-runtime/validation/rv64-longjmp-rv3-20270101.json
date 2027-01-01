@@ -1,0 +1,340 @@
+{
+  "schema": "ostadix.rv64-longjmp-observation-review/v1",
+  "date": "2027-01-01",
+  "scope": "GNU glibc RV64 __longjmp.S and three longjmp.c objects under QEMU user. Only the owned C object was emitted by O-core. Inert unwind and signal helpers, synthetic jump buffers and guest landing addresses. No matching setjmp, real cleanup, signal operation, native execution or provider admission.",
+  "source_tree_before_probe": "d2e6c6c8aa26d58ceb1b914216cac6b4239a2ee3",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "execution": {
+    "kind": "qemu-user",
+    "cpu": "rv64",
+    "target": "riscv64-lp64d",
+    "abi": "lp64d",
+    "native_riscv": false
+  },
+  "prerequisites": "Use the same trusted glibc provider and matching SDK, source and package archives. glibc-jump-asm binds helper paths and bytes. Keep the capture trees and tools in place or regenerate both captures from the current checkout. Both report BLOCKED with exit 1 and no failures. Require the complete three-lane assembly capture and cross-unwind readmission. Each output directory must be new. Preserve the guest executable bits on copied images.",
+  "recipe": [
+    "o glibc-jump-asm --provider \"$RUN/atexit-coherent/provider.json\" --tools \"$TOOLS\" --host-archives \"$HOST_PACKAGE_DIR\" --cross-archives \"$CROSS_PACKAGE_DIR\" --output \"$RUN/glibc-jump-asm\"",
+    "o glibc-jumps --with-cross-unwind --provider \"$RUN/atexit-coherent/provider.json\" --tools \"$TOOLS\" --host-archives \"$HOST_PACKAGE_DIR\" --cross-archives \"$CROSS_PACKAGE_DIR\" --output \"$RUN/cross-unwind\"",
+    "python3 -BI tools/ocore-runtime/c-compiler/rv64_longjmp_compare.py --jump-asm \"$RUN/glibc-jump-asm/jump-asm.json\" --jumps \"$RUN/cross-unwind/jumps.json\" --output \"$RUN/rv64-longjmp\"",
+    "python3 -BI tools/ocore-runtime/c-compiler/test_rv64_longjmp_compare.py -v"
+  ],
+  "inputs": {
+    "glibc": "2.39-0ubuntu8",
+    "assembly_path": "sysdeps/riscv/__longjmp.S",
+    "assembly_action": {
+      "action_sha256": "a6383f83db39ed996a94bf2f98785ee0302845b1b790b6ece1086696a3cb5158",
+      "inputs_sha256": "a402d5e5a00b08611479f18a8401f9f7eda366230418050b81f8ffe518aff59d",
+      "pipeline_sha256": "ef955c1cd4f8781cb0c494451051500a19bea2412b147ed73ea93ac7d4d2e5d6"
+    },
+    "c_action": {
+      "gcc": {
+        "source": "setjmp/longjmp.c",
+        "action_sha256": "9e3053eab50ee37bbcb7d33153109ba300da1d9d18ad0ddf628c7c68c0c85b9a",
+        "content_sha256": "2010cd13a98cfa6e8f1e83fda72bdf5a0e8918d10d63ad2f00aefc722cc46c03"
+      },
+      "llvm_sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995",
+      "headers_sha256": "c1a6f0583b7ec7427875b6ac8a6e1f77a0c63ed4796528a588b7a4472da4c61e"
+    },
+    "provider": {
+      "bytes": 674373,
+      "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b"
+    },
+    "jumps": {
+      "bytes": 1779456,
+      "sha256": "b82c8f74c01587f0e7f5309beb1bdb3e3081b80314e32c1efe8d18ff2ab0524b"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    },
+    "assembly_tools": {
+      "bytes": 5032,
+      "sha256": "4e5f08837e895f32b62d6f976a25fc9e8c67afa472976ac9798d434b0c87a367"
+    },
+    "capture_tools": {
+      "bytes": 5032,
+      "sha256": "5de95f930b17b65d27eef5ff6119c4f1411170bb6f7ed0c16a20d52ca90a1989"
+    },
+    "units": {
+      "gcc": {
+        "bytes": 10424,
+        "sha256": "5cc6b95763bd6204036595d0a42e1b46e922d125ea10419a4eb827f5a1182a74"
+      },
+      "clang": {
+        "bytes": 7600,
+        "sha256": "2c75df76cd4a200c2821a8dce43e57ad3bee345bf16f55ab25b47ff76cd0a0f6"
+      },
+      "owned": {
+        "bytes": 1872,
+        "sha256": "ae95ab094222803371cd7d9beb762f7ce4ae5174399e699655d9829d14f6b973"
+      },
+      "consumed_llvm": {
+        "bytes": 16735,
+        "sha256": "cc94c2204c45f616a363086c027d01521bb3802af399a13898aeb76e5a155995"
+      },
+      "source": {
+        "bytes": 1828,
+        "sha256": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9"
+      },
+      "claimed_module": {
+        "bytes": 43423,
+        "sha256": "37bbbf2acba70e308d9e745c5f3258b819b2ec0307f04b7ea26f429078ca58af"
+      },
+      "assembly": {
+        "bytes": 1767,
+        "sha256": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542"
+      },
+      "gnu_object": {
+        "bytes": 5672,
+        "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+      },
+      "configured": {
+        "bytes": 5993,
+        "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+      }
+    },
+    "compiler": {
+      "bytes": 44570352,
+      "sha256": "2a35bd22927c116d4f22c5d4ef9ebd4a0e049bb78a34f89c8f3fc9afc27fdc2f"
+    },
+    "verification": {
+      "bytes": 1235,
+      "sha256": "00fcf0c73a615108b59551d915b734dcdea55cfa90dd4cb5b59d7ef978f066fc"
+    },
+    "reproduction": {
+      "bytes": 1872,
+      "sha256": "ae95ab094222803371cd7d9beb762f7ce4ae5174399e699655d9829d14f6b973"
+    },
+    "comparison_helpers": {
+      "rv64_sigjmp_compare.py": {
+        "bytes": 29922,
+        "sha256": "359bf11dfa3707db9b2d37b1f44f018de374a647bd164751f2f267a0f537da90"
+      },
+      "rv64_longjmp_compare.S": {
+        "bytes": 2892,
+        "sha256": "bf528de4ae2108e2cbd257da19fe293d05fecffde02ae7ade547e9d2e1917a2b"
+      },
+      "rv64_setjmp_oracle.py": {
+        "bytes": 17502,
+        "sha256": "e75e99787d5b1662035e51fb2251e9c59b1493f7877369564f5cf8cf77f9ccc6"
+      },
+      "check_cross_errno_inputs.py": {
+        "bytes": 16964,
+        "sha256": "16fbe134ca4c1aaef0828e490c389f650cc24e5f107469517699ce8a979e5ac1"
+      },
+      "probe_glibc_jumps.py": {
+        "bytes": 109311,
+        "sha256": "ffc08cc1ce8cc04ac7ffc6b28a4f76561e6a39d7647cc7920e0855a6784ecd40"
+      },
+      "probe_glibc_jump_asm.py": {
+        "bytes": 29215,
+        "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+      },
+      "check_glibc_jumps.py": {
+        "bytes": 28788,
+        "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+      },
+      "rv64_longjmp_oracle.py": {
+        "bytes": 11823,
+        "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+      },
+      "glibc-jump.lock.json": {
+        "bytes": 5441,
+        "sha256": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca"
+      },
+      "rv64_longjmp_compare.py": {
+        "bytes": 20952,
+        "sha256": "a850f45658d867353e50bde3241873cf6ad56d0daeea92c2c7b8ebdf112b6094"
+      },
+      "rv64_restore_edge.py": {
+        "bytes": 21850,
+        "sha256": "1d80dfb2e74d32e7a46145125e9ca8f88da3b42587d57ccc08f53701198dc07c"
+      },
+      "rv64_save_edge.py": {
+        "bytes": 31433,
+        "sha256": "17f3727a21e9eacdca18241a882d948eb77ae4f3bc83c48cff12b2879602c229"
+      },
+      "rv64_jump_pair.py": {
+        "bytes": 21526,
+        "sha256": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e"
+      }
+    },
+    "fixture_input": {
+      "bytes": 82249,
+      "sha256": "b72367995140ba19c83b784cf2991fdb8a543d3db9531f6fe365c3417b86455c"
+    },
+    "offline_tests": {
+      "bytes": 10382,
+      "sha256": "564c76d6e015afe182d8195d15d8e392a2439c64604851e19abe13248f815863"
+    }
+  },
+  "tool_versions": {
+    "as": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+    "bfd": "GNU ld (GNU Binutils for Ubuntu) 2.42",
+    "lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+    "qemu": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+    "readelf": "GNU readelf (GNU Binutils for Ubuntu) 2.46"
+  },
+  "tools": {
+    "as": {
+      "bytes": 556664,
+      "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+    },
+    "bfd": {
+      "bytes": 2091488,
+      "sha256": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123"
+    },
+    "lld": {
+      "bytes": 200250304,
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+    },
+    "qemu": {
+      "bytes": 4669656,
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "readelf": {
+      "bytes": 818312,
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+    },
+    "gcc": {
+      "bytes": 2506824,
+      "sha256": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b"
+    },
+    "gcc_frontend": {
+      "bytes": 27926056,
+      "sha256": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf"
+    },
+    "clang": {
+      "bytes": 271541664,
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad"
+    }
+  },
+  "topology": {
+    "entries": [
+      "__libc_siglongjmp",
+      "__libc_longjmp",
+      "_longjmp",
+      "longjmp",
+      "siglongjmp"
+    ],
+    "values": [
+      -2147483648,
+      -13,
+      -2,
+      -1,
+      0,
+      1,
+      2,
+      2147483647
+    ],
+    "mask_saved": [
+      0,
+      1,
+      -2147483648
+    ],
+    "producers": [
+      "gcc",
+      "clang",
+      "owned"
+    ],
+    "linkers": [
+      "bfd",
+      "lld"
+    ],
+    "responses": [
+      0,
+      -1
+    ],
+    "controls": [
+      "original",
+      "ra",
+      "sp",
+      "gpr",
+      "fp",
+      "value",
+      "flip"
+    ],
+    "entry_extents": {
+      "__longjmp": {
+        "binding": "GLOBAL",
+        "offset": 2,
+        "bytes": 104
+      }
+    },
+    "fde_ranges": [
+      [
+        2,
+        106
+      ]
+    ],
+    "layout": "Observer, one of the three C callers, then the GNU restore body. All five C entries resolve at 0x20214. __longjmp begins at 0x20254 for GCC and Clang, 0x20358 for the O-core caller. Two hidden strong C symbols, three default weak aliases. The C caller refers to hidden __longjmp. GNU ld binds the default-visible GNU definition as GLOBAL HIDDEN and LLD as LOCAL HIDDEN.",
+    "routes": "Five named entry references with 16 input buffers each, including zero and nonzero mask flags. Every 32-bit flag is followed by nonzero padding. Each observer has 401 R_RISCV_64 data references, checked by name before aliases share one address. Values cover every route with a zero flag and with a nonzero flag, alternating INT_MIN and 1.",
+    "helpers": "Record _longjmp_unwind(env,val) before any mask call. For saved masks require __GI___sigprocmask(2,env+216,NULL). C ignores the synthetic response. The flip control toggles the flag in the inert unwind helper. The five changed GNU source controls select an alternate landing, entry SP, neighboring GPR, neighboring FPR or a changed a0 calculation."
+  },
+  "observations": {
+    "status": "OBSERVED",
+    "comparison": {
+      "bytes": 340405,
+      "sha256": "1f885d5e4b3e68ae1a3b6b56b36c679248e1edd1ac57e3bb5e6c636fbb2c3e27"
+    },
+    "commands": 299,
+    "files": 706,
+    "images": 84,
+    "records": 6720,
+    "record_bytes": 720,
+    "raw_output_bytes": 4838400,
+    "unwind_recorder_calls": 6720,
+    "sigprocmask_recorder_calls": 3360,
+    "zero_inputs_remapped_before_transfer": 840,
+    "changed_against_matching_original": 5760,
+    "changed_rows_per_image": {
+      "original": 0,
+      "ra": 80,
+      "sp": 80,
+      "gpr": 80,
+      "fp": 80,
+      "value": 80,
+      "flip": 80
+    },
+    "expected_link_refusals": {
+      "_longjmp_unwind": 6,
+      "__GI___sigprocmask": 6,
+      "__longjmp": 6,
+      "__stack_chk_fail_local": 3
+    },
+    "unexecuted_lld_omission_images": 3,
+    "omissions": "Both linkers refuse each missing callee when it has a referring relocation. GNU ld also rejects omission of the declaration-only hidden failure helper. LLD retains __stack_chk_fail_local as local hidden UND in these three images and the unreferenced __GI_memmove, __GI_memset and __GI_memcpy declarations in all links.",
+    "raw_stdout_sha256": {
+      "original": "85ae2984c0496e0fe646a4a492889cff0b13f7f77df1a9a308945885923c7165",
+      "ra": "2bde815518c2fa1bf300aa9de3bf20bc94237b18632b7b64525f187e599eb7ae",
+      "sp": "198d570be6385c46cbade0564b124ea3e47b5d580036b7f4183c5b228caed96f",
+      "gpr": "27628b7357c68b462c54a9f96b9a43432ff016d2b8932b6eb85957b07e2c61c1",
+      "fp": "6f81bd6cba3430afc0f811a1134a6e64852f4aa92a13e4bc1109cffa0cd6051d",
+      "value": "845bc67896f123084d2d9c673b96c7c7cce22ef5ce170e8fe018cc4880feb820",
+      "flip": "6d8211c8e21ca78b36994693626ed2ea37ba3e39a38d8dc2cfb7c32cffa1928f"
+    },
+    "canonical_json": "SHA-256 of each report field serialized by Python json.dumps with sort_keys=True, separators=(',',':') and no trailing newline.",
+    "commands_sha256": "bda412e73cf45ddd468da50cf941de79b5d669c74367578f0f8beedd7d56be56",
+    "files_sha256": "40919d8b76dd7cd252dea8a72d5dce177444a74ec7439426d7c65832a28caa9c",
+    "runs_sha256": "02137d5343d4b830243f7f5cef2baa05c4c81ba7dba3c79567d45f700d08cbfc"
+  },
+  "review": {
+    "offline_tests": 9,
+    "independent": "Two independent readers checked all 84 linked ELF images, 252 C call targets, 6720 raw rows and 5760 changed rows. The earlier full grid also matched before adding explicit checks for all 1604 data relocations. Alias coalescing leaves all five names at one linked address."
+  },
+  "gates": {
+    "machine_body_admitted": false,
+    "provider_closure": false,
+    "provider_qualified": false,
+    "signal_operations": false,
+    "native_execution_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false
+  }
+}

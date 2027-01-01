@@ -365,15 +365,16 @@ def selection(held, path, output):
     same(current, inputs, "crossed input reports")
     observations = {name: recorded(path.parent / name, name, spec, held["compilers"],
                                    held["units"][name], recipe) for name, recipe in recipes.items()}
-    return spec, recipes["setjmp"], observations["setjmp"]
+    return spec, recipes, observations
 
 
-def c_selection(path, assembly):
+def c_selection(path, assembly, *, name="sigjmp"):
     config = read(assembly["toolchain"])
-    objects, unit, compiler = signal.c_inputs(path, assembly, config)
+    objects, unit, compiler = signal.c_inputs(path, assembly, config, name=name)
+    member = {"sigjmp": "setjmp", "longjmp": "__longjmp"}[name]
     root = path.parent / LANE
-    source = root / "product/capture/source-origin/source/sysdeps/riscv/setjmp.S"
-    original = assembly["lanes"][LANE]["units"]["setjmp"]
+    source = root / f"product/capture/source-origin/source/sysdeps/riscv/{member}.S"
+    original = assembly["lanes"][LANE]["units"][member]
     require(checked(original["original_source"]).read_bytes() == source.read_bytes(),
             "C and GNU source trees differ")
     lane = read(pin(path))["lanes"][LANE]
@@ -397,23 +398,27 @@ def check(args, out):
         out["inputs"][role] = pin(getattr(args, role))
         expect(out["inputs"][role], sha256=getattr(args, role + "_sha256"))
     original = read(out["inputs"]["pair"])
-    spec, recipe, observation = selection(original, args.pair, root)
+    spec, recipes, observations = selection(original, args.pair, root)
     out["assembly_inputs"] = original["inputs"]
     assembly = read(original["inputs"]["jump_asm"])
     config, source, lane = c_selection(args.jumps, assembly)
     out["c_selection"] = source
     out["compilers"] = tools = {name: pair.compiler(name, getattr(args, name)) for name in ("olangc", "ocorec")}
-    out["reconstruction"] = fresh = dict(replay_matched=False)
-    pair.reconstruct(spec, "setjmp", recipe, tools, fresh)
-    save = read(fresh["report"])["gnu_rv64_object"]
-    same(save, observation, "fresh GNU comparison differs from selected source edge")
-    same(fresh["typed_unit"], original["units"]["setjmp"]["typed_unit"], "fresh machine unit differs")
-    obj = recipe["gnu_rv64_object"]
+    def reconstruct(name, result):
+        result["reconstruction"] = fresh = dict(replay_matched=False)
+        pair.reconstruct(spec, name, recipes[name], tools, fresh)
+        observed = read(fresh["report"])["gnu_rv64_object"]
+        same(observed, observations[name], "fresh GNU comparison differs from selected source edge")
+        same(fresh["typed_unit"], original["units"][name]["typed_unit"], "fresh machine unit differs")
+        return observed, read(fresh["replay"])
+
+    save, replay = reconstruct("setjmp", out)
+    obj = recipes["setjmp"]["gnu_rv64_object"]
     data = pair.file_bytes(Path(obj["path"]))
     expect(obj, identity=pair.identity(data))
     elf = jump.cross_elf()(data, 243, 1)
     require(elf.data(elf.index[".text"], 1)[10:12] == bytes((1, 0)), "changed fallthrough C.NOP")
-    outgoing = save_exit(read(fresh["replay"]), save)
+    outgoing = save_exit(replay, save)
     module = readmit(out, root / "readmission", tools["ocorec"], source["unit"], config)
     cohort = export(lane, read(source["lowering"]), module)
     require(outgoing["symbol"] == cohort["owned_object"]["symbol"], "crossed transfer target")
@@ -426,21 +431,40 @@ def check(args, out):
                              "Local paths require actual symbol binding, alignment and layout.",
                              "The C symbol has default visibility. Its runtime owner is unbound.",
                              "Signal handling, unwind, provider closure and runtime execution remain open."])
+    if args.with_restore:
+        restore = sibling("rv64_restore_edge")
+        out["restore"] = extra = {}
+        restored, second = reconstruct("__longjmp", extra)
+        config2, caller, lane2 = c_selection(args.jumps, assembly, name="longjmp")
+        extra["c_selection"] = caller
+        same(config2, config, "different toolchain for C restore")
+        same(lane2, lane, "crossed C action cohorts")
+        same(caller["compiler"], source["compiler"], "different compiler for C caller")
+        require(caller["unit"]["id"] != source["unit"]["id"], "repeated C action")
+        imported = readmit(extra, root / "readmission-restore", tools["ocorec"], caller["unit"], config)
+        reciprocal = restore.compare(caller, imported, save, replay, restored, second,
+                                     recipes["__longjmp"]["gnu_rv64_object"])
+        same(c_selection(args.jumps, assembly, name="longjmp")[1], caller, "C restore selection changed")
+        same(reciprocal["fields"], edge["fields"], "conflicting jump-buffer fields")
     for tool in tools.values():
         pair.checked_tool(tool)
-    for role in ("report", "recipe", "artifact", "replay"):
-        checked(fresh[role])
     for record in out["inputs"].values():
         checked(record)
-    result = out["readmission"]["result"]
-    for role in ("module", "verification", "fresh_owned_diagnostic_object", "claimed_verification",
-                 "original_ir_readmission", "preservation", "source_inventory", "metadata_diagnostic_receipt"):
-        checked(result[role])
-    for item in out["readmission"]["commands"] + fresh["commands"]:
-        checked(item["stdout"])
-        checked(item["stderr"])
-    same(selection(original, args.pair, root)[1:], (recipe, observation), "assembly selection changed")
+    for selection_result in ([out, extra] if args.with_restore else [out]):
+        fresh = selection_result["reconstruction"]
+        for role in ("report", "recipe", "artifact", "replay"):
+            checked(fresh[role])
+        result = selection_result["readmission"]["result"]
+        for role in ("module", "verification", "fresh_owned_diagnostic_object", "claimed_verification",
+                     "original_ir_readmission", "preservation", "source_inventory", "metadata_diagnostic_receipt"):
+            checked(result[role])
+        for item in selection_result["readmission"]["commands"] + fresh["commands"]:
+            checked(item["stdout"])
+            checked(item["stderr"])
+    same(selection(original, args.pair, root)[1:], (recipes, observations), "assembly selection changed")
     same(c_selection(args.jumps, assembly)[1], source, "C source selection changed")
+    if args.with_restore:
+        out.update(restore_interface_checked=True, restore_edge=reciprocal)
     out.update(status="CHECKED", static_interface_checked=True, edge=edge)
 
 
@@ -451,6 +475,8 @@ def main():
         parser.add_argument("--" + key + "-sha256", required=True)
     for tool in ("olangc", "ocorec"):
         parser.add_argument("--" + tool, type=Path)
+    parser.add_argument("--with-restore", action="store_true",
+                        help="also re-import longjmp.c, check the GNU restore layout and compare signed values")
     parser.add_argument("--output", required=True, type=Path, help="new directory outside both inputs")
     args = parser.parse_args()
     try:
@@ -463,6 +489,9 @@ def main():
         parser.error(f"choose a new writable output directory ({exc})")
     out = dict(schema="ostadix.rv64-save-edge/v1", status="FAILED", static_interface_checked=False,
                profile="glibc-2.39-rv64gc-lp64d-static-save-v1", failures=[], inputs={}, **GATES)
+    if args.with_restore:
+        out.update(schema="ostadix.rv64-save-restore-edges/v1", restore_interface_checked=False,
+                   profile="glibc-2.39-rv64gc-lp64d-static-save-restore-v1")
     try:
         args.pair = args.pair.resolve(strict=True)
         args.jumps = args.jumps.resolve(strict=True)
@@ -474,7 +503,9 @@ def main():
     path = args.output / "edge.json"
     pair.syntax.save(path, out)
     print(json.dumps(dict(report=str(path), status=out["status"], failures=out["failures"],
-                          static_interface_checked=out["static_interface_checked"], **GATES)))
+                          static_interface_checked=out["static_interface_checked"], **GATES,
+                          **(dict(restore_interface_checked=out["restore_interface_checked"])
+                             if args.with_restore else {}))))
     return int(out["status"] != "CHECKED")
 
 
