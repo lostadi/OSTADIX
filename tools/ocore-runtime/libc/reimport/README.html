@@ -322,3 +322,75 @@ required interface site from the MIR and checks its verification
 receipt, including the distinction between constant and dynamic syscall
 numbers. These interfaces remain unresolved. The replay stops at object
 emission and never executes a target syscall.</p>
+<h3>Measured results</h3>
+<p>The <a href="../../validation/musl-reimport-linux-syscall-20270101.json">January 2027 comparison</a>
+pairs all 6,887 production inputs with the <a href="../../validation/musl-reimport-x87-20270101.json">default rerun</a>.
+The driver applied the option to the 3,991 C inputs for the registered targets.</p>
+<table>
+<thead>
+<tr>
+<th>Frontend</th>
+<th align="right">Verified in both</th>
+<th align="right">Default only</th>
+<th align="right">Syscall profile only</th>
+<th align="right">Refused in both</th>
+<th align="right">Unsupported assembly</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x86-64</td>
+<td align="right">663</td>
+<td align="right">7</td>
+<td align="right">209</td>
+<td align="right">439</td>
+<td align="right">32</td>
+</tr>
+<tr>
+<td>AArch64</td>
+<td align="right">650</td>
+<td align="right">4</td>
+<td align="right">204</td>
+<td align="right">476</td>
+<td align="right">16</td>
+</tr>
+<tr>
+<td>RV64</td>
+<td align="right">705</td>
+<td align="right">4</td>
+<td align="right">213</td>
+<td align="right">417</td>
+<td align="right">12</td>
+</tr>
+<tr>
+<td>i686</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">1,343</td>
+<td align="right">72</td>
+</tr>
+<tr>
+<td>ARMv7</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">1,402</td>
+<td align="right">19</td>
+</tr>
+<tr>
+<td>All</td>
+<td align="right">2,018</td>
+<td align="right">15</td>
+<td align="right">626</td>
+<td align="right">4,077</td>
+<td align="right">151</td>
+</tr>
+</tbody></table>
+<p>The 2,018 shared objects and their source comparison proofs matched byte
+for byte. The 15 default-only successes cover scalar floating-point
+multiplication on three ISAs and x86-64 by-value argument or x87 returns.
+The opt-in run emitted 2,644 objects and refused 4,092 C inputs. It retained
+all 151 unsupported assembly inputs. The 626 additional objects require
+995 Linux service sites, including nine with dynamic syscall numbers.
+No provider was resolved. No target program was linked or executed.
+The complete runtime gate remains <code>RED</code>.</p>

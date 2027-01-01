@@ -252,3 +252,27 @@ required interface site from the MIR and checks its verification
 receipt, including the distinction between constant and dynamic syscall
 numbers. These interfaces remain unresolved. The replay stops at object
 emission and never executes a target syscall.
+
+### Measured results
+
+The [January 2027 comparison](../../validation/musl-reimport-linux-syscall-20270101.json)
+pairs all 6,887 production inputs with the [default rerun](../../validation/musl-reimport-x87-20270101.json).
+The driver applied the option to the 3,991 C inputs for the registered targets.
+
+| Frontend | Verified in both | Default only | Syscall profile only | Refused in both | Unsupported assembly |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| x86-64 | 663 | 7 | 209 | 439 | 32 |
+| AArch64 | 650 | 4 | 204 | 476 | 16 |
+| RV64 | 705 | 4 | 213 | 417 | 12 |
+| i686 | 0 | 0 | 0 | 1,343 | 72 |
+| ARMv7 | 0 | 0 | 0 | 1,402 | 19 |
+| All | 2,018 | 15 | 626 | 4,077 | 151 |
+
+The 2,018 shared objects and their source comparison proofs matched byte
+for byte. The 15 default-only successes cover scalar floating-point
+multiplication on three ISAs and x86-64 by-value argument or x87 returns.
+The opt-in run emitted 2,644 objects and refused 4,092 C inputs. It retained
+all 151 unsupported assembly inputs. The 626 additional objects require
+995 Linux service sites, including nine with dynamic syscall numbers.
+No provider was resolved. No target program was linked or executed.
+The complete runtime gate remains `RED`.
