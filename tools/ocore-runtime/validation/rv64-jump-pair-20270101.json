@@ -1,0 +1,412 @@
+{
+  "scope": "RV64GC LP64D glibc jump replay through the shared catalog with current compiled host tools. No target program runs.",
+  "host": {
+    "os": "Linux",
+    "os_release": "7.0.14-38-ostadix-native",
+    "isa": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "python": "3.14.4"
+  },
+  "binaries": {
+    "o-cli": "0d566a66d800a3fa070085a90d96a79badbde2f56c5fb6bf8e56eb5cfeee0b02",
+    "ostadix-mcp": "46a53fe96fd60d0c6b9f722d9ebb59777c3e6cfd5b840df7fb363ae5a5bb0ed0",
+    "olangc": "da24082995bb41dab3708b52b2eaebb16e64d072f5eaf9968f7a7c23e7a7bf6c",
+    "ocorec": "851f027d84f69418a07361442fa83b7b83458b7f74044b302943bafc953d6143"
+  },
+  "scripts": {
+    "rv64_jump_pair.py": "296647641867cb76585e45aa4aac392b30d9cf5ecfe3a2f256bcf35648ced66e",
+    "rv64_longjmp_recipe.py": "5ddc95bfa0c81272b06d441554d6c29b663fc40d802dd59aac47346e622725db",
+    "rv64_setjmp_recipe.py": "ab3c65c0334738411d9b4401023519dcbc1b562ad83b60e0fa2befbd0d08605c"
+  },
+  "catalog_sha256": "2e0a5cce06d075ee2af3b463861d051e6f39bbaa893a446b155b2987abc32c84",
+  "trusted": {
+    "syntax": {
+      "bytes": 36631,
+      "sha256": "20623d44ce67f783a9786822cb05088260f0dbea43cfcf5c0755cec96e602b45"
+    },
+    "jump_asm": {
+      "bytes": 610141,
+      "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+    }
+  },
+  "evidence": {
+    "setjmp": {
+      "artifact": {
+        "bytes": 842451,
+        "sha256": "4d8f8b5a006c0830450e791f6b1c6b13a47cf38bfa77607b7e3c513031287cbf"
+      },
+      "typed_unit": {
+        "bytes": 157216,
+        "sha256": "4c5bcf1cd31f1c8c63e7a5b23b1efe2428efe8fdf3786a244f4dc8575a47ac78"
+      },
+      "verification": {
+        "rv64_entry_checks": [
+          {
+            "caller": 0,
+            "record": 115,
+            "symbol_path": [
+              3,
+              2
+            ],
+            "destination": {
+              "kind": "candidate",
+              "body": 2,
+              "required_non_pc": 28,
+              "missing": [],
+              "needs_target_pc": true,
+              "stack_pointer_preserved": true,
+              "needs_ordered_memory": true,
+              "caller_has_ordered_memory": true
+            }
+          },
+          {
+            "caller": 1,
+            "record": 123,
+            "symbol_path": [
+              2
+            ],
+            "destination": {
+              "kind": "candidate",
+              "body": 2,
+              "required_non_pc": 28,
+              "missing": [],
+              "needs_target_pc": true,
+              "stack_pointer_preserved": true,
+              "needs_ordered_memory": true,
+              "caller_has_ordered_memory": true
+            }
+          },
+          {
+            "caller": 2,
+            "record": 158,
+            "symbol_path": [
+              5
+            ],
+            "destination": {
+              "kind": "undefined"
+            }
+          }
+        ],
+        "unresolved_rv64_transfers": [
+          {
+            "body": 0,
+            "record": 115,
+            "target": {
+              "route": "named_jump",
+              "symbol": 3,
+              "name": "__GI___sigsetjmp"
+            }
+          },
+          {
+            "body": 1,
+            "record": 123,
+            "target": {
+              "route": "fallthrough",
+              "symbol": 2,
+              "name": "__sigsetjmp",
+              "alignment": 127,
+              "entry": 129
+            }
+          },
+          {
+            "body": 2,
+            "record": 158,
+            "target": {
+              "route": "named_jump",
+              "symbol": 5,
+              "name": "__sigjmp_save"
+            }
+          }
+        ],
+        "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-transfers-v2",
+        "target": "rv64gc",
+        "checked_records": 165,
+        "checked_symbols": 6,
+        "checked_bodies": 3,
+        "unresolved_external_symbols": 1,
+        "unresolved_layout_sections": 1
+      },
+      "entries": [
+        {
+          "name": "_setjmp",
+          "binding": "global",
+          "definition": {
+            "definition": "body",
+            "section": 0,
+            "body": 0
+          }
+        },
+        {
+          "name": "setjmp",
+          "binding": "global",
+          "definition": {
+            "definition": "body",
+            "section": 0,
+            "body": 1
+          }
+        },
+        {
+          "name": "__sigsetjmp",
+          "binding": "global",
+          "definition": {
+            "definition": "body",
+            "section": 0,
+            "body": 2
+          }
+        },
+        {
+          "name": "__GI___sigsetjmp",
+          "binding": "global",
+          "definition": {
+            "definition": "alias",
+            "target": 2,
+            "addend": 0
+          }
+        },
+        {
+          "name": "__GI__setjmp",
+          "binding": "weak",
+          "definition": {
+            "definition": "alias",
+            "target": 0,
+            "addend": 0
+          }
+        },
+        {
+          "name": "__sigjmp_save",
+          "binding": "global",
+          "definition": {
+            "definition": "undefined"
+          }
+        }
+      ],
+      "gnu_object": {
+        "selection": {
+          "identity": {
+            "bytes": 6680,
+            "sha256": "7052e033a84c3b2820618b0a4425d183b4189f2be19cecd7f54d2382c1225a0a"
+          },
+          "symbol_table": 18,
+          "symbol_index": 64
+        },
+        "code": {
+          "bytes": 112,
+          "sha256": "8d1e9a0a8e757694f7b0ebb56ea85c8dededc601f0402649303eac664cbeabf2"
+        },
+        "instructions": 30,
+        "frame_extents": [
+          {
+            "section_index": 1,
+            "start": 2,
+            "size": 4
+          },
+          {
+            "section_index": 1,
+            "start": 8,
+            "size": 2
+          },
+          {
+            "section_index": 1,
+            "start": 12,
+            "size": 100
+          }
+        ],
+        "cfa_offset_known": false,
+        "primitives": 134
+      },
+      "recipe_with_object": {
+        "bytes": 36770,
+        "sha256": "10eedcb2998f2d70bdab450c81b8e692800e65ab34640bc66233b64108f52995"
+      },
+      "source_only_recipe": {
+        "bytes": 36428,
+        "sha256": "284b2342b13d677da82be82cdcf7a610b2df0907b3b18fb0d9168fc682daad6e"
+      }
+    },
+    "__longjmp": {
+      "artifact": {
+        "bytes": 583195,
+        "sha256": "dcb0ecb874dea61a09997fdab5de1ced984e5abe2429a0879e7dd2919244d3ce"
+      },
+      "typed_unit": {
+        "bytes": 98031,
+        "sha256": "ef7539ce051e4e69d5051fbb3b6f6c995baffe7cb2be5e55bcb72fdd5d69e796"
+      },
+      "verification": {
+        "unresolved_rv64_continuations": [
+          {
+            "body": 0,
+            "stack_load": 127,
+            "transfer": 142,
+            "stack_pointer": 55,
+            "program_counter": 115
+          }
+        ],
+        "format": "ocore-whole-machine-unit-relative-structure-gnu-elf-text-v1",
+        "target": "rv64gc",
+        "checked_records": 145,
+        "checked_symbols": 1,
+        "checked_bodies": 1,
+        "unresolved_external_symbols": 0,
+        "unresolved_layout_sections": 1
+      },
+      "entries": [
+        {
+          "name": "__longjmp",
+          "binding": "global",
+          "definition": {
+            "definition": "body",
+            "section": 0,
+            "body": 0
+          }
+        }
+      ],
+      "gnu_object": {
+        "selection": {
+          "identity": {
+            "bytes": 5672,
+            "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+          },
+          "symbol_table": 18,
+          "symbol_index": 55
+        },
+        "code": {
+          "bytes": 104,
+          "sha256": "673e894fda953182d8a9fac824bb0b8f32cd33e140096e5c48a3bcdbb9bb27f4"
+        },
+        "instructions": 29,
+        "frame_extents": [
+          {
+            "section_index": 1,
+            "start": 2,
+            "size": 104
+          }
+        ],
+        "cfa_offset_known": false,
+        "primitives": 144
+      },
+      "recipe_with_object": {
+        "bytes": 8428,
+        "sha256": "e779d80956e0d031f06ce9a0d817f32dda4f3997558967720949c440b3b9d0fd"
+      },
+      "source_only_recipe": {
+        "bytes": 8083,
+        "sha256": "d0ad1daff67876d0931ed5a89ebb1c151844a901b8b85d6aa5321663ade621ab"
+      }
+    }
+  },
+  "guide_capabilities_and_help_matched": true,
+  "gates": {
+    "target_code_executed": false,
+    "provider_qualified": false,
+    "runtime_qualified": false,
+    "isa_equivalence_qualified": false,
+    "ordinary_native_admission": false,
+    "native_execution_qualified": false
+  },
+  "build": {
+    "compiler_tree": "512fce4db23d8a6b7eb4e4aec36ec133a9904324",
+    "catalog_base": "dd31064b5e5ba7df6ed1e53f67ac43a8055a4739",
+    "catalog_patch_sha256": "76f0581590d72f0b3356d53b20534590098a732f525ad5d8f74e702550ef5d2b",
+    "profile": "dev",
+    "rustc": "1.97.1"
+  },
+  "entrypoint": {
+    "cli": "o tool glibc-jump-rv64-pair",
+    "agent": "o_cli",
+    "background": true,
+    "source_only": [
+      "--syntax",
+      "INSPECTION/syntax.json",
+      "--syntax-sha256",
+      "REPORT_SHA256",
+      "--jump-asm",
+      "CAPTURE/jump-asm.json",
+      "--jump-asm-sha256",
+      "CAPTURE_SHA256",
+      "--olangc",
+      "BIN/olangc",
+      "--ocorec",
+      "BIN/ocorec",
+      "--output",
+      "FRESH_DIRECTORY"
+    ],
+    "original_objects": [
+      "--syntax",
+      "INSPECTION/syntax.json",
+      "--syntax-sha256",
+      "REPORT_SHA256",
+      "--jump-asm",
+      "CAPTURE/jump-asm.json",
+      "--jump-asm-sha256",
+      "CAPTURE_SHA256",
+      "--gnu-objects",
+      "--output",
+      "FRESH_DIRECTORY"
+    ]
+  },
+  "results": {
+    "successes_per_interface": 2,
+    "refusals_per_interface": 7,
+    "status": "REPLAYED",
+    "exit_code": 0,
+    "run_specific_pair_sha256": {
+      "cli": {
+        "objects": "b1de5111f3d91c70e4d0d2e2c5aa0bf1d329578ddbafa104e885ba92d967b293",
+        "source": "3334f9debcd63a60e994b7369a55921ad80c4bc9c174c17bdd75c0c2402e44da"
+      },
+      "mcp": {
+        "objects": "2dbd80138a573f2f34737c02cdf34780509874988de4f88b1322b96d866cdef4",
+        "source": "8b034609f756c49010e8c72260a65c80ee3367c214d5e4ed5b60d6e5b4232dd9"
+      }
+    },
+    "refusals_each": {
+      "stale_syntax": {
+        "exit_code": 1,
+        "status": "FAILED",
+        "rejection_includes": "syntax SHA-256 differs"
+      },
+      "stale_capture": {
+        "exit_code": 1,
+        "status": "FAILED",
+        "rejection_includes": "jump_asm SHA-256 differs"
+      },
+      "moved_capture": {
+        "exit_code": 1,
+        "status": "FAILED",
+        "rejection_includes": "helper paths and hashes"
+      },
+      "absent_compiler": {
+        "exit_code": 1,
+        "status": "FAILED",
+        "rejection_includes": "--ocorec"
+      },
+      "older_pair": {
+        "exit_code": 1,
+        "status": "FAILED",
+        "rejection_includes": "rv64_entry_checks"
+      },
+      "reused_output": {
+        "exit_code": 2,
+        "rejection_includes": "new writable output"
+      },
+      "missing_pin": {
+        "exit_code": 2,
+        "rejection_includes": "--jump-asm-sha256"
+      }
+    }
+  },
+  "validation": {
+    "hosted_controls": 427,
+    "additional_pair_controls": 16,
+    "catalog": 33,
+    "client": 68,
+    "dispatch": 33,
+    "stdio_smoke": "PASS",
+    "html_documents": 117,
+    "marked": "18.0.13",
+    "independent_review": "The initial reader allowed altered unwind claims and stale instruction details. The revision binds observed words and extents to the held GNU object, primitive counts to typed bodies, and record origins to the replay. All 20 save and 16 restore mutations were rejected on recheck.",
+    "raw_run_sha256": "bcbcbf8fed9e07a945e55b7069fe3ff29129cf50951822c1abc3d51d117751a6"
+  },
+  "remaining": "Both entries into __sigsetjmp remain candidates. The __sigjmp_save provider, restored stack and program counter, target layout, unwind, final linking, execution and cross-ISA equivalence remain open."
+}

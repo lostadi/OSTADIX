@@ -965,6 +965,46 @@ selecting the recipe still has to establish its origin and completeness.
 This step runs no frontend or target code. The restored stack, branch,
 section layout, unwind state and complete provider remain open.
 
+### Check both RV64 jump units and their replays
+
+Use a trusted `jump-asm.json` and the corresponding aggregate `syntax.json`.
+Set both SHA-256 variables from the independent records you kept when
+creating them. The capture binds helper paths and hashes. Keep the original
+files and tools in place. If they moved, capture and inspect again from
+the active checkout. Choose one interface and a fresh output directory
+outside both input directories.
+
+```sh
+o tool glibc-jump-rv64-pair \
+  --syntax INSPECTION/syntax.json --syntax-sha256 "$SYNTAX_SHA256" \
+  --jump-asm CAPTURE/jump-asm.json --jump-asm-sha256 "$CAPTURE_SHA256" \
+  --gnu-objects --output PAIR
+```
+
+For MCP, use `o_cli` with the same arguments. Replace both digest placeholders,
+keep the job ID and check the completed job's exit code and output.
+
+```json
+{"command":"glibc-jump-rv64-pair","args":["--syntax","INSPECTION/syntax.json","--syntax-sha256","SYNTAX_SHA256","--jump-asm","CAPTURE/jump-asm.json","--jump-asm-sha256","CAPTURE_SHA256","--gnu-objects","--output","PAIR"],"background":true}
+```
+
+Omit `--gnu-objects` to check configured source and replay only. Both report
+pins are required either way. The command discovers `olangc` and `ocorec`
+through the same catalog as `o tool`. If either tool is missing or lacks
+`rv64_entry_checks`, run `cargo build --locked --bin olangc --bin ocorec`
+from the current checkout and add
+`--olangc target/debug/olangc --ocorec target/debug/ocorec`.
+
+Require exit 0, `REPLAYED` and no failures in `PAIR/pair.json`
+(`ostadix.rv64-jump-pair/v1`). Keep the whole directory. Each unit under
+`setjmp/` and `__longjmp/` retains the recipe, command logs,
+`unit/report.json`, `unit/machine-unit.json` and `replay.json`. Read
+`verification` in the pair report for the three save transfers, their
+candidate entry checks and the restored continuation. The GNU option
+adds the compiler's object comparison. The independent replay checks
+the selected structure. This workflow executes no target code and leaves
+linkage, unwind, provider and native admission open.
+
 ### Compare the typed RV64 restore with the original GNU object
 
 Use the original `jump-asm.json` and the corresponding syntax inspection.

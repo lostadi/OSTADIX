@@ -788,6 +788,37 @@ coverage relative to the supplied inputs. The person or build system
 selecting the recipe still has to establish its origin and completeness.
 This step runs no frontend or target code. The restored stack, branch,
 section layout, unwind state and complete provider remain open.</p>
+<h3>Check both RV64 jump units and their replays</h3>
+<p>Use a trusted <code>jump-asm.json</code> and the corresponding aggregate <code>syntax.json</code>.
+Set both SHA-256 variables from the independent records you kept when
+creating them. The capture binds helper paths and hashes. Keep the original
+files and tools in place. If they moved, capture and inspect again from
+the active checkout. Choose one interface and a fresh output directory
+outside both input directories.</p>
+<pre><code class="language-sh">o tool glibc-jump-rv64-pair \
+  --syntax INSPECTION/syntax.json --syntax-sha256 &quot;$SYNTAX_SHA256&quot; \
+  --jump-asm CAPTURE/jump-asm.json --jump-asm-sha256 &quot;$CAPTURE_SHA256&quot; \
+  --gnu-objects --output PAIR
+</code></pre>
+<p>For MCP, use <code>o_cli</code> with the same arguments. Replace both digest placeholders,
+keep the job ID and check the completed job&#39;s exit code and output.</p>
+<pre><code class="language-json">{&quot;command&quot;:&quot;glibc-jump-rv64-pair&quot;,&quot;args&quot;:[&quot;--syntax&quot;,&quot;INSPECTION/syntax.json&quot;,&quot;--syntax-sha256&quot;,&quot;SYNTAX_SHA256&quot;,&quot;--jump-asm&quot;,&quot;CAPTURE/jump-asm.json&quot;,&quot;--jump-asm-sha256&quot;,&quot;CAPTURE_SHA256&quot;,&quot;--gnu-objects&quot;,&quot;--output&quot;,&quot;PAIR&quot;],&quot;background&quot;:true}
+</code></pre>
+<p>Omit <code>--gnu-objects</code> to check configured source and replay only. Both report
+pins are required either way. The command discovers <code>olangc</code> and <code>ocorec</code>
+through the same catalog as <code>o tool</code>. If either tool is missing or lacks
+<code>rv64_entry_checks</code>, run <code>cargo build --locked --bin olangc --bin ocorec</code>
+from the current checkout and add
+<code>--olangc target/debug/olangc --ocorec target/debug/ocorec</code>.</p>
+<p>Require exit 0, <code>REPLAYED</code> and no failures in <code>PAIR/pair.json</code>
+(<code>ostadix.rv64-jump-pair/v1</code>). Keep the whole directory. Each unit under
+<code>setjmp/</code> and <code>__longjmp/</code> retains the recipe, command logs,
+<code>unit/report.json</code>, <code>unit/machine-unit.json</code> and <code>replay.json</code>. Read
+<code>verification</code> in the pair report for the three save transfers, their
+candidate entry checks and the restored continuation. The GNU option
+adds the compiler&#39;s object comparison. The independent replay checks
+the selected structure. This workflow executes no target code and leaves
+linkage, unwind, provider and native admission open.</p>
 <h3>Compare the typed RV64 restore with the original GNU object</h3>
 <p>Use the original <code>jump-asm.json</code> and the corresponding syntax inspection.
 Retain the configured and reassembled object files. Set <code>CAPTURE_SHA256</code>

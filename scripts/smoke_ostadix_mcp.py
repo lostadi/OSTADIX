@@ -420,6 +420,8 @@ def _run_agent_surface_smoke(
         "glibc-jump-rv64-recipe": ("RV64", "--syntax", "--syntax-sha256", "--jump-asm", "--jump-asm-sha256", "No target code runs"),
         "glibc-jump-rv64-sigjmp": ("RV64", "sigjmp.c", "--jumps", "--reference", "--jump-asm", "--output"),
         "glibc-jump-rv64-save": ("RV64", "setjmp", "QEMU", "--jump-asm", "inert __sigjmp_save"),
+        "glibc-jump-rv64-pair": ("RV64", "--syntax-sha256", "--jump-asm-sha256", "--gnu-objects",
+                                 "--olangc", "--ocorec", "No target code runs", "pair.json"),
         "glibc-jump-rv64-save-recipe": ("RV64", "setjmp", "--syntax", "--syntax-sha256", "--jump-asm",
                                         "--jump-asm-sha256", "gnu-elf-transfers", "No target code runs"),
     }

@@ -79,6 +79,7 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jump-syntax", "compiler", "Inspect configured glibc jump assembly including setjmp.S and __longjmp.S from a trusted jump-asm.json. Use a pinned ocorec to report unsupported syntax without running target code.", "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-csel", "compiler", "Observe the AArch64 CSEL value selection in glibc __longjmp with QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux. No stack restoration or branch.", "tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-sme", "compiler", "Compare GNU AArch64 SME encodings and observe the glibc ZA helper under QEMU user. Requires a trusted jump-asm.json on x86-64 Linux. No O-core code runs.", "tools/ocore-runtime/c-compiler/aarch64_sme_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-rv64-pair", "compiler", "Reconstruct and replay the glibc RV64 save and restore pair with olangc and ocorec using pinned syntax.json and jump-asm.json. Add --gnu-objects to compare both original objects. No target code runs.", "tools/ocore-runtime/c-compiler/rv64_jump_pair.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-rv64-save-recipe", "compiler", "Select the three configured glibc RV64 setjmp bodies for a gnu-elf-transfers machine-unit recipe. Requires trusted syntax.json and --syntax-sha256. To compare the GNU object, add --jump-asm jump-asm.json and --jump-asm-sha256. Transfers and providers stay unresolved.", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_recipe.py"),
     script!("glibc-jump-rv64-save", "compiler", "Observe glibc RV64 setjmp and its aliases under QEMU user with an inert __sigjmp_save. Requires trusted jump-asm.json, GNU ld and LLD on x86-64 Linux. No signal mask changes.", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_setjmp_oracle.py"),
     script!("glibc-jump-rv64-recipe", "compiler", "Select a configured glibc RV64 __longjmp machine-unit recipe from trusted assembly-syntax results in syntax.json. Pin syntax.json with --syntax-sha256. For optional GNU object comparison, add --jump-asm jump-asm.json and --jump-asm-sha256 from the same capture.", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/rv64_longjmp_recipe.py"),
@@ -237,7 +238,17 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
             let script = script_path(root, command.program)?;
             let executable = path_executable(interpreter)
                 .ok_or_else(|| format!("{interpreter} is required to launch {}", command.id))?;
-            Ok((executable, vec![script.to_string_lossy().into_owned()]))
+            let mut prefix = vec![script.to_string_lossy().into_owned()];
+            if command.id == "glibc-jump-rv64-pair" {
+                // Resolve compiler defaults exactly as direct o tool and o_cli calls do.
+                // User options follow this prefix and override either path. Help needs neither.
+                for tool in ["olangc", "ocorec"] {
+                    if let Some(path) = binary_path(root, tool) {
+                        prefix.extend([format!("--{tool}"), path.to_string_lossy().into_owned()]);
+                    }
+                }
+            }
+            Ok((executable, prefix))
         }
         Launch::LanguageServer => {
             let script = script_path(root, command.program)?;
@@ -443,6 +454,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-syntax --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-syntax","args":["--help"]}},
             "effect":"shows the capture and compiler requirements without invoking ocorec"
+        }),
+        json!({
+            "id":"glibc-jump-rv64-pair", "summary":"Inspect the glibc RV64 save and restore pair replay prerequisites for olangc and ocorec.",
+            "guide_topic":"compiler", "human":"o tool glibc-jump-rv64-pair --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64-pair","args":["--help"]}},
+            "effect":"shows both report requirements without invoking either compiler"
         }),
         json!({
             "id":"glibc-jump-rv64-save-recipe", "summary":"Inspect prerequisites for selecting a glibc RV64 setjmp machine-unit recipe with gnu-elf-transfers from syntax.json and optional GNU object comparison from jump-asm.json.",
@@ -901,6 +918,16 @@ Select a trusted host ocorec supporting --emit assembly-syntax. Replace SHA256 w
   ostadix-mcp-client --background --cli glibc-jump-syntax --jump-asm CAPTURE/jump-asm.json --ocorec BIN/ocorec --ocorec-sha256 SHA256 --output INSPECTION
   o_cli {"command":"glibc-jump-syntax","args":["--jump-asm","CAPTURE/jump-asm.json","--ocorec","BIN/ocorec","--ocorec-sha256","SHA256","--output","INSPECTION"],"background":true}
 Read INSPECTION/syntax.json and each unit report. Exit 1 with BLOCKED and no failures means all nine inputs were checked twice. Inspect problems even when both runs match. Exit 2 at either step means invalid inputs or incomplete evidence. Neither step admits providers or runs target code.
+
+Check the glibc RV64 save and restore pair together
+Use both trusted reports from the same capture and their independently retained SHA-256 values. glibc-jump-asm binds original helper paths as well as hashes. Keep the capture and tools in place or recapture from the active checkout. Choose one interface and a new PAIR directory outside both input trees. Omit --gnu-objects for source-only checks.
+  o tool glibc-jump-rv64-pair --help
+  o_cli {"command":"glibc-jump-rv64-pair","args":["--help"]}
+  o tool glibc-jump-rv64-pair --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --jump-asm CAPTURE/jump-asm.json --jump-asm-sha256 CAPTURE_SHA256 --gnu-objects --output PAIR
+  ostadix-mcp-client --background --cli glibc-jump-rv64-pair --syntax INSPECTION/syntax.json --syntax-sha256 REPORT_SHA256 --jump-asm CAPTURE/jump-asm.json --jump-asm-sha256 CAPTURE_SHA256 --gnu-objects --output PAIR
+  o_cli {"command":"glibc-jump-rv64-pair","args":["--syntax","INSPECTION/syntax.json","--syntax-sha256","REPORT_SHA256","--jump-asm","CAPTURE/jump-asm.json","--jump-asm-sha256","CAPTURE_SHA256","--gnu-objects","--output","PAIR"],"background":true}
+Use current compiled olangc and ocorec with rv64_entry_checks. To override discovery, add --olangc BIN/olangc --ocorec BIN/ocorec. If entry checks are missing, rebuild both from the same checkout with cargo build --locked --bin olangc --bin ocorec and select target/debug.
+Require exit 0 and REPLAYED with no failures in PAIR/pair.json (ostadix.rv64-jump-pair/v1). For MCP inspect the completed job. Keep the setjmp and __longjmp directories. Each contains unit/report.json, unit/machine-unit.json and a separate replay.json. Review verification for entry checks, unresolved transfers and the pending restored continuation. No target code runs. Provider, unwind and native admission remain open.
 
 Reconstruct one configured machine unit with olangc
 Use matched host tools on Unix. Check o tool olangc --help for --native-runtime-output machine-unit. Start with a trusted recipe selecting the configured file, syntax digest, sections, exact records and ABI for each body. For the reviewed RV64 glibc __longjmp sample, use INSPECTION/syntax.json above and its independently retained REPORT_SHA256. OWNER is INSPECTION/riscv64-lp64d/__longjmp. Keep all original files in place.
@@ -1572,6 +1599,25 @@ mod tests {
         let workflow = guide("compiler").unwrap();
         let capture = "CAPTURE/jump-asm.json";
         for (command, query, script, args, schema) in [
+            (
+                "glibc-jump-rv64-pair",
+                "RV64 save restore pair replay",
+                "rv64_jump_pair.py",
+                vec![
+                    "--syntax",
+                    "INSPECTION/syntax.json",
+                    "--syntax-sha256",
+                    "REPORT_SHA256",
+                    "--jump-asm",
+                    capture,
+                    "--jump-asm-sha256",
+                    "CAPTURE_SHA256",
+                    "--gnu-objects",
+                    "--output",
+                    "PAIR",
+                ],
+                "ostadix.rv64-jump-pair/v1",
+            ),
             (
                 "glibc-jump-rv64-save-recipe",
                 "RV64 setjmp gnu-elf-transfers syntax.json",
@@ -2390,7 +2436,23 @@ mod tests {
         let multicall = root.join("target/release/ocorec");
         std::os::unix::fs::symlink("O", &multicall).unwrap();
         let (resolved, _) = resolve_command(&root, "ocorec").unwrap();
-        assert_eq!(resolved, std::path::absolute(multicall).unwrap());
+        assert_eq!(resolved, std::path::absolute(&multicall).unwrap());
+        let pair = root.join("tools/ocore-runtime/c-compiler/rv64_jump_pair.py");
+        std::fs::create_dir_all(pair.parent().unwrap()).unwrap();
+        std::fs::write(&pair, "").unwrap();
+        let compiler = root.join("target/release/olangc");
+        std::fs::copy(root.join("target/release/O"), &compiler).unwrap();
+        let (_, prefix) = resolve_command(&root, "glibc-jump-rv64-pair").unwrap();
+        assert_eq!(
+            prefix,
+            [
+                pair.canonicalize().unwrap().to_str().unwrap(),
+                "--olangc",
+                compiler.to_str().unwrap(),
+                "--ocorec",
+                multicall.to_str().unwrap()
+            ]
+        );
         let native = root.join("target/release/o-cli");
         std::fs::copy(root.join("target/release/O"), &native).unwrap();
         let (resolved, prefix) = resolve_command(&root, "o").unwrap();

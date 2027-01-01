@@ -370,6 +370,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("CSEL observation help", "glibc-jump-csel", ["--help"]),
             ("RV64 signal mask comparison", "glibc-jump-rv64-sigjmp", ["--help"]),
             ("RV64 setjmp help", "glibc-jump-rv64-save", ["--help"]),
+            ("RV64 save restore pair help", "glibc-jump-rv64-pair", ["--help"]),
             ("RV64 setjmp recipe help", "glibc-jump-rv64-save-recipe", ["--help"]),
             ("RV64 observation help", "glibc-jump-rv64", ["--help"]),
             ("jump trace", "glibc-jump-trace", ["--help"]),
@@ -407,6 +408,7 @@ class PersistentBridgeTests(unittest.TestCase):
         recipe = ["--syntax", "saved path/syntax.json", "--syntax-sha256", "ab" * 32,
                   "--jump-asm", "retained run/jump-asm.json", "--jump-asm-sha256", "cd" * 32,
                   "--output", "new λ.json"]
+        pair = [*recipe[:-2], "--gnu-objects", "--output", "pair λ"]
         save_recipe = ["--syntax", "saved path/syntax.json", "--syntax-sha256", "ab" * 32,
                        "--output", "new λ.json"]
         observe = ["--jump-asm", "retained run/jump-asm.json", "--output", "guest λ"]
@@ -437,6 +439,8 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="glibc-jump-rv64-sigjmp", args=sigjmp, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-save", *observe], "o_cli",
              dict(command="glibc-jump-rv64-save", args=observe, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-rv64-pair", *pair], "o_cli",
+             dict(command="glibc-jump-rv64-pair", args=pair, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-save-recipe", *recipe], "o_cli",
              dict(command="glibc-jump-rv64-save-recipe", args=recipe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-rv64-save-recipe", *save_recipe], "o_cli",
