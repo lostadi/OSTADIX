@@ -1847,6 +1847,7 @@ jobs:
               environment.pop("OCORE_TEST_NOALIAS_REFERENCE_ONLY", None)
               environment.pop("OCORE_TEST_ATOMICS_REFERENCE_ONLY", None)
               suites = [("integer-minmax-source-and-original-frontends", ["tests.test_ocore_llvm_integer_minmax"]),
+                        ("integer-three-way-comparisons", ["tests.test_ocore_llvm_three_way"]),
                         ("x86-64-protected-pointer-rotate", ["tests.test_ocore_llvm_pointer_rotate"]),
                         ("x86-64-fs-load", ["tests.test_ocore_llvm_x86_fs", "tests.test_ocore_linux_platform_custody"]),
                         ("x86-64-fs-pointer-execution", ["tests.test_ocore_llvm_fs_access_execution"]),

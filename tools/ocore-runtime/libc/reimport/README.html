@@ -1,4 +1,48 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Compare the original and O-core wide-string comparison</h2>
+<p>The <a href="../../validation/musl-i32-comparisons-20270101.json">three-way comparison replay</a>
+verified 2,047 of 6,887 musl inputs under <code>coherent-ram-v1</code>. The 2,041
+previous objects retained their exact bytes. The six new objects come from
+<code>wcscmp.c</code> and <code>catgets.c</code> on x86-64, AArch64 and RV64. Import refused
+4,689 inputs and 151 assembly inputs still require lowering.
+The full runtime remains unqualified.</p>
+<p>Clang emitted signed and unsigned i32 three-way comparisons. The importer
+checks the LLVM intrinsic identity and signature after parsing, freezes
+each operand once, then selects minus one, zero or one without subtraction.
+The independent reader checks the predicates, both selections and the
+actual uses of each result. Review found that changing a downstream operand
+or swapping two stored values could evade a use-count check. The reader now
+binds the supported users and rejects an unsupported use. A verified
+<code>catgets</code> object still needs its search and thread-local errno providers.</p>
+<h3>Run the comparison</h3>
+<p>Use the <a href="#inspect-the-coherent-ram-atomic-profile">full atomic replay</a>
+and its checked JSON file. Keep the original Clang SDK and all captured
+inputs, objects and audit records in place. Record the digest of the
+fresh audit in <code>AUDIT_SHA256</code>. Use the checkout recorded in the run.
+On x86-64 Linux, put <code>qemu-aarch64</code> and <code>qemu-riscv64</code> on PATH or set
+<code>OCORE_TEST_QEMU_AARCH64</code> and <code>OCORE_TEST_QEMU_RISCV64</code>. Choose a new
+output directory for each run.</p>
+<pre><code class="language-bash">o musl-wcscmp --run &quot;$RUN/atomic&quot; --audit &quot;$RUN/atomic.checked.json&quot; \
+  --audit-sha256 &quot;$AUDIT_SHA256&quot; --llvm-bin &quot;$MUSL_SDK/bin&quot; \
+  --output &quot;$RUN/wcscmp&quot;
+</code></pre>
+<p>For MCP, use <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;musl&quot;}</code> to get the equivalent
+<code>o_cli</code> arguments. Keep the job ID, require exit 0 and check for <code>MATCH</code>
+and empty <code>failures</code> in <code>wcscmp/report.json</code>. Each run links the original
+and selected objects separately and records the input identities, ELF
+images, commands, expected bytes, output and exit status.</p>
+<h3>Read the results</h3>
+<p>Each of the six images matched 8,192 calls against the expected ordering.
+The x86-64 run used native Linux. The AArch64 and RV64 runs used QEMU user.
+All three targets agreed on 4,608 shared calls with nonnegative input
+words. The corpus includes equal prefixes, self-comparisons, early NULs
+and high-bit values. The latter exercise the implementation&#39;s word order.</p>
+<p>The original objects use signed <code>wchar_t</code> on x86-64 and RV64 and unsigned
+<code>wchar_t</code> on AArch64. The two orders give different answers on 1,536
+calls. The first test oracle got 64 rows wrong by ordering the empty
+suffix before every word. The corrected oracle compares the terminating
+NUL as zero, so a negative word sorts before it. The raw observations
+retain the difference between profiles.</p>
 <h2>Check x86-64 inline atomics against musl</h2>
 <p>The <a href="../../validation/musl-x86-inline-atomics-20270101.json">coherent RAM replay</a>
 verified 2,041 of 6,887 original units. Eight x86-64 units gained a

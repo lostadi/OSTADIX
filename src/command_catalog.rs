@@ -109,6 +109,7 @@ static COMMANDS: &[Capability] = &[
     script!("musl-paired", "compiler", "Compare saved assembly stages and object bytes for 12 musl .S inputs through olangc. Requires five trusted ABI ledgers, Clang, --olangc-sha256 and a new output directory. No target code runs.", "tools/ocore-runtime/libc/reimport/paired.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-reimport", "compiler", "Replay trusted musl ABI ledgers with ocorec from the checkout. Writes a default, static TLS (linux-elf-static-nonpreemptive-v1), raw syscall (linux-user-raw-v1) or atomic (--atomic-profile coherent-ram-v1) inventory without running targets.", "tools/ocore-runtime/libc/reimport/reimport.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-reimport-check", "compiler", "Audit a musl replay against trusted inputs and write a new report. Use --summary text or --summary json for counts and next steps. Compare a full static TLS, raw syscall or atomic run with the matching default.", "tools/ocore-runtime/libc/reimport/check.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
+    script!("musl-wcscmp", "compiler", "Compare original and O-core musl wcscmp for signed and unsigned wchar_t on native x86-64 Linux and QEMU user AArch64 and RV64. Requires a full replay and --audit-sha256. Builds and runs six programs in a new output directory.", "tools/ocore-runtime/libc/reimport/wcscmp.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-atomic-controls", "compiler", "Recheck a trusted musl atomic pilot and run separate LLVM compiler controls for coherent-ram-v1 on three targets. Writes objects and missing-profile refusals. No target code runs.", "tools/ocore-runtime/libc/reimport/atomic_controls.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
@@ -260,7 +261,7 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
             let mut prefix = vec![script.to_string_lossy().into_owned()];
             if matches!(
                 command.id,
-                "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-memcpy" | "musl-assembly" | "musl-paired" | "musl-reimport" | "musl-reimport-check" | "musl-atomic-controls"
+                "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-memcpy" | "musl-assembly" | "musl-paired" | "musl-reimport" | "musl-reimport-check" | "musl-wcscmp" | "musl-atomic-controls"
             ) {
                 // Match the documented isolated Python invocation, even for help.
                 prefix.insert(0, "-IB".into());
@@ -327,6 +328,7 @@ pub fn help_in_checkout<T: AsRef<std::ffi::OsStr>>(name: &str, args: &[T]) -> bo
             | "musl-paired"
             | "musl-reimport"
             | "musl-reimport-check"
+            | "musl-wcscmp"
             | "musl-atomic-controls"
     ) && matches!(args, [flag] if flag.as_ref() == "--help" || flag.as_ref() == "-h")
 }
@@ -711,6 +713,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"lists audit options without reading a run or writing a report"
         }),
         json!({
+            "id":"musl-wcscmp", "summary":"Show the checked musl wcscmp inputs, --audit-sha256 and wchar_t comparison prerequisites for x86-64 Linux and QEMU user.",
+            "guide_topic":"musl", "human":"o musl-wcscmp --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-wcscmp","args":["--help"]}},
+            "effect":"shows the required paths and audit digest without compiling or running programs"
+        }),
+        json!({
             "id":"musl-atomic-controls", "summary":"Show requirements for separate LLVM compiler controls after a musl coherent-ram-v1 atomic pilot.",
             "guide_topic":"musl", "human":"o musl-atomic-controls --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-atomic-controls","args":["--help"]}},
@@ -1073,7 +1081,7 @@ Read selection.diagnostics.groups for the first recorded issue per occurrence. A
 Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
 For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
 
-const MUSL_GUIDE: &str = r#"Inspect musl ABIs, replay imports or assembly, check memcpy or compare fopencookie, errno and fnmatch
+const MUSL_GUIDE: &str = r#"Inspect musl ABIs, replay imports or assembly, check memcpy or compare fopencookie, errno, fnmatch and wcscmp
 Start with help. These calls create no reports and run no target code.
   o musl-abi --help
   o_cli {"command":"musl-abi","args":["--help"]}
@@ -1093,6 +1101,8 @@ Start with help. These calls create no reports and run no target code.
   o_cli {"command":"musl-reimport","args":["--help"]}
   o musl-reimport-check --help
   o_cli {"command":"musl-reimport-check","args":["--help"]}
+  o musl-wcscmp --help
+  o_cli {"command":"musl-wcscmp","args":["--help"]}
   o musl-atomic-controls --help
   o_cli {"command":"musl-atomic-controls","args":["--help"]}
 
@@ -1120,6 +1130,12 @@ To compare a profile, repeat the full replay with --output PROFILE and exactly o
   o musl-reimport-check PROFILE CHANGES.json --trust TRUST --compare-default DEFAULT --summary json
   o_cli {"command":"musl-reimport-check","args":["PROFILE","CHANGES.json","--trust","TRUST","--compare-default","DEFAULT","--summary","json"],"cwd":"CHECKOUT","background":true}
 Inspect compared_with_default.status_changes per ISA for gains and losses. Never combine passing subsets. Only x86-64, AArch64 and RV64 C inputs use these profiles. Assembly, i686 and ARMv7 remain unsupported by those import profiles. Provider obligations and runtime qualification stay open even when an object verifies.
+
+Compare original and O-core wcscmp on three Linux targets
+Use a full REPLAY directory where wcscmp verified for all three targets. Use its musl-reimport-check output AUDIT.json and the trusted SHA-256 of that file. Keep the original inputs and objects in place. Run from CHECKOUT, the cwd recorded in REPLAY/inputs.json. Set LLVM_BIN to the directory containing Clang and LLD. On x86-64 Linux put qemu-aarch64 and qemu-riscv64 on PATH or set OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64. Use a fresh WCSCMP directory for each call.
+  o musl-wcscmp --run REPLAY --audit AUDIT.json --audit-sha256 AUDIT_SHA256 --llvm-bin LLVM_BIN --output WCSCMP
+  o_cli {"command":"musl-wcscmp","args":["--run","REPLAY","--audit","AUDIT.json","--audit-sha256","AUDIT_SHA256","--llvm-bin","LLVM_BIN","--output","WCSCMP"],"cwd":"CHECKOUT","background":true}
+The test builds and runs six programs, two on native x86-64 and four under QEMU user. Look for exit 0 and MATCH in WCSCMP/report.json. Check common_calls for the shared inputs. High-bit values have different expected ordering because wchar_t is signed on x86-64 and RV64 and unsigned on AArch64. Full runtime acceptance and all-ISA qualification remain open.
 
 Check the atomic profile with a pilot and separate compiler controls
 Use the same trusted inputs. For historical ledgers add --reference CHECKOUT/tools/ocore-runtime/validation/musl-function-abi-20270101.json to musl-reimport. Wait for PROBE before auditing the pilot.
@@ -1557,7 +1573,7 @@ Use only trusted inputs. Inspect both help pages first. Build the two kernels fr
   o_cli {"command":"glibc-sigmask-guests","args":["--linux-archive","LINUX.tar.gz","--kernels","KERNELS/kernels.json","--traces","TRACE/traces.json","--opensbi","fw_dynamic.bin","--qemu-aarch64","QEMU_ARM","--qemu-riscv64","QEMU_RISCV","--output","GUESTS"],"background":true}
 Wait for the kernel job to succeed before starting the guest job. Read GUESTS/system.json and retain TRACE/traces.json. A guest match covers those images and inputs only. Preserve any QEMU user-mode conflict.
 
-For musl ABI inventories, assembly replay, paired saved stages, x86-64 memcpy checks, import profiles (default, TLS, raw syscalls or atomics) and comparisons of fopencookie, errno or fnmatch, use o guide musl or o_guide with {"topic":"musl"}.
+For musl ABI inventories, assembly replay, paired saved stages, x86-64 memcpy checks, import profiles (default, TLS, raw syscalls or atomics) and comparisons of fopencookie, errno, fnmatch or wcscmp, use o guide musl or o_guide with {"topic":"musl"}.
 
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
@@ -2900,11 +2916,13 @@ mod tests {
         for (name, script, expected) in [
             ("musl-assembly", "assembly.py", 2),
             ("musl-paired", "paired.py", 1),
+            ("musl-wcscmp", "wcscmp.py", 1),
             ("musl-reimport", "reimport.py", 2),
             ("musl-reimport-check", "check.py", 3),
             ("musl-atomic-controls", "atomic_controls.py", 1),
         ] {
             let queries: &[&str] = match name {
+                "musl-wcscmp" => &["musl wcscmp", "musl wchar_t", "musl --audit-sha256"],
                 "musl-paired" => &[
                     "musl saved stages",
                     "musl assembly olangc",
@@ -2960,7 +2978,7 @@ mod tests {
             assert_eq!(human[0], ["--help"]);
             assert_eq!(paired[0], json!({"command":name,"args":["--help"]}));
             for (args, call) in human[1..].iter().zip(&paired[1..]) {
-                if name != "musl-atomic-controls" {
+                if !matches!(name, "musl-atomic-controls" | "musl-wcscmp") {
                     assert!(args.contains(&"--trust"));
                 }
                 assert_eq!(
@@ -2992,6 +3010,14 @@ mod tests {
                         "--output",
                         "PAIRED",
                     ]
+                );
+                assert!(!help_in_checkout(name, &human[1]));
+            } else if name == "musl-wcscmp" {
+                assert_eq!(
+                    human[1],
+                    "--run REPLAY --audit AUDIT.json --audit-sha256 AUDIT_SHA256 --llvm-bin LLVM_BIN --output WCSCMP"
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
                 );
                 assert!(!help_in_checkout(name, &human[1]));
             } else if name == "musl-atomic-controls" {
@@ -3054,6 +3080,9 @@ mod tests {
             "REPLAY_BYTES_MATCH",
             "12 replay_only_stages",
             "PAIRED/report.json",
+            "MATCH in WCSCMP/report.json",
+            "cwd recorded in REPLAY/inputs.json",
+            "wchar_t is signed on x86-64 and RV64 and unsigned on AArch64",
             "SAVED_STAGES_MATCH with 12 comparisons",
             "without running Clang",
             "capture_complete, assembly_lowered and runtime_accepted stay false",

@@ -47,6 +47,10 @@ def sigmask_order(arch):
     return [0, *(inputs.index(reg) for reg in registers)]
 
 
+# Exact intrinsic identifiers for the pinned LLVM 22 parser.
+THREE_WAY_IDS = {"llvm.scmp.i32.i32": 326, "llvm.ucmp.i32.i32": 376}
+
+
 THREAD_POINTERS = {
     "llvm.thread.pointer.p0": ("aarch64_llvm_thread_pointer", "tpidr_el0"),
     "llvm.read_register.i64": ("riscv64_llvm_read_register_tp", "tp"),
@@ -293,6 +297,18 @@ class Reader:
             return sorted(result)
         count = self.GetNumArgOperands(value) if call else self.CountParams(value)
         return {"params": [at(index + 1) for index in range(count)], "result": at(0)}
+
+    def three_way_source(self, fn, name):
+        integer = dict(kind="int", bits=32)
+        signature = dict(kind="function", params=[integer, integer], result=integer, variadic=False)
+        family = name.split(".i", 1)[0].encode("ascii")
+        if (name not in THREE_WAY_IDS or self.GetIntrinsicID(fn) != THREE_WAY_IDS[name]
+                or self.LookupIntrinsicID(family, len(family)) != THREE_WAY_IDS[name]
+                or self.GetLinkage(fn) or self.GetVisibility(fn) or self.GetFirstBasicBlock(fn)
+                or self.GetPointerAddressSpace(self.TypeOf(fn)) or self.GetFunctionCallConv(fn)
+                or self.shape(self.GlobalGetValueType(fn)) != signature or any(self.control_effects(fn).values())
+                or self.extension_vectors(fn) != dict(params=[[], []], result=[])):
+            raise InventoryMismatch("expected an external C i32 three-way comparison intrinsic")
 
     def control_effects(self, value, call=False):
         attrs = self.slot_attributes(value, 0xffffffff, call)
@@ -2465,6 +2481,8 @@ class Reader:
                 output["byval_profile_use"] = byval_use
             for function in effects:
                 name = self.name(function)
+                if name.startswith(("llvm.scmp.", "llvm.ucmp.")):
+                    self.three_way_source(function, name)
                 if self.GetSection(function) is not None:
                     raise InventoryMismatch("unsupported source function section")
                 output["strict_fp_required"] |= self.strict_fp(function)
@@ -2746,6 +2764,49 @@ class Reader:
                                     "args": [self.operand(self.GetOperand(instruction, index), values)
                                              for index in range(self.GetNumArgOperands(instruction))],
                                     "fast_math": self.GetFastMathFlags(instruction) if intrinsic_name.startswith(("llvm.fabs.", "llvm.floor.", "llvm.ceil.", "llvm.trunc.", "llvm.experimental.constrained.fmul.")) else 0})
+                                if intrinsic_name in THREE_WAY_IDS:
+                                    if (opcode != 45 or self.GetInstructionCallConv(instruction)
+                                            or self.GetNumOperandBundles(instruction) or self.GetTailCallKind(instruction) == 2
+                                            or self.GetCalledFunctionType(instruction) != self.GlobalGetValueType(callee)
+                                            or any(self.control_effects(instruction, call=True).values())
+                                            or self.extension_vectors(instruction, call=True) != dict(params=[[], []], result=[])):
+                                        raise InventoryMismatch("changed three-way comparison call contract")
+                                    users = [self.GetUser(use) for use in self.sequence(
+                                        self.GetFirstUse, self.GetNextUse, instruction)]
+                                    if any(user not in positions for user in users):
+                                        raise InventoryMismatch("three-way result used outside its source function")
+                                    sites[-1]["use_count"] = len(users)
+                                    sites[-1]["direct_returns"] = sorted(
+                                        positions[user]["block"] for user in users if self.GetInstructionOpcode(user) == 1)
+                                    # Bind direct arithmetic, comparison, select, cast, PHI and freeze consumers
+                                    # to their original owner, result and operand slots.
+                                    scalar = {8, 10, 12, 14, 15, 17, 18, *range(20, 26), 30, 31, 32, 42, 44, 46, 68}
+                                    for user in users:
+                                        consumer = self.GetInstructionOpcode(user)
+                                        if consumer == 45:
+                                            dest = self.GetCalledValue(user)
+                                            if self.IsAFunction(dest) and self.name(dest) in THREE_WAY_IDS:
+                                                continue
+                                        if consumer == 28 and (self.GetOrdering(user) or self.GetVolatile(user)):
+                                            raise InventoryMismatch("unsupported ordered three-way store")
+                                        if consumer not in scalar | {1, 28}:
+                                            raise InventoryMismatch("unsupported three-way result consumer")
+                                    if any(self.GetInstructionOpcode(u) == 28 for u in users):
+                                        # Count all ordinary stores in block order, even stores of other values.
+                                        indices = Counter()
+                                        sites[-1]["store_users"] = []
+                                        for u, pos in positions.items():
+                                            if self.GetInstructionOpcode(u) != 28 or self.GetOrdering(u):
+                                                continue
+                                            block_index = pos["block"]
+                                            if u in users:
+                                                store = self.typed_source_site(u, values, blocks, block_index)
+                                                sites[-1]["store_users"].append(dict(store, index=indices[block_index]))
+                                            indices[block_index] += 1
+                                    sites[-1]["scalar_users"] = [
+                                        self.typed_source_site(user, values, blocks, positions[user]["block"])
+                                        for user in sorted((u for u in set(users) if self.GetInstructionOpcode(u) in scalar),
+                                                           key=values.get)]
                                 if instruction == tp_read and intrinsic_name == "llvm.read_register.i64":
                                     # Serialized metadata node numbers are context-local. Record the checked raw bytes.
                                     sites[-1]["args"] = [dict(kind="compiler_metadata", register="tp")]
@@ -3158,6 +3219,101 @@ def funnel_width(name):
     return None
 
 
+def three_way_users(sites, function, types, claims):
+    """Synthetic intermediates have no consumers beyond their verified local graph."""
+    uses = Counter()
+    def count(item):
+        if isinstance(item, list):
+            for child in item:
+                count(child)
+        elif isinstance(item, dict):
+            if item.get("kind") == "value":
+                uses[item["id"]] += 1
+            else:
+                for child in item.values():
+                    count(child)
+    def normalize(item):
+        if isinstance(item, list):
+            return [normalize(v) for v in item]
+        if isinstance(item, dict):
+            return {("type" if key == "ty" else key): (native_shape(types, value) if key == "ty" else normalize(value))
+                    for key, value in item.items()}
+        return item
+    count(function["blocks"])
+    definitions = {row["result"]["id"]: (block["id"], row) for block in function["blocks"]
+                   for row in block["instructions"] if row.get("result")}
+    for site in sites:
+        output = site["result_id"]
+        if uses[output] != site["use_count"]:
+            raise InventoryMismatch("changed three-way result use count")
+        for ident in claims[output] - {output}:
+            expected = 2 if definitions[ident][1]["operation"]["op"] == "freeze" else 1
+            if uses[ident] != expected:
+                raise InventoryMismatch("escaped three-way graph intermediate")
+        for store in site.get("store_users", []):
+            block = next(b for b in function["blocks"] if b["id"] == store["block"])
+            stores = [row for row in block["instructions"] if row["operation"]["op"] == "store"]
+            index = store["index"]
+            if index >= len(stores) or stores[index].get("result") is not None or (
+                    json.dumps(normalize(stores[index]["operation"]), sort_keys=True)
+                    != json.dumps(store["operation"], sort_keys=True)):
+                raise InventoryMismatch("changed three-way store consumer")
+        for user in site["scalar_users"]:
+            ident = user["result_id"]
+            if ident not in definitions:
+                raise InventoryMismatch("missing three-way result user")
+            block, row = definitions[ident]
+            actual = dict(block=block, result_id=ident, result_type=native_shape(types, row["result"]["ty"]),
+                          operation=normalize(row["operation"]))
+            if json.dumps(actual, sort_keys=True) != json.dumps(user, sort_keys=True):
+                raise InventoryMismatch("changed three-way result user")
+
+
+def three_way_graph(site, function, block, result, types, operand_type, graph_claims):
+    """Bind both freezes, both tests, two selections and all direct returns."""
+    word, bit = dict(kind="int", bits=32), dict(kind="int", bits=1)
+    rows = block["instructions"]
+    if (not result or len(site["args"]) != 2 or site["arg_types"] != [word, word] or site["result_type"] != word):
+        return False
+    end = next(i for i, item in enumerate(rows) if item.get("result") is result)
+    graph = rows[max(0, end - 5):end + 1]
+    if len(graph) != 6 or not all(item.get("result") for item in graph):
+        return False
+    ids = [item["result"]["id"] for item in graph]
+    if len(set(ids)) != 6 or not all(type(i) is int for i in ids):
+        return False
+    shapes = [native_shape(types, item["result"]["ty"]) for item in graph]
+    if shapes != [word, word, bit, bit, word, word]:
+        return False
+    def value(index):
+        return dict(kind="value", id=ids[index])
+    def literal(bits):
+        return dict(kind="int", type=word, bits=str(bits))
+    def comparison(test):
+        return dict(op="i_cmp", predicate=test, lhs=value(0), rhs=value(1))
+    def selection(index, yes, no):
+        return dict(op="select", condition=value(index), on_true=yes, on_false=no)
+    predicate = "ult" if site["name"] == "llvm.ucmp.i32.i32" else "slt"
+    expected = [dict(op="freeze", value=arg) for arg in site["args"]]
+    expected.extend([comparison(predicate), comparison("eq"), selection(3, literal(0), literal(1)),
+                     selection(2, literal(4294967295), value(4))])
+    actual = []
+    for item in graph:
+        op = item["operation"]
+        actual.append({key: native_operand(v, types) if isinstance(v, dict) else v for key, v in op.items()})
+    if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        return False
+    if any(operand_type(row["operation"]["value"]) != word for row in graph[:2]):
+        return False
+    returns = sorted(b["id"] for b in function["blocks"] if b["terminator"] == dict(op="return", value=value(5)))
+    if returns != site.get("direct_returns"):
+        return False
+    if graph_claims is not None:
+        graph_claims[result["id"]] = set(ids)
+    return True
+
+
+
 def intrinsic_mapping(site, function, types, graph_claims=None):
     """Account for each actual source call by retained identity/operands.
 
@@ -3284,6 +3440,8 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
             flags = {flag: bool(site["fast_math"] & (1 << bit))
                      for bit, flag in enumerate(("reassoc", "nnan", "ninf", "nsz", "arcp", "contract", "afn"))}
             return op == "float_abs" and same("value", 0) and operation["flags"] == flags
+        if name in THREE_WAY_IDS:
+            return three_way_graph(site, function, block, result, types, operand_type, graph_claims)
         if name.startswith("llvm.usub.sat.i"):
             spelling = name.removeprefix("llvm.usub.sat.i")
             if not spelling.isdecimal():
@@ -5115,6 +5273,12 @@ def check_inventory(source, module):
 
                 call_proofs = check_call_target_constraints(original, translated, types)
                 mappings["call_target_constraints"].append({"function": name, "ssa_call_sites": call_proofs})
+                if name in THREE_WAY_IDS:
+                    require(original["intrinsic_id"] == THREE_WAY_IDS[name] and not translated["blocks"]
+                            and signature["abi"] == "c" and signature.get("return_storage") is None
+                            and signature.get("result_attributes", []) == []
+                            and signature.get("param_attributes", []) in ([], [[], []]),
+                            "changed LLVM i32 three-way comparison declaration")
                 if original["intrinsic_id"]:
                     require(translated.get("intrinsic") == name, f"missing intrinsic semantic binding: {name}")
                     mappings["intrinsic_bindings"].append({"name": name, "llvm_id": original["intrinsic_id"], "mapping": "retained typed intrinsic binding; not an ordinary external provider"})
@@ -5201,12 +5365,13 @@ def check_inventory(source, module):
                                   if (site["block"], index) not in consumed and index > previous.get(site["block"], -1)), None)
                     require(match is not None, f"intrinsic site count/order changed: {name}/{site['name']}")
                     consumed.add((site["block"], match[0])); previous[site["block"]] = match[0]
-                    if (site["name"].startswith("llvm.usub.sat.i")
+                    if (site["name"] in THREE_WAY_IDS or site["name"].startswith("llvm.usub.sat.i")
                             or re.fullmatch(r"llvm\.bswap\.i(?:16|32|48|64|128)", site["name"])
                             or re.fullmatch(r"llvm\.(floor|ceil|trunc)\.f(32|64|128)", site["name"])
                             or funnel_width(site["name"]) is not None):
                         claimed = graph_claims.get(match[1]["result"]["id"], set())
-                        graph_kind = ("saturation" if site["name"].startswith("llvm.usub.sat.i") else
+                        graph_kind = ("three-way comparison" if site["name"] in THREE_WAY_IDS else
+                                      "saturation" if site["name"].startswith("llvm.usub.sat.i") else
                                       "byte-swap" if site["name"].startswith("llvm.bswap.i") else
                                       "funnel" if funnel_width(site["name"]) is not None else "rounding")
                         require(claimed and not (claimed & consumed_graph)
@@ -5217,6 +5382,9 @@ def check_inventory(source, module):
                         "native_block": site["block"], "native_instruction": match[0],
                         "native_operation": match[1]["operation"], "ordinary_external_provider_required": False,
                         "metadata_graph_identity_qualified_here": False})
+                comparisons = [site for site in original["intrinsic_sites"] if site["name"] in THREE_WAY_IDS]
+                if comparisons:
+                    three_way_users(comparisons, translated, types, graph_claims)
                 # These operations are one-to-one translations of source calls.
                 # An extra well-typed unused operation must not evade accounting
                 # merely because every required source site was also retained.
@@ -5228,7 +5396,7 @@ def check_inventory(source, module):
                             require((block["id"], index) in consumed,
                                     f"unaccounted scalar intrinsic operation: {name}")
                 if name in rotations or any(
-                       site["name"].startswith("llvm.usub.sat.i")
+                       site["name"] in THREE_WAY_IDS or site["name"].startswith("llvm.usub.sat.i")
                        or re.fullmatch(r"llvm\.bswap\.i(?:16|32|48|64|128)", site["name"])
                        or re.fullmatch(r"llvm\.(floor|ceil|trunc)\.f(32|64|128)", site["name"])
                        or funnel_width(site["name"]) is not None
@@ -5246,6 +5414,8 @@ def check_inventory(source, module):
                             count = int(site["name"].rsplit("i", 1)[1]) // 8
                             expected_counts.update({"freeze": 1, "binary:l_shr": count,
                                 "binary:and": count, "binary:shl": count, "binary:or": count - 1})
+                        elif site["name"] in THREE_WAY_IDS:
+                            expected_counts.update({"freeze": 2, "i_cmp": 2, "select": 2})
                         elif site["name"].startswith("llvm.usub.sat.i"):
                             expected_counts.update({"freeze": 2, "binary:sub": 1, "i_cmp": 1, "select": 1})
                         elif re.fullmatch(r"llvm\.(floor|ceil|trunc)\.f(32|64|128)", site["name"]):
@@ -5293,6 +5463,7 @@ def check_inventory(source, module):
                         if item.get("op") == "thread_local_address":
                             native_refs.add(item["global"])
                         pending.extend(item.values())
+                require(not native_refs.intersection(THREE_WAY_IDS), "three-way intrinsic escaped as a symbol")
                 require(native_refs - intrinsic_names == original_refs, f"function source symbol dependencies changed: {name}")
                 mappings["function_references"].append({"function": name, "symbols": sorted(original_refs)})
             else:

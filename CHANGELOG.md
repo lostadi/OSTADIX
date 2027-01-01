@@ -248,6 +248,12 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- O-core now lowers the checked signed and unsigned i32 three-way
+  comparisons used in musl's `wcscmp` and `catgets`. Run `o musl-wcscmp`
+  or use the MCP command in `o guide musl` to compare the original and
+  selected wide-string objects on x86-64 Linux and under AArch64 and
+  RV64 QEMU user.
+
 - Compare O-core selections for RV64 `setjmp` and `__longjmp` separately
   or together in hosted Lua handler tests. `o guide compiler` and
   `o_guide` show how to run the comparison and read the results.

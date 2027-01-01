@@ -110,6 +110,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("musl-memcpy", "--event-sha256"),
             ("musl-assembly", "--audit REPORT_SHA256"),
             ("musl-paired", "--olangc-sha256"),
+            ("musl-wcscmp", "--audit-sha256"),
             ("musl-reimport", "--tls-profile"),
             ("musl-atomic-controls", "--pilot"),
             ("musl-reimport-check", "--compare-default"),
@@ -157,7 +158,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         )
         output = Path(self.temporary.name) / "new output"
         for command in ("musl-abi", "musl-cookie", "musl-errno", "musl-fnmatch", "musl-memcpy",
-                        "musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-atomic-controls"):
+                        "musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-wcscmp", "musl-atomic-controls"):
             with self.subTest(command=command):
                 help_text = self.run_cli("help", command, environment=environment)
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
@@ -198,6 +199,28 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                 self.assertIn(str(source), result.stderr)
                 self.assertFalse(output.exists())
 
+    def test_musl_wcscmp_requires_audit_pin_and_fresh_output(self) -> None:
+        environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT))
+        work = Path(self.temporary.name)
+        audit = work / "checked λ.json"
+        audit.write_text("{}", encoding="utf-8")
+        output = work / "new results"
+        args = ("--run", "complete run", "--audit", str(audit), "--llvm-bin", "LLVM bin", "--output", str(output))
+        for prefix in (["musl-wcscmp"], ["tool", "musl-wcscmp"]):
+            with self.subTest(prefix=prefix):
+                missing = self.run_cli(*prefix, *args, environment=environment)
+                self.assertEqual(missing.returncode, 2)
+                self.assertIn("--audit-sha256", missing.stderr)
+                self.assertFalse(output.exists())
+        output.mkdir()
+        marker = output / "report.json"
+        marker.write_bytes(b"prior results")
+        prior = self.run_cli("musl-wcscmp", *args, "--audit-sha256", hashlib.sha256(audit.read_bytes()).hexdigest(),
+                             environment=environment)
+        self.assertNotEqual(prior.returncode, 0)
+        self.assertEqual(marker.read_bytes(), b"prior results")
+        self.assertEqual(list(output.iterdir()), [marker])
+
     def test_musl_atomic_profile_requires_a_separate_replay(self) -> None:
         environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT))
         output = Path(self.temporary.name) / "new pilot"
@@ -229,7 +252,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT), O_LANG_OCLI_BIN=cli)
         caller = Path(self.temporary.name) / "outside checkout"
         caller.mkdir()
-        for command in ("musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-atomic-controls"):
+        for command in ("musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-wcscmp", "musl-atomic-controls"):
             expected = self.run_cli(command, "--help", environment=environment)
             self.assertEqual(expected.returncode, 0, expected.stderr)
             for args in ([command, "--help"], ["tool", command, "-h"], ["help", command]):
@@ -529,7 +552,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment["O_LANG_LINK_BIN"] = str(self.fake)
         for name, topic in (("o-link", "projects"), ("ocorec", "core"), ("musl-abi", "musl"),
                             ("musl-errno", "musl"), ("musl-fnmatch", "musl"), ("musl-memcpy", "musl"),
-                            ("musl-assembly", "musl"), ("musl-paired", "musl"),
+                            ("musl-assembly", "musl"), ("musl-paired", "musl"), ("musl-wcscmp", "musl"),
                             ("musl-reimport", "musl"), ("musl-reimport-check", "musl"),
                             ("musl-atomic-controls", "musl"), ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):
             with self.subTest(command=name):

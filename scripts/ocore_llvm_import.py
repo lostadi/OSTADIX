@@ -688,6 +688,7 @@ class Importer:
     INTEGER_FUNNEL_INTRINSICS = {f"llvm.{kind}.i{bits}": (kind, bits)
                                  for kind in ("fshl", "fshr")
                                  for bits in (*range(1, 65), 128)}
+    THREE_WAY_INTRINSICS = {"llvm.scmp.i32.i32": ("slt", 326), "llvm.ucmp.i32.i32": ("ult", 376)}
     INTEGER_SATURATING_SUB_INTRINSICS = {f"llvm.usub.sat.i{bits}": bits
                                          for bits in (*range(1, 65), 128)}
     CONSTRAINED_MUL_INTRINSICS = {f"llvm.experimental.constrained.fmul.f{bits}": bits for bits in (32, 64)}
@@ -708,7 +709,7 @@ class Importer:
         "llvm.thread.pointer.p0": "aarch64_llvm_thread_pointer",
         "llvm.read_register.i64": "riscv64_llvm_read_register_tp",
     }
-    INTRINSICS = set(THREAD_POINTERS) | {"llvm.frameaddress.p0", "llvm.assume", "llvm.trap", "llvm.eh.typeid.for.p0", "llvm.threadlocal.address.p0", NOALIAS_INTRINSIC} | LIFETIME_INTRINSICS | MEMORY_INTRINSICS | OVERFLOW_INTRINSICS | RELATIVE_INTRINSICS | VARIADIC_INTRINSICS | set(MINMAX_INTRINSICS) | set(FLOAT_ABS_INTRINSICS) | set(CONSTRAINED_MUL_INTRINSICS) | {POINTER_MASK_INTRINSIC} | set(INTEGER_UNARY_INTRINSICS) | set(INTEGER_POPULATION_COUNT_INTRINSICS) | set(INTEGER_BYTE_SWAP_INTRINSICS) | set(INTEGER_FUNNEL_INTRINSICS) | set(FUNNEL_INTRINSICS) | set(FLOAT_INTEGRAL_INTRINSICS) | set(INTEGER_SATURATING_SUB_INTRINSICS)
+    INTRINSICS = set(THREAD_POINTERS) | {"llvm.frameaddress.p0", "llvm.assume", "llvm.trap", "llvm.eh.typeid.for.p0", "llvm.threadlocal.address.p0", NOALIAS_INTRINSIC} | LIFETIME_INTRINSICS | MEMORY_INTRINSICS | OVERFLOW_INTRINSICS | RELATIVE_INTRINSICS | VARIADIC_INTRINSICS | set(MINMAX_INTRINSICS) | set(FLOAT_ABS_INTRINSICS) | set(CONSTRAINED_MUL_INTRINSICS) | {POINTER_MASK_INTRINSIC} | set(INTEGER_UNARY_INTRINSICS) | set(INTEGER_POPULATION_COUNT_INTRINSICS) | set(INTEGER_BYTE_SWAP_INTRINSICS) | set(INTEGER_FUNNEL_INTRINSICS) | set(FUNNEL_INTRINSICS) | set(FLOAT_INTEGRAL_INTRINSICS) | set(INTEGER_SATURATING_SUB_INTRINSICS) | set(THREE_WAY_INTRINSICS)
     BIN = {8: "add", 10: "sub", 12: "mul", 14: "u_div", 15: "s_div", 17: "u_rem", 18: "s_rem",
            20: "shl", 21: "l_shr", 22: "a_shr", 23: "and", 24: "or", 25: "xor"}
     FLOAT_BIN = {9: "add", 11: "sub", 13: "mul", 16: "div", 19: "rem"}
@@ -1723,6 +1724,10 @@ class Importer:
                     and index == 0xffffffff and a.IsEnumAttribute(attribute)
                     and a.GetEnumAttributeValue(attribute) == 0):
                 self.refinements.add(f"{self.symbol}: exact scalar rounding nocreateundeforpoison=0 promise realized by defined bit operations with all shift counts in range; no input noundef or ordinary-function promise inferred")
+            elif (intrinsic in self.THREE_WAY_INTRINSICS and name == "nocreateundeforpoison"
+                    and index == 0xffffffff and a.IsEnumAttribute(attribute)
+                    and a.GetEnumAttributeValue(attribute) == 0):
+                self.refinements.add(f"{intrinsic}: nocreateundeforpoison=0 realized by total integer comparisons and constant selections on defined operands. No noundef assumption.")
             elif (intrinsic in self.INTEGER_SATURATING_SUB_INTRINSICS and name == "nocreateundeforpoison"
                     and index == 0xffffffff and a.IsEnumAttribute(attribute)
                     and a.GetEnumAttributeValue(attribute) == 0):
@@ -2066,6 +2071,19 @@ class Importer:
                 or a.GetLinkage(value) != 0 or a.GetPointerAddressSpace(a.TypeOf(value)) != 0
                 or a.GetFirstBasicBlock(value)):
             self.reject(f"intrinsic {name} requires its exact pinned LLVM scalar integral-rounding declaration identity")
+
+    def three_way_identity(self, value, name):
+        a = self.a
+        family = name.removesuffix(".i32.i32").encode("ascii")
+        _, expected = self.THREE_WAY_INTRINSICS[name]
+        if (not a.IsAFunction(value) or a.GetIntrinsicID(value) != expected
+                or a.LookupIntrinsicID(family, len(family)) != expected
+                or a.GetLinkage(value) or a.GetVisibility(value) or a.GetFirstBasicBlock(value)
+                or a.GetFunctionCallConv(value) or a.GetPointerAddressSpace(a.TypeOf(value))
+                or self.control_effects(value)):
+            self.reject(f"intrinsic {name} requires the exact external LLVM i32 three-way comparison declaration")
+        self.refinements.add(f"{name}: overload spelling, signature and actual intrinsic identity checked after LLVM22 parser normalization. The input_sha256 binds the original bytes.")
+
     def integer_saturating_sub_identity(self, value, name):
         a = self.a
         base = b"llvm.usub.sat"
@@ -2168,13 +2186,13 @@ class Importer:
                     or signature.get("return_storage") is not None):
                 self.reject(f"intrinsic {name} requires exact i{width}(i{width}) C signature without ABI extension attributes")
             return
-        if name in self.INTEGER_SATURATING_SUB_INTRINSICS:
-            width = self.INTEGER_SATURATING_SUB_INTRINSICS[name]
+        if name in self.THREE_WAY_INTRINSICS or name in self.INTEGER_SATURATING_SUB_INTRINSICS:
+            width = 32 if name in self.THREE_WAY_INTRINSICS else self.INTEGER_SATURATING_SUB_INTRINSICS[name]
             if (self.types[signature["result"]] != integer(width)
                     or [self.types[ty] for ty in signature["params"]] != [integer(width)] * 2
                     or signature["abi"] != "c" or signature["variadic"]
                     or signature["result_attributes"] or any(signature["param_attributes"])
-                    or signature.get("return_storage") is not None):
+                    or signature.get("return_storage") is not None or signature.get("argument_storage")):
                 self.reject(f"intrinsic {name} requires exact i{width}(i{width},i{width}) C signature without ABI attributes")
             return
         if name in self.INTEGER_FUNNEL_INTRINSICS:
@@ -3983,6 +4001,38 @@ class Importer:
         return {"op": "binary", "kind": "or", "lhs": joined,
                 "rhs": terms[-1], "flags": []}
 
+    def three_way_consumers(self, result):
+        # Only consumers which the independent source inventory can bind.
+        a = self.a
+        for use in a.sequence(a.GetFirstUse, a.GetNextUse, result):
+            user = a.GetUser(use)
+            opcode = a.GetInstructionOpcode(user) if a.IsAInstruction(user) else None
+            if opcode in {1, 8, 10, 12, 14, 15, 17, 18, 20, 21, 22, 23, 24, 25, 30, 31, 32, 42, 44, 46, 68}:
+                continue
+            if opcode == 28 and not a.GetOrdering(user) and not a.GetVolatile(user):
+                continue
+            if opcode == 45:
+                callee = a.GetCalledValue(user)
+                if a.IsAFunction(callee) and a.name(callee) in self.THREE_WAY_INTRINSICS:
+                    continue
+            self.reject("unsupported consumer of an i32 three-way comparison")
+
+    def three_way_comparison(self, name, args, ty, instructions):
+        """Select the comparison result without subtracting potentially extreme operands."""
+        predicate, _ = self.THREE_WAY_INTRINSICS[name]
+        lhs, rhs = [self.synthetic({"op": "freeze", "value": arg}, ty, instructions) for arg in args]
+
+        def compare(test):
+            return self.synthetic({"op": "i_cmp", "predicate": test, "lhs": lhs, "rhs": rhs},
+                                  self.integer_type(1), instructions)
+
+        less, equal = compare(predicate), compare("eq")
+        greater_or_equal = self.synthetic({"op": "select", "condition": equal,
+                                           "on_true": self.literal(0, 32), "on_false": self.literal(1, 32)},
+                                          ty, instructions)
+        self.refinements.add(f"{name}: i32 three-way comparison uses {predicate} and eq to select -1, 0 or 1. Each source operand is frozen separately before reuse, preserving defined bits and choosing one permitted stable undef/poison refinement without assuming noundef.")
+        return {"op": "select", "condition": less, "on_true": self.literal(-1, 32), "on_false": greater_or_equal}
+
     def integer_saturating_sub(self, name, args, ty, instructions):
         """Five-node defined-exact graph; one permitted stable choice per argument."""
         lhs, rhs = [self.synthetic({"op": "freeze", "value": value}, ty, instructions)
@@ -4707,6 +4757,8 @@ class Importer:
                     self.integer_funnel_identity(callee, intrinsic)
                 if intrinsic in self.FLOAT_INTEGRAL_INTRINSICS:
                     self.float_integral_identity(callee, intrinsic)
+                if intrinsic in self.THREE_WAY_INTRINSICS:
+                    self.three_way_identity(callee, intrinsic)
                 if intrinsic in self.INTEGER_SATURATING_SUB_INTRINSICS:
                     self.integer_saturating_sub_identity(callee, intrinsic)
                 if intrinsic in self.MINMAX_INTRINSICS:
@@ -4721,6 +4773,8 @@ class Importer:
                 self.reject("protected intrinsic/inline-assembly call requires separate attribute realization")
             site_effects = self.control_effects(value, call=True)
             declared_effects = self.control_effects(callee) if a.IsAFunction(callee) else {}
+            if intrinsic in self.THREE_WAY_INTRINSICS and site_effects:
+                self.reject("three-way comparisons require ordinary returning call sites")
             if site_effects.get("returns_twice") or declared_effects.get("returns_twice"):
                 self.returns_twice_frame = True
                 if (not a.IsAFunction(callee) or intrinsic or signature["abi"] != "c"
@@ -4790,6 +4844,9 @@ class Importer:
             elif intrinsic in self.INTEGER_POPULATION_COUNT_INTRINSICS:
                 operation = {"op": "integer_population_count", "value": args[0]}
                 self.refinements.add(f"{intrinsic}: original same-width single scalar operand/result retained as owned population count; zero is defined as zero and no poison-control flag, helper dependency, vector operation or optional target instruction is introduced")
+            elif intrinsic in self.THREE_WAY_INTRINSICS:
+                self.three_way_consumers(value)
+                operation = self.three_way_comparison(intrinsic, args, signature["result"], instructions)
             elif intrinsic in self.INTEGER_SATURATING_SUB_INTRINSICS:
                 operation = self.integer_saturating_sub(intrinsic, args, signature["result"], instructions)
             elif intrinsic in self.INTEGER_FUNNEL_INTRINSICS:
@@ -5064,6 +5121,8 @@ class Importer:
                 self.integer_funnel_identity(value, intrinsic)
             if intrinsic in self.FLOAT_INTEGRAL_INTRINSICS:
                 self.float_integral_identity(value, intrinsic)
+            if intrinsic in self.THREE_WAY_INTRINSICS:
+                self.three_way_identity(value, intrinsic)
             if intrinsic in self.INTEGER_SATURATING_SUB_INTRINSICS:
                 self.integer_saturating_sub_identity(value, intrinsic)
             if intrinsic in self.MINMAX_INTRINSICS:

@@ -75,11 +75,12 @@ pub const REFUSAL_CODES: &[&str] = &[
 
 /// Intrinsic declarations the reference interpreter admits, which produce no
 /// MIR item: assume, trap, the noalias scope declaration, integer min/max,
-/// ctlz, abs, ctpop, and unsigned saturating subtraction up to 64 bits (the
+/// ctlz, abs, ctpop, i32 three-way comparisons and unsigned saturating subtraction up to 64 bits (the
 /// importer expands its calls into primitives).
 pub(super) fn retained_intrinsic(name: &str) -> bool {
     matches!(name, "llvm.assume" | "llvm.trap" | NOALIAS_SCOPE_DECL)
         || native_verify::integer_minmax_intrinsic(name).is_some()
+        || native_verify::is_i32_three_way_intrinsic(name)
         || native_verify::integer_unary_intrinsic(name).is_some()
         || native_verify::integer_population_count_intrinsic(name).is_some()
         || native_verify::integer_saturating_sub_intrinsic(name).is_some_and(|bits| bits <= 64)

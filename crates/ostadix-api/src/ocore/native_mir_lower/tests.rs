@@ -1657,6 +1657,18 @@ fn retained_module() -> NativeModule {
         declare("llvm.ctpop.i32", &[ty(32)], ty(32), Some("llvm.ctpop.i32")),
         declare("llvm.smin.i7", &[ty(7), ty(7)], ty(7), Some("llvm.smin.i7")),
         declare(
+            "llvm.scmp.i32.i32",
+            &[ty(32), ty(32)],
+            ty(32),
+            Some("llvm.scmp.i32.i32"),
+        ),
+        declare(
+            "llvm.ucmp.i32.i32",
+            &[ty(32), ty(32)],
+            ty(32),
+            Some("llvm.ucmp.i32.i32"),
+        ),
+        declare(
             "llvm.usub.sat.i32",
             &[ty(32), ty(32)],
             ty(32),
@@ -1837,6 +1849,8 @@ fn retained_declarations_and_call_constraints_are_recorded_without_code() {
             "llvm.trap",
             "llvm.ctpop.i32",
             "llvm.smin.i7",
+            "llvm.scmp.i32.i32",
+            "llvm.ucmp.i32.i32",
             "llvm.usub.sat.i32"
         ]
     );

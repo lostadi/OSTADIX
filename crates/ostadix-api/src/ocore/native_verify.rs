@@ -1620,6 +1620,11 @@ pub fn variadic_intrinsic(name: &str) -> Option<VariadicIntrinsic> {
 
 pub const POINTER_MASK_INTRINSIC: &str = "llvm.ptrmask.p0.i64";
 
+/// Only the scalar i32 overloads have an owned comparison graph.
+pub fn is_i32_three_way_intrinsic(name: &str) -> bool {
+    matches!(name, "llvm.scmp.i32.i32" | "llvm.ucmp.i32.i32")
+}
+
 fn builtin_signature(name: &str) -> Option<&'static [IntrinsicArgument]> {
     use IntrinsicArgument::{Integer, Metadata, Pointer};
     match name {
@@ -1635,6 +1640,7 @@ fn builtin_signature(name: &str) -> Option<&'static [IntrinsicArgument]> {
         "llvm.load.relative.i32" => Some(&[Pointer, Integer(32)]),
         "llvm.load.relative.i64" => Some(&[Pointer, Integer(64)]),
         POINTER_MASK_INTRINSIC => Some(&[Pointer, Integer(64)]),
+        _ if is_i32_three_way_intrinsic(name) => Some(&[Integer(32), Integer(32)]),
         "llvm.assume" => Some(&[Integer(1)]),
         "llvm.lifetime.start.p0" | "llvm.lifetime.end.p0" => Some(&[Pointer]),
         "llvm.memset.p0.i32" => Some(&[Pointer, Integer(8), Integer(32), Integer(1)]),
@@ -4492,6 +4498,10 @@ impl<'a> Verifier<'a> {
                 })?;
                 sig.params.len() == expected.len()
                     && match function.name.as_str() {
+                        name if is_i32_three_way_intrinsic(name) => {
+                            function.control_effects.is_empty()
+                                && matches!(self.ty(sig.result, &context)?, Type::Int { bits: 32 })
+                        }
                         "llvm.eh.typeid.for" | "llvm.eh.typeid.for.p0" => {
                             matches!(self.ty(sig.result, &context)?, Type::Int { bits: 32 })
                         }
@@ -6132,6 +6142,9 @@ impl<'a> Verifier<'a> {
         if matches!(callee, Operand::Symbol { name, .. } if integer_byte_swap_intrinsic(name).is_some())
         {
             return Err(fail(context, "byte-swap intrinsic requires its lowered integer operation graph, never an ordinary call or invoke"));
+        }
+        if matches!(callee, Operand::Symbol { name, .. } if is_i32_three_way_intrinsic(name)) {
+            return Err(fail(context, "three-way comparison intrinsic requires its lowered integer operation graph, never an ordinary call or invoke"));
         }
         if matches!(callee, Operand::Symbol { name, .. } if integer_saturating_sub_intrinsic(name).is_some())
         {
@@ -9857,6 +9870,87 @@ mod tests {
             "entry":null,"blocks":[]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn i32_three_way_comparisons_require_exact_declarations_without_calls_or_invokes() {
+        for name in ["llvm.scmp.i32.i32", "llvm.ucmp.i32.i32"] {
+            assert!(is_builtin_intrinsic(name));
+            let mut m = eh_module();
+            let ty = 5; // i32 in the EH fixture
+            let mut declaration = builtin(name, &[ty, ty]);
+            declaration.signature.result = ty;
+            let expected = declaration.signature.clone();
+            m.functions.push(declaration);
+            m.provenance.source_function_count += 1;
+            verify(&m).unwrap();
+            for change in 0..9 {
+                let mut invalid = m.clone();
+                let function = invalid.functions.last_mut().unwrap();
+                match change {
+                    0 => function.intrinsic = None,
+                    1 => function.signature.result = 2,
+                    2 => function.signature.params[1] = 2,
+                    3 => function.signature.abi = "fastcc".into(),
+                    4 => function.signature.variadic = true,
+                    5 => function.visibility = Visibility::Hidden,
+                    6 => function.signature.result_attributes = vec!["zeroext".into()],
+                    7 => function.signature.param_attributes = vec![vec!["signext".into()], vec![]],
+                    8 => function.control_effects.noreturn = true,
+                    _ => unreachable!(),
+                }
+                assert!(
+                    verify(&invalid).is_err(),
+                    "invalid {name} contract {change}"
+                );
+            }
+            let symbol = Operand::Symbol {
+                ty: 3,
+                name: name.into(),
+            };
+            let arguments = vec![integer(ty, 1), integer(ty, 0)];
+            let mut called = m.clone();
+            called.functions[0].blocks[0]
+                .instructions
+                .push(Instruction {
+                    result: Some(Value { id: 100, ty }),
+                    operation: Operation::Call {
+                        control_effects: Default::default(),
+                        callee: symbol.clone(),
+                        signature: expected.clone(),
+                        args: arguments.clone(),
+                    },
+                });
+            let reason =
+                "three-way comparison intrinsic requires its lowered integer operation graph";
+            rejects(&called, reason);
+            m.functions[0].signature.result = ty;
+            let Terminator::Invoke {
+                callee,
+                signature,
+                args,
+                result,
+                ..
+            } = &mut m.functions[0].blocks[0].terminator
+            else {
+                unreachable!()
+            };
+            *callee = symbol;
+            *signature = expected;
+            *args = arguments;
+            *result = Some(Value { id: 8, ty });
+            rejects(&m, reason);
+        }
+        for name in [
+            "llvm.scmp.i32",
+            "llvm.ucmp.i32.i64",
+            "llvm.scmp.i64.i32",
+            "llvm.ucmp.v2i32.v2i32",
+            "llvm.scmp.i032.i32",
+            "llvm.ucmp.i32.i32.extra",
+        ] {
+            assert!(!is_builtin_intrinsic(name));
+        }
     }
 
     #[test]
