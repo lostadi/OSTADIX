@@ -803,6 +803,9 @@ pub(super) fn lower_aarch64(
                 Err(b.fail("A64 non-LR RET target lacks selected continuation realization"))
             }
         }
+        BranchLink => Err(b.fail(
+            "A64 BL requires symbol and relocation resolution, callee ABI, LR and return binding",
+        )),
         BranchRegister | BranchLinkRegister => Err(b.fail(
             "A64 indirect branch/call requires admitted target/ABI continuation realization",
         )),

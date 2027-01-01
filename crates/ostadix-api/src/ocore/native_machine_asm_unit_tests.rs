@@ -26,7 +26,11 @@ pub(crate) fn fixture_for(body_lines: &[&str], target: Target) -> Fixture {
     let raw = (lines.join("\n") + "\n").into_bytes();
     let profile = MachineProfile {
         architecture: Architecture::for_target(target),
-        abi: if x86 { MachineAbi::SysvAmd64 } else { MachineAbi::RiscvLp64d },
+        abi: match target {
+            Target::X86_64UnknownNone => MachineAbi::SysvAmd64,
+            Target::Aarch64UnknownNone => MachineAbi::Aapcs64,
+            Target::Riscv64UnknownNone => MachineAbi::RiscvLp64d,
+        },
         address_bits: 64,
         byte_order: ByteOrder::Little,
         entry_stack_alignment: 16,
@@ -44,7 +48,11 @@ pub(crate) fn fixture_for(body_lines: &[&str], target: Target) -> Fixture {
             identity: artifact(&raw),
         }],
         decoded_assembly: artifact(&raw),
-        build_configuration: artifact(if x86 { b"authored-x86-64" } else { b"authored-rv64-lp64d" }),
+        build_configuration: artifact(match target {
+            Target::X86_64UnknownNone => b"authored-x86-64",
+            Target::Aarch64UnknownNone => b"authored-aapcs64",
+            Target::Riscv64UnknownNone => b"authored-rv64-lp64d",
+        }),
         frontend_event: artifact(b"authored-no-frontend-dispatch"),
     };
     let mut offset = 0u64;
@@ -130,6 +138,13 @@ pub(crate) fn fixture_for(body_lines: &[&str], target: Target) -> Fixture {
         body.interface.entry.initialized = vec![sp, word(PhysicalRegister::X86Pc), gpr(X86Gpr::Rdi)];
         body.interface.entry.memory = MemoryInterface::OrderedProcessData;
         body.interface.exits[0].outputs = vec![sp, gpr(X86Gpr::Rax)];
+    } else if target == Target::Aarch64UnknownNone {
+        let word = |register| RegisterView { register, low_bit: 0, bits: 64 };
+        let x = |index| word(PhysicalRegister::Aarch64Gpr { index });
+        body.interface.entry.initialized = vec![
+            x(0), x(1), x(30), word(PhysicalRegister::Aarch64Sp), word(PhysicalRegister::Aarch64Pc),
+        ];
+        body.interface.exits[0].outputs = vec![x(0)];
     }
     let body_raw = serde_json::to_vec(&body).unwrap();
     let size = unit::SymbolSize::Difference {
@@ -2018,5 +2033,160 @@ fn configured_cfi_offsets_keep_byte_units_and_new_state_rules_stay_blocked() {
     assert_eq!(saved.directive, MachineDirective::CfiSaved { register: rv(8), offset: -8 });
     for row in &parsed.records[5..7] {
         assert!(cfi(row).unwrap_err().contains("unimplemented exact stateful representation"));
+    }
+}
+
+// Omit the .text directive without moving any of the remaining source spans.
+// The independent body, unit and syntax floors are regenerated from the
+// altered configured source, keeping the original IDs of the held records.
+fn initial_text_fixture(target: Target) -> Fixture {
+    let mov = match target {
+        Target::X86_64UnknownNone => "movq %rdi,%rax",
+        Target::Aarch64UnknownNone => "mov x0,x1",
+        Target::Riscv64UnknownNone => "addi a0,a0,0",
+    };
+    let mut f = fixture_for(&[mov, "ret"], target);
+    assert_eq!(&f.raw[..5], b".text");
+    f.raw[..5].fill(b' ');
+    let mut source = f.syntax.source.clone();
+    source.decoded_assembly = artifact(&f.raw);
+    source.files[0].identity = artifact(&f.raw);
+    let mut syntax: asm::SyntaxInventory = serde_json::from_slice(&f.syntax_raw).unwrap();
+    let mut body: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    assert_eq!(syntax.records.remove(0).kind, asm::SyntaxKind::Section);
+    floor.required.records.remove(0);
+    body.source = source.clone();
+    syntax.source = source.clone();
+    floor.source = source.clone();
+    floor.format = unit::GNU_ELF_INVENTORY_FORMAT.into();
+    f.body_raw = serde_json::to_vec(&body).unwrap();
+    floor.bodies[0].inventory = artifact(&f.body_raw);
+    f.syntax_raw = serde_json::to_vec(&syntax).unwrap();
+    f.syntax.source = source.clone();
+    f.syntax.inventory = artifact(&f.syntax_raw);
+    f.unit_raw = serde_json::to_vec(&floor).unwrap();
+    f.whole.source = source;
+    f.whole.inventory = artifact(&f.unit_raw);
+    f
+}
+
+#[test]
+fn gnu_initial_text_requires_explicit_selection_and_preserves_record_membership() {
+    for target in [Target::Riscv64UnknownNone, Target::X86_64UnknownNone, Target::Aarch64UnknownNone] {
+        let mut f = initial_text_fixture(target);
+        let built = f.construct().unwrap();
+        assert_eq!(built.unit.format, unit::GNU_ELF_UNIT_FORMAT);
+        assert_eq!(built.report.checked_records, 6);
+        assert_eq!(built.unit.declarations.records[0].id, 1);
+        assert!(built.unit.declarations.records.iter().all(|r|
+            r.effects.iter().all(|e| !matches!(e, unit::RecordEffect::SelectSection { .. }))));
+        let parsed = asm::read_configured_assembly(&f.raw, &f.syntax, &f.syntax_raw, target).unwrap();
+        let bodies = [SourceBodySelection { id: 0, symbol: "f".into(), record_ids: vec![3, 4, 5] }];
+        assert!(!observe_source_declarations(&parsed, &bodies).issues.is_empty());
+        let observed = observe_gnu_elf_source_declarations(&parsed, &bodies);
+        assert!(observed.issues.is_empty(), "{:?}", observed.issues);
+        assert_eq!(observed.declarations.unwrap(), built.unit.declarations);
+
+        let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+        floor.format = unit::UNIT_INVENTORY_FORMAT.into();
+        f.unit_raw = serde_json::to_vec(&floor).unwrap();
+        f.whole.inventory = artifact(&f.unit_raw);
+        assert!(f.construct().is_err());
+        let mut legacy = built.unit;
+        legacy.format = unit::UNIT_FORMAT.into();
+        legacy.selected_inventory = f.whole.inventory.clone();
+        assert!(unit::verify_unit(&legacy, &f.whole, &f.unit_raw, &f.raw, target).is_err());
+    }
+}
+
+#[test]
+fn gnu_initial_text_verifier_rejects_coherently_changed_names_flags_and_types() {
+    let target = Target::Riscv64UnknownNone;
+    let f = initial_text_fixture(target);
+    let built = f.construct().unwrap();
+    for mutation in 0..4 {
+        let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+        let mut candidate = built.unit.clone();
+        let section = &mut floor.required.sections[0];
+        match mutation {
+            0 => section.name = ".custom".into(),
+            1 => section.flags = b"aw".to_vec(),
+            2 => section.kind = unit::SectionKind::NoBits,
+            _ => floor.required.sections.clear(),
+        }
+        candidate.declarations = floor.required.clone();
+        let raw = serde_json::to_vec(&floor).unwrap();
+        let mut selection = f.whole.clone();
+        selection.inventory = artifact(&raw);
+        candidate.selected_inventory = selection.inventory.clone();
+        assert!(unit::verify_unit(&candidate, &selection, &raw, &f.raw, target).is_err());
+    }
+}
+
+fn section_program(target: Target, text: &str) -> asm::ParsedAssembly {
+    let f = initial_text_fixture(target);
+    let mut source = f.syntax.source;
+    let raw = text.as_bytes();
+    source.decoded_assembly = artifact(raw);
+    source.files[0].identity = artifact(raw);
+    asm::inventory::select_identity_mapped_source(raw, raw, 0, &source, &f.syntax.profile, target)
+        .unwrap().read(target).unwrap()
+}
+
+#[test]
+fn repeated_selection_and_pop_restore_gnu_previous_section() {
+    for target in [Target::Riscv64UnknownNone, Target::X86_64UnknownNone, Target::Aarch64UnknownNone] {
+        for (text, expected) in [
+            (".data\n.data\n.previous\n.byte 2\n", vec![".data"]),
+            (".data\n.text\n.text\n.previous\n.byte 2\n", vec![".text"]),
+            (".data\n.pushsection .bss\n.popsection\n.previous\n.byte 2\n", vec![".text"]),
+            (".data\n.pushsection .text\n.previous\n.byte 1\n.popsection\n.previous\n.byte 2\n", vec![".data", ".text"]),
+            (".data\n.pushsection .text\n.pushsection .bss\n.popsection\n.previous\n.byte 1\n.popsection\n.previous\n.byte 2\n", vec![".data", ".text"]),
+        ] {
+            let parsed = section_program(target, text);
+            let observed = observe_gnu_elf_source_declarations(&parsed, &[]);
+            assert!(observed.issues.is_empty(), "{text} {:?}", observed.issues);
+            let d = observed.declarations.unwrap();
+            let sections: Vec<_> = d.initializers.iter().map(|i| {
+                d.sections.iter().find(|s| s.id == i.section).unwrap().name.as_str()
+            }).collect();
+            assert_eq!(sections, expected);
+        }
+        for text in [".pushsection .data\n.popsection\n.previous\n", ".popsection\n"] {
+            let parsed = section_program(target, text);
+            assert!(!observe_gnu_elf_source_declarations(&parsed, &[]).issues.is_empty());
+        }
+    }
+}
+
+#[test]
+fn gnu_text_alignment_preserves_target_boundary_without_claiming_padding() {
+    for target in [Target::Riscv64UnknownNone, Target::X86_64UnknownNone, Target::Aarch64UnknownNone] {
+        for (op, expected) in [
+            (".align 2", if target == Target::X86_64UnknownNone { 2 } else { 4 }),
+            (".p2align 2", 4),
+            (".balign 8", 8),
+        ] {
+            let parsed = section_program(target, &format!(".text\n{op}\nf:\nret\n"));
+            let bodies = [SourceBodySelection { id: 0, symbol: "f".into(), record_ids: vec![2, 3] }];
+            let observed = observe_gnu_elf_source_declarations(&parsed, &bodies);
+            assert!(observed.issues.is_empty(), "{op} {:?}", observed.issues);
+            let d = observed.declarations.unwrap();
+            assert_eq!(d.alignments.len(), 1);
+            assert_eq!(d.alignments[0].boundary, expected);
+            assert_eq!(d.alignments[0].layout, None);
+            assert_eq!(d.sections[0].byte_size, None);
+            assert_eq!(d.sections[0].alignment, expected);
+            assert!(d.initializers.is_empty());
+            if op == ".align 2" {
+                assert!(!observe_source_declarations(&parsed, &bodies).issues.is_empty());
+            }
+        }
+        for text in [".data\n.align 2\n", ".align 0\n", ".align 65\n", ".align 2,0\n",
+            ".align 2,0,1\n", ".p2align 32\n", ".align 2\n.byte 1\n", ".align 2\nlocal:\n"] {
+            let parsed = section_program(target, text);
+            assert!(!observe_gnu_elf_source_declarations(&parsed, &[]).issues.is_empty(), "{text}");
+        }
     }
 }

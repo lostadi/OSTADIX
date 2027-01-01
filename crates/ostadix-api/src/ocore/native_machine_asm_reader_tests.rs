@@ -1068,3 +1068,57 @@ fn rv_ordered_branch_checks_register_spelling_without_folding_the_label() {
             assert!(parse(bad, SyntaxKind::Instruction, Architecture::Aarch64).is_err(), "{bad}");
         }
     }
+
+    #[test]
+    fn aarch64_bl_binds_a_symbol_even_when_its_name_is_a_register() {
+        let arch = Architecture::Aarch64;
+        let line = |s: &str| read(s, arch, &[(s, SyntaxKind::Instruction)]);
+        let refused = |p: &ParsedAssembly, why: &str| {
+            let mut calls = Vec::new();
+            let mut ids = LiftIds::new(1, 1);
+            let mut b = BlockLifter::new(&p.profile, p.records[0].required.id, 0, &mut ids, &mut calls);
+            let error = lift_instruction(p, 0, &mut b).unwrap_err();
+            assert!(error.reason.contains(why), "{error}");
+            assert_eq!(b.state(), 0);
+            assert!(calls.is_empty());
+        };
+        for name in ["__libc_arm_za_disable", "entry", "Camel_1", "x0", "X1", "lr", "wzr",
+                     "sp", "_GLOBAL_OFFSET_TABLE_", "GOT"] {
+            let text = format!("bl\t{name}");
+            let p = line(&text);
+            assert!(p.syntax_supported && p.problems.is_empty());
+            assert_eq!(p.records[0].syntax, Syntax::Instruction {
+                opcode: Opcode::Aarch64(Aarch64Opcode::BranchLink),
+                operands: vec![Operand::Expression(Expression {
+                    first: ExprAtom::Symbol(name.into()), rest: vec![],
+                })],
+            });
+            assert!(p.label_uses.is_empty() && !p.instruction_semantics_lifted);
+            assert!(!p.provider_qualified && !p.machine_body_admitted);
+            refused(&p, "relocation resolution");
+        }
+        let indirect = line("blr x0");
+        assert!(matches!(&indirect.records[0].syntax,
+            Syntax::Instruction { opcode: Opcode::Aarch64(Aarch64Opcode::BranchLinkRegister), operands }
+                if matches!(operands.as_slice(), [Operand::Register(_)])));
+        refused(&indirect, "indirect branch/call");
+        let mut stale = line("bl first");
+        for replacement in ["bl other", "b first", "blr x0"] {
+            stale.records[0].syntax = line(replacement).records.remove(0).syntax;
+            refused(&stale, "BL differs");
+        }
+        let mut crossed = line("b first");
+        crossed.records[0].syntax = line("bl first").records.remove(0).syntax;
+        refused(&crossed, "BL differs");
+    }
+
+    #[test]
+    fn aarch64_bl_withholds_expressions_and_relocation_modifiers() {
+        for arg in ["", ".", ".Llocal", "0", "4", "-8", "1f", "a.b", "$callee", "callee+0",
+                    "callee+4", "callee-4", "callee@PLT", "callee@GOT", "(callee)", "\"callee\"",
+                    "#callee", "#:got:callee", ":got:callee", "#:got_lo12:callee", "[x0]", "x0, x1"] {
+            let text = format!("bl {arg}");
+            assert!(matches!(parse(&text, SyntaxKind::Instruction, Architecture::Aarch64),
+                             Err((ProblemKind::Operand, _))), "{text}");
+        }
+    }

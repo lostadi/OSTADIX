@@ -636,6 +636,39 @@ grep -Fx &quot;test $case_name ... ok&quot; &quot;$RUN/glibc-csel-replay.log&quo
 <p>The Rust test compares the saved guest state with the lifted operations.
 It rechecks the selected bytes and report pins. Stack restoration, pointer
 guards, the final branch and O-core code generation remain separate gates.</p>
+<h3>Inspect the saved RV64 context</h3>
+<p>The <a href="../validation/glibc-jump-rv64-20270101.json">GNU ELF declaration and instruction checks</a>
+cover both direct AArch64 <code>bl</code> references and the RV64 register loads.
+The two AArch64 calls still need relocation and provider resolution.
+There are 45 remaining syntax problems across the nine captured files.</p>
+<p>Select the GNU ELF inventory explicitly to start in the executable
+<code>.text</code> section. An explicit section directive still occupies its original
+record. The GNU observer preserves the requested alignment and leaves
+padding and section size unresolved. In the RV64 object, <code>.align 2</code>
+requests four-byte alignment and GNU tools reserve two bytes before
+the function for linker relaxation.</p>
+<p>To observe the original RV64 <code>__longjmp</code>, use the trusted in-place assembly
+capture above, its cross SDK, GNU ld, LLD and matching QEMU user emulator.
+The probe links and executes new guests with synthetic saved contexts.
+Keep the output files together for the Rust replay.</p>
+<pre><code class="language-sh">set -euo pipefail
+run=&quot;$RUN/glibc-rv64&quot;
+python3 -IB tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py \
+  --jump-asm &quot;$RUN/glibc-jump-asm/jump-asm.json&quot; --output &quot;$run&quot; \
+  | tee &quot;$RUN/glibc-rv64.log&quot;
+export OCORE_RV64_LONGJMP_REPORT=&quot;$run/reference.json&quot;
+OCORE_RV64_LONGJMP_SHA256=$(awk &#39;$1 == &quot;OBSERVED&quot; {print $NF}&#39; &quot;$RUN/glibc-rv64.log&quot;)
+export OCORE_RV64_LONGJMP_SHA256
+case_name=ocore::native_machine_asm_unit::rv64_longjmp::inspect_rv64_glibc_longjmp
+cargo test --locked -p ostadix-api --lib -- --ignored --exact &quot;$case_name&quot; \
+  --format pretty | tee &quot;$RUN/glibc-rv64-replay.log&quot;
+grep -Fx &quot;test $case_name ... ok&quot; &quot;$RUN/glibc-rv64-replay.log&quot;
+</code></pre>
+<p>The first replay accounted for all 145 declaration records. It compared
+the lifted register effects with 14 guest snapshots and checked the saved
+stack value. That lift still refused the write to the stack pointer and
+the restored continuation. Live buffer validity, unwinding and provider
+behavior remain open.</p>
 <h3>Compare glibc jump calls with recording functions</h3>
 <p>Use the two-action run without <code>--with-sigprocmask</code>, whether you ran it with
 Python, <code>o glibc-jumps</code> or MCP. An exit of 1 from that probe is expected

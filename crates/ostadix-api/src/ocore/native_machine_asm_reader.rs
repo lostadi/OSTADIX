@@ -227,6 +227,8 @@ pub enum Aarch64Opcode {
     Compare,
     Test,
     Branch,
+    /// Direct BL to a bare symbol. Its relocation and callee are unresolved.
+    BranchLink,
     BranchRegister,
     BranchLinkRegister,
     Return,
@@ -1732,6 +1734,7 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
                 "cmp" | "cmn" => (Aarch64Opcode::Compare, 2, 3),
                 "tst" => (Aarch64Opcode::Test, 2, 3),
                 "b" => (Aarch64Opcode::Branch, 1, 1),
+                "bl" => (Aarch64Opcode::BranchLink, 1, 1),
                 "br" => (Aarch64Opcode::BranchRegister, 1, 1),
                 "blr" => (Aarch64Opcode::BranchLinkRegister, 1, 1),
                 "ret" => (Aarch64Opcode::Return, 0, 1),
@@ -1799,18 +1802,19 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
         _ => None,
     }
 }
+fn bare_identifier(s: &str) -> bool {
+    matches!(s.as_bytes().first(), Some(b'a'..=b'z' | b'A'..=b'Z' | b'_'))
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 // GNU symbol = symbol is the .set alias spelling used by glibc on RV64.
 // Preserve case and exclude ==, the location counter, expressions and
 // relocation modifiers. The normal alias graph checks still apply.
 fn bare_alias(text: &str) -> Option<(&str, &str)> {
-    fn identifier(s: &str) -> bool {
-        matches!(s.as_bytes().first(), Some(b'a'..=b'z' | b'A'..=b'Z' | b'_'))
-            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    }
     let (left, right) = text.split_once('=')?;
     let left = left.trim_end_matches([' ', '\t']);
     let right = right.trim_start_matches([' ', '\t']);
-    (identifier(left) && identifier(right) && left != right).then_some((left, right))
+    (bare_identifier(left) && bare_identifier(right) && left != right).then_some((left, right))
 }
 
 pub(super) fn kind(text: &str) -> SyntaxKind {
@@ -2514,6 +2518,21 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
             )
         })?, args)
     };
+    if opcode == Opcode::Aarch64(Aarch64Opcode::BranchLink) {
+        // GNU as uses an expression here. Even "bl x0" calls the symbol
+        // named x0, unlike "blr x0". Never send this token through register
+        // lookup or discard an addend, local-label prefix or GOT modifier.
+        if !bare_identifier(args) {
+            return Err((ProblemKind::Operand, "BL requires one bare symbol".into()));
+        }
+        return Ok(Syntax::Instruction {
+            opcode,
+            operands: vec![Operand::Expression(Expression {
+                first: ExprAtom::Symbol(args.into()),
+                rest: vec![],
+            })],
+        });
+    }
     let operands = instruction_operands(args, a, min, max)?;
     if matches!(opcode, Opcode::Aarch64(Aarch64Opcode::ConditionalSelect(_))) {
         let mut width = None;

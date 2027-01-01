@@ -435,6 +435,30 @@ fn instruction_reference_rows(parsed: &asm::ParsedAssembly,
 /// ABI/interfaces and original function boundaries remain independently selected.
 pub fn observe_source_declarations(parsed: &asm::ParsedAssembly,
     selected_bodies: &[SourceBodySelection]) -> ObservedSourceDeclarations {
+    observe_with_initial_section(parsed, selected_bodies, InitialSection::Explicit)
+}
+
+/// Observe the configured GNU ELF source with its implicit initial .text.
+/// Producers must independently select GNU_ELF_INVENTORY_FORMAT to use this
+/// convention for construction. The original source inventory stays intact.
+pub fn observe_gnu_elf_source_declarations(
+    parsed: &asm::ParsedAssembly,
+    selected_bodies: &[SourceBodySelection],
+) -> ObservedSourceDeclarations {
+    observe_with_initial_section(parsed, selected_bodies, InitialSection::GnuText)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InitialSection {
+    Explicit,
+    GnuText,
+}
+
+fn observe_with_initial_section(
+    parsed: &asm::ParsedAssembly,
+    selected_bodies: &[SourceBodySelection],
+    initial: InitialSection,
+) -> ObservedSourceDeclarations {
     let mut issues = Vec::new();
     if !parsed.problems.is_empty() {
         issues.push(issue(None, None, "source-observation", "original syntax has retained parser problems"));
@@ -462,6 +486,13 @@ pub fn observe_source_declarations(parsed: &asm::ParsedAssembly,
     }
     let mut sections = Vec::<unit::UnitSection>::new();
     let mut section_names = BTreeSet::<String>::new();
+    if initial == InitialSection::GnuText {
+        section_names.insert(".text".into());
+        sections.push(unit::UnitSection {
+            id: 0, name: ".text".into(), kind: unit::SectionKind::ProgramBits,
+            flags: b"ax".to_vec(), alignment: 1, byte_size: None,
+        });
+    }
     let mut symbols = Vec::<unit::UnitSymbol>::new();
     let mut names = BTreeMap::<unit::SymbolName, u64>::new();
     let mut records = Vec::new();
@@ -569,7 +600,8 @@ pub fn observe_source_declarations(parsed: &asm::ParsedAssembly,
     let seed = unit::UnitDeclarations { sections, symbols, records, initializers: Vec::new(),
         relocations: Vec::new(), alignments: Vec::new(), external_obligations: Vec::new() };
     let selected = bodies.iter().filter_map(|body| body.symbol.map(|symbol| (symbol, body.id)));
-    let mut decoded = match Declarations::new_namespaces(&seed, parsed.profile.architecture, selected) {
+    let mut decoded = match Declarations::new_namespaces(&seed, parsed.profile.architecture, selected)
+        .and_then(|value| value.with_initial_section(initial)) {
         Ok(mut value) => { value.generated_ids = Some([0; 3]); Some(value) }
         Err(reason) => { issues.push(issue(None, None, "declarations", reason)); None }
     };
@@ -598,7 +630,9 @@ struct Declarations {
     offsets: BTreeMap<u64, Option<u64>>,
     current: Option<u64>,
     previous: Option<u64>,
-    stack: Vec<Option<u64>>,
+    // .popsection restores both selectors, including the .previous state.
+    stack: Vec<(Option<u64>, Option<u64>)>,
+    initial: InitialSection,
     bound: BTreeSet<u64>,
     initializers: Vec<unit::UnitInitializer>,
     relocations: Vec<unit::UnitRelocation>,
@@ -609,8 +643,22 @@ struct Declarations {
 }
 impl Declarations {
     fn new(f: &unit::SelectedUnitInventory) -> Check<Self> {
+        let initial = if f.format == unit::GNU_ELF_INVENTORY_FORMAT {
+            InitialSection::GnuText
+        } else {
+            InitialSection::Explicit
+        };
         Self::new_namespaces(&f.required, f.profile.architecture,
-            f.bodies.iter().map(|body| (body.symbol, body.id)))
+            f.bodies.iter().map(|body| (body.symbol, body.id)))?
+            .with_initial_section(initial)
+    }
+
+    fn with_initial_section(mut self, initial: InitialSection) -> Check<Self> {
+        self.initial = initial;
+        if initial == InitialSection::GnuText {
+            self.select(".text", None, None)?;
+        }
+        Ok(self)
     }
     fn new_namespaces(required: &unit::UnitDeclarations, architecture: Architecture,
         selected_bodies: impl IntoIterator<Item = (u64, u64)>) -> Check<Self> {
@@ -671,6 +719,7 @@ impl Declarations {
             current: None,
             previous: None,
             stack: vec![],
+            initial: InitialSection::Explicit,
             bound: BTreeSet::new(),
             initializers: vec![],
             relocations: vec![],
@@ -780,10 +829,8 @@ impl Declarations {
             );
             self.offsets.insert(id, Some(0));
         }
-        if self.current != Some(id) {
-            self.previous = self.current;
-            self.current = Some(id);
-        }
+        // Even a repeated directive establishes the previous section.
+        self.previous = self.current.replace(id);
         Ok(id)
     }
     fn append_initializer(&mut self, id: u64, value: unit::InitializerValue) -> Check<()> {
@@ -1042,20 +1089,22 @@ impl Declarations {
                                 *section_type,
                             )?,
                             asm::SectionKind::Push => {
-                                self.stack.push(self.current);
-                                self.select(
+                                let saved = (self.current, self.previous);
+                                let selected = self.select(
                                     name.as_deref().ok_or("missing pushed section name")?,
                                     flags.as_ref(),
                                     *section_type,
-                                )?
+                                )?;
+                                self.stack.push(saved);
+                                selected
                             }
                             asm::SectionKind::Pop => {
-                                let restored = self
+                                let (current, previous) = self
                                     .stack
                                     .pop()
-                                    .ok_or("section stack underflow")?
-                                    .ok_or("section stack has no prior section")?;
-                                self.previous = self.current;
+                                    .ok_or("section stack underflow")?;
+                                let restored = current.ok_or("section stack has no prior section")?;
+                                self.previous = previous;
                                 self.current = Some(restored);
                                 restored
                             }
@@ -1191,11 +1240,30 @@ impl Declarations {
                         maximum_skip,
                     } => {
                         let raw = unsigned(boundary)?;
-                        let boundary=match kind {
-                        asm::AlignmentKind::PowerOfTwo=>1u64.checked_shl(u32::try_from(raw).map_err(|_|"alignment exponent exceeds u32")?).ok_or("alignment exponent overflow")?,
-                        asm::AlignmentKind::ByteAlign=>raw,
-                        asm::AlignmentKind::Align=>return Err("target-dependent .align semantics need an explicit supported profile".into()),
-                    };
+                        let section = self.section()?;
+                        let gnu_text = self.initial == InitialSection::GnuText
+                            && self.sections[&section].name == ".text";
+                        let exponent = match kind {
+                            asm::AlignmentKind::PowerOfTwo => true,
+                            asm::AlignmentKind::ByteAlign => false,
+                            asm::AlignmentKind::Align => {
+                                require(
+                                    gnu_text && body.is_none() && raw > 0,
+                                    "target-dependent .align needs a GNU ELF .text declaration",
+                                )?;
+                                self.architecture != Architecture::X86_64
+                            }
+                        };
+                        let boundary = if exponent {
+                            1u64.checked_shl(u32::try_from(raw).map_err(|_| "alignment exponent exceeds u32")?)
+                                .ok_or("alignment exponent overflow")?
+                        } else { raw };
+                        if gnu_text {
+                            require(
+                                fill.is_none() && maximum_skip.is_none() && boundary <= (1 << 31),
+                                "unsupported GNU ELF text alignment fill, maximum skip or size",
+                            )?;
+                        }
                         require(
                             boundary.is_power_of_two(),
                             "alignment boundary is not a power of two",
@@ -1213,7 +1281,11 @@ impl Declarations {
                             ids.len() == 1,
                             "alignment needs exactly one selected alignment selector",
                         )?;
-                        let section = self.section()?;
+                        if gnu_text {
+                            // The linker may relax the section. Even an alignment
+                            // at offset zero can reserve R_RISCV_ALIGN padding.
+                            self.offsets.insert(section, None);
+                        }
                         let offset = self.offsets[&section];
                         let layout = offset.map(|offset| {
                             let padding = (boundary - offset % boundary) % boundary;
@@ -1486,6 +1558,7 @@ fn control_opcode(op: asm::Opcode) -> bool {
             operation,
             asm::Aarch64Opcode::Branch
                 | asm::Aarch64Opcode::BranchRegister
+                | asm::Aarch64Opcode::BranchLink
                 | asm::Aarch64Opcode::BranchLinkRegister
                 | asm::Aarch64Opcode::Return
                 | asm::Aarch64Opcode::CompareBranchZero
@@ -2610,3 +2683,7 @@ fn append_constructed_tail_selections(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "native_machine_asm_unit_rv64_longjmp.rs"]
+mod rv64_longjmp;

@@ -782,6 +782,46 @@ The Rust test compares the saved guest state with the lifted operations.
 It rechecks the selected bytes and report pins. Stack restoration, pointer
 guards, the final branch and O-core code generation remain separate gates.
 
+### Inspect the saved RV64 context
+
+The [GNU ELF declaration and instruction checks](../validation/glibc-jump-rv64-20270101.json)
+cover both direct AArch64 `bl` references and the RV64 register loads.
+The two AArch64 calls still need relocation and provider resolution.
+There are 45 remaining syntax problems across the nine captured files.
+
+Select the GNU ELF inventory explicitly to start in the executable
+`.text` section. An explicit section directive still occupies its original
+record. The GNU observer preserves the requested alignment and leaves
+padding and section size unresolved. In the RV64 object, `.align 2`
+requests four-byte alignment and GNU tools reserve two bytes before
+the function for linker relaxation.
+
+To observe the original RV64 `__longjmp`, use the trusted in-place assembly
+capture above, its cross SDK, GNU ld, LLD and matching QEMU user emulator.
+The probe links and executes new guests with synthetic saved contexts.
+Keep the output files together for the Rust replay.
+
+```sh
+set -euo pipefail
+run="$RUN/glibc-rv64"
+python3 -IB tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py \
+  --jump-asm "$RUN/glibc-jump-asm/jump-asm.json" --output "$run" \
+  | tee "$RUN/glibc-rv64.log"
+export OCORE_RV64_LONGJMP_REPORT="$run/reference.json"
+OCORE_RV64_LONGJMP_SHA256=$(awk '$1 == "OBSERVED" {print $NF}' "$RUN/glibc-rv64.log")
+export OCORE_RV64_LONGJMP_SHA256
+case_name=ocore::native_machine_asm_unit::rv64_longjmp::inspect_rv64_glibc_longjmp
+cargo test --locked -p ostadix-api --lib -- --ignored --exact "$case_name" \
+  --format pretty | tee "$RUN/glibc-rv64-replay.log"
+grep -Fx "test $case_name ... ok" "$RUN/glibc-rv64-replay.log"
+```
+
+The first replay accounted for all 145 declaration records. It compared
+the lifted register effects with 14 guest snapshots and checked the saved
+stack value. That lift still refused the write to the stack pointer and
+the restored continuation. Live buffer validity, unwinding and provider
+behavior remain open.
+
 ### Compare glibc jump calls with recording functions
 
 Use the two-action run without `--with-sigprocmask`, whether you ran it with

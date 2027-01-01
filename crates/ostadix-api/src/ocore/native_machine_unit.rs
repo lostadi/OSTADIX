@@ -21,8 +21,14 @@ pub const UNIT_INVENTORY_FORMAT_V2: &str = "ocore-selected-machine-whole-unit-in
 pub const UNIT_FORMAT_V3: &str = "ocore-machine-whole-unit-contract-v3";
 pub const UNIT_INVENTORY_FORMAT_V3: &str = "ocore-selected-machine-whole-unit-inventory-v3";
 
+/// GNU ELF begins in .text. This opt-in pair carries the V1 declaration
+/// vocabulary and an initial section, never a synthetic source record.
+pub const GNU_ELF_UNIT_FORMAT: &str = "ocore-machine-whole-unit-gnu-elf-text-v1";
+pub const GNU_ELF_INVENTORY_FORMAT: &str = "ocore-selected-machine-whole-unit-gnu-elf-text-v1";
+
 pub fn unit_format_for_inventory(format: &str) -> Option<&'static str> {
     match format {
+        GNU_ELF_INVENTORY_FORMAT => Some(GNU_ELF_UNIT_FORMAT),
         UNIT_INVENTORY_FORMAT => Some(UNIT_FORMAT),
         UNIT_INVENTORY_FORMAT_V2 => Some(UNIT_FORMAT_V2),
         UNIT_INVENTORY_FORMAT_V3 => Some(UNIT_FORMAT_V3),
@@ -599,7 +605,7 @@ pub fn verify_unit(
     target: Target,
 ) -> Result<UnitReport> {
     require(
-        unit.format == UNIT_FORMAT || unit.format == UNIT_FORMAT_V2 || unit.format == UNIT_FORMAT_V3,
+        matches!(unit.format.as_str(), UNIT_FORMAT | UNIT_FORMAT_V2 | UNIT_FORMAT_V3 | GNU_ELF_UNIT_FORMAT),
         "unit format mismatch",
     )?;
     compatible(&unit.profile, target)?;
@@ -629,7 +635,7 @@ pub fn verify_unit(
             && (unit.format == UNIT_FORMAT_V3 || !declarations_have_direct_tail_selections(&unit.declarations)),
         "direct tail selections require the explicit V3 unit/inventory pair",
     )?;
-    if unit.format == UNIT_FORMAT {
+    if matches!(unit.format.as_str(), UNIT_FORMAT | GNU_ELF_UNIT_FORMAT) {
         require(
             !declarations_have_instruction_references(&unit.declarations)
                 && !declarations_have_instruction_references(&floor.required),
@@ -868,6 +874,14 @@ pub fn verify_unit(
             a.boundary.is_power_of_two(),
             "invalid byte alignment boundary",
         )?;
+        if unit.format == GNU_ELF_UNIT_FORMAT && s.name == ".text" {
+            require(
+                a.layout.is_none() && s.byte_size.is_none() && a.fill.is_none()
+                    && a.maximum_skip.is_none() && a.boundary <= (1 << 31)
+                    && s.alignment >= a.boundary,
+                "GNU ELF text alignment requires unresolved layout and size",
+            )?;
+        }
         if let Some(layout) = a.layout {
             let offset = match layout {
                 AlignmentLayout::Applied { offset, .. }
@@ -1012,7 +1026,24 @@ pub fn verify_unit(
     let mut types = BTreeMap::new();
     let mut sizes = BTreeMap::new();
     let mut aliases = BTreeMap::new();
-    let mut current_section = None;
+    // The independently selected inventory fixes the section namespace.
+    // A GNU default affects the first source record, including early labels
+    // and instructions, without consuming a .text directive or a new ID.
+    let mut current_section = if unit.format == GNU_ELF_UNIT_FORMAT {
+        require(
+            unit.source.input_form == MachineInputForm::ConfiguredAssemblyText,
+            "GNU ELF initial section requires configured assembly",
+        )?;
+        let text = d.sections.iter().find(|s| s.name == ".text")
+            .ok_or_else(|| UnitError("GNU ELF initial .text section is absent".into()))?;
+        require(
+            text.kind == SectionKind::ProgramBits && text.flags == b"ax",
+            "GNU ELF initial .text section has incompatible attributes",
+        )?;
+        Some(text.id)
+    } else {
+        None
+    };
     for r in &d.records {
         require(
             r.span.start >= prior
@@ -1394,7 +1425,9 @@ pub fn verify_unit(
         unresolved_x86_repeat_stores,
         unresolved_x86_divide_faults,
         unresolved_x86_rip_references,
-        format: if unit.format == UNIT_FORMAT_V3 {
+        format: if unit.format == GNU_ELF_UNIT_FORMAT {
+            "ocore-whole-machine-unit-relative-structure-gnu-elf-text-v1"
+        } else if unit.format == UNIT_FORMAT_V3 {
             "ocore-whole-machine-unit-relative-structure-v3"
         } else if unit.format == UNIT_FORMAT_V2 {
             "ocore-whole-machine-unit-relative-structure-v2"

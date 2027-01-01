@@ -1,0 +1,1720 @@
+{
+  "schema": "ostadix.glibc-assembly-reader-check/v1",
+  "date": "2027-01-01",
+  "status": "BLOCKED",
+  "scope": "Configured glibc assembly on x86-64 Linux with a pinned Rust 1.97.1 host compiler. Each of nine held intermediates was read twice. No target execution.",
+  "command": "python3 -IB tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py --jump-asm CAPTURE --ocorec COMPILER --ocorec-sha256 EXPECTED --output NEW_DIRECTORY",
+  "capture": {
+    "bytes": 610141,
+    "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+  },
+  "ocorec": {
+    "bytes": 44176200,
+    "sha256": "7a573c7487b7412fe81465933e0f499bcd329dbe57ca4cb01720d91dfe580f38"
+  },
+  "report": {
+    "bytes": 36223,
+    "sha256": "97a97209e0b028d4978183f5af8e3c4abbd7564e771201ce45f4f40290e847d6"
+  },
+  "helpers": {
+    "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py": {
+      "bytes": 14055,
+      "sha256": "e4c952de8820c1cc5dea5be01ddf0dcf6d77f707c42c00820ae022be6c68ddcd"
+    },
+    "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py": {
+      "bytes": 29215,
+      "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+    }
+  },
+  "lanes": {
+    "riscv64-lp64d": {
+      "setjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 6354,
+          "sha256": "fb9c4a97a2e5e58aeab423d5187bbd3174c7ee234e869ce21dca7823846de63e"
+        },
+        "selection": {
+          "bytes": 976,
+          "sha256": "8c36abe300101757a8b7726c33223d565561ed446057d85ecd877a9d6053c257"
+        },
+        "report_both_reads": {
+          "bytes": 62045,
+          "sha256": "2e2cabe4546d8b5e5d7ccf320f2aa4f7bfc0aa24aa32a140ccf656bd139dcf90"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 165,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": []
+      },
+      "__longjmp": {
+        "status": "RECOGNIZED",
+        "profile": {
+          "architecture": "rv64",
+          "abi": "riscv_lp64d",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits"
+          ],
+          "cfi": "required"
+        },
+        "target": "riscv64-unknown-none",
+        "configured": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "selection": {
+          "bytes": 985,
+          "sha256": "75550e8e568ba0d8ccc25e61af146b7930e917f2041d057e5ddb2f0e8b0843cb"
+        },
+        "report_both_reads": {
+          "bytes": 55080,
+          "sha256": "f6dfeb08ac098e1ce1e40b0583565dcbf01269c632190886d4176fac3760d1d7"
+        },
+        "exit_both_reads": 0,
+        "syntax_records": 145,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {},
+        "removed_problem_records": []
+      }
+    },
+    "x86_64-sysv": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 7622,
+          "sha256": "873783e61556fcdba2b7b79eb381e02f4edd48415f81ebdb398cba3e97930bab"
+        },
+        "selection": {
+          "bytes": 1025,
+          "sha256": "5a6ad89467624f72a00635b4ff9ecc4562bf38b676fa939e09bfe4ca0473379c"
+        },
+        "report_both_reads": {
+          "bytes": 76099,
+          "sha256": "40c3bf3f8fabc28b5d40d9c96f9bac66024f75c186a88bd88d59fc9392e7fce9"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 202,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedInstruction": 2
+        },
+        "removed_problem_records": []
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 8310,
+          "sha256": "d37ddad6dceeb186961457e27213a28a458dd6fe302f96156fe9dc3d6382ca6b"
+        },
+        "selection": {
+          "bytes": 1034,
+          "sha256": "7efd0b70ba791ab1f104fc14528608f3adcce72674ad64d372913b3dcf13d1e4"
+        },
+        "report_both_reads": {
+          "bytes": 89655,
+          "sha256": "665323a1263e8b4ed868619c5c857d2314148a150639944e8858a3ba7e39aef4"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 239,
+        "local_label_uses": 6,
+        "required_features": [
+          "thread_pointer"
+        ],
+        "problems": {
+          "UnsupportedInstruction": 6
+        },
+        "removed_problem_records": []
+      },
+      "bsd-_setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6462,
+          "sha256": "448b5446f2072344cd3ef946ed5da422215400354806919e9dbf2c739513d848"
+        },
+        "selection": {
+          "bytes": 1040,
+          "sha256": "859268d82c763a054b0bbf16fd7c8f1ecddfb9988a0d8bb8f03523db4866db09"
+        },
+        "report_both_reads": {
+          "bytes": 64151,
+          "sha256": "df4970bc27945430f0681b91eae20ed8531aaddb06b5f9cfa841d7756fb51ef2"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 169,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 1
+        },
+        "removed_problem_records": []
+      },
+      "bsd-setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "x86_64",
+          "abi": "sysv_amd64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 8,
+          "features": [
+            "user_register_bits",
+            "thread_pointer",
+            "cet_shadow_stack"
+          ],
+          "cfi": "required"
+        },
+        "target": "x86_64-unknown-none",
+        "configured": {
+          "bytes": 6402,
+          "sha256": "c34c755d79dba07b046eb56bf306170a414c6f3f5eb906ff9eec40ad8be53a8b"
+        },
+        "selection": {
+          "bytes": 1037,
+          "sha256": "c3503bcc0027b3feabac843e7a63ba80428bbb6dfa8f4e528a6628343104d972"
+        },
+        "report_both_reads": {
+          "bytes": 63446,
+          "sha256": "18c8026e8e00ad99776505b207caac035fc60ebbd2778f10b69ac4cf9915f5e9"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 167,
+        "local_label_uses": 6,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 1
+        },
+        "removed_problem_records": []
+      }
+    },
+    "aarch64-aapcs64": {
+      "setjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7372,
+          "sha256": "1a9047873f5c33bb55084487c21b11e45e7862b41891a8a04a9eb60d7b062a56"
+        },
+        "selection": {
+          "bytes": 1005,
+          "sha256": "151fae3ab69dc6ab9b1ec1aa72c627217378b56cb2e6a80f30c91393af7091ea"
+        },
+        "report_both_reads": {
+          "bytes": 70167,
+          "sha256": "164c683a19412f2a662f27beb4681ae4ececc7bcd87e844ec576fc402ecf97b0"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 186,
+        "local_label_uses": 2,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 2,
+          "Operand": 2
+        },
+        "removed_problem_records": []
+      },
+      "__longjmp": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 8193,
+          "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+        },
+        "selection": {
+          "bytes": 1014,
+          "sha256": "c5daff768f3a3489314e59362a3e629c83b39a0eb2d9f30ae8a16b704f78b6e0"
+        },
+        "report_both_reads": {
+          "bytes": 79926,
+          "sha256": "cd7d2172d5243bf96991dd92e222e24f3e145f3e4d22efa29c4b077b2cc21b9f"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 215,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 2,
+          "Operand": 2
+        },
+        "removed_problem_records": [
+          163
+        ]
+      },
+      "__arm_za_disable": {
+        "status": "UNSUPPORTED",
+        "profile": {
+          "architecture": "aarch64",
+          "abi": "aapcs64",
+          "address_bits": 64,
+          "byte_order": "little",
+          "entry_stack_alignment": 16,
+          "entry_stack_remainder": 0,
+          "features": [
+            "user_register_bits",
+            "scalable_matrix_za"
+          ],
+          "cfi": "required"
+        },
+        "target": "aarch64-unknown-none",
+        "configured": {
+          "bytes": 7549,
+          "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+        },
+        "selection": {
+          "bytes": 1035,
+          "sha256": "7658f0b20e883534d955a0e1fbd7304370751fe2076be3c4af534022b65a3db8"
+        },
+        "report_both_reads": {
+          "bytes": 74991,
+          "sha256": "0d3744d37f2bc08197b1cd9651862db18a0c0598f1791393f351d50221364b04"
+        },
+        "exit_both_reads": 1,
+        "syntax_records": 192,
+        "local_label_uses": 0,
+        "required_features": [],
+        "problems": {
+          "UnsupportedInstruction": 2,
+          "Operand": 2,
+          "UnsupportedDirective": 23
+        },
+        "removed_problem_records": [
+          185
+        ]
+      }
+    }
+  },
+  "original_source_authenticated": false,
+  "selected_floor_authority_authenticated": false,
+  "original_unit_completeness_qualified": false,
+  "instruction_semantics_lifted": false,
+  "machine_body_admitted": false,
+  "provider_qualified": false,
+  "native_qualified": false,
+  "runtime_qualified": false,
+  "isa_equivalence_qualified": false,
+  "units": 9,
+  "invocations": 18,
+  "bytes": 64257,
+  "records": 1680,
+  "problems": 45,
+  "local_label_uses": 26,
+  "previous": {
+    "bytes": 36263,
+    "sha256": "3eec20b407336cb727e1a7f330a5f2a89f8c0b609c7094de34f9f1b7605f6e48"
+  },
+  "source_sha256": {
+    "tools/ocore-runtime/c-compiler/rv64_longjmp_observer.S": "2259f717aa40d3e70c8ad0670960a57df6b7d0598b54ffae5b7800b581e07b84",
+    "tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs": "98b72a242c4e403d692dcc795dfd5e6b31aa3391ecb4e22220c1db0f0cc54c85",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs": "196c85c8cf2e116d10eaa6f2085d3b60483b8c3ce4faba3f280cab31c10fc7d8",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory_tests.rs": "7101a7e96c132d02b329037a693210b11911895e96f7629dee9521a9098758fe",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader_tests.rs": "3f0b06ab4132e9ce54aab44a99ef168370ec88ae23dd2ca6ae681787bb28df32",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit.rs": "939c712f1677195122c30363469af21ec53a739fd079a30fcd6cea1d360d7796",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_artifact.rs": "98771f62ed8c1958643bbc38ca7185d10211c124fb6f62d565fc931149a73779",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_artifact_tests.rs": "d82b30ab5e502ffc9a2944d9ae718dc867ab5e3e0e5a4f442e2b82306f7e2dd9",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_rv64_longjmp.rs": "8a914b59d4b29fe5eea2472e632d150c737278180e609cc40389d18f9b78b487",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_tests.rs": "d579cb7a110178d70597c96656d146ea860e8c1f99f9ef4bf29d1786582c6b1d",
+    "crates/ostadix-api/src/ocore/native_machine_emit.rs": "52848a7ee38dbad8f7af0d5c7195eda995012b45f3dc37483c36ef8f7705177a",
+    "crates/ostadix-api/src/ocore/native_machine_emit_rv64.rs": "fac709272ec9cbd2bff24f4c63cca5002bcb6a8d2962932a2c51d441ff72cca8",
+    "crates/ostadix-api/src/ocore/native_machine_emit_tests.rs": "b53726c0a8cc7f0c30be2b04e9a9487766b767e7440a639d9305b89d358df244",
+    "crates/ostadix-api/src/ocore/native_machine_emit_x86_64.rs": "65e18f49c8233633e22b21ca42b6f944b51492fc518ca2c71d28f957f91704ce",
+    "crates/ostadix-api/src/ocore/native_machine_emit_x86_64_tests.rs": "260f67fa1f9133ba56b5abc69d3b76486bd2b03628cea476098b029217b801da",
+    "crates/ostadix-api/src/ocore/native_machine_ir.rs": "9eb8c71fa2c54a96552fc64e50d32e108e9cce36249ba97b9405526548a9f25e",
+    "crates/ostadix-api/src/ocore/native_machine_lift.rs": "2e769bd4270ff9e9383d853c75b3d23a87b003bb88931fc0e4a8fb61356f43f0",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64.rs": "692561a4927e16ab8f247f39282d864be3c063acc984202027bfe81335d9a5e4",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64_csel_oracle.rs": "3a4320938b4cc7b93355f745fda5c2def3398a08df451bbefab383e8f2dcd159",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64_oracle.rs": "b4a08c7b85786d1b59640eaa35a2ddb057f6fd213d8e3d0187dd48d14287629a",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64_tests.rs": "481e8f1e0cd15363f8d040a306ffd3665f92f38bce549c793b31521546871a60",
+    "crates/ostadix-api/src/ocore/native_machine_lift_dispatch.rs": "8b7fbb5c0577b51c9fcc9e9cb10653b15974de10ef90e613d43b92d0af54a010",
+    "crates/ostadix-api/src/ocore/native_machine_lift_rv64.rs": "b33734269e620d55bcf7d2c096f175014a9adcfa883ccffc32f47369df3d89de",
+    "crates/ostadix-api/src/ocore/native_machine_lift_rv64_controls.rs": "ac9fb7d0de369ccf6306b4897a9cee18b034c7e75817784f79c52498506131af",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64.rs": "491dd3344afe3c98e06bbdbd77a476219e32b2f39ae1311df4a9b2b7707f8295",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64_tests.rs": "37e1a8542264ea0d5bc9e6ec67b392cc5e69be86e8ed5055d73f6008497704fa",
+    "crates/ostadix-api/src/ocore/native_machine_stack.rs": "5fed32533219942cdbfadcc98d890d1ee7f15972ee8634a1480539ea7fe41fac",
+    "crates/ostadix-api/src/ocore/native_machine_transfer.rs": "52a693daa80cb32c546b63385584d1b580a996614c6c2af26b875e2c2c17e675",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_layout.rs": "28b658d1e08e9534c7b3d8fdb2a422cef9399adc31b1224ba9e7bd98162658f5",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_result.rs": "f2e3181bee2100550b5e54766ab6459a3c1b6d1fabe4f38c5be71127bc5c8923",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_selection.rs": "799180598c567916e09c6805013c1f40035b61e4d0203861902698a415067249",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_tests.rs": "537a5d0bba59459e5c7562b721d582e1a4f0e04a2727eec411a27050ea6b21dc",
+    "crates/ostadix-api/src/ocore/native_machine_unit.rs": "f27f545cf2d853ac3ac85c97cb5d1e34b5403a4ed2eeaf638c179a3936f27a21",
+    "crates/ostadix-api/src/ocore/native_machine_verify.rs": "3a5282ba4ab99595b34413459c2892e1712bee413be85741ae0e0cf062e10fee",
+    "crates/ostadix-api/src/ocore/native_machine_verify_tests.rs": "51a546167ebea34dbb7deb22c44d6dee8604408d7276fb3edccf84a738b2c4c3"
+  },
+  "comparison": "The same nine configured units retain all original record IDs, spans, kinds, target profiles, label uses and source mappings. Two AArch64 BL sites no longer raise syntax diagnostics. All 45 remaining diagnostics were present in the prior run.",
+  "removed_problems": {
+    "UnsupportedInstruction": 2
+  },
+  "review": "The RV64 review used the selected GNU section changes with matching capture helpers. The integrated compiler also has the AArch64 BL changes. The RV64 and AArch64 replays run separately from the ordinary compiler tests. No native O-core execution or provider admission.",
+  "rv64": {
+    "schema": "ostadix.gnu-initial-text-and-rv64-longjmp-review/v1",
+    "scope": "Independent source and machine diagnostics. GNU as produced the object from the unchanged glibc source. GNU ld and LLD linked two freestanding guests containing the identical 104 function bytes. QEMU user ran those guests. The Rust test examined actual emitted O-core primitives, including a failed instruction prefix. No O-core guest was linked or executed.",
+    "trees": {
+      "gnu_before": "b06b34c02323340c497b3677fdcbe06599724098",
+      "gnu_after": "f44dc40d7d5713d4af24fe828cc2f41f8eae0e23",
+      "machine_sources": "e5611ff6c7c43a5a59e00c5f545518b2e84df304"
+    },
+    "host": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4"
+    },
+    "rust": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "run": "Private rustc --test harness using production machine modules and matching assembly probe files. All 371 default tests passed, 6 ignored. The dedicated ignored RV64 test ran separately and passed. Earlier default counts and failures belong to distinct snapshots.",
+    "replay": [
+      "python3 -IBO tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py --jump-asm CAPTURE/jump-asm.json --output NEW_DIR",
+      "cargo test --locked -p ostadix-api --lib inspect_rv64_glibc_longjmp -- --ignored --nocapture"
+    ],
+    "prerequisites": "Use the original trusted in-place assembly capture and matching source, helper files, host and cross package trees, toolchain and GNU cross SDK. Set OCORE_RV64_LONGJMP_REPORT to NEW_DIR/reference.json and OCORE_RV64_LONGJMP_SHA256 to the SHA-256 printed by the reference command. Require one matched test. The hashes below identify one run only. A fresh capture has its own pins.",
+    "gates": {
+      "machine_body_constructed": false,
+      "stack_write_realized": false,
+      "restored_continuation_admitted": false,
+      "native_execution_qualified": false,
+      "runtime_qualified": false,
+      "all_isa_identity_qualified": false
+    },
+    "gnu_declarations": {
+      "purpose": "Compare effective section selection independently of .align. In the alignment controls, compare requested boundary against GNU ELF section alignment and leave size and layout unresolved. AArch64 .align 1 requests two bytes while a section containing ret can require four.",
+      "procedure": "Run GNU as on each snippet as standard input with the listed flags plus --fatal-warnings --noexecstack -o OUT -. Read the section of symbol f from ELF. Feed the identical bytes to observe_gnu_elf_source_declarations. For alignment samples select each label and its ret as one body. For section samples use .byte 2 after f. These are declaration observations only.",
+      "controls": {
+        "section_prefixes": [
+          [
+            ".pushsection .data",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".pushsection .bss",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".data",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".text",
+            ".text",
+            ".previous"
+          ],
+          [
+            ".text",
+            ".data",
+            ".pushsection .bss",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".text",
+            ".data",
+            ".pushsection .text",
+            ".previous",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".pushsection .text",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".pushsection .data",
+            ".previous",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".text",
+            ".pushsection .bss",
+            ".pushsection .text",
+            ".popsection",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".section .text",
+            ".text",
+            ".section .data",
+            ".section .data",
+            ".previous"
+          ],
+          [
+            ".previous"
+          ],
+          [
+            ".data",
+            ".text",
+            ".previous",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".previous",
+            ".text",
+            ".previous"
+          ],
+          [
+            ".text",
+            ".data",
+            ".section .text",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".text",
+            ".section .text",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".pushsection .data",
+            ".previous",
+            ".popsection"
+          ],
+          [
+            ".data",
+            ".previous",
+            ".popsection"
+          ],
+          [
+            ".data",
+            ".pushsection .data",
+            ".popsection",
+            ".popsection"
+          ],
+          [
+            ".pushsection .text",
+            ".previous",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".pushsection .data",
+            ".previous",
+            ".popsection"
+          ],
+          [
+            ".data",
+            ".pushsection .text",
+            ".pushsection .bss",
+            ".popsection",
+            ".previous",
+            ".popsection",
+            ".previous"
+          ],
+          [
+            ".data",
+            ".text",
+            ".pushsection .text",
+            ".data",
+            ".pushsection .data",
+            ".pushsection .bss",
+            ".popsection",
+            ".popsection",
+            ".popsection",
+            ".previous"
+          ]
+        ],
+        "section_suffix": [
+          ".globl f",
+          "f:",
+          ".byte 2"
+        ],
+        "alignment_operands": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          16
+        ],
+        "alignment_prefixes": [
+          [],
+          [
+            ".globl g",
+            "g:",
+            "ret"
+          ]
+        ],
+        "extra_alignment_forms": [
+          [
+            ".align 2,0"
+          ],
+          [
+            ".align 2,,1"
+          ],
+          [
+            ".align 2,1,2"
+          ],
+          [
+            ".align 0,0,0"
+          ],
+          [
+            ".align .Ltry"
+          ],
+          [
+            ".align 0x2"
+          ],
+          [
+            ".align 02"
+          ],
+          [
+            ".align +2"
+          ],
+          [
+            ".align 2*2"
+          ],
+          [
+            ".align 2,256"
+          ],
+          [
+            ".data",
+            ".align 2",
+            ".text"
+          ],
+          [
+            ".p2align 2"
+          ],
+          [
+            ".balign 4"
+          ],
+          [
+            ".align -1"
+          ],
+          [
+            ".align 2, -1"
+          ]
+        ],
+        "alignment_suffix": [
+          ".globl f",
+          "f:",
+          "ret"
+        ]
+      },
+      "before": "Per target, ten wrong section placements and one erroneous acceptance of .previous without a predecessor. Repeated selection must update the previous section. Pop must recover both current and previous selectors. The earlier .p2align and .balign observations also resolved layout prematurely in both samples.",
+      "after": "All 51 section and 76 alignment observations agreed with the tested properties. All 35 GNU errors or fatal warnings were rejected. The 27 additional unsupported cases use zero .align, fill or maximum skip arguments, or .align outside .text.",
+      "targets": {
+        "riscv64-lp64d": {
+          "tool": {
+            "bytes": 556664,
+            "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+          },
+          "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+          "flags": [
+            "-march=rv64imafdc_zicsr_zifencei",
+            "-mabi=lp64d",
+            "-misa-spec=20191213"
+          ],
+          "programs": 63,
+          "section_matches": 17,
+          "alignment_matches": 30,
+          "both_rejected": 7,
+          "additional_unsupported": 9,
+          "incorrectly_observed": 0
+        },
+        "x86_64-sysv": {
+          "tool": {
+            "bytes": 826608,
+            "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+          },
+          "version": "GNU assembler (GNU Binutils for Ubuntu) 2.46",
+          "flags": [
+            "--64"
+          ],
+          "programs": 63,
+          "section_matches": 17,
+          "alignment_matches": 16,
+          "both_rejected": 21,
+          "additional_unsupported": 9,
+          "incorrectly_observed": 0
+        },
+        "aarch64-aapcs64": {
+          "tool": {
+            "bytes": 1054448,
+            "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+          },
+          "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+          "flags": [
+            "-mabi=lp64"
+          ],
+          "programs": 63,
+          "section_matches": 17,
+          "alignment_matches": 30,
+          "both_rejected": 7,
+          "additional_unsupported": 9,
+          "incorrectly_observed": 0
+        }
+      }
+    },
+    "reference": {
+      "capture": {
+        "bytes": 610141,
+        "sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6"
+      },
+      "script": {
+        "bytes": 11823,
+        "sha256": "fd0802ea63808157fcc3435903d35e49d1d55b6039571bed09a7775fc9aeaba9"
+      },
+      "helper": {
+        "bytes": 29215,
+        "sha256": "a7ad68bcc4dcd37e893c5d50b665bdf0a14ef7488e713d0083cd5fd068c6c90b"
+      },
+      "segments": {
+        "bytes": 28788,
+        "sha256": "b8eab1c0cc702b7e4afec4d6035fe09b677efc59d8075f0f3c909215be6b572f"
+      },
+      "cpu": "rv64",
+      "execution": "qemu-user",
+      "target": "riscv64-lp64d",
+      "cases": 7,
+      "labels": {
+        "bfd": {
+          "__longjmp": 66068,
+          "_start": 65824,
+          "fell_through": 65854,
+          "landed": 65858,
+          "vectors": 66176,
+          "vectors_end": 67688,
+          "record": 69648,
+          "cursor": 69632,
+          "restore_top": 74000,
+          "entry_top": 78096
+        },
+        "lld": {
+          "__longjmp": 71832,
+          "_start": 71588,
+          "fell_through": 71618,
+          "landed": 71622,
+          "vectors": 65936,
+          "vectors_end": 67448,
+          "record": 76048,
+          "cursor": 76040,
+          "restore_top": 80400,
+          "entry_top": 84496
+        }
+      },
+      "receipt": {
+        "bytes": 9703,
+        "sha256": "765c392abb5ee7c088836a3cdccf2b8c339f58ca523a2aaeb270667fda15358b"
+      },
+      "lock": {
+        "bytes": 5984,
+        "sha256": "2e062822144cfc307b5e8720716f8582f1b69ecc0bf391611b14de90025260e9"
+      },
+      "tools": {
+        "as": {
+          "bytes": 556664,
+          "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+          "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42"
+        },
+        "bfd": {
+          "bytes": 2091488,
+          "sha256": "e16a00dfa8b96a558b9b8ec3ffa5744e8aea3c33ae07c1817af5637661fc2123",
+          "version": "GNU ld (GNU Binutils for Ubuntu) 2.42"
+        },
+        "lld": {
+          "bytes": 200250304,
+          "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+          "version": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)"
+        },
+        "qemu": {
+          "bytes": 4669656,
+          "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+          "version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+        },
+        "readelf": {
+          "bytes": 818312,
+          "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+          "version": "GNU readelf (GNU Binutils for Ubuntu) 2.46"
+        }
+      },
+      "artifacts": {
+        "source.s": {
+          "bytes": 5993,
+          "sha256": "c4b12bfc624b903d8090d84b98f300e7221dc73b82e156f2801d6c70cf8280e9"
+        },
+        "original.S": {
+          "bytes": 1767,
+          "sha256": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542"
+        },
+        "original.o": {
+          "bytes": 5672,
+          "sha256": "d5ba7854769b0946837162cb7b77a4c41e1170125b70c126024b6b483f0bc726"
+        },
+        "macros.txt": {
+          "bytes": 44996,
+          "sha256": "2745159973100fabf193b23471c626693d92c0cb22a39382de7cb181c5159317"
+        },
+        "driver.txt": {
+          "bytes": 12239,
+          "sha256": "01dee14d1831bbbd1d0f60b2c88e3e10a60e90074942f27f3bf929b74d7556c6"
+        },
+        "observer.s": {
+          "bytes": 1337,
+          "sha256": "2259f717aa40d3e70c8ad0670960a57df6b7d0598b54ffae5b7800b581e07b84"
+        },
+        "vectors.inc": {
+          "bytes": 3660,
+          "sha256": "4c1a9eb314865582a8222b7a15c62b50c9aae0209cee30ecaadb5b58e287b111"
+        },
+        "observer.o": {
+          "bytes": 4360,
+          "sha256": "b65fe513b6212c9ada35b91b434b3764778d8f8019a0256bd3a73c7e8d023998"
+        },
+        "bfd.elf": {
+          "bytes": 7048,
+          "sha256": "7c3d8b44be5352624564633e167c00c44c3102837565cdbb2b919731c256a624"
+        },
+        "bfd.in": {
+          "bytes": 1512,
+          "sha256": "686cc787118d14fbf33753cdbb635e36d26cd7260b4ef9cc35e330997c387048"
+        },
+        "bfd-run.stdout": {
+          "bytes": 1680,
+          "sha256": "2c7e396173638c579d78054e66580f786aeb0f2277d2edc795159eaea29ca113"
+        },
+        "lld.elf": {
+          "bytes": 6016,
+          "sha256": "b5365a23b322dcdd6f0fc9287e23ecdd0fae6cd07e862678af38d2040b43ebd6"
+        },
+        "lld.in": {
+          "bytes": 1512,
+          "sha256": "0321fa4abc1e9bfc32153c6b9efb5ddf39e3acbef2ea802d82424002c6ab172e"
+        },
+        "lld-run.stdout": {
+          "bytes": 1680,
+          "sha256": "5464af54f5f496af2c43df0037131d307a3c088289b625e991b9ac60f48d7021"
+        }
+      },
+      "commands": [
+        {
+          "tool": "as",
+          "name": "assemble",
+          "argv": [
+            "-march=rv64gc",
+            "-mabi=lp64d",
+            "--noexecstack",
+            "-o",
+            "observer.o",
+            "observer.s"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "bfd",
+          "name": "bfd-link",
+          "argv": [
+            "-m",
+            "elf64lriscv",
+            "-static",
+            "--no-relax",
+            "--build-id=none",
+            "-z",
+            "noexecstack",
+            "-e",
+            "_start",
+            "-o",
+            "bfd.elf",
+            "observer.o",
+            "original.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "readelf",
+          "name": "bfd-symbols",
+          "argv": [
+            "-Ws",
+            "bfd.elf"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "qemu",
+          "name": "bfd-run",
+          "argv": [
+            "-cpu",
+            "rv64",
+            "bfd.elf"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "lld",
+          "name": "lld-link",
+          "argv": [
+            "-flavor",
+            "gnu",
+            "-m",
+            "elf64lriscv",
+            "-static",
+            "--no-relax",
+            "--build-id=none",
+            "-z",
+            "noexecstack",
+            "-e",
+            "_start",
+            "-o",
+            "lld.elf",
+            "observer.o",
+            "original.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "readelf",
+          "name": "lld-symbols",
+          "argv": [
+            "-Ws",
+            "lld.elf"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "qemu",
+          "name": "lld-run",
+          "argv": [
+            "-cpu",
+            "rv64",
+            "lld.elf"
+          ],
+          "status": 0
+        }
+      ],
+      "source": "sysdeps/riscv/__longjmp.S",
+      "object": {
+        "text_sha256": "c8d30bdf018fbb052e4a4db75cfe5b1e2043fc20feac197530ebf0fbbecca446",
+        "text_bytes": 108,
+        "function_offset": 2,
+        "function_bytes": 104,
+        "text_relocations": [
+          {
+            "offset": 0,
+            "kind": 43,
+            "index": 0,
+            "symbol": "",
+            "addend": 2
+          }
+        ]
+      },
+      "vectors": [
+        -2147483648,
+        -13,
+        -1,
+        0,
+        1,
+        2,
+        2147483647
+      ],
+      "scope": "Static test inputs only. No signal handling, caller setjmp, real C frame lifetime, unwinding, general continuation safety, hardware RV64 or full-system boot claim. BFD and LLD choose different static addresses. Each guest was checked against its own linked addresses without rewriting its bytes.",
+      "historical_failures": [
+        {
+          "receipt": {
+            "bytes": 2801,
+            "sha256": "ade3023e2d2343450b6134682c5965c69c16e838c4a7e53681173104fba2a131"
+          },
+          "reason": "The prototype expected 106 bytes for .text. Its verified 108 bytes include two bytes of padding on both sides of the symbol. The linked function comparison uses exactly 104 bytes."
+        },
+        {
+          "receipt": {
+            "bytes": 4217,
+            "sha256": "c76efe03af62f88566e105cf6fddf1146fb0b00060022a24a86ae58ce18bfae1"
+          },
+          "reason": "LLD could not load its declared libxml2 compatibility library. The replay uses the toolchain environment for LLD."
+        },
+        {
+          "receipt": {
+            "bytes": 9454,
+            "sha256": "e2a02ae928343fbe9f062d05eca81d1e08053333432c61eef8598fe1779cbc32"
+          },
+          "reason": "Successful pilot, superseded after independent review tightened static entry and stack checks. The later run preserved both linked ELFs and both output streams."
+        }
+      ]
+    },
+    "machine": {
+      "address_profile": "Target::Riscv64UnknownNone selects the ISA layout only. The machine profile uses the LP64D ABI. The GNU object ran under the Linux user emulator.",
+      "rust_test": {
+        "bytes": 28596,
+        "sha256": "8a914b59d4b29fe5eea2472e632d150c737278180e609cc40389d18f9b78b487"
+      },
+      "records": 145,
+      "body_record_ids_inclusive": [
+        112,
+        143
+      ],
+      "instructions_inclusive": [
+        114,
+        142
+      ],
+      "results": [
+        "28 instruction probes completed. Record 127, ld sp, 13*8(a0), retained the address and load prefix and rejected the architectural write.",
+        "The 143 diagnostic primitives include four partial operations from record 127. The replay never supplies the missing SP write. The live SP remains the entry SP in this diagnostic sequence and differs from every observed restored SP.",
+        "All 14 traces agreed on the saved SP value read from memory, ra, s0 through s11, fs0 through fs11 as raw bits, a0, a1 and the computed landing address. The restored ra differed from the ordinary caller continuation in every trace."
+      ],
+      "primitive_sequence": {
+        "bytes": 23350,
+        "sha256": "b16901e2359e727ecde0a0e9f777ba4241f2335b8fbfa0215db08335e17d3022"
+      },
+      "gnu_sections": [
+        {
+          "id": 0,
+          "name": ".text",
+          "kind": "program_bits",
+          "flags": [
+            97,
+            120
+          ],
+          "alignment": 4,
+          "byte_size": null
+        }
+      ],
+      "gnu_alignments": [
+        {
+          "id": 0,
+          "section": 0,
+          "boundary": 4,
+          "fill": null,
+          "maximum_skip": null,
+          "layout": null
+        }
+      ],
+      "negatives": {
+        "single_observed_field_changes": 406,
+        "altered_mir_mismatches": {
+          "saved_gpr_value": 14,
+          "saved_fpr_value": 14,
+          "wrong_zero_test": 4,
+          "cleared_pc": 14
+        },
+        "stale_or_re_pinned_receipts": 56,
+        "receipt_examples": "Altered lock inputs, commands, metadata, linked image, labels and changed saved GPR or FPR with matching image, input, output and newly computed hashes."
+      },
+      "review": "Independent byte replay verified original object, linked call and control addresses, fixed stacks and complete register observations. Review prompted checking the assembly lock, saved payload identity, linked input windows, explicit current and previous section state and unresolved padding. GNU mode preserves all 145 source records and has no declaration or join failure. The separate explicit-section control retains its original missing-section failures.",
+      "diagnostics": [
+        {
+          "format": "ocore-selected-machine-whole-unit-inventory-v2",
+          "exit": "restored_continuation",
+          "issues": {
+            "join": 4,
+            "declarations": 32,
+            "body": 1
+          },
+          "body": {
+            "record": null,
+            "body": 0,
+            "stage": "body",
+            "reason": "initial body profile requires exactly one selected OrdinaryReturn exit"
+          },
+          "structural_rejections": [
+            "restored SP/PC exit requires unimplemented semantic/provider proof"
+          ]
+        },
+        {
+          "format": "ocore-selected-machine-whole-unit-inventory-v2",
+          "exit": "ordinary_return",
+          "issues": {
+            "join": 4,
+            "declarations": 32,
+            "body": 1
+          },
+          "body": {
+            "record": 127,
+            "body": 0,
+            "stage": "body",
+            "reason": "SP/PC/zero writes require separate state realization"
+          },
+          "structural_rejections": [
+            "restored SP/PC transfer is unsupported without semantic/provider proof",
+            "SP/PC/zero/flags register writes require an unimplemented state realization"
+          ]
+        },
+        {
+          "format": "ocore-selected-machine-whole-unit-gnu-elf-text-v1",
+          "exit": "restored_continuation",
+          "issues": {
+            "body": 1
+          },
+          "body": {
+            "record": null,
+            "body": 0,
+            "stage": "body",
+            "reason": "initial body profile requires exactly one selected OrdinaryReturn exit"
+          },
+          "structural_rejections": [
+            "restored SP/PC exit requires unimplemented semantic/provider proof"
+          ]
+        },
+        {
+          "format": "ocore-selected-machine-whole-unit-gnu-elf-text-v1",
+          "exit": "ordinary_return",
+          "issues": {
+            "body": 1
+          },
+          "body": {
+            "record": 127,
+            "body": 0,
+            "stage": "body",
+            "reason": "SP/PC/zero writes require separate state realization"
+          },
+          "structural_rejections": [
+            "restored SP/PC transfer is unsupported without semantic/provider proof",
+            "SP/PC/zero/flags register writes require an unimplemented state realization"
+          ]
+        }
+      ]
+    }
+  },
+  "aarch64_bl": {
+    "schema": "ostadix.gnu-aarch64-bl-review/v1",
+    "date": "2027-01-01",
+    "scope": "Direct-symbol BL syntax and original GNU assembly relocation checks for AArch64 glibc. Both calls still stop before machine effects. Resolving symbols, verifying callee and return interfaces and supporting control transfer are open obligations.",
+    "baseline": "92b6d86f29bd2f594431cbb1384ab62213e6fe3f",
+    "capture_sha256": "e842ef063a087c16a3405e3a656256ef5ee48ff9a63ce9e8dcc18ca9f23c4cc6",
+    "profile": "aarch64-aapcs64",
+    "host": {
+      "system": "Linux",
+      "machine": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "python": "3.14.4"
+    },
+    "assembler": {
+      "bytes": 1054448,
+      "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+      "version": "GNU assembler (GNU Binutils for Ubuntu) 2.42"
+    },
+    "grammar": "Lowercase bl followed by one [A-Za-z_][A-Za-z0-9_]* symbol. Preserve case and treat register spellings as symbol names. BLR uses a register instead. No assumptions about visibility, provider availability or linker behavior.",
+    "gnu_action": "Replay each original configured .s file on stdin with the captured GNU assembler arguments and working directory. Change only the output path. For controls change only the selected instruction. Relocation tuples give .text offset, ELF kind, symbol, addend. Assembly diagnostics and unsupported forms remain separate.",
+    "actions": {
+      "__longjmp": {
+        "upstream": "sysdeps/aarch64/__longjmp.S",
+        "preprocessed": {
+          "bytes": 8193,
+          "sha256": "85d56ab8697c3851bdb8e88d79c5cefbdba80c32fbdb5c98de3db44207910380"
+        },
+        "object": {
+          "bytes": 3136,
+          "sha256": "1e2555fdd7e336ffd4f0c9ab08e341440a6d6d498025ecf232e9557aa177e24e"
+        },
+        "pipeline_sha256": "d826faafa317c64ce0b92e9b233373a7d67f420d7debe1d73c095242cd76328e",
+        "record": 163,
+        "instruction": "bl __libc_arm_za_disable",
+        "word_little_endian": "00000094",
+        "relocations": [
+          [
+            12,
+            283,
+            "__libc_arm_za_disable",
+            0
+          ]
+        ],
+        "changes": [
+          {
+            "name": "rename",
+            "source": "bl another_callee",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "9137a99da75d39e64e20db5b06c6d5eff3281bb30f2dcd7cbd75f42c95fbb7cb",
+            "op": "00000094",
+            "relocations": [
+              [
+                12,
+                283,
+                "another_callee",
+                0
+              ]
+            ]
+          },
+          {
+            "name": "addend",
+            "source": "bl __libc_arm_za_disable+4",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "3bfcaa1b714b71a35ad03b2d9356458ad3a2ab9732b5157b97fdfd6e14a3a479",
+            "op": "00000094",
+            "relocations": [
+              [
+                12,
+                283,
+                "__libc_arm_za_disable",
+                4
+              ]
+            ]
+          },
+          {
+            "name": "jump",
+            "source": "b __libc_arm_za_disable",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "26e2e9a42e045209c02538bfded4d46ec91d0d86d043f4b7bfd3e811e7ee37d3",
+            "op": "00000014",
+            "relocations": [
+              [
+                12,
+                282,
+                "__libc_arm_za_disable",
+                0
+              ]
+            ]
+          },
+          {
+            "name": "reg",
+            "source": "blr x1",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "b2b72a450c5d2d112d60e6a40a8540c4d3b3859a371de77c08b87a09ccd07c70",
+            "op": "20003fd6",
+            "relocations": []
+          },
+          {
+            "name": "plt",
+            "source": "bl __libc_arm_za_disable@PLT",
+            "status": 1,
+            "diagnostics": true
+          },
+          {
+            "name": "got",
+            "source": "bl :got:__libc_arm_za_disable",
+            "status": 1,
+            "diagnostics": true
+          },
+          {
+            "name": "got_lo12",
+            "source": "bl #:got_lo12:__libc_arm_za_disable",
+            "status": 1,
+            "diagnostics": true
+          },
+          {
+            "name": "dot",
+            "source": "bl .",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "3be40d55bf0ba076d406fc7b8bce1101997ff3a5e3533b2b2b4db6dd50f7d1f7",
+            "op": "00000094",
+            "relocations": []
+          },
+          {
+            "name": "anchor",
+            "source": "bl _GLOBAL_OFFSET_TABLE_",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "56a3c5c03e7cbb8617f0866afe129984a7fbbf4540ed65b5acf9e8671040d698",
+            "op": "00000094",
+            "relocations": [
+              [
+                12,
+                283,
+                "_GLOBAL_OFFSET_TABLE_",
+                0
+              ]
+            ]
+          }
+        ],
+        "projection": {
+          "instructions": 51,
+          "recognized": 23,
+          "assembler_accepted_outside_profile": 14,
+          "both_rejected": 14,
+          "recognized_spellings": [
+            "bl __libc_arm_za_disable",
+            "bl another_callee",
+            "bl _GLOBAL_OFFSET_TABLE_",
+            "bl __libc_arm_za_disable",
+            "bl _",
+            "bl __",
+            "bl a",
+            "bl ordinary",
+            "bl Camel_1",
+            "bl __GI_exit",
+            "bl _GLOBAL_OFFSET_TABLE_",
+            "bl GOT",
+            "bl x0",
+            "bl X1",
+            "bl x31",
+            "bl v0",
+            "bl IP1",
+            "bl wzr",
+            "bl XZR",
+            "bl sp",
+            "bl lr",
+            "bl xzr",
+            "bl X00"
+          ],
+          "withheld_despite_assembly": [
+            "bl __libc_arm_za_disable+4",
+            "bl .",
+            "bl foo.1",
+            "bl foo$bar",
+            "bl .Lfoo",
+            "bl .local",
+            "bl 0",
+            "bl case+0",
+            "bl (case)",
+            "bl \"case\"",
+            "bl -4",
+            "bl #4",
+            "bl #label",
+            "bl #:got:foo"
+          ],
+          "rejected_by_both": [
+            "bl __libc_arm_za_disable@PLT",
+            "bl :got:__libc_arm_za_disable",
+            "bl #:got_lo12:__libc_arm_za_disable",
+            "bl 1",
+            "bl 1f",
+            "bl _GLOBAL_OFFSET_TABLE_+foo",
+            "bl foo@GOT",
+            "bl foo@PLT",
+            "bl foo(GOT)",
+            "bl :got:foo",
+            "bl :got_lo12:foo",
+            "bl foo,foo",
+            "bl [foo]",
+            "bl "
+          ]
+        }
+      },
+      "__arm_za_disable": {
+        "upstream": "sysdeps/aarch64/__arm_za_disable.S",
+        "preprocessed": {
+          "bytes": 7549,
+          "sha256": "af7ad82e2bf40e9b8aa0ccef9e25e82812a02be98ac79486639225e107c972c7"
+        },
+        "object": {
+          "bytes": 3288,
+          "sha256": "916f4676f0eb64a3b33d42414094590f0648c03428e4ed0b75160cc848c4cc90"
+        },
+        "pipeline_sha256": "d2d6944a0736cf9a74129c8b35e62626d8db6c04aa7bc0b641901a5ec92424b0",
+        "record": 185,
+        "instruction": "bl __GI___libc_fatal",
+        "word_little_endian": "00000094",
+        "relocations": [
+          [
+            180,
+            283,
+            "__GI___libc_fatal",
+            0
+          ]
+        ],
+        "changes": [
+          {
+            "name": "rename",
+            "source": "bl another_callee",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "fb1c67cb7d0388e3f728024b079e9c0f6269cedceee49e2d44734dae7e49021a",
+            "op": "00000094",
+            "relocations": [
+              [
+                180,
+                283,
+                "another_callee",
+                0
+              ]
+            ]
+          },
+          {
+            "name": "addend",
+            "source": "bl __GI___libc_fatal+4",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "28b38de9a9cefd8fe07c3254d267539cc0ccac3a6929bf6401d19a613eb57a97",
+            "op": "00000094",
+            "relocations": [
+              [
+                180,
+                283,
+                "__GI___libc_fatal",
+                4
+              ]
+            ]
+          },
+          {
+            "name": "jump",
+            "source": "b __GI___libc_fatal",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "a0fd2dedcd9f59b6abfe79a8d0b8982d15c08baa51310ec823a3e820fabf58fb",
+            "op": "00000014",
+            "relocations": [
+              [
+                180,
+                282,
+                "__GI___libc_fatal",
+                0
+              ]
+            ]
+          },
+          {
+            "name": "reg",
+            "source": "blr x1",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "5742e9c5db7773318db24763870b2e8a962e1ca525cbe0216bad1cda03bf4d70",
+            "op": "20003fd6",
+            "relocations": []
+          },
+          {
+            "name": "plt",
+            "source": "bl __GI___libc_fatal@PLT",
+            "status": 1,
+            "diagnostics": true
+          },
+          {
+            "name": "got",
+            "source": "bl :got:__GI___libc_fatal",
+            "status": 1,
+            "diagnostics": true
+          },
+          {
+            "name": "got_lo12",
+            "source": "bl #:got_lo12:__GI___libc_fatal",
+            "status": 1,
+            "diagnostics": true
+          },
+          {
+            "name": "dot",
+            "source": "bl .",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "01e3b692e8e16119ac6a6056add44b1a059d42dee5b8dfc66af481bdf8631e21",
+            "op": "00000094",
+            "relocations": []
+          },
+          {
+            "name": "anchor",
+            "source": "bl _GLOBAL_OFFSET_TABLE_",
+            "status": 0,
+            "diagnostics": false,
+            "object_sha256": "7a545426d986d37baeb8600367f11c5d73b0645bb79672901cc5326cbd501395",
+            "op": "00000094",
+            "relocations": [
+              [
+                180,
+                283,
+                "_GLOBAL_OFFSET_TABLE_",
+                0
+              ]
+            ]
+          }
+        ],
+        "projection": {
+          "instructions": 51,
+          "recognized": 23,
+          "assembler_accepted_outside_profile": 14,
+          "both_rejected": 14,
+          "recognized_spellings": [
+            "bl __GI___libc_fatal",
+            "bl another_callee",
+            "bl _GLOBAL_OFFSET_TABLE_",
+            "bl __GI___libc_fatal",
+            "bl _",
+            "bl __",
+            "bl a",
+            "bl ordinary",
+            "bl Camel_1",
+            "bl __GI_exit",
+            "bl _GLOBAL_OFFSET_TABLE_",
+            "bl GOT",
+            "bl x0",
+            "bl X1",
+            "bl x31",
+            "bl v0",
+            "bl IP1",
+            "bl wzr",
+            "bl XZR",
+            "bl sp",
+            "bl lr",
+            "bl xzr",
+            "bl X00"
+          ],
+          "withheld_despite_assembly": [
+            "bl __GI___libc_fatal+4",
+            "bl .",
+            "bl foo.1",
+            "bl foo$bar",
+            "bl .Lfoo",
+            "bl .local",
+            "bl 0",
+            "bl case+0",
+            "bl (case)",
+            "bl \"case\"",
+            "bl -4",
+            "bl #4",
+            "bl #label",
+            "bl #:got:foo"
+          ],
+          "rejected_by_both": [
+            "bl __GI___libc_fatal@PLT",
+            "bl :got:__GI___libc_fatal",
+            "bl #:got_lo12:__GI___libc_fatal",
+            "bl 1",
+            "bl 1f",
+            "bl _GLOBAL_OFFSET_TABLE_+foo",
+            "bl foo@GOT",
+            "bl foo@PLT",
+            "bl foo(GOT)",
+            "bl :got:foo",
+            "bl :got_lo12:foo",
+            "bl foo,foo",
+            "bl [foo]",
+            "bl "
+          ]
+        }
+      }
+    },
+    "syntax": {
+      "units": 9,
+      "records": 1680,
+      "prior_problems": 47,
+      "remaining_problems": 45,
+      "remaining": {
+        "x86_64-sysv": 10,
+        "aarch64-aapcs64": 35,
+        "riscv64-lp64d": 0
+      }
+    },
+    "isolated_tests": {
+      "tool": "rustc 1.97.1 --test",
+      "scope": "Native machine modules including two direct BL tests. Independent checks additionally read the nine full source inventories and project the GNU cases against both original selected instructions.",
+      "passed": 369,
+      "ignored": 5,
+      "additional_private_tests_passed": 3,
+      "failed": 0,
+      "checks": [
+        "typed branch substituted for direct BL",
+        "renamed symbol with text held",
+        "direct BL substituted for B",
+        "indirect BLR substituted for direct BL",
+        "unresolved BL before any state change",
+        "bare alias and register distinction"
+      ]
+    },
+    "independent_review": "A second reviewer observed case-preserving R_AARCH64_CALL26 relocations with zero addends over 17 names including register spellings, GOT and _GLOBAL_OFFSET_TABLE_. Review found no dispatch mismatch.",
+    "gates": {
+      "semantics_lifted": false,
+      "machine_body_admitted": false,
+      "dependency_closure_complete": false,
+      "provider_qualified": false,
+      "artifact_complete": false,
+      "runtime_accepted": false,
+      "native_execution_qualified": false,
+      "all_isa_identity_qualified": false
+    },
+    "authored_bindings": [
+      {
+        "source": "entry: nop\nbl entry",
+        "status": 0,
+        "text": "1f2003d5ffffff97",
+        "relocations": []
+      },
+      {
+        "source": ".global entry\nentry: nop\nbl entry",
+        "status": 0,
+        "text": "1f2003d500000094",
+        "relocations": [
+          [
+            4,
+            283,
+            "entry",
+            0
+          ]
+        ]
+      },
+      {
+        "source": ".weak entry\nentry: nop\nbl entry",
+        "status": 0,
+        "text": "1f2003d500000094",
+        "relocations": [
+          [
+            4,
+            283,
+            "entry",
+            0
+          ]
+        ]
+      },
+      {
+        "source": ".hidden entry\n.global entry\nentry: nop\nbl entry",
+        "status": 0,
+        "text": "1f2003d500000094",
+        "relocations": [
+          [
+            4,
+            283,
+            "entry",
+            0
+          ]
+        ]
+      },
+      {
+        "source": "bl entry",
+        "status": 0,
+        "text": "00000094",
+        "relocations": [
+          [
+            0,
+            283,
+            "entry",
+            0
+          ]
+        ]
+      },
+      {
+        "source": "bl entry@plt",
+        "status": 1,
+        "text": null,
+        "relocations": null
+      },
+      {
+        "source": "bl #:got:entry",
+        "status": 0,
+        "text": "00000094",
+        "relocations": [
+          [
+            0,
+            309,
+            "entry",
+            0
+          ]
+        ]
+      },
+      {
+        "source": "bl entry+0",
+        "status": 0,
+        "text": "00000094",
+        "relocations": [
+          [
+            0,
+            283,
+            "entry",
+            0
+          ]
+        ]
+      },
+      {
+        "source": "bl _GLOBAL_OFFSET_TABLE_@GOT",
+        "status": 1,
+        "text": null,
+        "relocations": null
+      }
+    ],
+    "interpretation": "For the two originals the word is 0x94000000 with R_AARCH64_CALL26 (283). Changing only the symbol or addend can preserve those instruction bytes. A B instruction uses JUMP26 (282) and BLR has no symbol relocation. A same-section local label may resolve directly. The GNU spelling bl #:got:entry produced kind 309 and is outside this profile.",
+    "production_and_tests": {
+      "native_machine_asm_reader_tests.rs": "3f0b06ab4132e9ce54aab44a99ef168370ec88ae23dd2ca6ae681787bb28df32",
+      "native_machine_asm_reader.rs": "98b72a242c4e403d692dcc795dfd5e6b31aa3391ecb4e22220c1db0f0cc54c85",
+      "native_machine_lift_dispatch.rs": "8b7fbb5c0577b51c9fcc9e9cb10653b15974de10ef90e613d43b92d0af54a010",
+      "native_machine_asm_unit.rs": "f69640f9d1c899b8add45b9e72600483d3944deb49da790a4a5fb339ac1f73d2",
+      "native_machine_lift_aarch64.rs": "692561a4927e16ab8f247f39282d864be3c063acc984202027bfe81335d9a5e4"
+    }
+  }
+}

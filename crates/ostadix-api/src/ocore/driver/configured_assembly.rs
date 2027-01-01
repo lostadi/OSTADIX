@@ -952,7 +952,7 @@ mod native {
     // The configured bytes are the only file with an identity origin. The
     // build and event records are checked inputs, never evidence of an
     // original macro expansion, instruction meaning or complete source set.
-    pub(super) fn inspect(
+    pub(in crate::ocore::driver::configured_assembly) fn inspect(
         configured: &Path,
         descriptor: &Path,
         sha: &str,

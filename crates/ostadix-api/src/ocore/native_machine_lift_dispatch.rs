@@ -87,6 +87,11 @@ fn lift(
         }
         (Architecture::Aarch64,Opcode::Aarch64(operation)) => {
             use super::native_machine_asm_reader::{self as asm, Aarch64Opcode::*};
+            if (operation == BranchLink || spelling.eq_ignore_ascii_case("bl"))
+                && !asm::matches_aarch64_instruction(text, &record.syntax)
+            {
+                return Err(b.fail("A64 BL differs from the selected instruction"));
+            }
             // The condition is part of the typed operation and is absent
             // from the three register operands. Bind it to the source too.
             if matches!(operation, ConditionalSelect(_) | ConditionalSelectIncrement(_))
