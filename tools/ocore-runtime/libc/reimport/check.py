@@ -205,7 +205,7 @@ def atomic_summary(items):
                 inline_assembly_qualified=False, callee_closure_verified=False, concurrency_qualified=False)
 
 
-def check_atomic_target(module):
+def check_atomic_target(module, inventory=None):
     target = module["target"]
     check_target(target, ATOMIC)
     arch = target["triple"].split("-", 1)[0]
@@ -215,8 +215,20 @@ def check_atomic_target(module):
                     atomic_profile="coherent_ram_v1")
     operations = {ins["operation"]["op"] for fn in module["functions"]
                   for block in fn["blocks"] for ins in block["instructions"]}
-    require(module["atomic_sync_scopes"] == [] and not any(op.startswith("atomic_") for op in operations),
-            "new atomic operation or sync scope in the pinned musl module")
+    # These original inputs have zero LLVM atomic instructions. A locked
+    # InlineAsm call is a separate source operation. Require the independently
+    # reconstructed call, exact scope names, SSA inputs and old-value projection.
+    sites = inventory.get("x86_inline_atomics", []) if inventory is not None else []
+    has_atomic = any(op.startswith("atomic_") or op == "fence" for op in operations)
+    packets = [note for note in module["provenance"]["refinements"] if note.startswith("x86-inline-atomic")]
+    if sites or has_atomic or packets or module["atomic_sync_scopes"] != []:
+        require(arch == "x86_64" and sites and has_atomic and len(packets) == len(sites)
+                and inventory["source"]["sha256"] == module["provenance"]["input_sha256"],
+                "missing original inline atomic inventory or unexpected scope")
+        try:
+            independent.check_x86_inline_atomics(inventory, module)
+        except (independent.InventoryMismatch, KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
+            raise ValueError("changed inline atomic operation or source") from exc
     # Bind the target to the recorded strict FP policy, including modules
     # without strict FP. Source preservation is checked independently.
     notes = module["provenance"]["refinements"]
@@ -529,7 +541,7 @@ def row_check(row, site, isa, base, pins, selected=None):
     )
     check_target(m["target"], profile)
     if profile == ATOMIC:
-        check_atomic_target(m)
+        check_atomic_target(m, inventory if reader["status"] == "RECORDED" else None)
     receipt = base / "verification.json"
     verify = [cc, module, "--input-kind", "native-ir", "--verify-native", "--receipt", receipt]
     rejected = attest_stage(row, base, "verification", "verify", verify, ROOT, {0, 1})

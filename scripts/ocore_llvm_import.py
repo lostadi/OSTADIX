@@ -740,6 +740,7 @@ class Importer:
             raise ImportFailure("unsupported Linux syscall realization profile")
         self.linux_syscall_profile = linux_syscall_profile
         self.linux_locations, self.linux_srcloc = {}, {}
+        self.x86_atomic_locations = {}
         self.srcloc_metadata_kind = None
         if tls_profile not in {None, self.TLS_PROFILE}:
             raise ImportFailure(f"unsupported TLS profile {tls_profile}")
@@ -809,7 +810,7 @@ class Importer:
         for name in self.ERASED | self.ERASED_RESTRICTIONS | {"returns_twice", "noreturn",
                 "signext", "zeroext", "uwtable", "align", "dereferenceable", "dereferenceable_or_null",
                 "immarg", "dead_on_unwind", "dead_on_return", "allockind", "allocsize", "allocalign", "allocptr",
-                "writable", "returned", "builtin", "sret", "byval",
+                "writable", "returned", "builtin", "sret", "byval", "elementtype",
                 "nocreateundeforpoison", "strictfp", "sspstrong"}:
             kind = api.GetEnumAttributeKindForName(name.encode(), len(name))
             if kind:
@@ -1483,6 +1484,10 @@ class Importer:
                 self.reject(f"unsupported string attribute {key}={text}")
             kind = a.GetEnumAttributeKind(attribute)
             name = self.attribute_names.get(kind)
+            if (call and value in self.x86_atomic_locations and
+                    (index, name) in ((1, "elementtype"), (1, "nonnull"), (2, "range"), (3, "range"))):
+                # x86_inline_atomic checks the exact typed payloads and retains them.
+                continue
             if byval and name in {"byval", "align"}:
                 # Both fields belong to this slot's typed argument storage.
                 # In particular, align cannot be erased as a pointer hint.
@@ -2927,6 +2932,184 @@ class Importer:
                     self.reject("fastcc thread reader requires ordinary matching direct calls")
         self.symbol = original
 
+    def check_x86_atomic_storage(self, pointer, fn, nonnull):
+        """Reject known conflicts with the four-byte coherent RAM precondition.
+
+        Pointer loads, calls and run-time offsets still need the execution
+        contract. A type annotation alone says nothing about alignment.
+        """
+        a = self.a
+        work = [(pointer, 0)]
+        seen = {}
+        has_origin = False
+        while work:
+            root, delta = work.pop()
+            if root in seen:
+                if seen[root] != delta:
+                    self.reject("inconsistent offsets on x86 inline atomic storage")
+                continue
+            seen[root] = delta
+            code = (a.GetInstructionOpcode(root) if a.IsAInstruction(root)
+                    else a.GetConstOpcode(root) if a.IsAConstantExpr(root) else None)
+            if code == 29:
+                element = a.GetGEPSourceElementType(root)
+                if (not a.IsInBounds(root) or a.GetNumOperands(root) != 2
+                        or a.GetTypeKind(element) != 8 or a.GetIntTypeWidth(element) != 8):
+                    self.reject("x86 inline atomic requires an inbounds byte offset")
+                offset = a.GetOperand(root, 1)
+                t = a.TypeOf(offset)
+                if a.GetTypeKind(t) != 8 or a.GetIntTypeWidth(t) != 64:
+                    self.reject("x86 inline atomic requires an i64 index")
+                if a.IsAConstantInt(offset):
+                    n = a.ConstIntGetZExtValue(offset)
+                    if n % 4:
+                        self.reject("x86 inline atomic byte offset must be a multiple of four")
+                    if delta is not None:
+                        delta += n - (1 << 64) if n >= 1 << 63 else n
+                elif root != pointer and a.IsAInstruction(offset):
+                    delta = None
+                else:
+                    self.reject("x86 inline atomic requires a fixed outer offset")
+                work.append((a.GetOperand(root, 0), delta))
+            elif code == 44:
+                work.extend((a.GetIncomingValue(root, i), delta) for i in range(a.CountIncoming(root)))
+            elif code == 46 and root != pointer:
+                work.extend((a.GetOperand(root, i), delta) for i in (1, 2))
+            elif a.IsAArgument(root):
+                for attr in self.attribute_records(fn, self.values[root] + 1):
+                    if (a.IsEnumAttribute(attr) and self.attribute_names.get(a.GetEnumAttributeKind(attr)) == "align"
+                            and a.GetEnumAttributeValue(attr) < 4):
+                        self.reject("x86 inline atomic pointer has a weaker explicit alignment")
+                has_origin = True
+            elif a.IsAGlobalVariable(root):
+                ty = a.GlobalGetValueType(root)
+                self.ty(ty)
+                if (a.IsGlobalConstant(root) or a.GetAlignment(root) < 4 or not a.TypeIsSized(ty)
+                        or delta is None or delta < 0 or delta + 4 > a.StoreSizeOfType(self.layout, ty)):
+                    self.reject("x86 inline atomic lacks four writable aligned global bytes")
+                has_origin = True
+            elif code == 27 or (root != pointer and code == 45):
+                has_origin = True
+            elif root != pointer and code == 40 and a.IsAInstruction(a.GetOperand(root, 0)):
+                has_origin = True
+            elif root != pointer and nonnull and a.IsAConstantPointerNull(root):
+                # A nullable merge must still have a live, non-null origin.
+                continue
+            else:
+                self.reject("unsupported x86 inline atomic storage root")
+        if not has_origin:
+            self.reject("x86 inline atomic has no storage origin")
+
+    def x86_inline_atomic(self, value, callee, signature, args, instructions):
+        """Translate only the Clang x86-64 musl volatile i32 locked memory operations."""
+        a = self.a
+        def raw(getter):
+            count = S()
+            data = getter(callee, C.byref(count))
+            return C.string_at(data, count.value) if count.value else b""
+
+        text = raw(a.GetInlineAsmAsmString)
+        constraints = raw(a.GetInlineAsmConstraintString)
+        operation = {b"xchg $0, $1": "xchg", b"lock ; xadd $0, $1": "add",
+                     b"lock ; cmpxchg $3, $1": "cmpxchg"}.get(text)
+        compare = operation == "cmpxchg"
+        required = (b"={ax},=*m,{ax},r,~{memory},~{dirflag},~{fpsr},~{flags}" if compare else
+                    b"=r,=*m,0,~{memory},~{dirflag},~{fpsr},~{flags}")
+        fn = a.GetBasicBlockParent(a.GetInstructionParent(value))
+        abi = self.source_abi_witness(fn) or {}
+        _, _, _, layout, cpu, features = self.THREAD_READS[b"x86_64-unknown-linux-musl"]
+        word, ptr = {"kind": "int", "bits": 32}, {"kind": "pointer", "address_space": 0}
+        params = [ptr, word, word] if compare else [ptr, word]
+        if (not operation or constraints != required
+                or self.atomic_profile != self.ATOMIC_PROFILE or self.tls_profile
+                or self.wide_volatile_profile or self.linux_syscall_profile
+                or self.target_abi or a.GetDataLayoutStr(self.module) != layout
+                or abi.get("target_cpu") != cpu or abi.get("target_features") != features
+                or self.current_abi not in ("c", "fastcc") or not self.current_strict_fp
+                or self.current_variadic or a.GetInstructionCallConv(value)
+                or a.GetTailCallKind(value) not in (0, 1) or a.GetNumOperandBundles(value)
+                or a.GetPointerAddressSpace(a.TypeOf(callee)) or a.GetInlineAsmDialect(callee)
+                or a.GetInlineAsmNeedsAlignedStack(callee) or a.GetInlineAsmCanUnwind(callee)
+                or not a.GetInlineAsmHasSideEffects(callee)
+                or a.GetInlineAsmFunctionType(callee) != a.GetCalledFunctionType(value)
+                or signature["variadic"] or signature["abi"] != "c"
+                or signature.get("return_storage") is not None or signature.get("argument_storage")
+                or signature.get("result_attributes") or any(signature.get("param_attributes", []))
+                or self.types[signature["result"]] != word
+                or [self.types[i] for i in signature["params"]] != params
+                or len(args) != len(params) or any(arg["kind"] not in ("value", "int") for arg in args[1:])):
+            self.reject("unsupported x86 inline atomic target, assembly or call shape")
+        attrs, ranges = [], []
+        for index in (*range(len(args) + 1), 0xffffffff):
+            for attr in self.attribute_records(value, index, True):
+                if a.IsStringAttribute(attr):
+                    self.reject("unsupported x86 inline atomic string attribute")
+                name = self.attribute_names.get(a.GetEnumAttributeKind(attr))
+                if index == 1 and name == "elementtype" and a.IsTypeAttribute(attr):
+                    if a.GetTypeAttributeValue(attr) != a.TypeOf(value):
+                        self.reject("x86 inline atomic requires elementtype(i32)")
+                    attrs.append(dict(index=index, name=name, type=word))
+                elif 2 <= index <= len(args) and name == "range":
+                    ranges.append(self.linux_constant_range(value, index, attr, width_required=32))
+                elif (a.IsEnumAttribute(attr) and not a.GetEnumAttributeValue(attr)
+                      and ((index == 1 and name == "nonnull")
+                           or (index == 0xffffffff and name in ("nounwind", "strictfp")))):
+                    attrs.append(dict(index=index, name=name, value=0))
+                else:
+                    self.reject("unsupported x86 inline atomic attribute")
+        attrs.sort(key=lambda row: (row["index"], row["name"]))
+        if ([row["name"] for row in attrs] not in (["elementtype", "nounwind", "strictfp"],
+                                                    ["elementtype", "nonnull", "nounwind", "strictfp"])
+                or len(ranges) != len({r["index"] for r in ranges})):
+            self.reject("missing x86 inline atomic element type or call effects")
+        location = self.x86_atomic_locations[value]
+        if (location["storage"] != "uniqued" or len(location["operands"]) != 1
+                or location["operands"][0]["width"] != 64):
+            self.reject("x86 inline atomic requires one uniqued i64 srcloc")
+
+        self.check_x86_atomic_storage(a.GetOperand(value, 0), fn, any(r["name"] == "nonnull" for r in attrs))
+        if self.current_abi == "fastcc":
+            self.fast_thread_readers.add(fn)
+
+        def normalized(item):
+            item = dict(item)
+            if "ty" in item:
+                item["type"] = self.types[item.pop("ty")]
+            return item
+        site = self.source_sites[value]
+        if compare:
+            rmw = dict(op="atomic_compare_exchange", pointer=args[0], expected=args[1], replacement=args[2],
+                       success_ordering="seq_cst", failure_ordering="seq_cst", weak=False,
+                       sync_scope=1, alignment=4, volatile=True)
+            operands = ("pointer", "expected", "replacement")
+        else:
+            rmw = dict(op="atomic_rmw", kind=operation, ordering="seq_cst", sync_scope=1,
+                       alignment=4, volatile=True, pointer=args[0], value=args[1])
+            operands = ("pointer", "value")
+        source = dict(schema="ocore.llvm-x86-inline-atomic-source/v1",
+                      site={k: site[k] for k in ("function", "block", "source_instruction")},
+                      assembly=list(text), constraints=list(constraints), side_effects=True,
+                      align_stack=False, dialect=0, can_unwind=False, calling_convention=0,
+                      tail_kind=a.GetTailCallKind(value), attributes=attrs, srcloc=location,
+                      signature=dict(kind="function", params=params, result=word, variadic=False),
+                      result_id=self.values[value], result_type=word,
+                      operation=dict(rmw, **{key: normalized(rmw[key]) for key in operands}),
+                      requires=dict(profile="coherent_ram_v1", ordinary_coherent_ram=True,
+                                    natural_alignment=4, read_write_bytes=4, mmio=False))
+        if ranges:
+            source["constant_ranges"] = ranges
+        self.refinements.add("x86-inline-atomic-v1 " + json.dumps(source, sort_keys=True, separators=(",", ":")))
+        if compare:
+            # CMPXCHG returns the observed old value in EAX on either path.
+            # Extract it once from the same atomic event, never reload memory.
+            fields = [signature["result"], self.ty(a.IntTypeInContext(self.context, 1))]
+            pair = dict(kind="struct", fields=fields, packed=False)
+            if pair not in self.types:
+                self.types.append(pair)
+            result = self.synthetic(rmw, self.types.index(pair), instructions)
+            return dict(op="extract_value", aggregate=result, indices=[0])
+        return rmw
+
     def inline_thread_read(self, value, callee, signature, args):
         a = self.a
         def raw(getter):
@@ -3152,7 +3335,7 @@ class Importer:
             self.refinements.add("Linux rt_sigprocmask arguments follow the original register constraints. Signal state and kernel services require an explicit provider.")
         return {"op": "linux_syscall", "number": args[0], "arguments": arguments, "source": witness}
 
-    def linux_constant_range(self, instruction, slot, original):
+    def linux_constant_range(self, instruction, slot, original, *, width_required=64):
         a = self.a
         count = a.GetNumArgOperands(instruction)
         # Reject before GetOperand: the native C API must never see an invalid
@@ -3163,8 +3346,8 @@ class Importer:
         if a.GetTypeKind(llvm_type) != 8:
             self.reject("ConstantRange raw-syscall slot requires an integer type")
         width = a.GetIntTypeWidth(llvm_type)
-        if width != 64:
-            self.reject("ConstantRange raw-syscall slot requires its original i64 type")
+        if width != width_required:
+            self.reject(f"ConstantRange inline assembly slot requires its original i{width_required} type")
         kind = a.GetEnumAttributeKindForName(b"range", 5)
         if (not kind or a.IsEnumAttribute(original) or a.IsStringAttribute(original)
                 or a.IsTypeAttribute(original) or a.GetEnumAttributeKind(original) != kind):
@@ -3258,6 +3441,16 @@ class Importer:
                         and a.GetInstructionOpcode(value) == 45 and a.IsAInlineAsm(a.GetCalledValue(value))
                         and not a.GetNumArgOperands(value) and a.GetTypeKind(a.TypeOf(value)) == 8):
                     self.linux_srcloc[value] = self.linux_source_location(a.ValueMetadataEntriesGetMetadata(entries, i))
+                    continue
+                if (kind == self.srcloc_metadata_kind and not global_value
+                        and self.atomic_profile == self.ATOMIC_PROFILE
+                        and a.GetTarget(self.module) == b"x86_64-unknown-linux-musl"
+                        and a.GetInstructionOpcode(value) == 45 and a.IsAInlineAsm(a.GetCalledValue(value))
+                        and a.GetNumArgOperands(value) in (2, 3) and a.GetTypeKind(a.TypeOf(value)) == 8
+                        and a.GetIntTypeWidth(a.TypeOf(value)) == 32):
+                    if count.value != 1:
+                        self.reject("x86 inline atomic requires only srcloc")
+                    self.x86_atomic_locations[value] = self.linux_source_location(a.ValueMetadataEntriesGetMetadata(entries, i))
                     continue
                 if kind == self.srcloc_metadata_kind and self.linux_syscall_profile is not None:
                     if (global_value or a.GetInstructionOpcode(value) != 45
@@ -4553,6 +4746,8 @@ class Importer:
                 operation = {"op": "x86_frame_stack_pointer", "srcloc": self.frame_reads[value]}
             elif value in self.rotate_locations:
                 operation = self.pointer_rotate(value, callee, args, instructions)
+            elif value in self.x86_atomic_locations:
+                operation = self.x86_inline_atomic(value, callee, signature, args, instructions)
             elif value in self.linux_srcloc and self.linux_syscall_profile is None:
                 operation = self.inline_thread_read(value, callee, signature, args)
             elif a.IsAInlineAsm(callee) and self.linux_syscall_profile is not None:
@@ -5361,6 +5556,24 @@ class Importer:
                 self.refinements.add("atomic synchronization scopes retain exact parsed LLVM context-local IDs and arbitrary name bytes from verified LLVM bitcode serialization; original input_sha256 binds reader scope-ID normalization; IDs are not global linkage or capability identities")
                 if self.atomic_profile is None:
                     self.refinements.add("original atomic operations preserved as source IR without an inferred atomic profile; own native backend requires an explicit coherent-ram-v1 realization contract")
+            if self.x86_atomic_locations:
+                if (target.get("strict_fp_profile") != "integer_only_v1" or self.atomic_sync_scope_ids
+                        or self.thread_pointer_site is not None or self.x86_fs_reads or self.x86_fs_stores
+                        or self.x86_rotates or self.x86_module_protection or self.aarch64_module_protection
+                        or any("tls_model" in g for g in globals_)):
+                    self.reject("unsupported x86 inline atomic profile combination")
+                # InlineAsm has no LLVM syncscope field. The locked instruction
+                # realizes system scope. Do not infer any LLVM atomic scope IDs.
+                self.atomic_sync_scope_names = (b"singlethread", b"")
+                self.atomic_sync_scope_ids.update((0, 1))
+                self.refinements = {
+                    row.replace("or inline assembly admitted", "or unrecognized assembly admitted")
+                    if ": strictfp-integer-v1 " in row else row for row in self.refinements}
+                self.refinements.add(
+                    "x86-64 i32 memory xchg, lock xadd and lock cmpxchg require four naturally aligned readable and writable "
+                    "bytes of ordinary coherent RAM at each access. Alignment is an execution precondition, "
+                    "never inferred from elementtype. System seq_cst and volatility realize the locked operation "
+                    "and memory clobber. No MMIO, thread provider or all-trace equivalence is established.")
             result = {"format": FORMAT, "name": a.string(a.GetModuleIdentifier, self.module),
                     "target": target,
                     "semantics": "llvm_defined_behavior_v1", "types": self.types, "globals": globals_, "functions": functions, "aliases": aliases,

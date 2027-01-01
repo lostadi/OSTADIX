@@ -165,6 +165,7 @@ class Reader:
             "GetBasicBlockParent": (P, [P]), "ValueAsBasicBlock": (P, [P]),
             "ValueIsBasicBlock": (c.c_int, [P]),
             "GetNumSuccessors": (U, [P]), "GetSuccessor": (P, [P, U]),
+            "GetSwitchCaseValue": (P, [P, U]),
             "CountIncoming": (U, [P]), "GetIncomingBlock": (P, [P, U]),
             "GetIncomingValue": (P, [P, U]),
             "GetFirstInstruction": (P, [P]), "GetNextInstruction": (P, [P]),
@@ -233,7 +234,7 @@ class Reader:
             "GetGEPSourceElementType": (P, [P]), "GetAggregateElement": (P, [P, U]),
             "IntTypeInContext": (P, [P, U]), "ConstBitCast": (P, [P, P]),
         }
-        for name in ("ConstantAggregateZero", "ConstantPointerNull", "UndefValue", "PoisonValue",
+        for name in ("Argument", "ConstantAggregateZero", "ConstantPointerNull", "UndefValue", "PoisonValue",
                      "ConstantInt", "ConstantExpr", "GlobalVariable", "Function", "GlobalAlias", "BlockAddress", "Instruction"):
             declarations["IsA" + name] = (P, [P])
         for name, (result, arguments) in declarations.items():
@@ -1470,6 +1471,11 @@ class Reader:
         if not (self.has_vector(self.TypeOf(instruction))
                 or any(self.has_vector(self.TypeOf(value)) for value in operands)):
             return None
+        return self.typed_source_site(instruction, values, blocks, block_id)
+
+    def typed_source_site(self, instruction, values, blocks, block_id):
+        opcode = self.GetInstructionOpcode(instruction)
+        operands = [self.GetOperand(instruction, index) for index in range(self.GetNumOperands(instruction))]
         result = self.shape(self.TypeOf(instruction), transport=opcode in (51, 52))
         arg = lambda index: self.operand(operands[index], values, transport=opcode in (28, 41, 51, 52))
         binary = {8:"add", 10:"sub", 12:"mul", 14:"u_div", 15:"s_div", 17:"u_rem", 18:"s_rem",
@@ -1554,7 +1560,8 @@ class Reader:
     def linux_syscall_site(self, instruction, callee, function, block, ordinal, values):
         return self.inline_site(instruction, callee, function, block, ordinal, values)
 
-    def inline_site(self, instruction, callee, function, block, ordinal, values, *, strict_register=False):
+    def inline_site(self, instruction, callee, function, block, ordinal, values, *,
+                    strict_register=False, strict_atomic=False):
         # Independent CAPI inventory. No production recognizer, operation schema
         # classifier, source extractor or code generator is imported here.
         def bytes_(getter):
@@ -1566,16 +1573,23 @@ class Reader:
                  for name in ("nounwind", "strictfp", "noundef")}
         if strict_register:
             names[self.GetEnumAttributeKindForName(b"memory", 6)] = "memory"
+        if strict_atomic:
+            names[self.GetEnumAttributeKindForName(b"nonnull", 7)] = "nonnull"
         count = self.GetNumArgOperands(instruction)
         for slot in [0, *range(1, count+1), 0xffffffff]:
             number = self.GetCallSiteAttributeCount(instruction, slot)
             entries = (c.c_void_p * number)()
             self.GetCallSiteAttributes(instruction, slot, entries)
             for entry in entries:
+                if (strict_atomic and slot == 1 and self.IsTypeAttribute(entry)
+                        and self.GetEnumAttributeKind(entry) == self.GetEnumAttributeKindForName(b"elementtype", 11)):
+                    attributes.append(dict(index=1, name="elementtype", type=self.shape(self.GetTypeAttributeValue(entry))))
+                    continue
                 if (not self.IsEnumAttribute(entry) and not self.IsStringAttribute(entry)
                         and not self.IsTypeAttribute(entry)
                         and self.GetEnumAttributeKind(entry) == self.GetEnumAttributeKindForName(b"range", 5)):
-                    constant_ranges.append(self.linux_constant_range(instruction, slot, entry))
+                    constant_ranges.append(self.linux_constant_range(
+                        instruction, slot, entry, width_required=32 if strict_atomic else 64))
                     continue
                 if not self.IsEnumAttribute(entry) or self.GetEnumAttributeKind(entry) not in names:
                     raise InventoryMismatch("unsupported raw syscall attribute source witness")
@@ -1590,6 +1604,8 @@ class Reader:
         try:
             for index in range(attachment_count.value):
                 key = self.ValueMetadataEntriesGetKind(attachments,index)
+                if strict_atomic and key != kind:
+                    raise InventoryMismatch("unexpected x86 inline atomic attachment")
                 if strict_register and key not in {kind, self.GetMDKindIDInContext(self.context, b"dbg", 3)}:
                     raise InventoryMismatch("unexpected x86 register attachment")
                 if key == kind:
@@ -1640,6 +1656,217 @@ class Reader:
                 "extension_attributes":self.extension_vectors(instruction,call=True),
                 "args":[self.operand(self.GetOperand(instruction,index),values) for index in range(count)],
                 "result_id":values[instruction],"result_type":self.shape(self.TypeOf(instruction))}
+
+    def x86_atomic_bindings(self, atomics, positions, values, blocks):
+        """Bind immediate data inputs and the byte-address producers, independently of MIR."""
+        pending = [self.GetOperand(inst, i) for inst in atomics for i in range(self.GetNumArgOperands(inst))]
+        sites, seen = [], set()
+        while pending:
+            inst = pending.pop()
+            if not self.IsAInstruction(inst) or inst in seen or inst in atomics:
+                continue
+            seen.add(inst)
+            opcode = self.GetInstructionOpcode(inst)
+            pos = positions[inst]
+            if opcode == 29:
+                if (self.GetNumOperands(inst) != 2 or not self.IsInBounds(inst)
+                        or self.shape(self.GetGEPSourceElementType(inst)) != dict(kind="int", bits=8)
+                        or self.shape(self.TypeOf(self.GetOperand(inst, 1))) != dict(kind="int", bits=64)):
+                    raise InventoryMismatch("unsupported x86 atomic byte address")
+                base, offset = (self.GetOperand(inst, i) for i in (0, 1))
+                op = dict(op="gep", base=self.operand(base, values), offset=self.operand(offset, values), inbounds=True)
+                row = dict(result_id=values[inst], result_type=self.shape(self.TypeOf(inst)), operation=op)
+                pending.extend((offset, base))
+            elif opcode in (8, 10, 12, 23, 24, 25, 27, 30, 31, 32, 39, 44, 46):
+                # Bind the SSA edges at loads, PHIs, pointer casts and selects.
+                # Their transitive producers remain separate source obligations.
+                if opcode == 39:
+                    row = dict(result_id=values[inst], result_type=self.shape(self.TypeOf(inst)),
+                               operation=dict(op="cast", kind="ptr_to_int",
+                                              value=self.operand(self.GetOperand(inst, 0), values)))
+                else:
+                    row = self.typed_source_site(inst, values, blocks, pos["block"])
+                if opcode in (8, 10, 12, 23, 24, 25, 30, 31, 32):
+                    pending.extend(self.GetOperand(inst, i) for i in range(self.GetNumOperands(inst)))
+            else:
+                raise InventoryMismatch("unsupported x86 atomic input producer")
+            sites.append({**pos, **row})
+        # Capture the scalar decisions around the operation as well as
+        # its direct arguments. Include cold exits and both sides of a retry.
+        exits, stores, effects = [], [], []
+        for inst, pos in positions.items():
+            opcode = self.GetInstructionOpcode(inst)
+            block = pos["block"]
+            # Retain the position of each memory effect and ordinary call.
+            # Intrinsic operand checks are shared with the full source audit.
+            effect = {26: "alloca", 27: "load", 28: "store"}.get(opcode)
+            if opcode == 45 and inst not in atomics:
+                callee = self.GetCalledValue(inst)
+                name = self.name(callee) if self.IsAFunction(callee) else ""
+                if not name.startswith("llvm."):
+                    effect = "call"
+                elif name.startswith("llvm.lifetime."):
+                    effect = "lifetime"
+                elif name.startswith(("llvm.memcpy.", "llvm.memmove.")):
+                    effect = "memory_copy"
+                elif name.startswith("llvm.memset."):
+                    effect = "memory_set"
+                elif name in ("llvm.assume", "llvm.trap"):
+                    effect = name[5:]
+            if effect:
+                effects.append(dict(**pos, op=effect, result_id=values.get(inst)))
+            if opcode == 26:
+                count, ty = self.GetOperand(inst, 0), self.GetAllocatedType(inst)
+                if (block != 0 or not self.IsAConstantInt(count)
+                        or self.GetIntTypeWidth(self.TypeOf(count)) > 64 or not self.TypeIsSized(ty)):
+                    raise InventoryMismatch("unsupported x86 atomic stack allocation")
+                self.shape(ty)
+                size = self.ConstIntGetZExtValue(count) * self.ABISizeOfType(self.layout, ty)
+                sites.append(dict(**pos, result_id=values[inst], result_type=self.shape(self.TypeOf(inst)),
+                                  operation=dict(op="alloca", size=size, alignment=self.GetAlignment(inst) or (1 << 32))))
+                continue
+            if opcode in (8, 10, 12, 20, 21, 22, 23, 24, 25, 27, 30, 31, 32, 42, 44, 46):
+                if inst not in seen:
+                    sites.append({**pos, **self.typed_source_site(inst, values, blocks, block)})
+                continue
+            if opcode == 28:
+                stores.append(dict(block=block, value=self.operand(self.GetOperand(inst, 0), values),
+                                   pointer=self.operand(self.GetOperand(inst, 1), values),
+                                   alignment=self.GetAlignment(inst), volatile=bool(self.GetVolatile(inst))))
+                continue
+            if opcode == 1:
+                value = self.operand(self.GetOperand(inst, 0), values) if self.GetNumOperands(inst) else None
+                term = dict(op="return", value=value)
+            elif opcode in (2, 3):
+                targets = [blocks.index(self.GetSuccessor(inst, i)) for i in range(self.GetNumSuccessors(inst))]
+                if opcode == 3:
+                    # LLVM 22 exposes case values separately from operands.
+                    cases = [dict(value=self.operand(self.GetSwitchCaseValue(inst, i), values), target=targets[i])
+                             for i in range(1, len(targets))]
+                    term = dict(op="switch", condition=self.operand(self.GetOperand(inst, 0), values),
+                                default=targets[0], cases=cases)
+                elif len(targets) == 1:
+                    term = dict(op="jump", target=targets[0])
+                else:
+                    term = dict(op="branch", condition=self.operand(self.GetCondition(inst), values),
+                                on_true=targets[0], on_false=targets[1])
+            elif opcode == 7:
+                term = dict(op="unreachable")
+            else:
+                continue
+            exits.append(dict(block=block, terminator=term))
+        if len(exits) != len(blocks):
+            raise InventoryMismatch("unsupported x86 inline atomic control flow")
+        return dict(sites=sorted(sites, key=lambda item: item["result_id"]), values=len(values),
+                    exits=exits, stores=stores, effects=effects)
+
+    def check_atomic_address(self, address, function, values, nonnull):
+        """Audit static storage independently, retaining dynamic obligations."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported x86 inline atomic address")
+
+        pending = [(address, 0)]
+        offsets = {}
+        origins = set()
+        while pending:
+            value, offset = pending.pop()
+            if value in offsets:
+                require(offsets[value] == offset)
+                continue
+            offsets[value] = offset
+            if self.IsAGlobalVariable(value):
+                ty = self.GlobalGetValueType(value)
+                self.shape(ty)
+                require(not self.IsGlobalConstant(value) and self.GetAlignment(value) >= 4
+                        and self.TypeIsSized(ty) and offset is not None
+                        and 0 <= offset <= self.StoreSizeOfType(self.layout, ty) - 4)
+                origins.add(value)
+            elif self.IsAArgument(value):
+                for attr in self.slot_attributes(function, values[value] + 1, False):
+                    if (self.IsEnumAttribute(attr)
+                            and self.GetEnumAttributeKind(attr) == self.GetEnumAttributeKindForName(b"align", 5)):
+                        require(self.GetEnumAttributeValue(attr) >= 4)
+                origins.add(value)
+            elif self.IsAConstantPointerNull(value):
+                require(nonnull and value != address)
+            else:
+                is_inst = self.IsAInstruction(value)
+                require(is_inst or self.IsAConstantExpr(value))
+                op = self.GetInstructionOpcode(value) if is_inst else self.GetConstOpcode(value)
+                if op == 29:
+                    require(self.GetNumOperands(value) == 2 and self.IsInBounds(value)
+                            and self.shape(self.GetGEPSourceElementType(value)) == dict(kind="int", bits=8))
+                    index = self.GetOperand(value, 1)
+                    require(self.shape(self.TypeOf(index)) == dict(kind="int", bits=64))
+                    if self.IsAConstantInt(index):
+                        n = self.integer(index)
+                        require(n % 4 == 0)
+                        if offset is not None:
+                            offset += n
+                    else:
+                        require(value != address and self.IsAInstruction(index))
+                        offset = None
+                    pending.append((self.GetOperand(value, 0), offset))
+                elif op == 44:
+                    pending.extend((self.GetIncomingValue(value, i), offset) for i in range(self.CountIncoming(value)))
+                elif op == 46:
+                    require(value != address)
+                    pending.extend((self.GetOperand(value, i), offset) for i in (1, 2))
+                else:
+                    require(is_inst and (op == 27 or (value != address and
+                            (op == 45 or (op == 40 and self.IsAInstruction(self.GetOperand(value, 0)))))))
+                    origins.add(value)
+        require(origins)
+
+    def x86_inline_atomic_site(self, inst, callee, function, position, values):
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported original x86 inline atomic contract")
+        site = self.inline_site(inst, callee, self.name(function), position["block"],
+                                position["source_instruction"], values, strict_atomic=True)
+        word, ptr = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
+        require(self.source_target == "x86_64-unknown-linux-musl"
+                and self.source_data_layout == X86_LINUX_DATA_LAYOUT
+                and self.source_abi_witness(function) == X86_BASELINE_ABI
+                and self.strict_fp(function) and self.GetFunctionCallConv(function) in (0, 8)
+                and not self.IsFunctionVarArg(self.GlobalGetValueType(function))
+                and self.GetCalledFunctionType(inst) == self.GetInlineAsmFunctionType(callee)
+                and not self.GetPointerAddressSpace(self.TypeOf(callee)) and not self.GetNumOperandBundles(inst))
+        compare = bytes(site["assembly"]) == b"lock ; cmpxchg $3, $1"
+        inputs = [ptr, word, word] if compare else [ptr, word]
+        constraints = (b"={ax},=*m,{ax},r,~{memory},~{dirflag},~{fpsr},~{flags}" if compare else
+                       b"=r,=*m,0,~{memory},~{dirflag},~{fpsr},~{flags}")
+        require(site["signature"] == dict(kind="function", params=inputs, result=word, variadic=False)
+                and site.pop("extension_attributes") == dict(params=[[] for _ in inputs], result=[])
+                and site["result_type"] == word and site["side_effects"] and not site["align_stack"]
+                and not site["dialect"] and not site["can_unwind"] and not site["calling_convention"]
+                and site["tail_kind"] in (0, 1)
+                and bytes(site["constraints"]) == constraints)
+        attrs = [dict(index=1, name="elementtype", type=word), dict(index=0xffffffff, name="nounwind", value=0),
+                 dict(index=0xffffffff, name="strictfp", value=0)]
+        extra = [dict(index=1, name="nonnull", value=0)]
+        location = site["srcloc"]
+        require(site["attributes"] in (attrs, attrs[:1] + extra + attrs[1:])
+                and len(site.get("constant_ranges", [])) == len({r["index"] for r in site.get("constant_ranges", [])})
+                and all(2 <= r["index"] <= len(inputs) and r["width"] == 32 for r in site.get("constant_ranges", []))
+                and location and location["storage"] == "uniqued" and len(location["operands"]) == 1
+                and location["operands"][0]["width"] == 64)
+        self.check_atomic_address(self.GetOperand(inst, 0), function, values,
+                                  any(r["name"] == "nonnull" for r in site["attributes"]))
+        pointer, *args = site.pop("args")
+        require(len(args) == len(inputs) - 1 and all(arg["kind"] in ("value", "int") for arg in args))
+        operation = dict(pointer=pointer, volatile=True, alignment=4, sync_scope=1)
+        if compare:
+            operation.update(op="atomic_compare_exchange", expected=args[0], replacement=args[1],
+                             weak=False, success_ordering="seq_cst", failure_ordering="seq_cst")
+        else:
+            kind = {b"xchg $0, $1": "xchg", b"lock ; xadd $0, $1": "add"}[bytes(site["assembly"])]
+            operation.update(op="atomic_rmw", kind=kind, value=args[0], ordering="seq_cst")
+        site.update(schema="ocore.llvm-x86-inline-atomic-source/v1", operation=operation,
+                    requires=dict(profile="coherent_ram_v1", ordinary_coherent_ram=True,
+                                  natural_alignment=4, read_write_bytes=4, mmio=False))
+        return site
 
     def fs_source(self, function, inst, position, values, drift):
         """Check the segmented address separately from the ordinary SSA value."""
@@ -2132,14 +2359,14 @@ class Reader:
                     call_opcode=self.GetInstructionOpcode(instruction))
         return site
 
-    def linux_constant_range(self, instruction, slot, original):
+    def linux_constant_range(self, instruction, slot, original, *, width_required=64):
         """Independent actual-slot identity proof, not a production decoder."""
         count = self.GetNumArgOperands(instruction)
         if slot == 0xffffffff or type(slot) is not int or slot < 0 or slot > count:
             raise InventoryMismatch("source ConstantRange has no result/argument slot")
         ty = self.TypeOf(instruction) if slot == 0 else self.TypeOf(self.GetOperand(instruction, slot - 1))
-        if self.GetTypeKind(ty) != 8 or self.GetIntTypeWidth(ty) != 64:
-            raise InventoryMismatch("source raw-syscall ConstantRange is not its original i64 slot")
+        if self.GetTypeKind(ty) != 8 or self.GetIntTypeWidth(ty) != width_required:
+            raise InventoryMismatch(f"source inline assembly ConstantRange is not its original i{width_required} slot")
         kind = self.GetEnumAttributeKindForName(b"range", 5)
         if (not kind or self.IsStringAttribute(original) or self.IsTypeAttribute(original)
                 or self.IsEnumAttribute(original) or self.GetEnumAttributeKind(original) != kind):
@@ -2182,7 +2409,7 @@ class Reader:
                 candidates.add((width,lower,upper))
         matches = []
         for width, lower, upper in sorted(candidates):
-            if width != 64:continue
+            if width != width_required:continue
             limbs = (width + 63) // 64
             word = c.c_ulonglong
             lows = (word * limbs)(*((lower >> (64 * i)) & ((1 << 64) - 1) for i in range(limbs)))
@@ -2193,7 +2420,7 @@ class Reader:
             raise InventoryMismatch("independent range lacks unique original callslot AttributeRef identity")
         lower, upper = matches[0]
         return {"index":slot,"name":"range","schema":"ocore.llvm-constant-range-attribute/v1",
-                "storage":"context_uniqued_constant_range_attribute","width":64,
+                "storage":"context_uniqued_constant_range_attribute","width":width_required,
                 "lower":str(lower),"upper":str(upper)}
 
     def read(self, path):
@@ -2252,7 +2479,7 @@ class Reader:
                         positions[instruction] = {"block": block_id, "source_instruction": ordinal}
                         if self.GetTypeKind(self.TypeOf(instruction)) != 0:
                             values[instruction] = len(values)
-                rotates, frames, tp_read, thread_reads = {}, {}, None, set()
+                rotates, frames, tp_read, thread_reads, atomics = {}, {}, None, set(), set()
                 for inst, position in positions.items():
                     if self.GetInstructionOpcode(inst) != 45:
                         continue
@@ -2275,6 +2502,10 @@ class Reader:
                                                     position["source_instruction"], values, strict_register=True)
                             output.setdefault("linux_thread_reads", []).append(site)
                             thread_reads.add(inst)
+                        if text in (b"xchg $0, $1", b"lock ; xadd $0, $1", b"lock ; cmpxchg $3, $1"):
+                            site = self.x86_inline_atomic_site(inst, callee, function, position, values)
+                            output.setdefault("x86_inline_atomics", []).append(site)
+                            atomics.add(inst)
                         if text == b"ror $$2*8+1, $0":
                             rotates[inst] = self.rotate_source(function, inst, position, values)
                         continue
@@ -2288,7 +2519,10 @@ class Reader:
                     output.setdefault("x86_pointer_rotates", []).extend(rotates.values())
                     for link in self.fs_rotate_inputs(positions, rotates, params, values):
                         output.setdefault("x86_fs_rotate_inputs", []).append(link)
-                registers = rotates.keys() | frames.keys() | thread_reads
+                if atomics:
+                    output.setdefault("x86_atomic_inputs", {})[name] = self.x86_atomic_bindings(
+                        atomics, positions, values, blocks)
+                registers = rotates.keys() | frames.keys() | thread_reads | atomics
                 if tp_read is not None:
                     registers.add(tp_read)
                 policy = self.stack_policy(function, positions, registers=registers,
@@ -2619,7 +2853,8 @@ class Reader:
             # Metadata-only callee sets do not appear in LLVM's use list.
             indirect_targets = {target for f in output["functions"].values()
                                 for site in f["ssa_indirect_calls"] for target in site["callees"] or []}
-            readers = {site["site"]["function"] for site in output.get("linux_thread_reads", [])}
+            readers = {site["site"]["function"] for field in ("linux_thread_reads", "x86_inline_atomics")
+                       for site in output.get(field, [])}
             for fn in effects:
                 name = self.name(fn)
                 if name not in readers or not self.GetFunctionCallConv(fn):
@@ -3727,6 +3962,162 @@ def check_fs_reads(source, module):
             raise InventoryMismatch("changed x86 FS instruction")
 
 
+def check_x86_inline_atomics(source, module):
+    """Compare independent C API records to the canonical packet and ordered MIR."""
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("x86 inline atomic provenance, profile, site or operation changed")
+    def canonical(obj):
+        return json.dumps(obj, sort_keys=True, separators=(",", ":"))
+    sites = source.get("x86_inline_atomics", [])
+    notes = module.get("provenance", {}).get("refinements", [])
+    packets = [note for note in notes if note.startswith("x86-inline-atomic")]
+    require(packets == sorted("x86-inline-atomic-v1 " + canonical(site) for site in sites))
+    if not sites:
+        return
+    target = module["target"]
+    require(module["format"] == "ocore-native-module-v1" and module["semantics"] == "llvm_defined_behavior_v1"
+            and set(module) <= {"format", "name", "target", "semantics", "types", "globals", "functions",
+                                "aliases", "comdats", "noalias_metadata", "atomic_sync_scopes",
+                                "stack_protection", "elf_module_symbols", "provenance"}
+            and set(module["provenance"]) <= {"input_sha256", "frontend", "frontend_version", "importer",
+                "importer_version", "source_function_count", "source_global_count", "source_alias_count",
+                "referenced_comdat_count", "noalias_metadata_source", "noalias_metadata_graph_source",
+                "debug_metadata_source", "refinements"}
+            and source["target_triple"] == "x86_64-unknown-linux-musl" and source["data_layout"] == X86_LINUX_DATA_LAYOUT
+            and canonical({"abi": None, "tls_profile": None, **target}) == canonical(dict(
+                triple=source["target_triple"], data_layout=source["data_layout"], little_endian=True,
+                pointer_bits=64, abi=None, tls_profile=None, strict_fp_profile="integer_only_v1",
+                atomic_profile="coherent_ram_v1"))
+            and not any(k in source for k in ("thread_pointer_reads", "x86_fs_reads", "x86_fs_stores",
+                                              "x86_pointer_rotates", "x86_branch_protection"))
+            and canonical(module["atomic_sync_scopes"]) == canonical(
+                [dict(id=0, name=list(b"singlethread")), dict(id=1, name=[])]))
+    observed = [(fn, block, index, ins) for fn in module["functions"] for block in fn["blocks"]
+                for index, ins in enumerate(block["instructions"])
+                if ins["operation"]["op"].startswith("atomic_") or ins["operation"]["op"] == "fence"]
+    require(len(observed) == len(sites))
+    types = module["types"]
+    def operand(arg):
+        if arg is None:
+            return None
+        require("type" not in arg)
+        if "ty" in arg:
+            require(type(arg["ty"]) is int and 0 <= arg["ty"] < len(types))
+        return native_operand(arg, types)
+
+    def check_inputs(fn, expected):
+        require(canonical(fn["params"]) == canonical([
+            dict(id=i, ty=t) for i, t in enumerate(fn["signature"]["params"])
+        ]))
+        definitions, exits, stores, effects = {}, [], [], []
+        for block in fn["blocks"]:
+            ordinal = 0
+            for index, ins in enumerate(block["instructions"]):
+                if ins["result"] is not None:
+                    ident = ins["result"]["id"]
+                    require(type(ident) is int and ident not in definitions)
+                    definitions[ident] = block, index, ins
+                op = ins["operation"]["op"]
+                if op in {"alloca", "load", "store", "call", "lifetime", "memory_copy", "memory_set", "trap", "assume"}:
+                    effects.append(dict(block=block["id"], source_instruction=ordinal, op=op,
+                                        result_id=ins["result"]["id"] if ins["result"] is not None else None))
+                if ins["result"] is None or ins["result"]["id"] < expected["values"]:
+                    ordinal += 1
+                if ins["operation"]["op"] == "store":
+                    storage = dict(ins["operation"])
+                    del storage["op"]
+                    stores.append(dict(storage, block=block["id"], value=operand(storage["value"]),
+                                       pointer=operand(storage["pointer"])))
+            term = dict(block["terminator"])
+            for key in ("value", "condition"):
+                if key in term:
+                    term[key] = operand(term[key])
+            if term["op"] == "switch":
+                term["cases"] = [dict(row, value=operand(row["value"])) for row in term["cases"]]
+            exits.append(dict(block=block["id"], terminator=term))
+        # Source ordinals skip expansion temporaries. A fresh result ID
+        # cannot justify another read, even if no one consumes the value.
+        require(canonical(exits) == canonical(expected["exits"])
+                and canonical(stores) == canonical(expected["stores"])
+                and canonical(effects) == canonical(expected["effects"]))
+        for site in expected["sites"]:
+            block, index, ins = definitions[site["result_id"]]
+            ty = ins["result"]["ty"]
+            require(type(ty) is int and 0 <= ty < len(types)
+                    and canonical(types[ty]) == canonical(site["result_type"]))
+            before = block["instructions"][:index]
+            ordinal = sum(row["result"] is None or row["result"]["id"] < expected["values"] for row in before)
+            require(canonical(block["id"]) == canonical(site["block"]) and ordinal == site["source_instruction"])
+            op = dict(ins["operation"])
+            for key in ("lhs", "rhs", "condition", "on_true", "on_false", "base", "offset", "pointer", "value"):
+                if key in op:
+                    op[key] = operand(op[key])
+            if op["op"] == "phi":
+                op["incoming"] = [dict(row, value=operand(row["value"])) for row in op["incoming"]]
+            if site["operation"]["op"] == "gep" and site["operation"]["offset"]["kind"] == "value":
+                # Dynamic i8 GEP indices are transported through one synthetic
+                # i64 add of zero immediately before the address instruction.
+                tmp = op["offset"]["id"]
+                require(type(tmp) is int and tmp >= expected["values"]
+                        and op["offset"] == dict(kind="value", id=tmp))
+                pred, at, extra = definitions[tmp]
+                index_ty = extra["result"]["ty"]
+                i64 = dict(kind="int", bits=64)
+                add = dict(extra["operation"])
+                add["lhs"] = operand(add["lhs"])
+                require(pred is block and at + 1 == index
+                        and type(index_ty) is int and 0 <= index_ty < len(types)
+                        and canonical(types[index_ty]) == canonical(i64)
+                        and canonical(add) == canonical(dict(op="binary", kind="add", flags=[],
+                            lhs=dict(kind="int", type=i64, bits="0"), rhs=site["operation"]["offset"])))
+                op["offset"] = add["rhs"]
+            require(canonical(op) == canonical(site["operation"]))
+
+    checked = set()
+    for site, (fn, block, index, ins) in zip(sites, observed):
+        owner = source["functions"][fn["name"]]
+        require(fn["source_abi"] == owner["source_abi"] == X86_BASELINE_ABI and canonical(fn["entry"]) == "0"
+                and "calling_convention" not in fn and fn["signature"]["variadic"] is False)
+        if fn["name"] not in checked:
+            check_inputs(fn, source["x86_atomic_inputs"][fn["name"]])
+            checked.add(fn["name"])
+        if owner["calling_convention"]:
+            require(owner["calling_convention"] == 8 and fn["signature"]["abi"] == "fastcc"
+                    and fn["linkage"] == owner["linkage"] == "internal")
+        # Expansion temporaries have IDs above all original LLVM SSA results.
+        ordinal = sum(prev["result"] is None or prev["result"]["id"] < site["result_id"]
+                      for prev in block["instructions"][:index])
+        result = ins["result"]
+        compare = site["operation"]["op"] == "atomic_compare_exchange"
+        if compare:
+            # The original result must be field zero of this exact strong
+            # compare-exchange, immediately following the synthetic event.
+            identity = result["id"]
+            pair_ty = result["ty"]
+            require(type(identity) is int and identity >= source["x86_atomic_inputs"][fn["name"]]["values"]
+                    and type(pair_ty) is int and 0 <= pair_ty < len(types)
+                    and index + 1 < len(block["instructions"]))
+            projection = block["instructions"][index + 1]
+            require(canonical(projection["operation"]) == canonical(dict(
+                op="extract_value", indices=[0], aggregate=dict(kind="value", id=identity))))
+            result = projection["result"]
+            pair = types[pair_ty]
+            fields = pair["fields"]
+            require(len(fields) == 2 and type(fields[1]) is int and 0 <= fields[1] < len(types)
+                    and canonical(types[fields[1]]) == canonical(dict(kind="int", bits=1))
+                    and canonical(pair) == canonical(dict(kind="struct", fields=[result["ty"], fields[1]], packed=False)))
+        require(canonical(site["site"]) == canonical(dict(function=fn["name"], block=block["id"],
+                                                           source_instruction=ordinal))
+                and canonical(result["id"]) == canonical(site["result_id"])
+                and type(result["ty"]) is int and 0 <= result["ty"] < len(types)
+                and canonical(types[result["ty"]]) == canonical(site["result_type"]))
+        operation = dict(ins["operation"])
+        for name in (("pointer", "expected", "replacement") if compare else ("pointer", "value")):
+            operation[name] = operand(operation[name])
+        require(canonical(operation) == canonical(site["operation"]))
+
+
 def check_linux_thread_reads(source, module):
     """Bind the original operands, effects, site and target before native emission."""
     def same(a, b):
@@ -4542,6 +4933,10 @@ def check_inventory(source, module):
     except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
         raise InventoryMismatch("malformed x86 FS access inventory") from exc
     check_rotate_graphs(source, module)
+    try:
+        check_x86_inline_atomics(source, module)
+    except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
+        raise InventoryMismatch("malformed x86 inline atomic transfer") from exc
     try:
         check_linux_thread_reads(source, module)
         check_thread_pointers(source, module)

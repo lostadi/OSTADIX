@@ -103,10 +103,12 @@ python3 scripts/ocore_runtime_capture.py capture \
 <p>Source assembly, other inline assembly and full floating-point and long-double
 operations still need O-core support. The <a href="reimport/README.md">complete replays</a>
 measure the default import, raw Linux syscalls
-(<code>--linux-syscall-profile linux-user-raw-v1</code>) and static TLS
-(<code>--tls-profile linux-elf-static-nonpreemptive-v1</code>) separately. Each run keeps
-its own refusals and unresolved provider requirements. A full integer atomics
-replay (<code>--atomic-profile coherent-ram-v1</code>) remains open.</p>
+(<code>--linux-syscall-profile linux-user-raw-v1</code>), static TLS
+(<code>--tls-profile linux-elf-static-nonpreemptive-v1</code>) and coherent RAM atomics
+(<code>--atomic-profile coherent-ram-v1</code>) separately. Each run keeps
+its own refusals and unresolved provider requirements. The
+<a href="reimport/README.md#check-x86-64-inline-atomics-against-musl">x86-64 inline atomic checks</a>
+compare three original lock functions on a single thread.</p>
 <p>Linux-compatible syscall semantics—including futex, clone, memory mapping/protection, signals, clocks, thread pointer/TLS, cancellation, files, processes and networking—need compiled dependencies or explicit verified OSTADIX interfaces. Authentic headers alone do not implement those services. Configure probes remain unclassified provenance unless their roles and absence from every runtime output are independently verified. All engine, provider, dependency-closure and native OSTADIX qualification flags remain false.</p>
 <h2>Inspect original assembly outputs</h2>
 <p>Run a trusted source recipe with a freshly built <code>olangc</code> and the pinned

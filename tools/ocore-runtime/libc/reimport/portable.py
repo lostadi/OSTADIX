@@ -13,6 +13,7 @@ from check import (
     ATOMIC,
     atomic_summary,
     check_atomic_target,
+    replay_inventory,
     rows,
     PROFILE_FIELDS,
     run_profile,
@@ -175,7 +176,15 @@ def main():
                         receipt = read(base / "verification.json")
                         check_target(module["target"], applied)
                         if applied == ATOMIC:
-                            check_atomic_target(module)
+                            inventory = None
+                            if item["reader"]["status"] == "RECORDED":
+                                valid(item["reader"]["artifact"], base / "inventory.json")
+                                inventory = replay_inventory(read(base / "inventory.json"), Path(item["ir"]["path"]),
+                                                             before["tools"][1])
+                            check_atomic_target(module, inventory)
+                            if inventory and inventory.get("x86_inline_atomics"):
+                                sites = inventory["x86_inline_atomics"]
+                                result["inline_atomic_operations"] = [s["operation"]["op"] for s in sites]
                         check_verification(receipt, module, item["module"]["sha256"])
                         if "required_platform_interfaces" in receipt:
                             interfaces = receipt["required_platform_interfaces"]

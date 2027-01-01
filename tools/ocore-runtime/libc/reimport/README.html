@@ -1,4 +1,51 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Check x86-64 inline atomics against musl</h2>
+<p>The <a href="../../validation/musl-x86-inline-atomics-20270101.json">coherent RAM replay</a>
+verified 2,041 of 6,887 original units. Eight x86-64 units gained a
+verified module and object through the locked 32-bit compare-exchange
+in musl&#39;s <code>a_cas</code>. Five of the eight still call external providers.
+Import refused 4,695 units and 151 assembly inputs remain unsupported.
+The complete inventory remains RED.</p>
+<p>Select <code>--atomic-profile coherent-ram-v1</code>. The new path requires the
+strict x86-64 Linux musl ABI and ordinary writable coherent memory
+aligned to four bytes. The caller must satisfy dynamic address requirements.
+The compiler checks known storage and offsets. It accepts the exact
+32-bit memory forms of <code>xchg</code>, <code>lock xadd</code> and <code>lock cmpxchg</code> with their
+recorded operands and constraints. The last form becomes one strong
+sequentially consistent compare-exchange. The result is the old word
+on success and failure. The reader checks the first field of that event,
+rejects an extra load and checks memory effects, stack slots, scalar
+decisions and retry edges against the source. Pointer forms, unrelated
+assembly, MMIO and general instruction equivalence remain outside this check.</p>
+<p>Follow the <a href="#inspect-the-coherent-ram-atomic-profile">atomic replay commands</a>.
+The pilot covers 30 inputs and reports six verified objects for the
+historical inputs. Look for <code>inline_atomic_operations</code> on the verified
+<code>pthread_spin_trylock.c</code> row in <code>pilot-display/units.jsonl</code>.
+<code>NO_LLVM_ATOMIC_INSTRUCTIONS</code> describes the original LLVM instructions.
+The scan counts calls to inline assembly separately.
+Use <code>o guide musl</code> or <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;musl&quot;}</code> for both workflows.</p>
+<h3>Compare the native results</h3>
+<p>Use x86-64 Linux, a clean musl checkout at
+<code>0784374d561435f7c787a555aeab8ede699ed298</code>, Git, GNU Make, Python 3.11+
+and the <a href="#fresh-capture-and-replay">fresh capture</a> below.
+Use the pinned Clang and LLD 22.1.6 tools, the LLVM library identified
+in the report, and a directory containing the matching <code>olangc</code> and
+<code>ocorec</code>. Keep the original source and capture directories in place.</p>
+<pre><code class="language-bash">common=(--source &quot;$MUSL_SOURCE&quot; --llvm-bin &quot;$MUSL_SDK/bin&quot; --llvm-library &quot;$LLVM_LIBRARY&quot;)
+python3 -IB tests/check_ocore_x86_inline_atomics_execution.py &quot;${common[@]}&quot; \
+  --compilers &quot;$(dirname &quot;$OCOREC&quot;)&quot; --output &quot;$RUN/atomic-header&quot;
+python3 -IB tests/check_ocore_musl_trylock_execution.py &quot;${common[@]}&quot; \
+  --ocorec &quot;$OCOREC&quot; --capture &quot;$RUN/x86_64&quot; --output &quot;$RUN/trylock&quot;
+</code></pre>
+<p>The first test instantiates the original header&#39;s <code>a_swap</code> and
+<code>a_fetch_add</code> and compares 2,048 operations per trace to the original
+compiler output and a Python model. The second compares original and
+O-core objects for <code>pthread_spin_trylock</code>, <code>pthread_rwlock_tryrdlock</code> and
+<code>pthread_rwlock_trywrlock</code>. Each gets 32 calls on raw implementation states.
+Every call checks the return value, state and adjacent words. These
+single-thread tests include edge cases outside the public pthread
+initialization protocol. They leave concurrent behavior, the full runtime
+and cross-ISA equivalence unqualified.</p>
 <h2>Recheck unused profiles on by-value arguments</h2>
 <p>The <a href="../../validation/musl-byval-profiles-20270101.json">paired by-value runs</a>
 used the original inputs on all five targets. Each selected one profile
@@ -407,6 +454,8 @@ python3 -IB &quot;$KIT/reimport.py&quot; &quot;${options[@]}&quot; &quot;${atomi
   --probe --output &quot;$RUN/atomic-pilot&quot;
 python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/atomic-pilot&quot; &quot;$RUN/atomic-pilot.checked.json&quot; \
   --trust &quot;$RUN/trusted.json&quot; --probe
+python3 -IB &quot;$KIT/portable.py&quot; &quot;$RUN/atomic-pilot&quot; &quot;$RUN/atomic-pilot.checked.json&quot; \
+  &quot;$RUN/trusted.json&quot; &quot;$RUN/pilot-display&quot; --probe
 python3 -IB &quot;$KIT/controls.py&quot; &quot;$RUN/atomic-pilot&quot; &quot;$RUN/trusted.json&quot; \
   &quot;$RUN/x86_64/probe-check/diagnostic.json&quot; -v
 python3 -IB &quot;$KIT/atomic_controls.py&quot; --pilot &quot;$RUN/atomic-pilot&quot; \
@@ -428,7 +477,7 @@ Keep this evidence separate from the original-source replay.</p>
 <p>The <a href="../../validation/musl-reimport-atomic-20270101.json">January 2027 replay</a>
 finished RED. The independent checker counted zero LLVM atomic instructions
 in 6,736 C inputs. It recorded 5,010 inline assembly calls and 21,263 calls
-to declarations. The atomic profile does not lower inline assembly.
+to declarations. That compiler predates x86-64 inline atomic lowering.
 The scan cannot establish what a called function does, how a source builtin
 expanded or whether executions have equivalent concurrency behavior.</p>
 <table>

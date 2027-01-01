@@ -245,7 +245,31 @@ class Checks(unittest.TestCase):
         self.assertEqual(summary["llvm_atomic_instructions"], 0)
         self.assertIs(summary["concurrency_qualified"], False)
         spin = next(r for r in rows if r["source"] == "src/thread/pthread_spin_trylock.c")
-        self.assertEqual(spin["status"], "IMPORT_REFUSED")
+        if isa == "x86_64":
+            self.assertEqual(spin["status"], "VERIFIED")
+            self.assertEqual(spin["preservation"]["status"], "MATCH")
+            original = check.replay_inventory(check.read(spin["reader"]["artifact"]["path"]),
+                                              Path(spin["ir"]["path"]), self.top["tools"][1])
+            module = check.read(spin["module"]["path"])
+            check.check_atomic_target(module, original)
+            with self.assertRaises(ValueError):
+                check.check_atomic_target(module)
+            with self.assertRaises(ValueError):
+                check.check_atomic_target(module, dict(original, x86_inline_atomics=[]))
+            with self.assertRaises(ValueError):
+                check.check_atomic_target(dict(module, atomic_sync_scopes=[]), original)
+            cmpxchg, extract = next(f for f in module["functions"] if f["blocks"])["blocks"][0]["instructions"]
+            self.assertEqual(cmpxchg["operation"]["op"], "atomic_compare_exchange")
+            self.assertEqual(extract["operation"]["indices"], [0])
+            for op, key, value in [(cmpxchg, "weak", True), (cmpxchg, "failure_ordering", "monotonic"),
+                                   (extract, "indices", [1])]:
+                before = op["operation"][key]
+                op["operation"][key] = value
+                with self.assertRaises(ValueError):
+                    check.check_atomic_target(module, original)
+                op["operation"][key] = before
+        else:
+            self.assertEqual(spin["status"], "IMPORT_REFUSED")
         self.assertGreater(spin["atomic_scan"]["calls"]["inline_assembly"], 0)
         item = next(r for r in rows if r["source"] == "src/stdlib/abs.c")
         pins = self.top["tools"]

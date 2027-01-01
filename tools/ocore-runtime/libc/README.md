@@ -93,10 +93,12 @@ Use the correspondingly named x86-64/AArch64 recipes with fresh frontends. SDK c
 Source assembly, other inline assembly and full floating-point and long-double
 operations still need O-core support. The [complete replays](reimport/README.md)
 measure the default import, raw Linux syscalls
-(`--linux-syscall-profile linux-user-raw-v1`) and static TLS
-(`--tls-profile linux-elf-static-nonpreemptive-v1`) separately. Each run keeps
-its own refusals and unresolved provider requirements. A full integer atomics
-replay (`--atomic-profile coherent-ram-v1`) remains open.
+(`--linux-syscall-profile linux-user-raw-v1`), static TLS
+(`--tls-profile linux-elf-static-nonpreemptive-v1`) and coherent RAM atomics
+(`--atomic-profile coherent-ram-v1`) separately. Each run keeps
+its own refusals and unresolved provider requirements. The
+[x86-64 inline atomic checks](reimport/README.md#check-x86-64-inline-atomics-against-musl)
+compare three original lock functions on a single thread.
 
 Linux-compatible syscall semantics—including futex, clone, memory mapping/protection, signals, clocks, thread pointer/TLS, cancellation, files, processes and networking—need compiled dependencies or explicit verified OSTADIX interfaces. Authentic headers alone do not implement those services. Configure probes remain unclassified provenance unless their roles and absence from every runtime output are independently verified. All engine, provider, dependency-closure and native OSTADIX qualification flags remain false.
 

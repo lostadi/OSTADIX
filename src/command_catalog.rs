@@ -1107,7 +1107,8 @@ Use the same trusted inputs. For historical ledgers add --reference CHECKOUT/too
   o_cli {"command":"musl-reimport","args":["--source","MUSL","--abi-dir","LEDGERS","--ocorec","BIN/ocorec","--llvm-library","LIBLLVM","--llvm-sha256","DIGEST","--trust","TRUST","--atomic-profile","coherent-ram-v1","--probe","--output","PILOT"],"cwd":"CHECKOUT","background":true}
   o musl-reimport-check PILOT PILOT.json --trust TRUST --probe --summary json
   o_cli {"command":"musl-reimport-check","args":["PILOT","PILOT.json","--trust","TRUST","--probe","--summary","json"],"cwd":"CHECKOUT","background":true}
-Read atomic_scan.status for each ISA in PILOT.json. NO_LLVM_ATOMIC_INSTRUCTIONS covers the scanned C inputs only. Inline assembly, builtin expansion, called functions and thread behavior remain unverified.
+Read atomic_scan.status for each ISA in PILOT.json. NO_LLVM_ATOMIC_INSTRUCTIONS counts only LLVM instructions. For x86-64 inline assembly, inspect inline_atomic_operations on VERIFIED rows of the portable units.jsonl. A verified operation does not establish builtin expansion, callee behavior or concurrency equivalence. Generate DISPLAY/units.jsonl from the audited pilot with
+  python3 -IB tools/ocore-runtime/libc/reimport/portable.py PILOT PILOT.json TRUST DISPLAY --probe
 
 After a successful audit keep the original pilot, trust file and tools in place. Pass the pilot directory and use a new CONTROLS directory.
   o musl-atomic-controls --pilot PILOT --ocorec BIN/ocorec --llvm-library LIBLLVM --output CONTROLS
@@ -2927,6 +2928,8 @@ mod tests {
             "--linux-syscall-profile linux-user-raw-v1",
             "--atomic-profile coherent-ram-v1",
             "NO_LLVM_ATOMIC_INSTRUCTIONS",
+            "inline_atomic_operations",
+            "portable.py PILOT PILOT.json TRUST DISPLAY --probe",
             "COMPILER_CONTROLS_MATCH",
             "CONTROLS/report.json",
             "--compare-default DEFAULT",
