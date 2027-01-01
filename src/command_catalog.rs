@@ -103,6 +103,7 @@ static COMMANDS: &[Capability] = &[
     script!("musl-cookie", "compiler", "Build and run the musl fopencookie callback comparison on native x86-64 Linux with ocorec and the original archive. Writes results for this byval unit only.", "tools/ocore-runtime/libc/compare_cookie.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-errno", "compiler", "Build and run a two-thread comparison of the original musl errno accessor and its O-core object on native x86-64 Linux and QEMU user AArch64 and RV64GC. Writes a report and test programs.", "tools/ocore-runtime/libc/compare_errno.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-fnmatch", "compiler", "Compare musl fnmatch under two locales on native x86-64 Linux and QEMU user AArch64 and RV64GC. Add --with-providers to include its C dependencies. Builds and runs test programs and writes a report.", "tools/ocore-runtime/libc/compare_fnmatch.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
+    script!("musl-memcpy", "compiler", "Find the x86-64 musl memcpy assembly event without executing code. Choose --model for Rust tests or --reference for the original native Linux object.", "tools/ocore-runtime/libc/check_memcpy.py", "python3", "musl", "tools/ocore-runtime/libc/README.md"),
     script!("musl-assembly", "compiler", "Replay 151 musl assembly actions with Clang across five targets or audit existing results. --replay writes a new directory. --audit checks a pinned report. No target code runs.", "tools/ocore-runtime/libc/reimport/assembly.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-reimport", "compiler", "Replay trusted musl ABI ledgers with ocorec from the checkout. Writes a default, static TLS (linux-elf-static-nonpreemptive-v1), raw syscall (linux-user-raw-v1) or atomic (--atomic-profile coherent-ram-v1) inventory without running targets.", "tools/ocore-runtime/libc/reimport/reimport.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-reimport-check", "compiler", "Audit a musl replay against trusted inputs and write a new report. Use --summary text or --summary json for counts and next steps. Compare a full static TLS, raw syscall or atomic run with the matching default.", "tools/ocore-runtime/libc/reimport/check.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
@@ -257,7 +258,7 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
             let mut prefix = vec![script.to_string_lossy().into_owned()];
             if matches!(
                 command.id,
-                "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-assembly" | "musl-reimport" | "musl-reimport-check" | "musl-atomic-controls"
+                "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-memcpy" | "musl-assembly" | "musl-reimport" | "musl-reimport-check" | "musl-atomic-controls"
             ) {
                 // Match the documented isolated Python invocation, even for help.
                 prefix.insert(0, "-IB".into());
@@ -668,6 +669,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows prerequisites without writing reports or executing target code"
         }),
         json!({
+            "id":"musl-memcpy", "summary":"Show how to find the x86-64 musl memcpy assembly event and choose --model or --reference.",
+            "guide_topic":"musl", "human":"o musl-memcpy --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-memcpy","args":["--help"]}},
+            "effect":"shows lookup and execution options without building or running tests"
+        }),
+        json!({
             "id":"musl-assembly", "summary":"Show musl assembly --replay and --audit options for the five Clang targets.",
             "guide_topic":"musl", "human":"o musl-assembly --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-assembly","args":["--help"]}},
@@ -1048,7 +1055,7 @@ Read selection.diagnostics.groups for the first recorded issue per occurrence. A
 Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
 For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
 
-const MUSL_GUIDE: &str = r#"Inspect musl ABIs, replay imports or assembly, or compare fopencookie, errno and fnmatch
+const MUSL_GUIDE: &str = r#"Inspect musl ABIs, replay imports or assembly, check memcpy or compare fopencookie, errno and fnmatch
 Start with help. These calls create no reports and run no target code.
   o musl-abi --help
   o_cli {"command":"musl-abi","args":["--help"]}
@@ -1058,6 +1065,8 @@ Start with help. These calls create no reports and run no target code.
   o_cli {"command":"musl-errno","args":["--help"]}
   o musl-fnmatch --help
   o_cli {"command":"musl-fnmatch","args":["--help"]}
+  o musl-memcpy --help
+  o_cli {"command":"musl-memcpy","args":["--help"]}
   o musl-assembly --help
   o_cli {"command":"musl-assembly","args":["--help"]}
   o musl-reimport --help
@@ -1115,6 +1124,20 @@ Keep report_sha256 from successful stdout. Replace REPORT_SHA256 with that lower
   o musl-assembly --audit REPORT_SHA256 --source MUSL --abi-dir LEDGERS --trust TRUST --output ASSEMBLY
   o_cli {"command":"musl-assembly","args":["--audit","REPORT_SHA256","--source","MUSL","--abi-dir","LEDGERS","--trust","TRUST","--output","ASSEMBLY"],"cwd":"CHECKOUT","background":true}
 Expect exit 0 and REPLAY_BYTES_MATCH, with audit true on the second call. The 151 actions span x86-64, AArch64, RV64GC, i686 and ARMv7. The 12 replay_only_stages are new evidence. Original capture gaps remain. capture_complete, assembly_lowered and runtime_accepted stay false.
+
+Find the x86-64 memcpy event, run the model or execute the original reference
+Use a trusted static capture. LANE is the x86_64 directory containing build and capture. Keep the original source and output paths in place.
+  o musl-memcpy --lane LANE
+  o_cli {"command":"musl-memcpy","args":["--lane","LANE"]}
+Lookup reads the inventory, event, source and original object. Save event_sha256 to detect later changes. This local measurement cannot authenticate a capture. The optional --event-sha256 DIGEST compares against a value you recorded earlier.
+
+Use Cargo and the checkout's Rust toolchain for seven tests including 2,600 modeled copies. Cargo builds and runs tests without executing the original object.
+  o musl-memcpy --lane LANE --event-sha256 DIGEST --model
+  o_cli {"command":"musl-memcpy","args":["--lane","LANE","--event-sha256","DIGEST","--model"],"background":true}
+On native x86-64 Linux with Bash, GNU coreutils and Clang and LLD 22.1.6 on PATH, build and run temporary probes against the original object.
+  o musl-memcpy --lane LANE --event-sha256 DIGEST --reference
+  o_cli {"command":"musl-memcpy","args":["--lane","LANE","--event-sha256","DIGEST","--reference"],"background":true}
+MODEL_PASSED covers the Rust model. REFERENCE_PASSED covers 69,632 disjoint copies and four error controls. Neither executes a lowered implementation. The workloads differ and the three string moves remain unresolved.
 
 Build and execute static programs on native x86-64 Linux
 Keep the x86_64 build's installed headers, startup objects and libc.a. Supply the LLVM 22.1.6 Linux X64 SDK bin directory and a matching ocorec. GCC and GNU ld.bfd must be on PATH.
@@ -1493,7 +1516,7 @@ Use only trusted inputs. Inspect both help pages first. Build the two kernels fr
   o_cli {"command":"glibc-sigmask-guests","args":["--linux-archive","LINUX.tar.gz","--kernels","KERNELS/kernels.json","--traces","TRACE/traces.json","--opensbi","fw_dynamic.bin","--qemu-aarch64","QEMU_ARM","--qemu-riscv64","QEMU_RISCV","--output","GUESTS"],"background":true}
 Wait for the kernel job to succeed before starting the guest job. Read GUESTS/system.json and retain TRACE/traces.json. A guest match covers those images and inputs only. Preserve any QEMU user-mode conflict.
 
-For musl ABI inventories, assembly replay, import profiles (default, TLS, raw syscalls or atomics) and comparisons of fopencookie, errno or fnmatch, use o guide musl or o_guide with {"topic":"musl"}.
+For musl ABI inventories, assembly replay, x86-64 memcpy checks, import profiles (default, TLS, raw syscalls or atomics) and comparisons of fopencookie, errno or fnmatch, use o guide musl or o_guide with {"topic":"musl"}.
 
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
@@ -2688,6 +2711,54 @@ mod tests {
         ] {
             assert!(text.contains(detail), "missing {detail}");
         }
+    }
+
+    #[test]
+    fn musl_memcpy_pairs_lookup_and_independent_checks() {
+        let response = guide_response("musl-memcpy").unwrap();
+        assert_eq!(response["guide_topic"], "musl");
+        let text = guide("musl").unwrap();
+        for query in ["memcpy event", "musl memcpy --reference", "memcpy --model"] {
+            let found = catalog(Path::new("."), Some(query));
+            for key in ["commands", "recipes"] {
+                assert!(found[key]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| { row["id"] == "musl-memcpy" && row["guide_topic"] == "musl" }));
+            }
+        }
+        let commands: Vec<_> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("  o musl-memcpy "))
+            .collect();
+        assert_eq!(
+            commands,
+            [
+                "--help",
+                "--lane LANE",
+                "--lane LANE --event-sha256 DIGEST --model",
+                "--lane LANE --event-sha256 DIGEST --reference",
+            ]
+        );
+        let calls: Vec<_> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("  o_cli "))
+            .map(|args| serde_json::from_str::<Value>(args).unwrap())
+            .filter(|row| row["command"] == "musl-memcpy")
+            .collect();
+        assert_eq!(calls[0], response["help"]["mcp"]["arguments"]);
+        assert_eq!(calls.len(), commands.len());
+        for (index, args) in commands.iter().enumerate() {
+            let mut expected = json!({
+                "command":"musl-memcpy", "args":args.split_whitespace().collect::<Vec<_>>()
+            });
+            if index >= 2 {
+                expected["background"] = json!(true);
+            }
+            assert_eq!(calls[index], expected);
+        }
+        assert!(text.contains("the three string moves remain unresolved"));
     }
 
     #[test]

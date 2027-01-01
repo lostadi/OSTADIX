@@ -408,7 +408,7 @@ def _run_agent_surface_smoke(
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
-    for topic in ("compiler", "musl", "musl-fnmatch", "musl-assembly", "musl-reimport", "musl-reimport-check",
+    for topic in ("compiler", "musl", "musl-fnmatch", "musl-memcpy", "musl-assembly", "musl-reimport", "musl-reimport-check",
                   "musl-atomic-controls", "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
@@ -417,6 +417,11 @@ def _run_agent_surface_smoke(
     if ("--with-providers" not in guides["musl-fnmatch"]["guide"]
             or "MODULE_AND_C_PROVIDERS_MATCH" not in guides["musl"]["guide"]):
         raise SmokeError("musl fnmatch provider option or result missing from discovery")
+    if ("--model" not in guides["musl-memcpy"]["guide"]
+            or "--event-sha256" not in guides["musl"]["guide"]
+            or "MODEL_PASSED" not in guides["musl"]["guide"]
+            or "REFERENCE_PASSED" not in guides["musl"]["guide"]):
+        raise SmokeError("musl memcpy event selection or separate model/reference outcomes missing")
     if ("--audit" not in guides["musl-assembly"]["guide"]
             or "REPLAY_BYTES_MATCH" not in guides["musl"]["guide"]):
         raise SmokeError("musl assembly audit or replay result missing from discovery")
@@ -466,6 +471,7 @@ def _run_agent_surface_smoke(
     }
     catalog_help = {
         "musl-atomic-controls": ("--pilot", "--ocorec", "--llvm-library", "compiler controls only"),
+        "musl-memcpy": ("--lane", "--event-sha256", "--model", "--reference", "Lookup reads files only"),
         "musl-assembly": ("--source", "--abi-dir", "--trust", "--reference", "--replay", "--audit REPORT_SHA256",
                           "No target program runs"),
         "musl-fnmatch": ("fnmatch", "locales", "--build-root", "--llvm-bin", "--qemu-bin",
@@ -552,7 +558,8 @@ def _run_agent_surface_smoke(
             continue
         if key in catalog_help:
             usage = " ".join(results[0].split())
-            if not all(word in usage for word in (*catalog_help[key], "--output", "trusted")):
+            required = catalog_help[key] if key == "musl-memcpy" else (*catalog_help[key], "--output")
+            if not all(word in usage for word in (*required, "trusted")):
                 raise SmokeError(f"missing {key} input requirements or diagnostic limits")
             continue
         if key in ("glibc-jump-csel", "glibc-jump-rv64"):

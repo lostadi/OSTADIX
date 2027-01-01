@@ -368,6 +368,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("musl callback help", "musl-cookie", ["--help"]),
             ("musl errno help", "musl-errno", ["--help"]),
             ("musl fnmatch help", "musl-fnmatch", ["--help"]),
+            ("musl memcpy help", "musl-memcpy", ["--help"]),
             ("musl assembly help", "musl-assembly", ["--help"]),
             ("musl reimport help", "musl-reimport", ["--help"]),
             ("musl replay audit help", "musl-reimport-check", ["--help"]),
@@ -445,6 +446,7 @@ class PersistentBridgeTests(unittest.TestCase):
                    "--qemu-bin", "QEMU bin", "--llvm-library", "Rust/libLLVM.so",
                    "--ocorec", "bin/ocorec", "--ocorec-sha256", "34" * 32, "--output", "new fnmatch"]
         providers = ["--with-providers", *fnmatch[:-1], "new providers λ"]
+        memcpy = ["--lane", "capture λ/x86_64", "--event-sha256", "ab" * 32]
         assembly = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--trust", "trusted λ.json",
                     "--reference", "historical ABI.json", "--output", "saved assembly λ"]
         replay = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--ocorec", "bin/ocorec",
@@ -460,6 +462,12 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="musl-fnmatch", args=fnmatch, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-fnmatch", *providers], "o_cli",
              dict(command="musl-fnmatch", args=providers, cwd=str(origin), background=True)),
+            (["--cli", "musl-memcpy", *memcpy], "o_cli",
+             dict(command="musl-memcpy", args=memcpy, cwd=str(origin))),
+            (["--background", "--cli", "musl-memcpy", *memcpy, "--model"], "o_cli",
+             dict(command="musl-memcpy", args=[*memcpy, "--model"], cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-memcpy", *memcpy, "--reference"], "o_cli",
+             dict(command="musl-memcpy", args=[*memcpy, "--reference"], cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-assembly", "--replay", *assembly], "o_cli",
              dict(command="musl-assembly", args=["--replay", *assembly], cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-assembly", "--audit", "bc" * 32, *assembly], "o_cli",

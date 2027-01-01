@@ -181,6 +181,35 @@ the counter. Three string moves remain unresolved. Each needs a clear
 direction flag on entry, ordered memory access, fault delivery and restart.
 The native planner still refuses this body.
 
+With the [x86-64 capture](#inspect-original-assembly-outputs) in place,
+use `o guide musl-memcpy` or call `o_guide` with
+`{"topic":"musl-memcpy"}`. The first command below reads the capture
+and prints paths and an event digest. Set `EVENT_SHA256` to the digest
+you recorded for that run before choosing either check. A local digest
+can detect later changes. It cannot authenticate the original capture.
+
+```bash
+o musl-memcpy --lane "$RUN/x86_64"
+o musl-memcpy --lane "$RUN/x86_64" --event-sha256 "${EVENT_SHA256:?}" --model
+o musl-memcpy --lane "$RUN/x86_64" --event-sha256 "${EVENT_SHA256:?}" --reference
+```
+
+Agents can perform the same lookup through `o_cli`. Replace `LANE` with
+the x86-64 directory and `DIGEST` with the recorded value. Retain the
+returned job IDs and read each job's final exit code and output.
+
+```json
+{"command":"musl-memcpy","args":["--lane","LANE"]}
+```
+```json
+{"command":"musl-memcpy","args":["--lane","LANE","--event-sha256","DIGEST","--model"],"background":true}
+```
+```json
+{"command":"musl-memcpy","args":["--lane","LANE","--event-sha256","DIGEST","--reference"],"background":true}
+```
+
+### Run the checks directly
+
 Use the fresh x86-64 capture above and a pinned event from that run.
 Select the one event for this object and check its digest against the
 one you recorded when collecting the capture. The Rust test also checks

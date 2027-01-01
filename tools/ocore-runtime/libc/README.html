@@ -175,6 +175,26 @@ Both <code>dec</code> forms preserve carry. The 32-bit write clears the high hal
 the counter. Three string moves remain unresolved. Each needs a clear
 direction flag on entry, ordered memory access, fault delivery and restart.
 The native planner still refuses this body.</p>
+<p>With the <a href="#inspect-original-assembly-outputs">x86-64 capture</a> in place,
+use <code>o guide musl-memcpy</code> or call <code>o_guide</code> with
+<code>{&quot;topic&quot;:&quot;musl-memcpy&quot;}</code>. The first command below reads the capture
+and prints paths and an event digest. Set <code>EVENT_SHA256</code> to the digest
+you recorded for that run before choosing either check. A local digest
+can detect later changes. It cannot authenticate the original capture.</p>
+<pre><code class="language-bash">o musl-memcpy --lane &quot;$RUN/x86_64&quot;
+o musl-memcpy --lane &quot;$RUN/x86_64&quot; --event-sha256 &quot;${EVENT_SHA256:?}&quot; --model
+o musl-memcpy --lane &quot;$RUN/x86_64&quot; --event-sha256 &quot;${EVENT_SHA256:?}&quot; --reference
+</code></pre>
+<p>Agents can perform the same lookup through <code>o_cli</code>. Replace <code>LANE</code> with
+the x86-64 directory and <code>DIGEST</code> with the recorded value. Retain the
+returned job IDs and read each job&#39;s final exit code and output.</p>
+<pre><code class="language-json">{&quot;command&quot;:&quot;musl-memcpy&quot;,&quot;args&quot;:[&quot;--lane&quot;,&quot;LANE&quot;]}
+</code></pre>
+<pre><code class="language-json">{&quot;command&quot;:&quot;musl-memcpy&quot;,&quot;args&quot;:[&quot;--lane&quot;,&quot;LANE&quot;,&quot;--event-sha256&quot;,&quot;DIGEST&quot;,&quot;--model&quot;],&quot;background&quot;:true}
+</code></pre>
+<pre><code class="language-json">{&quot;command&quot;:&quot;musl-memcpy&quot;,&quot;args&quot;:[&quot;--lane&quot;,&quot;LANE&quot;,&quot;--event-sha256&quot;,&quot;DIGEST&quot;,&quot;--reference&quot;],&quot;background&quot;:true}
+</code></pre>
+<h3>Run the checks directly</h3>
 <p>Use the fresh x86-64 capture above and a pinned event from that run.
 Select the one event for this object and check its digest against the
 one you recorded when collecting the capture. The Rust test also checks
