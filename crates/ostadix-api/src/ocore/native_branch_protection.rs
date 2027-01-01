@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use super::native_ir::*;
-use super::Diagnostic;
+use super::{Diagnostic, Target};
 
 pub fn attributes(module: &NativeModule, function: &str) -> Aarch64ProtectionAttributes {
     module
@@ -542,22 +542,65 @@ pub fn emit_property(module: &NativeModule, out: &mut String) {
     }
 }
 
-/// An RSP observation exposes frame layout. Only the exact two-argument
-/// forwarding form below can use the fixed, spill-free sibling call sequence.
+/// The frame address is observable. Use only the inspected LP64 profiles
+/// with a single fixed frame and a direct transfer to a hidden sibling.
+fn frame_address_target(module: &NativeModule, abi: &SourceAbiWitness) -> Option<Target> {
+    let t = &module.target;
+    if t.pointer_bits != 64 || !t.little_endian
+        || t.atomic_profile.is_some()
+        || t.wide_volatile_profile.is_some()
+        || t.linux_syscall_profile.is_some()
+        || module.aarch64_branch_protection.is_some()
+        || module.x86_branch_protection.is_some()
+        || module.functions.len() != 3
+        || !module.globals.is_empty()
+        || !module.aliases.is_empty()
+        || !module.comdats.is_empty()
+        || module.functions.iter().any(|f| {
+            f.alignment != 0 || f.comdat.is_some() || f.exception_handling.is_some()
+                || f.managed_method.is_some() || !f.call_target_constraints.is_empty()
+                || !f.control_effects.is_empty()
+                || f.signature.param_attributes.len() != f.signature.params.len()
+        })
+    {
+        return None;
+    }
+    let features = abi.target_features.as_deref()?;
+    match (t.triple.as_str(), t.abi.as_deref(), abi.target_cpu.as_deref()) {
+        ("aarch64-unknown-linux-gnu", None, Some("generic"))
+            if t.data_layout == "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+                && features == "+fp-armv8,+neon,+outline-atomics,+v8a,-fmv" =>
+        {
+            Some(Target::Aarch64UnknownNone)
+        }
+        ("riscv64-unknown-linux-gnu", Some("lp64d"), Some("generic-rv64"))
+            if t.data_layout == "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128" =>
+        {
+            // The ordered Clang 22 RV64GC list includes over two thousand
+            // bytes of negative extensions. Bind the complete string.
+            use sha2::{Digest, Sha256};
+            (hex::encode(Sha256::digest(features.as_bytes()))
+                == "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc")
+                .then_some(Target::Riscv64UnknownNone)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn frame_tail_target<'a>(
     module: &NativeModule,
     function: &'a Function,
-) -> Result<Option<&'a str>, Diagnostic> {
+) -> Result<Option<(Target, &'a str)>, Diagnostic> {
     if !function
         .blocks
         .iter()
         .flat_map(|b| &b.instructions)
-        .any(|i| matches!(i.operation, Operation::X86FrameStackPointer { .. }))
+        .any(|i| matches!(i.operation, Operation::X86FrameStackPointer { .. } | Operation::FrameAddress { .. }))
     {
         return Ok(None);
     }
     let invalid = || {
-        error_diagnostic("x86 stack pointer requires one fixed frame and hidden sibling transfer")
+        error_diagnostic("frame observation requires one fixed frame and hidden sibling transfer")
     };
     let [block] = function.blocks.as_slice() else {
         return Err(invalid());
@@ -589,36 +632,64 @@ pub(super) fn frame_tail_target<'a>(
         .iter()
         .find(|f| f.name == *name)
         .ok_or_else(invalid)?;
-    let ordinary = |sig: &Signature| {
+    let Some(abi) = &function.source_abi else {
+        return Err(invalid());
+    };
+    let target = match read.operation {
+        Operation::X86FrameStackPointer { .. }
+            if module.x86_branch_protection.is_some()
+                && module.target.data_layout == "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                && abi.target_cpu.as_deref() == Some("x86-64")
+                && abi.target_features.as_deref() == Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87") =>
+        {
+            Target::X86_64UnknownNone
+        }
+        Operation::FrameAddress { depth: 0 } => {
+            let intrinsic = module.functions.iter().find(|f| {
+                f.intrinsic.as_deref() == Some("llvm.frameaddress.p0")
+            }).ok_or_else(invalid)?;
+            if function.linkage != "external" || function.visibility != Visibility::Default
+                || function.intrinsic.is_some()
+                || decl.intrinsic.is_some()
+                || decl.source_abi.as_ref() != Some(abi)
+                || intrinsic.source_abi.is_some()
+                || intrinsic.signature.params != [second.ty]
+                || intrinsic.signature.result != first.ty
+                || stack.ty != first.ty
+                || signature.params != [first.ty, first.ty]
+                || signature.result != function.signature.result
+                || signature.param_attributes.len() != 2
+                || decl.signature.param_attributes.iter().any(|a| !a.is_empty())
+                || !matches!(module.stack_protection.as_slice(), [p] if p.function == function.name && p.buffer_size == 8)
+            {
+                return Err(invalid());
+            }
+            frame_address_target(module, abi).ok_or_else(invalid)?
+        }
+        _ => return Err(invalid()),
+    };
+    let ordinary = |sig: &Signature, signed_second: bool| {
         sig.abi == "c"
             && !sig.variadic
             && matches!(module.types.get(sig.result), Some(Type::Void))
             && sig.return_storage.is_none()
             && sig.result_attributes.is_empty()
-            && sig.param_attributes.iter().all(Vec::is_empty)
+            && if signed_second {
+                matches!(sig.param_attributes.as_slice(), [a, b] if a.is_empty() && b == &["signext"])
+            } else {
+                sig.param_attributes.iter().all(Vec::is_empty)
+            }
     };
-    let Some(abi) = &function.source_abi else {
-        return Err(invalid());
-    };
-    if module.x86_branch_protection.is_none()
-        || module.target.data_layout
-            != "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-        || abi.target_cpu.as_deref() != Some("x86-64")
-        || abi.target_features.as_deref() != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
-        || module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
-        || !module
-            .stack_protection
-            .iter()
-            .any(|p| p.function == function.name)
-        || !ordinary(&function.signature)
-        || !ordinary(signature)
+    if module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1)
+        || !module.stack_protection.iter().any(|p| p.function == function.name)
+        || !ordinary(&function.signature, target == Target::Riscv64UnknownNone)
+        || !ordinary(signature, false)
         || !matches!(
             module.types.get(first.ty),
             Some(Type::Pointer { address_space: 0 })
         )
         || !matches!(module.types.get(second.ty), Some(Type::Int { bits: 32 }))
         || signature.params != [first.ty, stack.ty]
-        || !matches!(read.operation, Operation::X86FrameStackPointer { .. })
         || first.id != *incoming
         || stack.id != *forwarded
         || transfer.result.is_some()
@@ -635,13 +706,24 @@ pub(super) fn frame_tail_target<'a>(
     {
         return Err(invalid());
     }
-    Ok(Some(name))
+    Ok(Some((target, name)))
 }
 
 pub fn verify(module: &NativeModule) -> Result<(), Diagnostic> {
     verify_record_callback(module)?;
+    let mut frame_uses = 0;
     for function in &module.functions {
-        frame_tail_target(module, function)?;
+        if let Some((target, _)) = frame_tail_target(module, function)? {
+            if target != Target::X86_64UnknownNone {
+                frame_uses += 1;
+            }
+        }
+    }
+    // An orphaned intrinsic must not turn into a callable external symbol.
+    let frame_declarations = module.functions.iter()
+        .filter(|f| f.name == "llvm.frameaddress.p0").count();
+    if frame_declarations != frame_uses || frame_uses > 1 {
+        return Err(error_diagnostic("frameaddress requires one verified sibling transfer"));
     }
     if module.x86_branch_protection.is_some() {
         return verify_x86(module);

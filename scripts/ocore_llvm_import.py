@@ -604,7 +604,7 @@ class Importer:
         "atomic_load", "atomic_store", "atomic_fence", "atomic_compare_exchange", "atomic_rmw",
         "landing_pad", "eh_type_id", "invoke", "resume", "return", "jump", "branch",
         "switch", "unreachable", "integer_count_leading_zeros", "integer_abs",
-        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr", "x86_frame_stack_pointer",
+        "integer_population_count", "ptr_mask", "indirect_branch", "x86_fs_load64", "x86_fs_load_ptr", "x86_fs_store_ptr", "x86_frame_stack_pointer", "frame_address",
     }
     WIDE_VOLATILE_PROFILE = "ordinary-ram-split-v1"
     ATOMIC_ORDERINGS = {1: "unordered", 2: "monotonic", 4: "acquire", 5: "release",
@@ -645,7 +645,7 @@ class Importer:
     POINTER_MASK_INTRINSIC = "llvm.ptrmask.p0.i64"
     VARIADIC_INTRINSICS = {"llvm.va_start.p0", "llvm.va_end.p0", "llvm.va_copy.p0"}
     NOALIAS_INTRINSIC = "llvm.experimental.noalias.scope.decl"
-    INTRINSICS = {"llvm.assume", "llvm.trap", "llvm.eh.typeid.for.p0", "llvm.threadlocal.address.p0", NOALIAS_INTRINSIC} | LIFETIME_INTRINSICS | MEMORY_INTRINSICS | OVERFLOW_INTRINSICS | RELATIVE_INTRINSICS | VARIADIC_INTRINSICS | set(MINMAX_INTRINSICS) | set(FLOAT_ABS_INTRINSICS) | set(CONSTRAINED_MUL_INTRINSICS) | {POINTER_MASK_INTRINSIC} | set(INTEGER_UNARY_INTRINSICS) | set(INTEGER_POPULATION_COUNT_INTRINSICS) | set(INTEGER_BYTE_SWAP_INTRINSICS) | set(INTEGER_FUNNEL_INTRINSICS) | set(FUNNEL_INTRINSICS) | set(FLOAT_INTEGRAL_INTRINSICS) | set(INTEGER_SATURATING_SUB_INTRINSICS)
+    INTRINSICS = {"llvm.frameaddress.p0", "llvm.assume", "llvm.trap", "llvm.eh.typeid.for.p0", "llvm.threadlocal.address.p0", NOALIAS_INTRINSIC} | LIFETIME_INTRINSICS | MEMORY_INTRINSICS | OVERFLOW_INTRINSICS | RELATIVE_INTRINSICS | VARIADIC_INTRINSICS | set(MINMAX_INTRINSICS) | set(FLOAT_ABS_INTRINSICS) | set(CONSTRAINED_MUL_INTRINSICS) | {POINTER_MASK_INTRINSIC} | set(INTEGER_UNARY_INTRINSICS) | set(INTEGER_POPULATION_COUNT_INTRINSICS) | set(INTEGER_BYTE_SWAP_INTRINSICS) | set(INTEGER_FUNNEL_INTRINSICS) | set(FUNNEL_INTRINSICS) | set(FLOAT_INTEGRAL_INTRINSICS) | set(INTEGER_SATURATING_SUB_INTRINSICS)
     BIN = {8: "add", 10: "sub", 12: "mul", 14: "u_div", 15: "s_div", 17: "u_rem", 18: "s_rem",
            20: "shl", 21: "l_shr", 22: "a_shr", 23: "and", 24: "or", 25: "xor"}
     FLOAT_BIN = {9: "add", 11: "sub", 13: "mul", 16: "div", 19: "rem"}
@@ -692,6 +692,9 @@ class Importer:
         self.stack_protection = []
         self.x86_module_protection = {}
         self.frame_reads = {}
+        self.frame_address_site = None
+        self.frame_pointer_all = False
+        self.frame_abi_flag = False
         self.aarch64_module_protection = {}
         self.aarch64_function_protection = []
         self.aarch64_call_protection = []
@@ -1124,6 +1127,8 @@ class Importer:
                         name = a.name(callee)
                         if name in self.MINMAX_INTRINSICS:
                             self.minmax_identity(callee, name)
+                        elif name == "llvm.frameaddress.p0":
+                            self.frame_address(value, inst, callee)
                         elif name == "llvm.threadlocal.address.p0" and self.tls_profile == self.TLS_PROFILE:
                             family = b"llvm.threadlocal.address"
                             if (a.GetIntrinsicID(callee) != a.LookupIntrinsicID(family, len(family))
@@ -1449,6 +1454,9 @@ class Importer:
                     and index == 0xffffffff and a.IsEnumAttribute(attribute)
                     and a.GetEnumAttributeValue(attribute) == 0):
                 self.refinements.add(f"{self.symbol}: exact scalar pointer-mask nocreateundeforpoison promise realized for defined pointer/mask inputs; original underlying-object provenance and input poison/undef retained; no ordinary function purity or integer pointer reconstruction inferred")
+            elif (intrinsic == "llvm.frameaddress.p0" and name == "immarg" and index == 1
+                    and not call and a.IsEnumAttribute(attribute) and a.GetEnumAttributeValue(attribute) == 0):
+                self.refinements.add("frameaddress constant depth is zero in a protected Linux sibling forwarder")
             elif (intrinsic in self.INTEGER_UNARY_INTRINSICS and name == "immarg" and index == 2
                     and not call and a.IsEnumAttribute(attribute) and a.GetEnumAttributeValue(attribute) == 0):
                 self.refinements.add(f"{intrinsic}: original second-argument immarg retained as an exact constant i1 poison-control field on every owned operation")
@@ -1829,6 +1837,12 @@ class Importer:
                     or signature.get("return_storage") is not None):
                 self.reject("llvm.experimental.noalias.scope.decl requires exact void(metadata) signature without ABI extension attributes")
             return
+        if name == "llvm.frameaddress.p0":
+            if (signature["abi"] != "c" or signature["variadic"] or len(signature["params"]) != 1
+                    or self.types[signature["params"][0]] != integer(32) or self.types[signature["result"]] != pointer
+                    or any(signature["param_attributes"]) or signature["result_attributes"]):
+                self.reject("frameaddress requires exact ptrAS0(i32) C signature")
+            return
         if name == "llvm.threadlocal.address.p0":
             if self.tls_profile is None:
                 self.reject("thread-local intrinsic requires explicit TLS profile")
@@ -2129,6 +2143,98 @@ class Importer:
         if metadata not in self.fp_locations:
             self.fp_locations[metadata] = len(self.fp_locations)
         return {"node": self.fp_locations[metadata], "storage": storage, "operands": integers}
+
+    def frame_address(self, function, inst, intrinsic):
+        """Only the exact frame-address sibling forwarder observed on LP64 Linux."""
+        a = self.a
+        family = b"llvm.frameaddress"
+        first = a.GetFirstBasicBlock(function)
+        block = list(a.sequence(a.GetFirstInstruction, a.GetNextInstruction, first))
+        if (a.GetNextBasicBlock(first) or len(block) != 3 or block[0] != inst
+                or a.GetInstructionOpcode(block[1]) != 45 or a.GetInstructionOpcode(block[2]) != 1
+                or a.GetNumOperands(block[2]) or a.CountParams(function) != 2
+                or a.GetIntrinsicID(intrinsic) != a.LookupIntrinsicID(family, len(family))
+                or a.GetNumArgOperands(inst) != 1 or not a.IsAConstantInt(a.GetOperand(inst, 0))
+                or self.bounded_integer(a.GetOperand(inst, 0)) != 0):
+            self.reject("frameaddress requires depth zero and one sibling transfer")
+        call = block[1]
+        callee = a.GetCalledValue(call)
+        params = (P * 2)()
+        a.GetParams(function, params)
+        if (not a.IsAFunction(callee) or a.GetFirstBasicBlock(callee) or a.GetIntrinsicID(callee)
+                or a.GetTypeKind(a.TypeOf(params[0])) != 12 or a.GetPointerAddressSpace(a.TypeOf(params[0]))
+                or a.GetTypeKind(a.TypeOf(params[1])) != 8 or a.GetIntTypeWidth(a.TypeOf(params[1])) != 32
+                or a.GetTypeKind(a.TypeOf(call)) != 0 or a.GetNumArgOperands(call) != 2
+                or a.GetOperand(call, 0) != params[0] or a.GetOperand(call, 1) != inst):
+            self.reject("frameaddress must be argument two of void(ptr,ptr)")
+        for site, target in ((inst, intrinsic), (call, callee)):
+            if (a.GetInstructionCallConv(site) or a.GetNumOperandBundles(site) or a.GetTailCallKind(site) != 1
+                    or a.GetCalledFunctionType(site) != a.GlobalGetValueType(target)):
+                self.reject("frameaddress requires fixed ordinary C tail calls")
+        triple = a.GetTarget(self.module)
+        layout = a.GetDataLayoutStr(self.module)
+        abi = self.source_abi_witness(function)
+        rv = triple == b"riscv64-unknown-linux-gnu"
+        if rv:
+            profile = (layout == b"e-m:e-p:64:64-i64:64-i128:128-n32:64-S128" and self.target_abi == "lp64d"
+                       and self.frame_abi_flag
+                       and abi and abi.get("target_cpu") == "generic-rv64"
+                       and hashlib.sha256((abi.get("target_features") or "").encode()).hexdigest()
+                       == "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc")
+        else:
+            profile = (triple == b"aarch64-unknown-linux-gnu" and self.target_abi is None
+                       and layout == b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+                       and abi == dict(target_cpu="generic", target_features="+fp-armv8,+neon,+outline-atomics,+v8a,-fmv"))
+        if (not profile or self.aarch64_module_protection or self.x86_module_protection
+                or self.linux_syscall_profile or self.atomic_profile or self.wide_volatile_profile
+                or not self.frame_pointer_all or self.frame_address_site is not None):
+            self.reject("unsupported frameaddress target, ABI, frame policy or protection")
+        for value, visibility in ((function, 0), (intrinsic, 0), (callee, 1)):
+            if (a.GetLinkage(value) or a.GetVisibility(value) != visibility or a.GetFunctionCallConv(value)
+                    or a.GetPointerAddressSpace(a.TypeOf(value)) or a.IsFunctionVarArg(a.GlobalGetValueType(value))
+                    or a.HasPersonalityFn(value) or a.GetGC(value) or a.GetAlignment(value) or a.GetComdat(value)):
+                self.reject("unsupported frameaddress function or declaration")
+        debug = a.GetMDKindIDInContext(self.context, b"dbg", 3)
+        for row in (function, callee, intrinsic, *block):
+            if row in block and any(a.DbgRecordGetKind(r) != 2
+                                    for r in a.sequence(a.GetFirstDbgRecord, a.GetNextDbgRecord, row)):
+                self.reject("frameaddress permits only debug value records")
+            count = S()
+            getter = a.InstructionGetAllMetadataOtherThanDebugLoc if row in block else a.GlobalCopyAllMetadata
+            entries = getter(row, C.byref(count))
+            try:
+                if any(a.ValueMetadataEntriesGetKind(entries, i) != debug for i in range(count.value)):
+                    self.reject("unsupported frameaddress instruction metadata")
+            finally:
+                if entries:
+                    a.DisposeValueMetadataEntries(entries)
+
+        def attrs(owner, index, expected, strings=None):
+            fields = self.attribute_records(owner, index, owner in (inst, call))
+            enums, text = {}, {}
+            for attr in fields:
+                if a.IsEnumAttribute(attr):
+                    enums[self.attribute_names.get(a.GetEnumAttributeKind(attr))] = a.GetEnumAttributeValue(attr)
+                elif a.IsStringAttribute(attr):
+                    text[a.string(a.GetStringAttributeKind, attr, U)] = a.string(a.GetStringAttributeValue, attr, U)
+            if len(enums) + len(text) != len(fields) or enums != expected or text != (strings or {}):
+                self.reject("unexpected frameaddress attributes")
+
+        strings = {"frame-pointer":"all", "stack-protector-buffer-size":"8", "no-trapping-math":"true",
+                   "target-cpu":abi["target_cpu"], "target-features":abi["target_features"]}
+        attrs(function, 0xffffffff, dict(nounwind=0, sspstrong=0, strictfp=0, uwtable=2), strings)
+        attrs(callee, 0xffffffff, {}, strings)
+        attrs(intrinsic, 0xffffffff, dict(nocallback=0, nofree=0, nosync=0, nounwind=0, willreturn=0, memory=0))
+        attrs(inst, 0xffffffff, dict(strictfp=0))
+        attrs(call, 0xffffffff, dict(nounwind=0, strictfp=0))
+        attrs(intrinsic, 1, dict(immarg=0))
+        attrs(inst, 1, {})
+        for owner in (function, callee, intrinsic, inst, call):
+            attrs(owner, 0, {})
+        for owner in (function, callee, call):
+            attrs(owner, 1, dict(noundef=0))
+            attrs(owner, 2, dict(noundef=0, signext=0) if owner == function and rv else dict(noundef=0))
+        self.frame_address_site = inst
 
     def frame_stack_read(self, function, inst, callee, attributes):
         """A fixed frame is observable through RSP. Only a spill-free tail forwarder qualifies."""
@@ -3850,7 +3956,11 @@ class Importer:
                     [self.operand(a.GetOperand(value, i)) for i in range(2 if intrinsic in self.CONSTRAINED_MUL_INTRINSICS else a.GetNumArgOperands(value))])
             if intrinsic:
                 self.intrinsic_signature(intrinsic, signature)
-            if value in self.frame_reads:
+            if intrinsic == "llvm.frameaddress.p0":
+                if value != self.frame_address_site:
+                    self.reject("frameaddress requires a protected sibling forwarder")
+                operation = {"op": "frame_address", "depth": 0}
+            elif value in self.frame_reads:
                 if self.frame_reads[value] is None:
                     self.reject("x86 stack pointer requires srcloc")
                 operation = {"op": "x86_frame_stack_pointer", "srcloc": self.frame_reads[value]}
@@ -4373,6 +4483,8 @@ class Importer:
                     abi = a.string(a.GetMDString, parts[2], U)
                     if not riscv64 or abi not in {"lp64", "lp64d"} or self.target_abi not in {None, abi}:
                         self.reject(f"unsupported target ABI {abi}")
+                    self.frame_abi_flag = (a.IsAConstantInt(parts[0]) and a.GetIntTypeWidth(a.TypeOf(parts[0])) == 32
+                                           and self.bounded_integer(parts[0]) == 1)
                     self.target_abi = abi
                     self.refinements.add(f"verified RISC-V {abi} target ABI")
                     self.refinements.add("exact RISC-V scalar ABI identity retained independently of target tuning; floating-point values retain original formats and require independently verified target ABI classification")
@@ -4393,6 +4505,10 @@ class Importer:
                     number = self.bounded_integer(parts[2])
                     if (key == "frame-pointer" and number not in {0, 1, 2, 4}) or (key == "RtLibUseGOT" and number not in {0, 1}):
                         self.reject(f"unsupported module flag {key}={number}")
+                    if key == "frame-pointer":
+                        self.frame_pointer_all = (number == 2 and a.IsAConstantInt(parts[0])
+                                                  and a.GetIntTypeWidth(a.TypeOf(parts[0])) == 32
+                                                  and self.bounded_integer(parts[0]) == 7)
                     self.refinements.add(f"erased scalar codegen module flag {key}={number}; own emitters use frame pointers and introduce no LLVM runtime libcalls")
                 else:
                     self.reject(f"unsupported module flag {key}")
@@ -4518,6 +4634,9 @@ class Importer:
                 globals_.append(global_)
             self.capture_noalias_source_roots(source_functions)
             functions = [self.function(value) for value in source_functions]
+            if any(f["intrinsic"] == "llvm.frameaddress.p0" for f in functions):
+                if self.frame_address_site is None or len(functions) != 3 or globals_ or source_aliases:
+                    self.reject("frameaddress requires a single complete protected sibling forwarder")
             self.noalias_graph_source = self.build_noalias_graph_source()
             definitions = {value for value in source_functions if a.GetFirstBasicBlock(value)}
             definitions.update(value for value in source_globals if a.GetInitializer(value))

@@ -2102,6 +2102,14 @@ impl<'a> Emitter<'a> {
             )
             .unwrap();
         }
+        let frame_tail = super::native_branch_protection::frame_tail_target(self.module, self.function)?;
+        if let Some((isa, _)) = frame_tail {
+            if self.target != isa || frame_proof.is_some() {
+                return Err(error_diagnostic(
+                    "unexpected fixed frame target or nonlocal proof",
+                ));
+            }
+        }
         match self.target {
             Target::X86_64UnknownNone => out.push_str("  .cfi_def_cfa rsp, 8\n  .cfi_offset rip, -8\n  .cfi_same_value rbp\n  push rbp\n  .cfi_def_cfa_offset 16\n  .cfi_offset rbp, -16\n  mov rbp, rsp\n  .cfi_def_cfa_register rbp\n"),
             Target::Aarch64UnknownNone => {
@@ -2118,22 +2126,19 @@ impl<'a> Emitter<'a> {
                 }
                 out.push_str("  stp x29, x30, [sp, #-16]!\n  .cfi_def_cfa_offset 16\n  .cfi_offset x29, -16\n  .cfi_offset x30, -8\n  mov x29, sp\n  .cfi_def_cfa_register x29\n")
             }
+            Target::Riscv64UnknownNone if frame_tail.is_some() => {
+                // The fixed RV64 frame address is the incoming stack pointer.
+                // Ordinary spill frames use a different base register convention.
+                out.push_str("  .cfi_def_cfa sp, 0\n  .cfi_same_value s0\n  .cfi_same_value ra\n  addi sp, sp, -16\n  .cfi_def_cfa_offset 16\n  sd ra, 8(sp)\n  .cfi_offset ra, -8\n  sd s0, 0(sp)\n  .cfi_offset s0, -16\n  addi s0, sp, 16\n  .cfi_def_cfa s0, 0\n");
+            }
             Target::Riscv64UnknownNone => {
                 let header = self.incoming_stack_base();
                 writeln!(out, "  .cfi_def_cfa sp, 0\n  .cfi_same_value s0\n  .cfi_same_value ra\n  addi sp, sp, -{header}\n  .cfi_def_cfa_offset {header}\n  sd ra, 8(sp)\n  .cfi_offset ra, {}\n  sd s0, 0(sp)\n  .cfi_offset s0, -{header}\n  mv s0, sp\n  .cfi_def_cfa_register s0", 8-header).unwrap();
             }
         }
-        if let Some(target) =
-            super::native_branch_protection::frame_tail_target(self.module, self.function)?
-        {
-            // No spills or ordinary call here. RDI is still the incoming argument.
-            // At entry S, the captured pointer must be S-8. The sibling sees S
-            // with the original return address and caller's frame pointer.
-            if self.target != Target::X86_64UnknownNone || frame_proof.is_some() {
-                return Err(error_diagnostic(
-                    "unexpected fixed frame target or nonlocal proof",
-                ));
-            }
+        if let Some((_, target)) = frame_tail {
+            // Preserve the first argument and restore the caller's frame before
+            // transferring directly to the hidden sibling.
             self.emit_frame_tail(out, &mut sites, prologue_start, target);
             return Ok(None);
         }
@@ -2567,7 +2572,11 @@ impl<'a> Emitter<'a> {
         writeln!(out, "{}:", self.block_label(block)).unwrap();
         self.map_site(sites, Site::BlockLabel, Some(block), None, start, out.len());
         let start = out.len();
-        out.push_str("  mov rsi, rsp\n");
+        out.push_str(match self.target {
+            Target::X86_64UnknownNone => "  mov rsi, rsp\n",
+            Target::Aarch64UnknownNone => "  mov x1, x29\n",
+            Target::Riscv64UnknownNone => "  mv a1, s0\n",
+        });
         self.map_site(
             sites,
             Site::Instruction,
@@ -2577,8 +2586,20 @@ impl<'a> Emitter<'a> {
             out.len(),
         );
         let start = out.len();
-        out.push_str("  pop rbp\n  .cfi_def_cfa rsp, 8\n  .cfi_same_value rbp\n");
-        writeln!(out, "  jmp {target}").unwrap();
+        match self.target {
+            Target::X86_64UnknownNone => {
+                out.push_str("  pop rbp\n  .cfi_def_cfa rsp, 8\n  .cfi_same_value rbp\n");
+                writeln!(out, "  jmp {target}").unwrap();
+            }
+            Target::Aarch64UnknownNone => {
+                out.push_str("  ldp x29, x30, [sp], #16\n  .cfi_def_cfa sp, 0\n  .cfi_same_value x29\n  .cfi_same_value x30\n");
+                writeln!(out, "  b {target}").unwrap();
+            }
+            Target::Riscv64UnknownNone => {
+                out.push_str("  ld ra, 8(sp)\n  .cfi_same_value ra\n  .cfi_def_cfa sp, 16\n  ld s0, 0(sp)\n  .cfi_same_value s0\n  addi sp, sp, 16\n  .cfi_def_cfa_offset 0\n");
+                writeln!(out, "  tail {target}").unwrap();
+            }
+        }
         self.map_site(
             sites,
             Site::Instruction,
@@ -2920,7 +2941,7 @@ impl<'a> Emitter<'a> {
                     },
                 );
             }
-            Operation::X86FrameStackPointer { .. } => {
+            Operation::FrameAddress { .. } | Operation::X86FrameStackPointer { .. } => {
                 return Err(error_diagnostic(
                     "stack pointer read escaped fixed frame emission",
                 ));

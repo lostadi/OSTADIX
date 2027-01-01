@@ -1246,6 +1246,7 @@ fn function_uses(
                     operand(on_false);
                 }
                 Operation::Trap {}
+                | Operation::FrameAddress { .. }
                 | Operation::X86FrameStackPointer { .. }
                 | Operation::X86FsLoad64 { .. }
                 | Operation::X86FsLoadPtr { .. }

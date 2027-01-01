@@ -757,6 +757,11 @@ fn audit_operation(
                 _ => out.at(place, "indirect-call", "the callee is not a direct symbol"),
             }
         }
+        Operation::FrameAddress { .. } => out.at(
+            place,
+            "frame-address",
+            "requires a target-specific fixed frame and sibling transfer",
+        ),
         Operation::X86FrameStackPointer { .. } => out.at(
             place,
             "x86-frame-stack-pointer",

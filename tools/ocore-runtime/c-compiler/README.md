@@ -849,6 +849,37 @@ covers 63 inputs per image, 378 matching observations and 1,008 detected
 differences. No thread cleanup, signal operation or nonlocal transfer runs.
 This test leaves provider closure and cross-target execution open.
 
+### Inspect the frame address on AArch64 and RV64GC
+
+O-core now recognizes a depth-zero `llvm.frameaddress.p0` when the
+function forwards it to a hidden sibling in one fixed frame. The sibling
+receives the original first argument. For incoming stack pointer `S`,
+it receives `S - 16` as the second argument on AArch64 and `S` on RV64GC.
+The transfer restores the caller's stack pointer, frame pointer and
+return address. Other frame depths and ordinary calls remain unsupported
+in this path.
+
+Run the synthetic ELF and unwind checks with the LLVM 22 test environment
+and a freshly built `ocorec`.
+
+```sh
+python3 -B -m unittest -v tests.test_ocore_llvm_protection_inventory \
+  tests.test_ocore_native_frame_address
+```
+
+The [original-source comparison](../validation/frame-address-20261231.json)
+used glibc's unchanged `sysdeps/nptl/jmp-unwind.c`. For this separate
+diagnostic build Clang read the original `strtod` declarations before
+the inline `atof` definition. The five-action probe above still records
+its unmodified frontend failure. GNU ld and LLD linked the GCC, Clang
+and O-core objects to an inert recorder. In QEMU user mode all 1,512
+observations across 18 images matched the target's frame contract.
+Thirty altered images produced 2,520 expected differences. The recorder
+does not dereference the frame address or perform live cleanup. Provider
+closure and hardware execution remain open. The [full Lua and chibicc
+inventory](../validation/frame-address-inventory-20261231.json) records
+the other compiler checks and remaining admission failures.
+
 ### Check the x86-64 rotate used by thread cleanup
 
 The original glibc cleanup routine rotates a saved 64-bit word right by

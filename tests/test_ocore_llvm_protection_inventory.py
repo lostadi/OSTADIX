@@ -47,6 +47,66 @@ exit:
 """ + CET
 
 
+# Pinned target-feature vector from Clang 22.1.6's generic RV64GC ABI.
+FRAME_RV_FEATURES = (
+    "+64bit,+a,+c,+d,+f,+i,+m,+relax,+zaamo,+zalrsc,+zca,+zcd,+zicsr,+zifencei,+zmmul,-b,-e,"
+    "-experimental-p,-experimental-smpmpmt,-experimental-svukte,-experimental-xrivosvisni,"
+    "-experimental-xrivosvizip,-experimental-xsfmclic,-experimental-xsfsclic,-experimental-zibi,"
+    "-experimental-zicfilp,-experimental-zicfiss,-experimental-zvbc32e,-experimental-zvfbfa,"
+    "-experimental-zvfofp8min,-experimental-zvkgs,-experimental-zvqdotq,-h,-q,-sdext,-sdtrig,-sha,"
+    "-shcounterenw,-shgatpa,-shlcofideleg,-shtvala,-shvsatpa,-shvstvala,-shvstvecd,-smaia,-smcdeleg,"
+    "-smcntrpmf,-smcsrind,-smctr,-smdbltrp,-smepmp,-smmpm,-smnpm,-smrnmi,-smstateen,-ssaia,-ssccfg,"
+    "-ssccptr,-sscofpmf,-sscounterenw,-sscsrind,-ssctr,-ssdbltrp,-ssnpm,-sspm,-ssqosid,-ssstateen,"
+    "-ssstrict,-sstc,-sstvala,-sstvecd,-ssu64xl,-supm,-svade,-svadu,-svbare,-svinval,-svnapot,"
+    "-svpbmt,-svvptc,-v,-xandesbfhcvt,-xandesperf,-xandesvbfhcvt,-xandesvdot,-xandesvpackfph,"
+    "-xandesvsinth,-xandesvsintload,-xcvalu,-xcvbi,-xcvbitmanip,-xcvelw,-xcvmac,-xcvmem,-xcvsimd,"
+    "-xmipscbop,-xmipscmov,-xmipsexectl,-xmipslsp,-xqccmp,-xqci,-xqcia,-xqciac,-xqcibi,-xqcibm,"
+    "-xqcicli,-xqcicm,-xqcics,-xqcicsr,-xqciint,-xqciio,-xqcilb,-xqcili,-xqcilia,-xqcilo,-xqcilsm,"
+    "-xqcisim,-xqcisls,-xqcisync,-xsfcease,-xsfmm128t,-xsfmm16t,-xsfmm32a16f,-xsfmm32a32f,"
+    "-xsfmm32a8f,-xsfmm32a8i,-xsfmm32t,-xsfmm64a64f,-xsfmm64t,-xsfmmbase,-xsfvcp,-xsfvfbfexp16e,"
+    "-xsfvfexp16e,-xsfvfexp32e,-xsfvfexpa,-xsfvfexpa64e,-xsfvfnrclipxfqf,-xsfvfwmaccqqq,"
+    "-xsfvqmaccdod,-xsfvqmaccqoq,-xsifivecdiscarddlone,-xsifivecflushdlone,-xsmtvdot,-xtheadba,"
+    "-xtheadbb,-xtheadbs,-xtheadcmo,-xtheadcondmov,-xtheadfmemidx,-xtheadmac,-xtheadmemidx,"
+    "-xtheadmempair,-xtheadsync,-xtheadvdot,-xventanacondops,-xwchc,-za128rs,-za64rs,-zabha,-zacas,"
+    "-zalasr,-zama16b,-zawrs,-zba,-zbb,-zbc,-zbkb,-zbkc,-zbkx,-zbs,-zcb,-zce,-zcf,-zclsd,-zcmop,"
+    "-zcmp,-zcmt,-zdinx,-zfa,-zfbfmin,-zfh,-zfhmin,-zfinx,-zhinx,-zhinxmin,-zic64b,-zicbom,-zicbop,"
+    "-zicboz,-ziccamoa,-ziccamoc,-ziccif,-zicclsm,-ziccrse,-zicntr,-zicond,-zihintntl,-zihintpause,"
+    "-zihpm,-zilsd,-zimop,-zk,-zkn,-zknd,-zkne,-zknh,-zkr,-zks,-zksed,-zksh,-zkt,-ztso,-zvbb,-zvbc,"
+    "-zve32f,-zve32x,-zve64d,-zve64f,-zve64x,-zvfbfmin,-zvfbfwma,-zvfh,-zvfhmin,-zvkb,-zvkg,-zvkn,"
+    "-zvknc,-zvkned,-zvkng,-zvknha,-zvknhb,-zvks,-zvksc,-zvksed,-zvksg,-zvksh,-zvkt,-zvl1024b,"
+    "-zvl128b,-zvl16384b,-zvl2048b,-zvl256b,-zvl32768b,-zvl32b,-zvl4096b,-zvl512b,-zvl64b,-zvl65536b,"
+    "-zvl8192b"
+)
+
+
+def frame_source(rv):
+    cpu, features = (("generic-rv64", FRAME_RV_FEATURES) if rv
+                     else ("generic", "+fp-armv8,+neon,+outline-atomics,+v8a,-fmv"))
+    triple = ("riscv64" if rv else "aarch64") + "-unknown-linux-gnu"
+    layout = ("e-m:e-p:64:64-i64:64-i128:128-n32:64-S128" if rv
+              else "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32")
+    flags = ('!llvm.module.flags = !{!0, !1, !2}\n!1 = !{i32 1, !"target-abi", !"lp64d"}' if rv
+             else '!llvm.module.flags = !{!0, !2}')
+    common = ('"frame-pointer"="all" "stack-protector-buffer-size"="8" "no-trapping-math"="true" '
+              f'"target-cpu"="{cpu}" "target-features"="{features}"')
+    body = f"""
+module asm "local_ref = other_ref"
+define void @wrapper(ptr noundef %input, i32 noundef {"signext " if rv else ""}%n) #0 {{
+  %frame = tail call ptr @llvm.frameaddress.p0(i32 0) strictfp
+  tail call void @other(ptr noundef %input, ptr noundef %frame) nounwind strictfp
+  ret void
+}}
+declare hidden void @other(ptr noundef, ptr noundef) #1
+declare ptr @llvm.frameaddress.p0(i32 immarg)
+attributes #0 = {{ nounwind sspstrong strictfp uwtable {common} }}
+attributes #1 = {{ {common} }}
+{flags}
+!0 = !{{i32 7, !"frame-pointer", i32 2}}
+!2 = !{{i32 7, !"debug-info-assignment-tracking", i1 true}}
+"""
+    return body, triple, layout
+
+
 class ProtectionInventoryTests(unittest.TestCase):
     setUp = baseline.LlvmImportTests.setUp
     write = baseline.LlvmImportTests.write
@@ -57,6 +117,104 @@ class ProtectionInventoryTests(unittest.TestCase):
     def setUpClass(cls):
         baseline.LlvmImportTests.setUpClass.__func__(cls)
         cls.reader = Reader(cls.library, cls.library_sha256)
+
+    def import_frame(self, path, tls=None):
+        return baseline.importer.import_module(path, tls_profile=tls, library_path=self.library,
+                                               expected_sha256=self.library_sha256)
+
+    def test_frame_address_both_abis_with_and_without_static_tls(self):
+        for rv in (False, True):
+            path = self.write(*frame_source(rv))
+            for src in (path, self.bitcode(path)):
+                original = self.reader.read(src)
+                for tls in (None, "linux-elf-static-nonpreemptive-v1"):
+                    with self.subTest(rv=rv, kind=src.suffix, tls=tls):
+                        module = self.import_frame(src, tls)
+                        owner, target, intrinsic = module["functions"]
+                        read, transfer = owner["blocks"][0]["instructions"]
+                        self.assertEqual(read["operation"], {"op": "frame_address", "depth": 0})
+                        self.assertEqual(intrinsic["intrinsic"], "llvm.frameaddress.p0")
+                        self.assertEqual(owner["signature"]["param_attributes"], [[], ["signext"] if rv else []])
+                        self.assertEqual(transfer["operation"]["args"][1], {"kind": "value", "id": 2})
+                        self.assertFalse(check_inventory(original, module)["provider_resolution_complete"])
+                        # Rust materializes optional result storage explicitly.
+                        for f in (owner, target, intrinsic):
+                            f["signature"]["return_storage"] = None
+                        transfer["operation"]["signature"]["return_storage"] = None
+                        self.assertFalse(check_inventory(original, module)["executable_semantics_qualified"])
+
+    def test_frame_address_rejects_noncanonical_source(self):
+        for rv in (False, True):
+            source, triple, layout = frame_source(rv)
+            abi = (("noundef signext", "noundef"), ('!"lp64d"', '!"lp64"')) if rv else (
+                ("i32 noundef", "i32 noundef signext"), ("+fp-armv8,+neon", "+fp-armv8"))
+            for old, new in (*abi, ("i32 0)", "i32 1)"), ("tail call ptr", "call ptr"),
+                             ("tail call void", "call void"), ("ptr noundef %frame", "ptr noundef %input"),
+                             ("@other(ptr noundef %input", "@other(ptr noundef %frame"),
+                             ("hidden void", "void"), ("sspstrong", ""), ("strictfp uwtable", "uwtable"),
+                             ('size"="8"', 'size"="16"'),
+                             ('"frame-pointer"="all"', '"frame-pointer"="none"'),
+                             ('!"frame-pointer", i32 2', '!"frame-pointer", i32 1'),
+                             ('!"frame-pointer", i32 2', '!"sign-return-address-all", i32 2'),
+                             ("i32 0) strictfp", "i32 0) strictfp nounwind"),
+                             ("i32 0) strictfp", "i32 0) strictfp, !other !9"),
+                             ("  ret void", "  %extra = load ptr, ptr %frame\n  ret void"),
+                             ("  ret void", "  ret void, !other !9"),
+                             ("define void", "declare void @extra()\ndefine void"),
+                             ("define void", "@extra = global i32 0\ndefine void")):
+                with self.subTest(rv=rv, change=(old, new)):
+                    self.assertIn(old, source)
+                    path = self.write(source.replace(old, new) + "!9 = !{}\n", triple, layout)
+                    with self.assertRaises(baseline.importer.ImportFailure):
+                        self.import_frame(path)
+                    with self.assertRaises(InventoryMismatch):
+                        self.reader.read(path)
+        unused = self.write("declare ptr @llvm.frameaddress.p0(i32 immarg)\n")
+        with self.assertRaises(baseline.importer.ImportFailure):
+            self.import_frame(unused)
+        with self.assertRaises(InventoryMismatch):
+            self.reader.read(unused)
+
+    def test_frame_address_binds_formals_result_and_hidden_transfer(self):
+        for rv in (False, True):
+            path = self.write(*frame_source(rv))
+            source, module = self.reader.read(path), self.import_frame(path)
+            check_inventory(source, module)
+            for label in ("depth", "kind", "formal", "sign", "abi", "site", "callee", "attributes", "frame",
+                          "swap", "effect", "visibility", "declaration", "alignment", "extra", "branch", "profile",
+                          "asm", "span", "debug"):
+                modified = copy.deepcopy(module)
+                fn, hidden, intrinsic = modified["functions"]
+                block = fn["blocks"][0]
+                read, transfer = block["instructions"]
+                call = transfer["operation"]
+                debug = modified["provenance"]["debug_metadata_source"]
+                assembly = modified["elf_module_symbols"]["statements"][0]
+                edits = {
+                    "debug": lambda: debug["functions"][0]["blocks"][0]["instructions"][0].update(instruction=1),
+                    "asm": lambda: assembly["operation"].update(target="another"),
+                    "span": lambda: assembly.update(source_start=1),
+                    "depth": lambda: read["operation"].update(depth=False),
+                    "kind": lambda: read["operation"].update(op="x86_frame_stack_pointer"),
+                    "formal": lambda: fn["params"].reverse(),
+                    "sign": lambda: fn["signature"]["param_attributes"].__setitem__(1, [] if rv else ["signext"]),
+                    "abi": lambda: modified["target"].update(abi=None if rv else "lp64d"),
+                    "site": lambda: read["result"].update(id=True),
+                    "callee": lambda: call["callee"].update(name="other2"),
+                    "attributes": lambda: call["signature"].update(return_storage={}),
+                    "frame": lambda: call["args"][1].update(id=0),
+                    "swap": lambda: call["args"].reverse(),
+                    "effect": lambda: call.update(control_effects={"returns_twice": False, "noreturn": True}),
+                    "visibility": lambda: hidden.update(visibility="default"),
+                    "declaration": lambda: intrinsic.update(intrinsic=None),
+                    "alignment": lambda: fn.update(alignment=16),
+                    "extra": lambda: block["instructions"].append(copy.deepcopy(read)),
+                    "branch": lambda: modified.update(aarch64_branch_protection={}),
+                    "profile": lambda: modified["target"].update(atomic_profile="coherent_ram_v1"),
+                }
+                edits[label]()
+                with self.subTest(rv=rv, change=label), self.assertRaises(InventoryMismatch):
+                    check_inventory(source, modified)
 
     def record_callback(self, body):
         path = self.write(body, layout=X86_LINUX_DATA_LAYOUT)

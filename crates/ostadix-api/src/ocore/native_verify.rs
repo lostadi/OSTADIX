@@ -1627,6 +1627,7 @@ fn builtin_signature(name: &str) -> Option<&'static [IntrinsicArgument]> {
         "llvm.trap" => Some(&[]),
         "llvm.eh.typeid.for" | "llvm.eh.typeid.for.p0" => Some(&[Pointer]),
         "llvm.threadlocal.address.p0" => Some(&[Pointer]),
+        "llvm.frameaddress.p0" => Some(&[Integer(32)]),
         "llvm.va_start.p0" | "llvm.va_end.p0" => Some(&[Pointer]),
         "llvm.va_copy.p0" => Some(&[Pointer, Pointer]),
         "llvm.load.relative.i32" => Some(&[Pointer, Integer(32)]),
@@ -3267,6 +3268,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::ExtractValue { .. }
                     | Operation::InsertValue { .. }
                     | Operation::Alloca { .. }
+                    | Operation::FrameAddress { .. }
                     | Operation::X86FrameStackPointer { .. }
                     | Operation::X86FsLoad64 { .. }
                     | Operation::X86FsLoadPtr { .. }
@@ -3864,6 +3866,7 @@ impl<'a> Verifier<'a> {
                         }
                         "llvm.load.relative.i32"
                         | "llvm.load.relative.i64"
+                        | "llvm.frameaddress.p0"
                         | "llvm.threadlocal.address.p0"
                         | POINTER_MASK_INTRINSIC => matches!(
                             self.ty(sig.result, &context)?,
@@ -4492,7 +4495,7 @@ impl<'a> Verifier<'a> {
                 .ok_or_else(|| fail(context, "instruction requires an SSA result"))
         };
         match &instruction.operation {
-            Operation::X86FrameStackPointer { .. } => {
+            Operation::FrameAddress { .. } | Operation::X86FrameStackPointer { .. } => {
                 if !matches!(
                     self.ty(result()?, context)?,
                     Type::Pointer { address_space: 0 }
@@ -5697,6 +5700,7 @@ pub(crate) fn instruction_operands(operation: &Operation) -> Vec<&Operand> {
         | Operation::NoAliasScopeDecl { .. }
         | Operation::AtomicFence { .. }
         | Operation::Alloca { .. }
+        | Operation::FrameAddress { .. }
         | Operation::X86FrameStackPointer { .. }
         | Operation::X86FsLoad64 { .. }
         | Operation::X86FsLoadPtr { .. }

@@ -688,6 +688,31 @@ integer argument.</p>
 covers 63 inputs per image, 378 matching observations and 1,008 detected
 differences. No thread cleanup, signal operation or nonlocal transfer runs.
 This test leaves provider closure and cross-target execution open.</p>
+<h3>Inspect the frame address on AArch64 and RV64GC</h3>
+<p>O-core now recognizes a depth-zero <code>llvm.frameaddress.p0</code> when the
+function forwards it to a hidden sibling in one fixed frame. The sibling
+receives the original first argument. For incoming stack pointer <code>S</code>,
+it receives <code>S - 16</code> as the second argument on AArch64 and <code>S</code> on RV64GC.
+The transfer restores the caller&#39;s stack pointer, frame pointer and
+return address. Other frame depths and ordinary calls remain unsupported
+in this path.</p>
+<p>Run the synthetic ELF and unwind checks with the LLVM 22 test environment
+and a freshly built <code>ocorec</code>.</p>
+<pre><code class="language-sh">python3 -B -m unittest -v tests.test_ocore_llvm_protection_inventory \
+  tests.test_ocore_native_frame_address
+</code></pre>
+<p>The <a href="../validation/frame-address-20261231.json">original-source comparison</a>
+used glibc&#39;s unchanged <code>sysdeps/nptl/jmp-unwind.c</code>. For this separate
+diagnostic build Clang read the original <code>strtod</code> declarations before
+the inline <code>atof</code> definition. The five-action probe above still records
+its unmodified frontend failure. GNU ld and LLD linked the GCC, Clang
+and O-core objects to an inert recorder. In QEMU user mode all 1,512
+observations across 18 images matched the target&#39;s frame contract.
+Thirty altered images produced 2,520 expected differences. The recorder
+does not dereference the frame address or perform live cleanup. Provider
+closure and hardware execution remain open. The <a href="../validation/frame-address-inventory-20261231.json">full Lua and chibicc
+inventory</a> records
+the other compiler checks and remaining admission failures.</p>
 <h3>Check the x86-64 rotate used by thread cleanup</h3>
 <p>The original glibc cleanup routine rotates a saved 64-bit word right by
 17 before combining it with a thread value. The LLVM importer recognizes

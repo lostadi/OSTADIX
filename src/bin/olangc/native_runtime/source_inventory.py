@@ -58,6 +58,7 @@ class Reader:
             "IsOpaqueStruct": (c.c_int, [P]), "GetStructName": (c.c_char_p, [P]),
             "CountParamTypes": (U, [P]), "GetParamTypes": (None, [P, c.POINTER(P)]),
             "GetReturnType": (P, [P]), "IsFunctionVarArg": (c.c_int, [P]),
+            "GetFirstDbgRecord": (P, [P]), "GetNextDbgRecord": (P, [P]), "DbgRecordGetKind": (U, [P]),
             "GetFirstFunction": (P, [P]), "GetNextFunction": (P, [P]),
             "GetFirstGlobal": (P, [P]), "GetNextGlobal": (P, [P]),
             "GetFirstGlobalAlias": (P, [P]), "GetNextGlobalAlias": (P, [P]),
@@ -445,6 +446,9 @@ class Reader:
                     raise InventoryMismatch("sspstrong requires matching direct C calls")
                 intrinsic = self.GetIntrinsicID(callee)
                 if intrinsic:
+                    if self.name(callee) == "llvm.frameaddress.p0":
+                        # The dedicated shape check runs on the complete function.
+                        continue
                     if self.name(callee) == "llvm.threadlocal.address.p0":
                         family = b"llvm.threadlocal.address"
                         pointer = dict(kind="pointer", address_space=0)
@@ -1175,6 +1179,122 @@ class Reader:
                 "site": {"function": self.name(function), **position},
                 "instruction": position["source_instruction"] + drift, "offset": offset, "alignment": alignment}
 
+    def frame_address_source(self, module, function, positions, params, values):
+        """Independently recover a fixed frame observation and its only transfer."""
+        def require(ok):
+            if not ok:
+                raise InventoryMismatch("unsupported source frameaddress sibling transfer")
+
+        rv = self.source_target == "riscv64-unknown-linux-gnu"
+        abi = self.source_abi_witness(function)
+        if rv:
+            require(self.source_data_layout == "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128"
+                    and abi and abi.get("target_cpu") == "generic-rv64"
+                    and hashlib.sha256((abi.get("target_features") or "").encode()).hexdigest()
+                    == "3bbb0b065d7c348bc95dcccad2c3f6925cd5396e5c3dd8578bfe1a98a93801dc")
+        else:
+            require(self.source_target == "aarch64-unknown-linux-gnu"
+                    and self.source_data_layout == "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+                    and abi == dict(target_cpu="generic", target_features="+fp-armv8,+neon,+outline-atomics,+v8a,-fmv"))
+        require(list(positions.values()) == [dict(block=0, source_instruction=i) for i in range(3)]
+                and [self.GetInstructionOpcode(i) for i in positions] == [45, 45, 1])
+        read, transfer, ret = positions
+        intrinsic, target = self.GetCalledValue(read), self.GetCalledValue(transfer)
+        family = b"llvm.frameaddress"
+        require(self.IsAFunction(target) and not self.GetIntrinsicID(target) and self.IsAFunction(intrinsic)
+                and self.name(intrinsic) == "llvm.frameaddress.p0" and self.GetIntrinsicID(intrinsic)
+                and self.GetIntrinsicID(intrinsic) == self.LookupIntrinsicID(family, len(family))
+                and not self.GetFirstBasicBlock(intrinsic) and not self.GetFirstBasicBlock(target)
+                and self.GetNumOperands(ret) == 0 and self.GetNumArgOperands(read) == 1
+                and self.GetNumArgOperands(transfer) == 2 and self.IsAConstantInt(self.GetOperand(read, 0))
+                and self.integer(self.GetOperand(read, 0)) == 0 and values.get(read) == 2 and len(params) == 2
+                and self.GetOperand(transfer, 0) == params[0] and self.GetOperand(transfer, 1) == read)
+        void, ptr, word = dict(kind="void"), dict(kind="pointer", address_space=0), dict(kind="int", bits=32)
+        debug = self.GetMDKindIDInContext(self.context, b"dbg", 3)
+
+        def metadata(value, getter):
+            count = c.c_size_t()
+            entries = getter(value, c.byref(count))
+            try:
+                require(all(self.ValueMetadataEntriesGetKind(entries, i) == debug for i in range(count.value)))
+            finally:
+                if entries:
+                    self.DisposeValueMetadataEntries(entries)
+
+        for fn, visibility, result, args in ((function, 0, void, [ptr, word]), (target, 1, void, [ptr, ptr]),
+                                              (intrinsic, 0, ptr, [word])):
+            require(not self.GetLinkage(fn) and not self.GetPointerAddressSpace(self.TypeOf(fn))
+                    and self.GetVisibility(fn) == visibility and not self.GetDLLStorageClass(fn)
+                    and not self.GetGC(fn) and not self.HasPersonalityFn(fn) and not self.GetComdat(fn)
+                    and not self.HasPrefixData(fn) and not self.HasPrologueData(fn) and not self.GetAlignment(fn)
+                    and self.shape(self.protected_signature(fn)) == dict(kind="function", params=args,
+                                                                       result=result, variadic=False))
+            metadata(fn, self.GlobalCopyAllMetadata)
+        for inst, decl in ((read, intrinsic), (transfer, target)):
+            require(self.GetTailCallKind(inst) == 1 and not self.GetNumOperandBundles(inst)
+                    and self.protected_signature(inst, True) == self.GlobalGetValueType(decl))
+        for inst in positions:
+            metadata(inst, self.InstructionGetAllMetadataOtherThanDebugLoc)
+
+        def string(getter, attr):
+            size = c.c_uint()
+            buf = getter(attr, c.byref(size))
+            return c.string_at(buf, size.value).decode()
+
+        def slots(value, attrs, args, strings=None):
+            for index, expected in [(0xffffffff, attrs), (0, {}), *enumerate(args, 1)]:
+                actual = self.slot_attributes(value, index, value in (read, transfer))
+                enums = [(self.GetEnumAttributeKind(a), self.GetEnumAttributeValue(a)) for a in actual
+                         if self.IsEnumAttribute(a)]
+                text = [(string(self.GetStringAttributeKind, a), string(self.GetStringAttributeValue, a))
+                        for a in actual if self.IsStringAttribute(a)]
+                require(len(actual) == len(enums) + len(text)
+                        and sorted(text) == sorted((strings or {}).items() if index == 0xffffffff else ())
+                        and sorted(enums) == sorted((self.GetEnumAttributeKindForName(k.encode(), len(k)), n)
+                                                     for k, n in expected.items()))
+
+        options = {"frame-pointer": "all", "stack-protector-buffer-size": "8", "no-trapping-math": "true",
+                   "target-cpu": abi["target_cpu"], "target-features": abi["target_features"]}
+        defined = dict(noundef=0)
+        slots(function, dict(sspstrong=0, nounwind=0, uwtable=2, strictfp=0),
+              [defined, dict(noundef=0, signext=0) if rv else defined], options)
+        slots(target, {}, [defined, defined], options)
+        slots(intrinsic, dict(nosync=0, nofree=0, memory=0, nounwind=0, nocallback=0, willreturn=0), [dict(immarg=0)])
+        slots(read, dict(strictfp=0), [{}])
+        slots(transfer, dict(strictfp=0, nounwind=0), [defined, defined])
+
+        key = b"llvm.module.flags"
+        flags = (c.c_void_p * self.GetNamedMetadataNumOperands(module, key))()
+        self.GetNamedMetadataOperands(module, key, flags)
+        frame, target_abi, debug_tracking = [], [], None
+        for node in flags:
+            require(self.GetMDNodeNumOperands(node) == 3)
+            fields = (c.c_void_p * 3)()
+            self.GetMDNodeOperands(node, fields)
+            require(self.IsAMDString(fields[1]))
+            key = string(self.GetMDString, fields[1])
+            require(not key.startswith(("sign-return-address", "branch-target-enforcement", "guarded-control-stack")))
+            if key == "frame-pointer":
+                require(all(self.IsAConstantInt(x) and self.GetIntTypeWidth(self.TypeOf(x)) == 32
+                            for x in (fields[0], fields[2])))
+                frame.append((self.integer(fields[0]), self.integer(fields[2])))
+            if key == "target-abi":
+                require(self.IsAMDString(fields[2]) and self.IsAConstantInt(fields[0])
+                        and self.GetIntTypeWidth(self.TypeOf(fields[0])) == 32 and self.integer(fields[0]) == 1)
+                target_abi.append(string(self.GetMDString, fields[2]))
+            if key == "debug-info-assignment-tracking":
+                require(debug_tracking is None and self.IsAConstantInt(fields[0])
+                        and self.GetIntTypeWidth(self.TypeOf(fields[0])) == 32 and self.integer(fields[0]) == 7)
+                require(self.IsAConstantInt(fields[2]) and self.GetIntTypeWidth(self.TypeOf(fields[2])) == 1)
+                debug_tracking = bool(self.ConstIntGetZExtValue(fields[2]))
+        require(frame == [(7, 2)] and target_abi == (["lp64d"] if rv else []))
+        records = []
+        for inst, position in positions.items():
+            for i, record in enumerate(self.sequence(self.GetFirstDbgRecord, self.GetNextDbgRecord, inst)):
+                require(self.DbgRecordGetKind(record) == 2)
+                records.append(dict(kind="value", ordinal=i, site=dict(function=self.name(function), **position)))
+        return dict(function=self.name(function), callee=self.name(target), tracking=debug_tracking, records=records)
+
     def frame_stack_source(self, function, inst, positions, params, values, cet):
         """Independently recover the single RSP observation and its only consumer."""
         def require(ok):
@@ -1474,6 +1594,11 @@ class Reader:
                 registers = rotates.keys() | frames.keys()
                 policy = self.stack_policy(function, positions, registers=registers,
                                            record_context=(output, values, blocks, cet))
+                if any(self.GetInstructionOpcode(i) == 45 and self.IsAFunction(self.GetCalledValue(i))
+                       and self.name(self.GetCalledValue(i)) == "llvm.frameaddress.p0" for i in positions):
+                    if not policy or "frame_address" in output:
+                        raise InventoryMismatch("frameaddress requires a unique protected forwarder")
+                    output["frame_address"] = self.frame_address_source(module, function, positions, params, values)
                 if frames:
                     if not policy:
                         raise InventoryMismatch("original x86 stack pointer read requires sspstrong")
@@ -1747,7 +1872,11 @@ class Reader:
                             or storage["tls_model"] != "initial_exec"):
                         raise InventoryMismatch("expected hidden initial-exec TLS alias")
                     output.setdefault("initial_exec_tls_aliases", []).append(self.name(alias))
-            if output.get("x86_frame_stack_pointers"):
+            if "llvm.frameaddress.p0" in output["functions"]:
+                if ("frame_address" not in output or len(output["functions"]) != 3
+                        or output["globals"] or output["aliases"]):
+                    raise InventoryMismatch("incomplete frameaddress module")
+            if output.get("x86_frame_stack_pointers") or "frame_address" in output:
                 size = c.c_size_t()
                 raw = self.GetModuleInlineAsm(module, c.byref(size))
                 if size.value:
@@ -1756,7 +1885,8 @@ class Reader:
                         lhs, equal, _ = line.partition(b"=")
                         if equal and lhs.strip().decode("ascii") in output["functions"]:
                             raise InventoryMismatch("module assembly rebinds a function")
-                    output["x86_frame_module_asm_sha256"] = hashlib.sha256(asm).hexdigest()
+                    field = "frame_address_asm_sha256" if "frame_address" in output else "x86_frame_module_asm_sha256"
+                    output[field] = hashlib.sha256(asm).hexdigest()
             if artifact(path) != source:
                 raise InventoryMismatch("source changed during independent inventory")
             return output
@@ -2279,6 +2409,11 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
                     and result is not None and native_shape(types, result["ty"]) == scalar
                     and same("lhs", 0) and same("rhs", 1)
                     and operand_type(operation["lhs"]) == operand_type(operation["rhs"]) == scalar)
+        if name == "llvm.frameaddress.p0":
+            word, ptr = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
+            return (operation == dict(op="frame_address", depth=0) and site["arg_types"] == [word]
+                    and args == [dict(kind="int", type=word, bits="0")] and site["result_type"] == ptr
+                    and result is not None and native_shape(types, result["ty"]) == ptr)
         if name == "llvm.threadlocal.address.p0":
             pointer = {"kind": "pointer", "address_space": 0}
             return (operation == {"op": "thread_local_address", "global": args[0]["name"]}
@@ -2734,6 +2869,97 @@ def check_fs_reads(source, module):
             raise InventoryMismatch("changed x86 FS instruction")
 
 
+def check_frame_address(source, module):
+    """Conserve both SSA operands, the hidden C transfer and the depth-zero read."""
+    name = "llvm.frameaddress.p0"
+    witness = source.get("frame_address")
+    actual = [(fn["name"], b["id"], index) for fn in module["functions"] for b in fn["blocks"]
+              for index, item in enumerate(b["instructions"]) if item["operation"]["op"] == "frame_address"]
+
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed frameaddress sibling forwarder")
+
+    def same(left, right):
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+    if witness is None:
+        require(not actual and name not in source["functions"]
+                and not any(f.get("intrinsic") == name for f in module["functions"]))
+        return
+    owner, callee = witness["function"], witness["callee"]
+    require(same(actual, [(owner, 0, 0)]) and not module.get("globals") and not module.get("aliases"))
+    target = module["target"]
+    rv = source["target_triple"] == "riscv64-unknown-linux-gnu"
+    require(same(target["pointer_bits"], 64) and target["little_endian"] is True
+            and target.get("abi") == ("lp64d" if rv else None) and target.get("strict_fp_profile") == "integer_only_v1"
+            and target.get("tls_profile") in (None, "linux_elf_static_nonpreemptive_v1")
+            and not any(target.get(k) is not None for k in ("atomic_profile", "wide_volatile_profile", "linux_syscall_profile"))
+            and module.get("aarch64_branch_protection") is None and module.get("x86_branch_protection") is None)
+    functions = {fn["name"]: fn for fn in module["functions"]}
+    require(len(module["functions"]) == 3 and set(functions) == {owner, callee, name})
+    wrapper, target_fn, builtin = (functions[k] for k in (owner, callee, name))
+    ptr, word = wrapper["signature"]["params"]
+    void = wrapper["signature"]["result"]
+    types = module["types"]
+    require(all(type(t) is int and 0 <= t < len(types) for t in (ptr, word, void))
+            and same([types[ptr], types[word], types[void]],
+                     [dict(kind="pointer", address_space=0), dict(kind="int", bits=32), dict(kind="void")]))
+    for fn, args, result in ((wrapper, [ptr, word], void), (target_fn, [ptr, ptr], void), (builtin, [word], ptr)):
+        params = [[] for _ in args]
+        if rv and fn is wrapper:
+            params[1].append("signext")
+        require(same({"return_storage": None, **fn["signature"]},
+                     dict(params=args, result=result, abi="c", variadic=False, param_attributes=params,
+                          result_attributes=[], return_storage=None)))
+        require(fn["linkage"] == "external" and fn["visibility"] == ("hidden" if fn is target_fn else "default")
+                and fn.get("intrinsic") == (name if fn is builtin else None) and same(fn["alignment"], 0)
+                and same(fn["params"], [dict(id=i, ty=ty) for i, ty in enumerate(args)])
+                and fn.get("call_target_constraints", []) == []
+                and all(fn.get(k) is None for k in ("comdat", "exception_handling", "managed_method", "control_effects"))
+                and fn.get("source_abi") == source["functions"][fn["name"]]["source_abi"])
+        if fn is not wrapper:
+            require(fn["blocks"] == [] and fn["entry"] is None)
+    read = dict(result=dict(id=2, ty=ptr), operation=dict(op="frame_address", depth=0))
+    transfer = dict(result=None, operation=dict(op="call", callee=dict(kind="symbol", ty=ptr, name=callee),
+                    signature=target_fn["signature"], args=[dict(kind="value", id=0), dict(kind="value", id=2)]))
+    block = dict(id=0, instructions=[read, transfer], terminator=dict(op="return", value=None))
+    require(same(wrapper["entry"], 0) and same(wrapper["blocks"], [block]))
+    assembly = module.get("elf_module_symbols")
+    digest = source.get("frame_address_asm_sha256")
+    if digest is None:
+        require(assembly is None)
+    else:
+        raw = assembly["raw_assembly"]
+        require(raw.isascii() and hashlib.sha256(raw.encode()).hexdigest() == digest)
+        expected = []
+        for line in re.finditer(r"[^\n]*\n|[^\n]+$", raw):
+            text = line.group().strip(" \t\r\n")
+            if not text:
+                continue
+            hidden = re.fullmatch(r"\.hidden[ \t]+([A-Za-z_][A-Za-z_0-9]*)", text)
+            if hidden:
+                operation = dict(kind="hidden", symbol=hidden[1])
+            else:
+                alias, target_name = (s.strip(" \t") for s in text.split("="))
+                require(alias not in functions)
+                operation = dict(kind="assign", alias=alias, target=target_name)
+            expected.append(dict(source_start=line.start(), source_end=line.end(), operation=operation))
+        require(same(assembly, dict(profile="undefined_symbols_v1", raw_assembly=raw,
+                                    raw_sha256=digest, statements=expected)))
+    debug = module["provenance"].get("debug_metadata_source")
+    if witness["tracking"] is None and not witness["records"]:
+        require(debug is None)
+    else:
+        instructions = [dict(instruction=i, instruction_count=int(i < 2), opcode=45 if i < 2 else 1,
+                             intrinsic=name if i == 0 else None) for i in range(3)]
+        rows = [dict(function=k, blocks=[dict(block=0, instructions=instructions)] if k == owner else [])
+                for k in source["functions"]]
+        require(same(debug, dict(schema="ocore.llvm-debug-source/v1", assignment_tracking=witness["tracking"],
+                                 source_debug_fidelity=False, assignment_id_count=0, assignment_attachments=[],
+                                 functions=rows, records=witness["records"])))
+
+
 def check_frame_stack_pointers(source, module):
     """Conserve exactly one typed frame read and the same tail forwarding shape."""
     op = "x86_frame_stack_pointer"
@@ -3011,8 +3237,9 @@ def check_inventory(source, module):
     check_rotate_graphs(source, module)
     try:
         check_frame_stack_pointers(source, module)
-    except (KeyError, TypeError, IndexError, ValueError) as exc:
-        raise InventoryMismatch('malformed x86 frame stack pointer transfer') from exc
+        check_frame_address(source, module)
+    except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
+        raise InventoryMismatch('malformed x86 frame stack pointer or frameaddress transfer') from exc
     for key in ("x86_branch_protection", "stack_protection"):
         require((key in source) == (key in module)
                 and json.dumps(source.get(key), sort_keys=True) == json.dumps(module.get(key), sort_keys=True),

@@ -1208,6 +1208,11 @@ pub enum Operand {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
+    /// Address of the current frame in a verified fixed-frame sibling call.
+    /// The source depth is explicit. Ancestor frames are unsupported.
+    FrameAddress {
+        depth: u32,
+    },
     /// Read RSP after the fixed frame-pointer push and before any spills.
     /// Only valid as the second argument of a verified sibling transfer.
     X86FrameStackPointer {
