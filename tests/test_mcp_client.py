@@ -372,6 +372,7 @@ class PersistentBridgeTests(unittest.TestCase):
             ("musl assembly help", "musl-assembly", ["--help"]),
             ("musl paired help", "musl-paired", ["--help"]),
             ("musl wcscmp help", "musl-wcscmp", ["--help"]),
+            ("musl catgets help", "musl-catgets", ["--help"]),
             ("musl reimport help", "musl-reimport", ["--help"]),
             ("musl replay audit help", "musl-reimport-check", ["--help"]),
             ("musl atomic controls help", "musl-atomic-controls", ["--help"]),
@@ -455,6 +456,8 @@ class PersistentBridgeTests(unittest.TestCase):
                   "--output", "paired stages λ"]
         wcscmp = ["--run", "complete run", "--audit", "audit λ.json", "--audit-sha256", "ab" * 32,
                   "--llvm-bin", "LLVM bin", "--output", "new wcscmp"]
+        catgets = ["--source", "original tree", "--build-root", "build λ", "--ocorec-sha256", "12" * 32,
+                   *wcscmp[:-1], "new catalogs"]
         replay = ["--source", "musl source", "--abi-dir", "ABI ledgers", "--ocorec", "bin/ocorec",
                   "--llvm-library", "Rust/libLLVM.so", "--llvm-sha256", "56" * 32, "--trust", "trusted λ.json",
                   "--tls-profile", "linux-elf-static-nonpreemptive-v1", "--output", "new TLS"]
@@ -482,6 +485,8 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="musl-paired", args=paired, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-wcscmp", *wcscmp], "o_cli",
              dict(command="musl-wcscmp", args=wcscmp, cwd=str(origin), background=True)),
+            (["--background", "--cli", "musl-catgets", *catgets], "o_cli",
+             dict(command="musl-catgets", args=catgets, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport", *replay], "o_cli",
              dict(command="musl-reimport", args=replay, cwd=str(origin), background=True)),
             (["--background", "--cli", "musl-reimport", *atomic], "o_cli",

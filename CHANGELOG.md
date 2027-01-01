@@ -253,6 +253,13 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- Run `o musl-catgets` to compare original and O-core musl message
+  lookups and binary searches. The check compares text, result pointers
+  and errno across four combinations of the two functions. It uses
+  original musl startup and catalog services on x86-64 Linux and under
+  QEMU user for AArch64 and RV64. Find the matching MCP call in
+  `o guide musl`. Full runtime qualification remains open.
+
 - O-core now lowers the checked signed and unsigned i32 three-way
   comparisons used in musl's `wcscmp` and `catgets`. Run `o musl-wcscmp`
   or use the MCP command in `o guide musl` to compare the original and

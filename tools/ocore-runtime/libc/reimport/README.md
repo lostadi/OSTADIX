@@ -55,6 +55,71 @@ suffix before every word. The corrected oracle compares the terminating
 NUL as zero, so a negative word sorts before it. The raw observations
 retain the difference between profiles.
 
+## Compare catalog lookups and their search callback
+
+This hosted check pairs the verified `catgets.c` and `bsearch.c` objects
+from the [full replay](#inspect-the-coherent-ram-atomic-profile) with
+their original Clang objects. The first name in each pair selects
+`catgets`, the second selects `bsearch`. The four combinations check the
+callback in both directions and make it possible to isolate a difference.
+
+Run from the checkout recorded in `$RUN/atomic/inputs.json`. Use the
+original [static captures](#fresh-capture-and-replay), a clean musl
+1.2.5 Git checkout at `0784374d561435f7c787a555aeab8ede699ed298` and
+the trusted SHA-256 digests of the full checked audit and its `ocorec`.
+Keep the same frontends, libraries, headers, events and objects in place.
+`$RUN` contains `x86_64/build`, `aarch64/build` and `riscv64/build` with
+the original `lib` and `install/include` directories. Use x86-64 Linux
+with Git, Python 3.11+, Clang, LLD and LLVM tools 22.1.6. Put the pinned
+QEMU user binaries on PATH or set `OCORE_TEST_QEMU_AARCH64` and
+`OCORE_TEST_QEMU_RISCV64`. The [comparison pins](catgets_pins.json)
+bind the probe, inputs, headers, expected results and archive members.
+They reuse the SDK, QEMU, startup and provider digests in the two
+`fnmatch` pin files. Use a fresh output directory for each call.
+
+```bash
+o musl-catgets \
+  --source "$MUSL_SOURCE" --build-root "$RUN" --run "$RUN/atomic" \
+  --audit "$RUN/atomic.checked.json" --audit-sha256 "$AUDIT_SHA256" \
+  --ocorec-sha256 "$OCOREC_SHA256" --llvm-bin "$MUSL_SDK/bin" \
+  --output "$RUN/catgets"
+```
+
+Run `o guide musl` or call `o_guide` with `{"topic":"musl"}` for the
+paired `o_cli` request. Use `o musl-catgets --help` to see the inputs.
+From a source checkout, `python3 -IB tools/ocore-runtime/libc/reimport/catgets.py`
+accepts the same arguments.
+
+Require exit 0, `MATCH` and empty `failures` in `catgets/report.json`.
+Each of the 12 executables makes 41,310 calls using three files opened
+and closed by musl. The oracle checks the returned bytes, fallback
+pointer or exact offset in the catalog, and `errno` starting at 0 or 7.
+There are 1,326 hits, 888 missing messages and 39,096 missing sets.
+The cases include a message identical to the fallback, empty text,
+UTF-8, a 2,047-byte message and the largest set and message identifiers.
+The original and O-core results must match the same expected bytes on
+native x86-64 and under AArch64 and RV64 QEMU user. Each ISA directory
+retains the commands, statuses, map, archive extraction log, executable
+and raw streams for each pair. Keep `local-pins.json` with that run.
+
+The [recorded run](../../validation/musl-catgets-20270101.json) matched
+all 495,720 calls. Both interfaces produced byte-identical executables
+and reports. Independent review decoded the returned records against the
+on-disk catalogs and checked the link maps, errno alias and 34 archive
+members. Review also found that the replay checkout could supply a
+different errno helper from the one recorded. The driver now loads its
+local helper first and hashes the file it actually used. A relocated
+copy repeated the comparisons and verified all 618 recorded file hashes.
+
+The linker receives a copy of the captured static archive with
+`catgets.lo` and `bsearch.lo` removed. Per target, omitting either
+object or the original errno accessor must fail to link. The harness
+also checks a missing catalog, wrong symbol owners and a mismatched
+ELF machine. Original musl still supplies 34 archive members, including
+the startup code that sets the thread pointer and the accessor shared
+by the public and internal errno names. These single-threaded tests
+leave runtime acceptance, i686, ARMv7 and full ISA identity open.
+
 ## Check x86-64 inline atomics against musl
 
 The [coherent RAM replay](../../validation/musl-x86-inline-atomics-20270101.json)
