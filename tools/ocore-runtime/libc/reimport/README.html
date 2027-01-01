@@ -1,4 +1,13 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Default replay after thread read support</h2>
+<p>The <a href="../../validation/musl-reimport-thread-read-20270101.json">default replay</a>
+rechecked the same 6,887 production entries as the x87 measurement.
+All 2,033 verified modules, source comparison proofs, receipts and objects
+matched byte for byte. The independent Reader recorded 6,044 complete
+source inventories and refused 692. It now records 149 inline thread reads
+in 136 of the 198 affected modules. The default importer still refused all
+198. The <a href="#compare-the-static-tls-profile">static TLS comparison</a> measures
+the explicit opt-in separately.</p>
 <h2>Rerun after x87 return support</h2>
 <p>The <a href="../../validation/musl-reimport-x87-20270101.json">second measurement</a>
 reused every production input, its original IR and its ABI record. It used
@@ -281,6 +290,126 @@ python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/full&quot; &quot;$RUN/full.chec
 <code>check.py</code> in the original unchanged compiler checkout. Point <code>KIT</code> at
 the current helper directory and pass the retained run and matching trust
 record. Choose a fresh audit output path.</p>
+<h2>Compare the static TLS profile</h2>
+<p>After a <a href="#fresh-capture-and-replay">fresh default replay</a>, reuse the same
+<code>KIT</code>, <code>options</code> and <code>RUN</code>. This separate run requests
+<code>linux-elf-static-nonpreemptive-v1</code> on the x86-64, AArch64 and RV64 C inputs.
+The driver rejects duplicate options and combinations with
+<code>--linux-syscall-profile</code>. The i686 and ARMv7 probes keep both original
+unsupported-target and module-flag diagnostics. Assembly stays unsupported.</p>
+<pre><code class="language-bash">tls=(--tls-profile linux-elf-static-nonpreemptive-v1)
+python3 -IB &quot;$KIT/reimport.py&quot; &quot;${options[@]}&quot; &quot;${tls[@]}&quot; \
+  --probe --output &quot;$RUN/tls-pilot&quot;
+python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/tls-pilot&quot; &quot;$RUN/tls-pilot.checked.json&quot; \
+  --trust &quot;$RUN/trusted.json&quot; --probe
+python3 -IB &quot;$KIT/controls.py&quot; &quot;$RUN/tls-pilot&quot; &quot;$RUN/trusted.json&quot; \
+  &quot;$RUN/x86_64/probe-check/diagnostic.json&quot; -v
+status=0
+python3 -IB &quot;$KIT/reimport.py&quot; &quot;${options[@]}&quot; &quot;${tls[@]}&quot; \
+  --output &quot;$RUN/tls&quot; &gt; &quot;$RUN/tls.log&quot; 2&gt;&amp;1 || status=$?
+echo &quot;$status&quot; &gt; &quot;$RUN/tls.exit&quot;
+python3 -IB &quot;$KIT/check.py&quot; &quot;$RUN/tls&quot; &quot;$RUN/tls.checked.json&quot; \
+  --trust &quot;$RUN/trusted.json&quot; --compare-default &quot;$RUN/full&quot;
+python3 -IB &quot;$KIT/portable.py&quot; &quot;$RUN/tls&quot; &quot;$RUN/tls.checked.json&quot; \
+  &quot;$RUN/trusted.json&quot; &quot;$RUN/tls-display&quot;
+</code></pre>
+<p>For <a href="#recheck-the-historical-pins">retained inputs</a>, add
+<code>&quot;${tls[@]}&quot;</code> to the historical replay command and choose a fresh output.
+Keep the same compiler checkout, trust file, <code>--reference</code> and source paths
+as the matching default run. The checker audits both full ledgers. Each
+target&#39;s <code>compared_with_default.status_changes</code> lists the changed decisions.</p>
+<p>The pilot adds musl&#39;s <code>src/errno/__errno_location.c</code> to every target.
+The audit reconstructs each thread read from the MIR and checks its
+verification receipt against the original call site, result and required
+thread context. The portable copy retains the unresolved interfaces by
+unit. A provider must keep the thread pointer stable. On x86-64 it must
+also make the eight-byte self pointer readable at <code>fs:0</code>. AArch64 reads
+<code>tpidr_el0</code> and RV64 reads <code>tp</code>.</p>
+<h3>Measured TLS results</h3>
+<p>The <a href="../../validation/musl-reimport-tls-20270101.json">January 2027 comparison</a>
+uses matching compiler, Reader and source inputs for the two profiles.
+Every newly verified unit has an unresolved thread read.</p>
+<table>
+<thead>
+<tr>
+<th>Frontend</th>
+<th align="right">Verified in both</th>
+<th align="right">Default only</th>
+<th align="right">TLS only</th>
+<th align="right">Import refused in both</th>
+<th align="right">Unsupported assembly</th>
+<th align="right">Thread reads</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x86-64</td>
+<td align="right">667</td>
+<td align="right">3</td>
+<td align="right">34</td>
+<td align="right">614</td>
+<td align="right">32</td>
+<td align="right">36</td>
+</tr>
+<tr>
+<td>AArch64</td>
+<td align="right">654</td>
+<td align="right">0</td>
+<td align="right">34</td>
+<td align="right">646</td>
+<td align="right">16</td>
+<td align="right">36</td>
+</tr>
+<tr>
+<td>RV64</td>
+<td align="right">709</td>
+<td align="right">0</td>
+<td align="right">39</td>
+<td align="right">591</td>
+<td align="right">12</td>
+<td align="right">42</td>
+</tr>
+<tr>
+<td>i686</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">1,343</td>
+<td align="right">72</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>ARMv7</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">1,402</td>
+<td align="right">19</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>All</td>
+<td align="right">2,030</td>
+<td align="right">3</td>
+<td align="right">107</td>
+<td align="right">4,596</td>
+<td align="right">151</td>
+<td align="right">114</td>
+</tr>
+</tbody></table>
+<p>All 2,030 shared objects and their source proofs matched byte for byte.
+The TLS run refused x86-64 <code>creall</code> and <code>cimagl</code> at import. It emitted
+<code>fopencookie</code>, but the independent Reader refused its by-value target
+profile. The audit reproduced that refusal and excluded this object from
+the 2,137 verified units. The complete runtime gate remains <code>RED</code>.
+No target program was linked or executed.</p>
+<p>The <a href="../../validation/musl-errno-thread-20270101.json">separate accessor check</a>
+used the same LLVM inputs and emitted objects for <code>__errno_location</code>.
+It compared both symbol names on two Linux threads, natively on x86-64
+and under QEMU user on AArch64 and RV64. The reference and compiled
+accessors agreed across 24 runs, including changed values and invalid
+thread pointers. The <a href="../README.md#compare-the-original-musl-errno-accessor-on-two-linux-threads">accessor harness</a>
+provides thread storage and uses musl&#39;s original assembly for setup and
+clone. These results cover the accessor alone.</p>
 <h2>Compare the Linux syscall profile</h2>
 <p>The default import command leaves the Linux syscall profile unset.
 Use the opt-in below to recheck every original C input for x86-64,

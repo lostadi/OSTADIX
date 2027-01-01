@@ -9,7 +9,11 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check import (
+    TLS,
+    PROFILE_FIELDS,
     run_profile,
+    check_target,
+    check_verification,
     unit_profile,
     check_lane_inputs,
     check_meta,
@@ -69,7 +73,7 @@ def main():
 
     selected = run_profile(before)
     if selected:
-        summary["linux_syscall_profile"] = selected
+        summary[PROFILE_FIELDS[selected]] = selected
 
     def clean(text, substitutions):
         for a, b in substitutions:
@@ -114,6 +118,8 @@ def main():
                 frontend_triple=PROFILES[isa]["triple"],
                 phases={},
             )
+            if selected == TLS:
+                target["thread_read_modules"] = target["thread_read_sites"] = 0
             summary["profiles"][isa] = target
             causes = Counter()
             outcomes = Counter()
@@ -140,7 +146,21 @@ def main():
                     }
                     applied = unit_profile(item, isa, selected)
                     if applied:
-                        result["linux_syscall_profile"] = applied
+                        result[PROFILE_FIELDS[applied]] = applied
+                    if applied == TLS and "receipt" in item:
+                        base = run / isa / item["entry"]
+                        valid(item["module"], base / "module.mir")
+                        valid(item["receipt"], base / "verification.json")
+                        module = read(base / "module.mir")
+                        receipt = read(base / "verification.json")
+                        check_target(module["target"], applied)
+                        check_verification(receipt, module, item["module"]["sha256"])
+                        if "required_platform_interfaces" in receipt:
+                            interfaces = receipt["required_platform_interfaces"]
+                            result["required_platform_interfaces"] = interfaces
+                            result["platform_resource_closure_complete"] = receipt["platform_resource_closure_complete"]
+                            target["thread_read_modules"] += 1
+                            target["thread_read_sites"] += len(interfaces[0]["sites"])
                     result["raw_row_sha256"] = sha256(line).hexdigest()
                     result["object_status"] = object_status(
                         item, objects.get(item.get("object_artifact", {}).get("sha256"))

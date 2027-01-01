@@ -1,0 +1,1225 @@
+{
+  "assembly_lowered": false,
+  "c_inputs": 6736,
+  "comparison_scope": "Paired by exact source, event, role, C IR and ABI records. Trust files bind the same five original captures. Every import status, failure stderr digest, verification receipt, source comparison and emitted ELF matched the previous default. Only Reader outcomes on refused imports changed. Prior default evidence retains the complete refusal counts.",
+  "compiler_input_tree": "b3ab3ccded95741b2e47506f2c3b6d650cbc7aa1",
+  "complete_import": false,
+  "date": "2027-01-01",
+  "diagnostic_counts": {
+    "assembly": {
+      "assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING: requires one source, -c, one separate non-stdout -o and exactly -save-temps=obj; other naming profiles are unsupported; no separate -E action is run": {
+        "aarch64": 2,
+        "armv7": 6,
+        "i686": 1,
+        "riscv64": 3
+      },
+      "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -Qunused-arguments": {
+        "aarch64": 16,
+        "i686": 72,
+        "riscv64": 12,
+        "x86_64": 32
+      },
+      "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED: unsupported or ambiguous original-object option form: -marm": {
+        "armv7": 19
+      },
+      "assembly translation unit requires an explicit target-specific importer: <source>": {
+        "aarch64": 16,
+        "armv7": 19,
+        "i686": 72,
+        "riscv64": 12,
+        "x86_64": 32
+      }
+    },
+    "direct_import": {
+      "unsupported module flag NumRegisterParameters": {
+        "i686": 1343
+      },
+      "unsupported module flag min_enum_size": {
+        "armv7": 1402
+      }
+    },
+    "import": {
+      "alias and target require the exact same value type, not merely the same opaque pointer type": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "byval requires x86-64 Linux SysV C, scalar or void result and no sret or intrinsic": {
+        "x86_64": 18
+      },
+      "dynamic alloca is unsupported": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "fixed vectors require lane-wise integer casts or exact floating bit transport": {
+        "aarch64": 1,
+        "x86_64": 1
+      },
+      "fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64": {
+        "aarch64": 1,
+        "x86_64": 27
+      },
+      "intrinsic llvm.bswap.v2i32 requires explicit call lowering": {
+        "aarch64": 1
+      },
+      "intrinsic llvm.bswap.v4i32 requires explicit call lowering": {
+        "aarch64": 1,
+        "x86_64": 2
+      },
+      "intrinsic llvm.copysign.f32 requires explicit call lowering": {
+        "aarch64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.copysign.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 1,
+        "x86_64": 2
+      },
+      "intrinsic llvm.cttz.i32 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 2
+      },
+      "intrinsic llvm.cttz.i64 requires explicit call lowering": {
+        "riscv64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fadd.f128 requires explicit call lowering": {
+        "aarch64": 4,
+        "riscv64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fadd.f32 requires explicit call lowering": {
+        "aarch64": 9,
+        "riscv64": 13,
+        "x86_64": 13
+      },
+      "intrinsic llvm.experimental.constrained.fadd.f64 requires explicit call lowering": {
+        "aarch64": 7,
+        "riscv64": 8,
+        "x86_64": 8
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f128 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f32 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fcmp.f80 requires explicit call lowering": {
+        "x86_64": 1
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f128 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f32 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f64 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fcmps.f80 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fdiv.f32 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 5,
+        "x86_64": 5
+      },
+      "intrinsic llvm.experimental.constrained.fdiv.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fmul.f128 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 7
+      },
+      "intrinsic llvm.experimental.constrained.fmul.f80 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fmuladd.f128 requires explicit call lowering": {
+        "aarch64": 4,
+        "riscv64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fmuladd.f64 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 6,
+        "x86_64": 7
+      },
+      "intrinsic llvm.experimental.constrained.fmuladd.f80 requires explicit call lowering": {
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f128.f32 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f128.f64 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 6
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f64.f32 requires explicit call lowering": {
+        "aarch64": 15,
+        "riscv64": 16,
+        "x86_64": 17
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f80.f32 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fpext.f80.f64 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f128 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f32 requires explicit call lowering": {
+        "riscv64": 4,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f64 requires explicit call lowering": {
+        "riscv64": 4,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptosi.i64.f80 requires explicit call lowering": {
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f32.f128 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 5
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f32.f64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2,
+        "x86_64": 2
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f32.f80 requires explicit call lowering": {
+        "x86_64": 3
+      },
+      "intrinsic llvm.experimental.constrained.fptrunc.f64.f128 requires explicit call lowering": {
+        "aarch64": 15,
+        "riscv64": 20
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f128 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 7
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f32 requires explicit call lowering": {
+        "aarch64": 3,
+        "riscv64": 10,
+        "x86_64": 4
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f64 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 13,
+        "x86_64": 12
+      },
+      "intrinsic llvm.experimental.constrained.fsub.f80 requires explicit call lowering": {
+        "x86_64": 1
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f128.i32 requires explicit call lowering": {
+        "aarch64": 9,
+        "riscv64": 9
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f128.i64 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 2
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f32.i32 requires explicit call lowering": {
+        "aarch64": 15,
+        "riscv64": 19,
+        "x86_64": 15
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f64.i32 requires explicit call lowering": {
+        "aarch64": 13,
+        "riscv64": 19,
+        "x86_64": 18
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f64.i64 requires explicit call lowering": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.experimental.constrained.sitofp.f80.i32 requires explicit call lowering": {
+        "x86_64": 2
+      },
+      "intrinsic llvm.is.fpclass.f32 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 7,
+        "x86_64": 6
+      },
+      "intrinsic llvm.is.fpclass.f64 requires explicit call lowering": {
+        "aarch64": 6,
+        "riscv64": 7,
+        "x86_64": 7
+      },
+      "intrinsic llvm.scmp.i32.i32 requires explicit call lowering": {
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.stacksave.p0 requires explicit call lowering": {
+        "aarch64": 5,
+        "riscv64": 5,
+        "x86_64": 5
+      },
+      "intrinsic llvm.ucmp.i32.i32 requires explicit call lowering": {
+        "aarch64": 2,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "intrinsic llvm.vector.reduce.or.v16i32 requires explicit call lowering": {
+        "aarch64": 1
+      },
+      "intrinsic llvm.vector.reduce.or.v4i32 requires explicit call lowering": {
+        "aarch64": 1,
+        "x86_64": 1
+      },
+      "ocorec: unsupported target `armv7-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none": {
+        "armv7": 1402
+      },
+      "ocorec: unsupported target `i686-unknown-none`; expected x86_64-unknown-none, aarch64-unknown-none or riscv64-unknown-none": {
+        "i686": 1343
+      },
+      "returned requires a supported scalar fixed parameter/call argument with enum payload zero": {
+        "riscv64": 4,
+        "x86_64": 2
+      },
+      "strictfp-integer-v1 excludes floating-point and unsupported first-class value/ABI types": {
+        "aarch64": 75,
+        "riscv64": 65,
+        "x86_64": 62
+      },
+      "unsupported attribute kind 97 at index 1": {
+        "aarch64": 68
+      },
+      "unsupported integer width i80": {
+        "x86_64": 26
+      },
+      "unsupported metadata kind 47": {
+        "aarch64": 345,
+        "riscv64": 324,
+        "x86_64": 339
+      },
+      "unsupported module assembly; assignment requires two ordinary symbols": {
+        "aarch64": 3,
+        "riscv64": 3,
+        "x86_64": 3
+      },
+      "vector div/rem requires nontrapping poison-lane realization": {
+        "aarch64": 1
+      }
+    },
+    "reader": {
+      "__aio_suspend_time64: inline assembly at block 15, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__asctime_r: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "__do_orphaned_stdio_locks: inline assembly at block 1, instruction 2 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "riscv64": 1
+      },
+      "__init_libc: inline assembly at block 16, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "__libc_free: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "__libc_malloc_impl: inline assembly at block 37, instruction 0 requires an SSA result in this inventory": {
+        "x86_64": 1
+      },
+      "__libc_realloc: inline assembly at block 5, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "__libc_sigaction: inline assembly at block 3, instruction 5 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__lock: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__malloc_donate: inline assembly at block 3, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "__pthread_detach: inline assembly at block 0, instruction 2 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__pthread_mutex_lock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__pthread_mutex_timedlock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__pthread_once_full: inline assembly at block 1, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__pthread_rwlock_timedrdlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "i686": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "__pthread_rwlock_timedwrlock: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "i686": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "__pthread_rwlock_tryrdlock: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__pthread_rwlock_trywrlock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__pthread_rwlock_unlock: inline assembly at block 1, instruction 8 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__pthread_timedjoin_np: inline assembly at block 6, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "__sem_timedwait_time64: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1
+      },
+      "__stack_chk_fail: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": {
+        "x86_64": 1
+      },
+      "__vm_lock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "__wait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "i686": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "abort: inline assembly at block 0, instruction 17 requires an SSA result in this inventory": {
+        "x86_64": 1
+      },
+      "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "i686": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "aligned_alloc: inline assembly at block 8, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "bindtextdomain: inline assembly at block 15, instruction 19 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "cgt_init: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "constant ptrtoint inventory requires integral little-endian AS0 64-bit pointers": {
+        "armv7": 8,
+        "i686": 8
+      },
+      "explicit_bzero: inline assembly at block 0, instruction 1 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "i686": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "independent vector bitcast requires floating source": {
+        "aarch64": 1,
+        "x86_64": 1
+      },
+      "independent vector lane type outside permitted transport site": {
+        "aarch64": 1,
+        "x86_64": 24
+      },
+      "malloc_usable_size: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1,
+        "i686": 1,
+        "x86_64": 1
+      },
+      "mtx_lock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "mtx_trylock: inline assembly at block 1, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_barrier_destroy: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_barrier_wait: inline assembly at block 5, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_cancel: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "riscv64": 1
+      },
+      "pthread_cond_broadcast: inline assembly at block 3, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_cond_destroy: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_cond_signal: inline assembly at block 3, instruction 1 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_mutexattr_setprotocol: inline assembly at block 3, instruction 5 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_mutexattr_setprotocol: inline assembly at block 3, instruction 6 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "riscv64": 1
+      },
+      "pthread_mutexattr_setrobust: inline assembly at block 3, instruction 6 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_mutexattr_setrobust: inline assembly at block 3, instruction 7 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "riscv64": 1
+      },
+      "pthread_spin_lock: inline assembly at block 2, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_spin_trylock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "pthread_spin_unlock: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "riscv64": 1
+      },
+      "sem_post: inline assembly at block 2, instruction 6 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "sem_timedwait: inline assembly at block 4, instruction 0 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "riscv64": 1,
+        "x86_64": 1
+      },
+      "sem_trywait: inline assembly at block 1, instruction 2 requires an SSA result in this inventory": {
+        "armv7": 1
+      },
+      "source raw-syscall ConstantRange is not its original i64 slot": {
+        "armv7": 33,
+        "i686": 35
+      },
+      "static_init_tls: inline assembly at block 23, instruction 0 requires an SSA result in this inventory": {
+        "x86_64": 1
+      },
+      "strict FP byval requires integer-only values or an x87 pair projection": {
+        "x86_64": 2
+      },
+      "timer_create: inline assembly at block 8, instruction 3 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "riscv64": 1
+      },
+      "timer_delete: inline assembly at block 1, instruction 5 requires an SSA result in this inventory": {
+        "aarch64": 1,
+        "armv7": 1,
+        "riscv64": 1
+      },
+      "typed ABI storage: byval requires ordinary x86-64 Linux fixed C ABI": {
+        "i686": 71,
+        "x86_64": 18
+      },
+      "unexpected x86 register attachment": {
+        "riscv64": 1
+      },
+      "unsupported raw syscall attribute source witness": {
+        "aarch64": 71,
+        "armv7": 68,
+        "i686": 112,
+        "riscv64": 49,
+        "x86_64": 62
+      },
+      "unsupported source x86 frame stack pointer transfer": {
+        "i686": 1,
+        "x86_64": 1
+      },
+      "unsupported x86 rotate target or ABI": {
+        "aarch64": 4,
+        "riscv64": 1,
+        "x86_64": 4
+      },
+      "vector call requires a separately supported source operation inventory": {
+        "aarch64": 7,
+        "x86_64": 8
+      }
+    }
+  },
+  "diagnostic_scope": "First importer reason per input, by stage and architecture. Reader results overlap import outcomes. Unregistered targets retain both their target refusal and the separate direct importer reason. An assembly input can have multiple reasons. <source> marks that input's relative source name. The retained display ledger binds all individual rows and diagnostics to the original ABI and IR.",
+  "driver_checks_sha256": {
+    "check.py": "fe0e12b1a509f7cc056a2b41c5926d1eec952fffc38cc59d25ae708d52e2d2cb",
+    "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "controls.py": "563c9b5bcaec510bdebc9637d4d6fee549fbf8db7ef5cda514b384c0eac064a8",
+    "portable.py": "4dda704420741a662f0005f37021c5a91bfae5b0d31c2eb81f553d44acbbc1ac",
+    "python3": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "reimport.py": "dcca290a43be1e24cca8219b9f83f1461f775643980a820bd74b2b4c9ceb7b5b",
+    "trust.py": "93e90bf2c4b08870c020f6472c11e9aeaa571df4ad33af9db5d3ee90d156b5f3",
+    "trusted.json": "07ed3026c4df70353b7251ce7087e3a12004879d9f00854d52809c9662445b62"
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "system": "Linux"
+  },
+  "independent_configure_records": 272,
+  "jobs": 2,
+  "linked": false,
+  "native_execution_qualified": false,
+  "prior": {
+    "counts": {
+      "IMPORT_REFUSED": 4703,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2033,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2033,
+      "import_exit_1": 1958,
+      "import_exit_2": 2745,
+      "object_exit_0": 2033,
+      "preservation_MATCH": 2033,
+      "reader_RECORDED": 5954,
+      "reader_REFUSED": 782,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2033
+    },
+    "raw_report_sha256": "51c1edb40f692c7d9437044dcd3534c761dec708dd2414e0e124290957b98da8",
+    "status": "RED"
+  },
+  "prior_validation_sha256": "c579358fc5cbfbb01a7973b2d852cb12e7779bae62330f0bacffa156c90e3640",
+  "production_units": 6887,
+  "profiles": {
+    "aarch64": {
+      "comparison": {
+        "assembly": 16,
+        "c": 1334,
+        "changed": 49,
+        "identical_module": 654,
+        "identical_object_artifact": 654,
+        "identical_preservation": 654,
+        "identical_reader": 654,
+        "identical_reader_records": 1191,
+        "identical_receipt": 654,
+        "reader_REFUSED_to_RECORDED": 46,
+        "reader_message_changed": 3,
+        "retained_verifications": 654,
+        "same_ir_and_abi_record": 1334,
+        "tp_modules": 66,
+        "tp_reader_modules": 46,
+        "tp_reader_sites": 50,
+        "tp_sites": 84,
+        "unchanged": 1301
+      },
+      "counts": {
+        "IMPORT_REFUSED": 680,
+        "UNSUPPORTED_ASSEMBLY": 16,
+        "VERIFIED": 654,
+        "import_exit_0": 654,
+        "import_exit_1": 680,
+        "object_exit_0": 654,
+        "preservation_MATCH": 654,
+        "reader_RECORDED": 1237,
+        "reader_REFUSED": 97,
+        "verification_exit_0": 654
+      },
+      "local_change_details_sha256": "3cf4d3f5141eba5b855c2cc69b0a15fc16f22a8864f7bddc3428eb1244b6609c",
+      "other_changes": [],
+      "raw_results_sha256": "41867c3d00240052a8a571cee05838b72a77af83f58dd0683fdd380754329af2",
+      "raw_summary_sha256": "4a949ef39bacf0de9338643c948a8aa02f0d4f1eac3d8e6e24ce2f9b4d85d93b",
+      "required": 1350,
+      "sites_sha256": "f861ddf04a8323af28023f2da2db1822523f35c5a0656ded1e65347cddd6f24a",
+      "thread_read_outcomes": {
+        "REFUSED to RECORDED": {
+          "unsupported raw syscall attribute source witness": [
+            "src/ctype/__ctype_get_mb_cur_max.c",
+            "src/env/__reset_tls.c",
+            "src/env/__stack_chk_fail.c",
+            "src/errno/__errno_location.c",
+            "src/errno/strerror.c",
+            "src/exit/abort.c",
+            "src/linux/gettid.c",
+            "src/linux/membarrier.c",
+            "src/locale/__lctrans.c",
+            "src/locale/iconv.c",
+            "src/locale/langinfo.c",
+            "src/locale/strcoll.c",
+            "src/locale/strfmon.c",
+            "src/locale/strxfrm.c",
+            "src/locale/uselocale.c",
+            "src/locale/wcscoll.c",
+            "src/locale/wcsxfrm.c",
+            "src/multibyte/btowc.c",
+            "src/multibyte/mbrtowc.c",
+            "src/multibyte/mbsrtowcs.c",
+            "src/multibyte/mbtowc.c",
+            "src/multibyte/wcrtomb.c",
+            "src/multibyte/wctob.c",
+            "src/network/h_errno.c",
+            "src/process/_Fork.c",
+            "src/process/fork.c",
+            "src/regex/fnmatch.c",
+            "src/signal/raise.c",
+            "src/stdio/fgetwc.c",
+            "src/stdio/flockfile.c",
+            "src/stdio/fputwc.c",
+            "src/stdio/fputws.c",
+            "src/stdio/fwide.c",
+            "src/stdio/ungetwc.c",
+            "src/temp/__randname.c",
+            "src/thread/__tls_get_addr.c",
+            "src/thread/pthread_getspecific.c",
+            "src/thread/pthread_key_create.c",
+            "src/thread/pthread_self.c",
+            "src/thread/pthread_setcancelstate.c",
+            "src/thread/pthread_setcanceltype.c",
+            "src/thread/pthread_setspecific.c",
+            "src/thread/synccall.c",
+            "src/thread/tss_set.c",
+            "src/time/strftime.c",
+            "src/time/wcsftime.c"
+          ]
+        },
+        "REFUSED to REFUSED (diagnostic changed)": {
+          "unsupported raw syscall attribute source witness -> __do_orphaned_stdio_locks: inline assembly at block 1, instruction 2 requires an SSA result in this inventory": [
+            "src/stdio/ftrylockfile.c"
+          ],
+          "unsupported raw syscall attribute source witness -> pthread_cancel: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": [
+            "src/thread/pthread_cancel.c"
+          ],
+          "unsupported raw syscall attribute source witness -> unsupported x86 rotate target or ABI": [
+            "src/ldso/dlerror.c"
+          ]
+        },
+        "REFUSED to REFUSED (unchanged)": {
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": [
+            "src/aio/aio.c"
+          ],
+          "timer_create: inline assembly at block 8, instruction 3 requires an SSA result in this inventory": [
+            "src/time/timer_create.c"
+          ],
+          "unsupported raw syscall attribute source witness": [
+            "src/aio/aio_suspend.c",
+            "src/stdio/__lockfile.c",
+            "src/stdio/fgetc.c",
+            "src/stdio/fputc.c",
+            "src/stdio/getc.c",
+            "src/stdio/getchar.c",
+            "src/stdio/putc.c",
+            "src/stdio/putchar.c",
+            "src/thread/pthread_cond_timedwait.c",
+            "src/thread/pthread_create.c",
+            "src/thread/pthread_mutex_consistent.c",
+            "src/thread/pthread_mutex_timedlock.c",
+            "src/thread/pthread_mutex_trylock.c",
+            "src/thread/pthread_mutex_unlock.c"
+          ],
+          "unsupported x86 rotate target or ABI": [
+            "src/locale/dcngettext.c"
+          ]
+        }
+      }
+    },
+    "armv7": {
+      "comparison": {
+        "assembly": 19,
+        "c": 1402,
+        "identical_reader_records": 1250,
+        "same_ir_and_abi_record": 1402,
+        "unchanged": 1421
+      },
+      "counts": {
+        "IMPORT_REFUSED": 1402,
+        "UNSUPPORTED_ASSEMBLY": 19,
+        "direct_import_exit_1": 1402,
+        "import_exit_2": 1402,
+        "reader_RECORDED": 1250,
+        "reader_REFUSED": 152,
+        "unsupported module flag min_enum_size": 1402
+      },
+      "local_change_details_sha256": "bce371dc16b8c695094a2ffd5d59e674f938fde39682301eb6c6919d5ea4703c",
+      "other_changes": [],
+      "raw_results_sha256": "ed5ae41b8dfeadcde819f60b55096dc8f911c7e4457c15a18f48d2d390fb0bf8",
+      "raw_summary_sha256": "c5d6f6e33e2d2718eca2f7958c1c4288f2efcedf0e49af5b129d3e7527fde26e",
+      "required": 1421,
+      "sites_sha256": "95e9acefae3f4f9ecd57d75be69b1e2b4a06d0fa3b6c1a107cf7f973c06e6781",
+      "thread_read_outcomes": {}
+    },
+    "i686": {
+      "comparison": {
+        "assembly": 72,
+        "c": 1343,
+        "identical_reader_records": 1102,
+        "same_ir_and_abi_record": 1343,
+        "unchanged": 1415
+      },
+      "counts": {
+        "IMPORT_REFUSED": 1343,
+        "UNSUPPORTED_ASSEMBLY": 72,
+        "direct_import_exit_1": 1343,
+        "import_exit_2": 1343,
+        "reader_RECORDED": 1102,
+        "reader_REFUSED": 241,
+        "unsupported module flag NumRegisterParameters": 1343
+      },
+      "local_change_details_sha256": "02f4008dc180a005e901fa9dc254f1b94b6265a12c470bfa143c8158882584dd",
+      "other_changes": [],
+      "raw_results_sha256": "4d906f7c08cddb033eca4ed2247f136bd8ee77e0c0c75a3003c818d5f1311894",
+      "raw_summary_sha256": "359a0337159b766847de96176cef52bcb9bbb798073d958fde504dc9120354a3",
+      "required": 1415,
+      "sites_sha256": "d3f69e0eb253d8b0128d94da4704d17c186fd461665352615ea74a976936a290",
+      "thread_read_outcomes": {}
+    },
+    "riscv64": {
+      "comparison": {
+        "assembly": 12,
+        "c": 1339,
+        "changed": 47,
+        "identical_module": 709,
+        "identical_object_artifact": 709,
+        "identical_preservation": 709,
+        "identical_reader": 709,
+        "identical_reader_records": 1229,
+        "identical_receipt": 709,
+        "reader_message_changed": 1,
+        "reader_record_changed": 46,
+        "retained_verifications": 709,
+        "same_ir_and_abi_record": 1339,
+        "tp_modules": 66,
+        "tp_reader_modules": 46,
+        "tp_reader_sites": 51,
+        "tp_sites": 90,
+        "unchanged": 1304
+      },
+      "counts": {
+        "IMPORT_REFUSED": 630,
+        "UNSUPPORTED_ASSEMBLY": 12,
+        "VERIFIED": 709,
+        "import_exit_0": 709,
+        "import_exit_1": 630,
+        "object_exit_0": 709,
+        "preservation_MATCH": 709,
+        "reader_RECORDED": 1275,
+        "reader_REFUSED": 64,
+        "verification_exit_0": 709
+      },
+      "local_change_details_sha256": "7b9433220187cba8132dbdf2a8c9a4db8b1e9dd157a01f29b7cbc049192fc3ef",
+      "other_changes": [],
+      "raw_results_sha256": "b064e72b1c5422f295048fd8ff4ffb13fbaa973de7a41056391f5677b303f058",
+      "raw_summary_sha256": "2af09c3304c8cbac2e61130deffe0b06bf4c177d31fa73a8fc35f15592d34807",
+      "required": 1351,
+      "sites_sha256": "2b36dd883727490ee4cc258facb017c20a770ef8576b7c13550ed09372f71383",
+      "thread_read_outcomes": {
+        "RECORDED to RECORDED (inventory changed)": {
+          "original inline assembly witness": [
+            "src/ctype/__ctype_get_mb_cur_max.c",
+            "src/env/__reset_tls.c",
+            "src/env/__stack_chk_fail.c",
+            "src/errno/__errno_location.c",
+            "src/errno/strerror.c",
+            "src/exit/abort.c",
+            "src/linux/gettid.c",
+            "src/linux/membarrier.c",
+            "src/locale/__lctrans.c",
+            "src/locale/iconv.c",
+            "src/locale/langinfo.c",
+            "src/locale/strcoll.c",
+            "src/locale/strfmon.c",
+            "src/locale/strxfrm.c",
+            "src/locale/uselocale.c",
+            "src/locale/wcscoll.c",
+            "src/locale/wcsxfrm.c",
+            "src/multibyte/btowc.c",
+            "src/multibyte/mbrtowc.c",
+            "src/multibyte/mbsrtowcs.c",
+            "src/multibyte/mbtowc.c",
+            "src/multibyte/wcrtomb.c",
+            "src/multibyte/wctob.c",
+            "src/network/h_errno.c",
+            "src/process/_Fork.c",
+            "src/process/fork.c",
+            "src/regex/fnmatch.c",
+            "src/signal/raise.c",
+            "src/stdio/fgetwc.c",
+            "src/stdio/flockfile.c",
+            "src/stdio/fputwc.c",
+            "src/stdio/fputws.c",
+            "src/stdio/fwide.c",
+            "src/stdio/ungetwc.c",
+            "src/temp/__randname.c",
+            "src/thread/__tls_get_addr.c",
+            "src/thread/pthread_getspecific.c",
+            "src/thread/pthread_key_create.c",
+            "src/thread/pthread_self.c",
+            "src/thread/pthread_setcancelstate.c",
+            "src/thread/pthread_setcanceltype.c",
+            "src/thread/pthread_setspecific.c",
+            "src/thread/synccall.c",
+            "src/thread/tss_set.c",
+            "src/time/strftime.c",
+            "src/time/wcsftime.c"
+          ]
+        },
+        "REFUSED to REFUSED (diagnostic changed)": {
+          "unsupported raw syscall attribute source witness -> unexpected x86 register attachment": [
+            "src/thread/pthread_mutex_timedlock.c"
+          ]
+        },
+        "REFUSED to REFUSED (unchanged)": {
+          "__do_orphaned_stdio_locks: inline assembly at block 1, instruction 2 requires an SSA result in this inventory": [
+            "src/stdio/ftrylockfile.c"
+          ],
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": [
+            "src/aio/aio.c"
+          ],
+          "pthread_cancel: inline assembly at block 2, instruction 1 requires an SSA result in this inventory": [
+            "src/thread/pthread_cancel.c"
+          ],
+          "timer_create: inline assembly at block 8, instruction 3 requires an SSA result in this inventory": [
+            "src/time/timer_create.c"
+          ],
+          "unsupported raw syscall attribute source witness": [
+            "src/aio/aio_suspend.c",
+            "src/ldso/dlerror.c",
+            "src/locale/dcngettext.c",
+            "src/stdio/__lockfile.c",
+            "src/stdio/fgetc.c",
+            "src/stdio/fputc.c",
+            "src/stdio/getc.c",
+            "src/stdio/getchar.c",
+            "src/stdio/putc.c",
+            "src/stdio/putchar.c",
+            "src/thread/pthread_cond_timedwait.c",
+            "src/thread/pthread_create.c",
+            "src/thread/pthread_mutex_consistent.c",
+            "src/thread/pthread_mutex_trylock.c",
+            "src/thread/pthread_mutex_unlock.c"
+          ]
+        }
+      }
+    },
+    "x86_64": {
+      "comparison": {
+        "assembly": 32,
+        "c": 1318,
+        "changed": 47,
+        "identical_module": 670,
+        "identical_object_artifact": 670,
+        "identical_preservation": 670,
+        "identical_reader": 670,
+        "identical_reader_records": 1136,
+        "identical_receipt": 670,
+        "reader_REFUSED_to_RECORDED": 44,
+        "reader_message_changed": 3,
+        "retained_verifications": 670,
+        "same_ir_and_abi_record": 1318,
+        "tp_modules": 66,
+        "tp_reader_modules": 44,
+        "tp_reader_sites": 48,
+        "tp_sites": 84,
+        "unchanged": 1303
+      },
+      "counts": {
+        "IMPORT_REFUSED": 648,
+        "UNSUPPORTED_ASSEMBLY": 32,
+        "VERIFIED": 670,
+        "import_exit_0": 670,
+        "import_exit_1": 648,
+        "object_exit_0": 670,
+        "preservation_MATCH": 670,
+        "reader_RECORDED": 1180,
+        "reader_REFUSED": 138,
+        "verification_exit_0": 670
+      },
+      "local_change_details_sha256": "9a5586b78cd936144260c6213235e9f343fea4dba3f70f23961c37f058fa5cdf",
+      "other_changes": [],
+      "raw_results_sha256": "30b97cb3e47e1e3c6b8bb4955f25d2bf70e818360e66927119ff8f985f77f6a2",
+      "raw_summary_sha256": "0bc671914815553dda19a0023251afcdbdc78ad6d8580f319ae017bc3d49e520",
+      "required": 1350,
+      "sites_sha256": "21bf364c219b0ac88ada4ed70073ccda3929ad53427667aeda9c3162efe1003b",
+      "thread_read_outcomes": {
+        "REFUSED to RECORDED": {
+          "unsupported raw syscall attribute source witness": [
+            "src/ctype/__ctype_get_mb_cur_max.c",
+            "src/env/__reset_tls.c",
+            "src/errno/__errno_location.c",
+            "src/errno/strerror.c",
+            "src/linux/gettid.c",
+            "src/linux/membarrier.c",
+            "src/locale/__lctrans.c",
+            "src/locale/iconv.c",
+            "src/locale/langinfo.c",
+            "src/locale/strcoll.c",
+            "src/locale/strfmon.c",
+            "src/locale/strxfrm.c",
+            "src/locale/uselocale.c",
+            "src/locale/wcscoll.c",
+            "src/locale/wcsxfrm.c",
+            "src/multibyte/btowc.c",
+            "src/multibyte/mbrtowc.c",
+            "src/multibyte/mbsrtowcs.c",
+            "src/multibyte/mbtowc.c",
+            "src/multibyte/wcrtomb.c",
+            "src/multibyte/wctob.c",
+            "src/network/h_errno.c",
+            "src/process/_Fork.c",
+            "src/process/fork.c",
+            "src/regex/fnmatch.c",
+            "src/signal/raise.c",
+            "src/stdio/fgetwc.c",
+            "src/stdio/flockfile.c",
+            "src/stdio/fputwc.c",
+            "src/stdio/fputws.c",
+            "src/stdio/fwide.c",
+            "src/stdio/ungetwc.c",
+            "src/temp/__randname.c",
+            "src/thread/__tls_get_addr.c",
+            "src/thread/pthread_getspecific.c",
+            "src/thread/pthread_key_create.c",
+            "src/thread/pthread_self.c",
+            "src/thread/pthread_setcancelstate.c",
+            "src/thread/pthread_setcanceltype.c",
+            "src/thread/pthread_setspecific.c",
+            "src/thread/synccall.c",
+            "src/thread/tss_set.c",
+            "src/time/strftime.c",
+            "src/time/wcsftime.c"
+          ]
+        },
+        "REFUSED to REFUSED (diagnostic changed)": {
+          "unsupported raw syscall attribute source witness -> __stack_chk_fail: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": [
+            "src/env/__stack_chk_fail.c"
+          ],
+          "unsupported raw syscall attribute source witness -> abort: inline assembly at block 0, instruction 17 requires an SSA result in this inventory": [
+            "src/exit/abort.c"
+          ],
+          "unsupported raw syscall attribute source witness -> unsupported x86 rotate target or ABI": [
+            "src/ldso/dlerror.c"
+          ]
+        },
+        "REFUSED to REFUSED (unchanged)": {
+          "aio_error: inline assembly at block 0, instruction 0 requires an SSA result in this inventory": [
+            "src/aio/aio.c"
+          ],
+          "unsupported raw syscall attribute source witness": [
+            "src/aio/aio_suspend.c",
+            "src/stdio/__lockfile.c",
+            "src/stdio/fgetc.c",
+            "src/stdio/fputc.c",
+            "src/stdio/ftrylockfile.c",
+            "src/stdio/getc.c",
+            "src/stdio/getchar.c",
+            "src/stdio/putc.c",
+            "src/stdio/putchar.c",
+            "src/thread/pthread_cancel.c",
+            "src/thread/pthread_cond_timedwait.c",
+            "src/thread/pthread_create.c",
+            "src/thread/pthread_mutex_consistent.c",
+            "src/thread/pthread_mutex_timedlock.c",
+            "src/thread/pthread_mutex_trylock.c",
+            "src/thread/pthread_mutex_unlock.c",
+            "src/time/timer_create.c"
+          ],
+          "unsupported x86 rotate target or ABI": [
+            "src/locale/dcngettext.c"
+          ]
+        }
+      }
+    }
+  },
+  "provider_resolution_complete": false,
+  "replay": {
+    "checked_sha256": "5b0cc85e42b26a67784155db26a2082d3102cd8fe9fd2c2d908edec0e10abb46",
+    "counts": {
+      "IMPORT_REFUSED": 4703,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "VERIFIED": 2033,
+      "direct_import_exit_1": 2745,
+      "import_exit_0": 2033,
+      "import_exit_1": 1958,
+      "import_exit_2": 2745,
+      "object_exit_0": 2033,
+      "preservation_MATCH": 2033,
+      "reader_RECORDED": 6044,
+      "reader_REFUSED": 692,
+      "unsupported module flag NumRegisterParameters": 1343,
+      "unsupported module flag min_enum_size": 1402,
+      "verification_exit_0": 2033
+    },
+    "display_sha256": "753744cab581a1056b8321839e119f4d2a88dd259c79eb0760a8dd9bab785aa1",
+    "exit_code": 1,
+    "inputs_sha256": "060bb4e4dd85ac3368b7284a05250d46342e9908a6a1d428984752e078424a07",
+    "log_sha256": "607aa6b9838ac3a856b22f52509573ee0840c60b81208535f4b92975d211ce76",
+    "raw_report_sha256": "72751705c994bc3f8a7a44da026280686587c43150ca8548f6a486c2c9cd9edb",
+    "source_validations_sha256": {
+      "musl-configure-probes-20270101.json": "53c48f6e36f49f5923f551bf35e8dfe5de09399f918568893ea00b60dbb00989",
+      "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109"
+    },
+    "status": "RED",
+    "units_sha256": "3b8e475241e74753240d97c45998da70929976a382022f5faee2f6d8d3fadce5"
+  },
+  "reproduction": "tools/ocore-runtime/libc/reimport/README.md#recheck-the-historical-pins",
+  "runtime_accepted": false,
+  "rv64_reclassification": {
+    "counts": {
+      "modules": 46,
+      "moved_sites": 51,
+      "renumbered_syscall": 5,
+      "renumbered_thread_read": 2
+    },
+    "scope": "51 RV64 sites in 46 previously recorded modules moved from functions.*.linux_syscalls to linux_thread_reads. Two modules have bijective source-location node number changes. All source-location operands and all other inventory fields remained identical.",
+    "source_location_node_remapping": {
+      "src/exit/abort.c": [
+        {
+          "after": 0,
+          "before": 1,
+          "site": {
+            "block": 0,
+            "function": "abort",
+            "source_instruction": 8
+          },
+          "thread": true
+        },
+        {
+          "after": 1,
+          "before": 0,
+          "site": {
+            "block": 0,
+            "function": "abort",
+            "source_instruction": 7
+          },
+          "thread": false
+        },
+        {
+          "after": 1,
+          "before": 0,
+          "site": {
+            "block": 0,
+            "function": "abort",
+            "source_instruction": 17
+          },
+          "thread": false
+        }
+      ],
+      "src/linux/membarrier.c": [
+        {
+          "after": 0,
+          "before": 1,
+          "site": {
+            "block": 1,
+            "function": "__membarrier",
+            "source_instruction": 0
+          },
+          "thread": true
+        },
+        {
+          "after": 1,
+          "before": 0,
+          "site": {
+            "block": 0,
+            "function": "__membarrier",
+            "source_instruction": 4
+          },
+          "thread": false
+        },
+        {
+          "after": 1,
+          "before": 0,
+          "site": {
+            "block": 5,
+            "function": "__membarrier",
+            "source_instruction": 4
+          },
+          "thread": false
+        },
+        {
+          "after": 1,
+          "before": 0,
+          "site": {
+            "block": 0,
+            "function": "__membarrier_init",
+            "source_instruction": 0
+          },
+          "thread": false
+        }
+      ]
+    }
+  },
+  "schema": "ostadix.musl-reimport-thread-read/v1",
+  "scope": "Default native import of all original static musl inputs. No opt-in TLS or syscall profile.",
+  "source": "https://git.musl-libc.org/git/musl",
+  "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "target_program_executed": false,
+  "thread_read_scope": "These source lists cover every original LP64 module with a matching inline thread read spelling. The Reader recorded source evidence before import. A recorded inventory does not admit the unit. tp_modules and tp_sites count original modules and occurrences, while tp_reader_modules and tp_reader_sites count complete source inventories and their recorded thread reads. Every affected module remained a refused import under the default profile.",
+  "toolchain": "LLVM 22.1.6 C API from Rust 1.97.1. Each capture used Clang 22.1.6.",
+  "tools_sha256": {
+    "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+    "build_inventory.py": "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
+    "check_configure_probes.py": "697aa0d5a7337514479d3e317cbdcab7eebf18c335c86c5d60f668e01729b294",
+    "check_function_abi.py": "c71a75808938d731ceda97470fca32f8d001ade22910d4133faeb985356482d8",
+    "check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+    "clang-22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "ilp32_layout.py": "ee838e4b66a4a99410844ca581748aff849a2251b44f3a3cde78b442d68c25e0",
+    "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109",
+    "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+    "ocore_llvm_import.py": "8019eacbf5d6ddc29036016d4c1ad3bbb707c7c08631ef969ababe0f59ba54d9",
+    "ocore_llvm_source_inventory.py": "af63a50090a99668ceed4f2929bfc97911116530ebac42540522559bb277d708",
+    "ocore_producer_registry.json": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+    "ocore_runtime_capture.py": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "ocorec": "25684d28bbacccdccf618ba6d3c6ed21281a7b590d80e5b4d8290812cd4d662c",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "reimport.py": "dcca290a43be1e24cca8219b9f83f1461f775643980a820bd74b2b4c9ceb7b5b",
+    "source_inventory.py": "af63a50090a99668ceed4f2929bfc97911116530ebac42540522559bb277d708",
+    "trusted.json": "07ed3026c4df70353b7251ce7087e3a12004879d9f00854d52809c9662445b62"
+  },
+  "totals": {
+    "assembly": 151,
+    "c": 6736,
+    "changed": 143,
+    "identical_module": 2033,
+    "identical_object_artifact": 2033,
+    "identical_preservation": 2033,
+    "identical_reader": 2033,
+    "identical_reader_records": 5908,
+    "identical_receipt": 2033,
+    "reader_REFUSED_to_RECORDED": 90,
+    "reader_message_changed": 7,
+    "reader_record_changed": 46,
+    "retained_verifications": 2033,
+    "same_ir_and_abi_record": 6736,
+    "tp_modules": 198,
+    "tp_reader_modules": 136,
+    "tp_reader_sites": 149,
+    "tp_sites": 258,
+    "unchanged": 6744
+  }
+}

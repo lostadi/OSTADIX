@@ -62,38 +62,46 @@ class Checks(unittest.TestCase):
                 check.check_lane_inputs(self.lane, "x86_64", dict(pin, **{item: "0" * 64}), llvm)
 
     def test_profile_is_explicit(self):
-        profile = "linux-user-raw-v1"
-        flag = "--linux-syscall-profile"
-        record = dict(linux_syscall_profile=profile, argv=["reimport.py", flag, profile])
-        self.assertEqual(check.run_profile(record), profile)
-        for argv in [[], [flag], [flag, "wrong"], [flag, profile, flag, profile]]:
+        for profile, key in check.PROFILE_FIELDS.items():
+            flag = check.option(profile)
+            record = {key: profile, "argv": ["reimport.py", flag, profile]}
+            self.assertEqual(check.run_profile(record), profile)
+            self.assertEqual(check.run_profile(dict(record, argv=[flag + "=" + profile])), profile)
+            for argv in [[], [flag], [flag, "wrong"], [flag, profile, flag + "=" + profile]]:
+                with self.assertRaises(ValueError):
+                    check.run_profile(dict(record, argv=argv))
             with self.assertRaises(ValueError):
-                check.run_profile(dict(record, argv=argv))
+                check.run_profile(dict(argv=record["argv"]))
+            row = {key: profile, "kind": "c"}
+            self.assertEqual(check.unit_profile(row, "x86_64", profile), profile)
+            for isa, item, selected in (
+                ("x86_64", row, None),
+                ("aarch64", {"kind": "c"}, profile),
+                ("i686", row, profile),
+                ("armv7", row, profile),
+                ("unregistered", row, profile),
+                ("x86_64", dict(row, kind="assembly"), profile),
+            ):
+                with self.assertRaises(ValueError):
+                    check.unit_profile(item, isa, selected)
+        mixed = dict(linux_syscall_profile=check.SYSCALL, tls_profile=check.TLS)
         with self.assertRaises(ValueError):
-            check.run_profile(dict(argv=record["argv"]))
-        row = dict(self.row, linux_syscall_profile=profile)
-        self.assertEqual(check.unit_profile(row, "x86_64", profile), profile)
-        for isa, item, selected in (
-            ("x86_64", row, None),
-            ("aarch64", {"kind": "c"}, profile),
-            ("i686", row, profile),
-            ("armv7", row, profile),
-            ("x86_64", dict(row, kind="assembly"), profile),
-        ):
-            with self.assertRaises(ValueError):
-                check.unit_profile(item, isa, selected)
+            check.run_profile(dict(mixed, argv=[
+                "--tls-profile", check.TLS, "--linux-syscall-profile=" + check.SYSCALL
+            ]))
+        with self.assertRaises(ValueError):
+            check.unit_profile(dict(mixed, kind="c"), "riscv64", check.TLS)
 
     def test_comparison_requires_the_same_tools_and_source(self):
         base = dict(self.top, probe=False)
-        selected = "linux-user-raw-v1"
-        if self.profile:
-            del base["linux_syscall_profile"]
+        selected = self.profile or check.SYSCALL
+        field = check.PROFILE_FIELDS[selected]
+        flag = check.option(selected)
+        base.pop(field, None)
         base["argv"] = [
-            a
-            for a in base["argv"]
-            if a not in ("--probe", "--linux-syscall-profile", selected, "--linux-syscall-profile=" + selected)
+            a for a in base["argv"] if a not in ("--probe", flag, selected, flag + "=" + selected)
         ]
-        opt = dict(base, linux_syscall_profile=selected, argv=[*base["argv"], "--linux-syscall-profile", selected])
+        opt = {**base, field: selected, "argv": [*base["argv"], flag, selected]}
         check.compare_inputs(opt, base)
         for i in (0, 1, 2, 9, 13):
             tools = list(base["tools"])
@@ -108,10 +116,73 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.compare_inputs(opt, dict(base, probe=True))
 
+    def check_thread_reads(self, isa, lane):
+        item = next(r for r in check.rows(lane / "results.jsonl") if r["source"] == "src/errno/__errno_location.c")
+        self.assertEqual(item["status"], "VERIFIED")
+        root = lane / item["entry"]
+        module = check.read(root / "module.mir")
+        receipt = check.read(root / "verification.json")
+        digest = item["module"]["sha256"]
+        check.check_target(module["target"], self.profile)
+        check.check_verification(receipt, module, digest)
+        (interface,) = receipt["required_platform_interfaces"]
+        (site,) = interface["sites"]
+        self.assertEqual(site, dict(site=dict(function="__errno_location", block=0, source_instruction=0), result=0))
+        self.assertEqual(interface["location"], {"x86_64": "fs:0", "aarch64": "tpidr_el0", "riscv64": "tp"}[isa])
+        self.assertEqual(interface["readable_self_word_bytes"], 8 if isa == "x86_64" else 0)
+        self.assertIs(interface["stable_thread_pointer_required"], True)
+        self.assertIs(interface["provider_qualified"], False)
+        self.assertIs(receipt["platform_resource_closure_complete"], False)
+        for field, altered in (
+            ("tls_profile", "other"),
+            ("architecture", "unsupported"),
+            ("privilege", "kernel"),
+            ("execution_environment", "other"),
+            ("provider_qualified", True),
+            ("stable_thread_pointer_required", False),
+            ("readable_self_word_bytes", 1),
+            ("location", "other"),
+            ("sites", []),
+            ("sites", [site, site]),
+            ("sites", [dict(site, result=False)]),
+            ("sites", [dict(site, site=dict(site["site"], source_instruction=1))]),
+        ):
+            mutant = dict(receipt, required_platform_interfaces=[dict(interface, **{field: altered})])
+            with self.subTest(isa=isa, field=field), self.assertRaises(ValueError):
+                check.check_verification(mutant, module, digest)
+        for bad in (
+            dict(receipt, platform_resource_closure_complete=True),
+            {k: v for k, v in receipt.items() if k != "required_platform_interfaces"},
+        ):
+            with self.assertRaises(ValueError):
+                check.check_verification(bad, module, digest)
+        for change in (
+            dict(tls_profile=None),
+            dict(linux_syscall_profile="linux_user_raw_v1"),
+            dict(triple="i686-unknown-linux-musl"),
+        ):
+            bad = dict(module, target=dict(module["target"], **change))
+            with self.assertRaises(ValueError):
+                check.thread_requirement(bad)
+        function = next(fn for fn in module["functions"] if fn["name"] == "__errno_location")
+        source = function["blocks"][0]["instructions"][0]["operation"]["source"]
+        for key, value in [
+            ("calling_convention", 7),
+            ("site", dict(source["site"], function="other")),
+            ("signature", dict(source["signature"], params=[0])),
+        ]:
+            original = source[key]
+            source[key] = value
+            with self.assertRaises(ValueError):
+                check.thread_requirement(module)
+            source[key] = original
+
     def test_platform_obligations(self):
-        # In the optional pilot, umask is an original production C input.
         for isa in ("x86_64", "aarch64", "riscv64"):
             lane = run / isa
+            if self.profile == check.TLS:
+                self.check_thread_reads(isa, lane)
+                continue
             if self.profile:
                 item = next(r for r in check.rows(lane / "results.jsonl") if r["source"] == "src/stat/umask.c")
                 self.assertEqual(item["status"], "VERIFIED")
@@ -177,6 +248,21 @@ class Checks(unittest.TestCase):
             check.pilot_set(sites, self.profile)
 
     def test_preservation_and_receipt(self):
+        if self.profile == check.TLS:
+            lane = run / "x86_64"
+            item = next(r for r in check.rows(lane / "results.jsonl") if r["source"] == "src/stdio/fopencookie.c")
+            root = lane / item["entry"]
+            refusal = item["preservation"]
+            self.assertEqual(item["status"], "INVENTORY_REFUSED")
+            self.assertEqual(refusal["diagnostic"], "unexpected byval target profile")
+            inventory = check.replay_inventory(
+                check.read(root / "inventory.json"), Path(item["ir"]["path"]), self.top["tools"][1]
+            )
+            module = check.read(root / "module.mir")
+            check.replay_preservation_refusal(refusal, inventory, module)
+            for change in [dict(diagnostic="other"), dict(status="ERROR"), dict(error_type="KeyError")]:
+                with self.assertRaises(ValueError):
+                    check.replay_preservation_refusal(dict(refusal, **change), inventory, module)
         root = run / "x86_64" / self.row["entry"]
         proof = check.read(root / "proof.json")
         inventory = check.replay_inventory(
@@ -186,6 +272,8 @@ class Checks(unittest.TestCase):
         module = check.read(root / "module.mir")
         digest = self.row["module"]["sha256"]
         check.check_preservation(proof, inventory, module)
+        with self.assertRaisesRegex(ValueError, "was not reproduced"):
+            check.replay_preservation_refusal(dict(status="REFUSED"), inventory, module)
         check.check_verification(receipt, module, digest)
         for change in [
             dict(schema="false"),

@@ -197,18 +197,20 @@ def attempt(args, item):
         target = isa + "-unknown-none"
         original = reader_stage(args, path, base, result)
         mir = base / "module.mir"
-        profile = None
         if isa in audit_ilp32.LAYOUTS:
             result["id"] = item["entry"]
             settings = SimpleNamespace(**dict(vars(args), isa=isa, output=base.parent))
             result["ilp32_diagnostic"] = audit_ilp32.attempt(result, settings)
             result["import"] = result.pop("target_probe")
         else:
-            profile = args.linux_syscall_profile
+            require(isa in ("x86_64", "aarch64", "riscv64"), "unregistered target")
             options = []
-            if profile:
-                result["linux_syscall_profile"] = profile
-                options = ["--linux-syscall-profile", profile]
+            if args.linux_syscall_profile:
+                result["linux_syscall_profile"] = args.linux_syscall_profile
+                options = ["--linux-syscall-profile", args.linux_syscall_profile]
+            elif args.tls_profile:
+                result["tls_profile"] = args.tls_profile
+                options = ["--tls-profile", args.tls_profile]
             result["import"] = run(
                 [
                     str(args.ocorec),
@@ -253,7 +255,10 @@ def attempt(args, item):
             data["provenance"]["input_sha256"] == ir["sha256"]
             and data["target"]["triple"] == ir["target_triple"]
             and data["target"]["data_layout"] == ir["data_layout"]
-            and data["target"].get("linux_syscall_profile") == ("linux_user_raw_v1" if profile else None),
+            and data["target"].get("linux_syscall_profile")
+            == ("linux_user_raw_v1" if "linux_syscall_profile" in result else None)
+            and data["target"].get("tls_profile")
+            == ("linux_elf_static_nonpreemptive_v1" if "tls_profile" in result else None),
             "native module identity changed",
         )
         if original is not None:
@@ -338,7 +343,14 @@ def main():
     parser.add_argument("--llvm-sha256", required=True)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--probe", action="store_true")
-    parser.add_argument(
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument(
+        "--tls-profile",
+        choices=["linux-elf-static-nonpreemptive-v1"],
+        action="append",
+        help="Import registered Linux targets with static ELF TLS. Never run target code.",
+    )
+    profiles.add_argument(
         "--linux-syscall-profile",
         choices=["linux-user-raw-v1"],
         action="append",
@@ -349,6 +361,10 @@ def main():
         if len(args.linux_syscall_profile) != 1:
             parser.error("choose the syscall profile once")
         args.linux_syscall_profile = args.linux_syscall_profile[0]
+    if args.tls_profile:
+        if len(args.tls_profile) != 1:
+            parser.error("choose the TLS profile once")
+        args.tls_profile = args.tls_profile[0]
     args.output.mkdir(parents=True, exist_ok=False)
     require(args.jobs > 0, "positive worker count required")
     require(
@@ -373,6 +389,8 @@ def main():
     )
     if args.linux_syscall_profile:
         meta["linux_syscall_profile"] = args.linux_syscall_profile
+    if args.tls_profile:
+        meta["tls_profile"] = args.tls_profile
     write(args.output / "inputs.json", meta)
     all_results = []
     for isa in PROFILES:
@@ -387,6 +405,8 @@ def main():
             require(len(subset) == 4 and len({r["source"] for r in subset}) == 4, "unexpected pilot source set")
             if args.linux_syscall_profile:
                 subset.append(next(r for r in rows if r["source"] == "src/stat/umask.c"))
+            if args.tls_profile:
+                subset.append(next(r for r in rows if r["source"] == "src/errno/__errno_location.c"))
             subset.append(next(r for r in rows if r["kind"] == "assembly"))
             rows = subset
         meta["lanes"][isa] = dict(receipts, required=len(rows))

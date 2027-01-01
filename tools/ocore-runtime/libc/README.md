@@ -90,7 +90,15 @@ python3 scripts/ocore_runtime_capture.py capture \
 
 Use the correspondingly named x86-64/AArch64 recipes with fresh frontends. SDK compatibility libraries may require the installation's recorded `LD_LIBRARY_PATH`. Each helper invocation checks the digest bound by its recipe, and the generic capture worker retains its own immutable snapshot and event binding. The build uses Make `-k` so independent required sources are attempted after another source fails. The original upstream status, raw failures, journals and reports remain evidence; an independent later diagnostic never rewrites them.
 
-The required source assembly, inline assembly other than raw syscalls, and full floating-point/long-double operations still need supported O-core import and emission. Integer atomics, static TLS accesses and raw Linux syscalls now have opt-in import profiles (`--atomic-profile coherent-ram-v1`, `--tls-profile linux-elf-static-nonpreemptive-v1`, `--linux-syscall-profile linux-user-raw-v1`); the complete musl captures have not been imported again with them. Linux-compatible syscall semantics—including futex, clone, memory mapping/protection, signals, clocks, thread pointer/TLS, cancellation, files, processes and networking—need compiled dependencies or explicit verified OSTADIX interfaces. Authentic headers alone do not implement those services. Configure probes remain unclassified provenance unless their roles and absence from every runtime output are independently verified. All engine, provider, dependency-closure and native OSTADIX qualification flags remain false.
+Source assembly, other inline assembly and full floating-point and long-double
+operations still need O-core support. The [complete replays](reimport/README.md)
+measure the default import, raw Linux syscalls
+(`--linux-syscall-profile linux-user-raw-v1`) and static TLS
+(`--tls-profile linux-elf-static-nonpreemptive-v1`) separately. Each run keeps
+its own refusals and unresolved provider requirements. A full integer atomics
+replay (`--atomic-profile coherent-ram-v1`) remains open.
+
+Linux-compatible syscall semantics—including futex, clone, memory mapping/protection, signals, clocks, thread pointer/TLS, cancellation, files, processes and networking—need compiled dependencies or explicit verified OSTADIX interfaces. Authentic headers alone do not implement those services. Configure probes remain unclassified provenance unless their roles and absence from every runtime output are independently verified. All engine, provider, dependency-closure and native OSTADIX qualification flags remain false.
 
 ## Original i686 and ARMv7 diagnostics
 

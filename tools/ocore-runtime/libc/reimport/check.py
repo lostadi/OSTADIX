@@ -78,37 +78,116 @@ def identity_check(row, site, isa):
         )
 
 
+SYSCALL = "linux-user-raw-v1"
+TLS = "linux-elf-static-nonpreemptive-v1"
+PROFILE_FIELDS = {SYSCALL: "linux_syscall_profile", TLS: "tls_profile"}
+LOCATIONS = {"x86_64": "fs:0", "aarch64": "tpidr_el0", "riscv64": "tp"}
+
+
+def option(profile):
+    return "--" + PROFILE_FIELDS[profile].replace("_", "-")
+
+
+def check_profile_fields(record, selected):
+    present = {key: record[key] for key in PROFILE_FIELDS.values() if key in record}
+    expected = {} if selected is None else {PROFILE_FIELDS[selected]: selected}
+    require(present == expected, "missing or unexpected import profile")
+
+
 def run_profile(meta):
-    """The input command must explicitly request this distinct import policy."""
-    flag = "--linux-syscall-profile"
+    """Require an explicit, single policy on the original command line."""
     argv = meta["argv"]
-    require(not argv or argv[-1] != flag, "missing Linux syscall profile value")
-    selected = [
-        v.partition("=")[2] if "=" in v else argv[i + 1]
-        for i, v in enumerate(argv)
-        if v == flag or v.startswith(flag + "=")
-    ]
-    if not selected:
-        require("linux_syscall_profile" not in meta, "unrequested Linux syscall profile")
-        return None
-    require(
-        selected == ["linux-user-raw-v1"] and meta.get("linux_syscall_profile") == selected[0],
-        "changed or duplicate Linux syscall profile",
-    )
-    return selected[0]
+    selected = None
+    for profile in PROFILE_FIELDS:
+        flag = option(profile)
+        for i, arg in enumerate(argv):
+            if arg == flag:
+                require(i + 1 < len(argv), "missing import profile value")
+                value = argv[i + 1]
+            elif arg.startswith(flag + "="):
+                value = arg.split("=", 1)[1]
+            else:
+                continue
+            require(selected is None and value == profile, "changed, duplicate or mixed import profile")
+            selected = profile
+    check_profile_fields(meta, selected)
+    return selected
 
 
 def unit_profile(row, isa, selected):
-    # Never apply the opt-in to unsupported assembly or an unregistered target.
-    applied = selected if row["kind"] == "c" and isa not in ("i686", "armv7") else None
-    if applied:
-        require(
-            applied == "linux-user-raw-v1" and row.get("linux_syscall_profile") == applied,
-            "missing Linux syscall import profile",
-        )
-    else:
-        require("linux_syscall_profile" not in row, "unexpected Linux syscall import profile")
+    # Keep assembly and the two unsupported-target probes outside both opt-ins.
+    require(isa in PROFILES and (isa in LOCATIONS or isa in ("i686", "armv7")), "unknown target")
+    require(selected is None or selected in PROFILE_FIELDS, "unknown profile")
+    applied = selected if row["kind"] == "c" and isa in LOCATIONS else None
+    check_profile_fields(row, applied)
     return applied
+
+
+def check_target(target, profile):
+    require(
+        target.get("linux_syscall_profile") == ("linux_user_raw_v1" if profile == SYSCALL else None)
+        and target.get("tls_profile") == ("linux_elf_static_nonpreemptive_v1" if profile == TLS else None),
+        "unexpected MIR import profile",
+    )
+
+
+def thread_requirement(module):
+    """Recover each original call site, excluding synthesized GEP temporaries from its ordinal."""
+    sites = []
+    for fn in module["functions"]:
+        for block in fn["blocks"]:
+            for position, ins in enumerate(block["instructions"]):
+                op = ins["operation"]
+                if op["op"] != "linux_thread_read":
+                    continue
+                source = op["source"]
+                result = ins["result"]
+                value = result["id"]
+                require(type(value) is int and value >= 0, "invalid thread read result")
+                ordinal = sum(
+                    item.get("result") is None or item["result"]["id"] < value
+                    for item in block["instructions"][:position]
+                )
+                site = dict(function=fn["name"], block=block["id"], source_instruction=ordinal)
+                require(
+                    source["schema"] == "ocore.llvm-linux-thread-read-source/v1"
+                    and canonical(source["site"]) == canonical(site)
+                    and fn["signature"]["abi"] == "c"
+                    and source["calling_convention"] == 0
+                    and source["signature"]["abi"] == "c"
+                    and source["signature"]["params"] == []
+                    and source["signature"]["variadic"] is False
+                    and source["signature"]["result"] == result["ty"]
+                    and module["types"][result["ty"]] == dict(kind="int", bits=64),
+                    "thread read site or call changed",
+                )
+                sites.append(dict(site=site, result=value))
+    if not sites:
+        return None
+    t = module["target"]
+    check_target(t, TLS)
+    arch = t["triple"].split("-", 1)[0]
+    require(
+        arch in LOCATIONS
+        and t["triple"] == PROFILES[arch]["triple"]
+        and t["little_endian"] is True
+        and t["pointer_bits"] == 64
+        and t.get("abi") == ("lp64d" if arch == "riscv64" else None)
+        and t.get("strict_fp_profile") == "integer_only_v1",
+        "unexpected thread read target",
+    )
+    return dict(
+        schema="ocore.linux-thread-reads/v1",
+        architecture=arch,
+        location=LOCATIONS[arch],
+        execution_environment="linux_compatible_user_process_v1",
+        privilege="user_mode_only",
+        tls_profile=t["tls_profile"],
+        sites=sites,
+        stable_thread_pointer_required=True,
+        readable_self_word_bytes=8 if arch == "x86_64" else 0,
+        provider_qualified=False,
+    )
 
 
 def syscall_requirement(module):
@@ -135,7 +214,7 @@ def syscall_requirement(module):
     if not sites:
         return None
     target = module["target"]
-    require(target.get("linux_syscall_profile") == "linux_user_raw_v1", "syscall without target profile")
+    check_target(target, SYSCALL)
     return dict(
         schema="ocore.linux-provider-requirement/v1",
         architecture=target["triple"].split("-", 1)[0],
@@ -167,6 +246,9 @@ def check_verification(rec, module, digest):
         functions=functions,
     )
     obligation = syscall_requirement(module)
+    thread = thread_requirement(module)
+    if thread is not None:
+        obligation = thread
     if obligation is not None:
         expected["required_platform_interfaces"] = [obligation]
         expected["platform_resource_closure_complete"] = False
@@ -210,6 +292,19 @@ def check_preservation(proven, inventory, module):
     )
 
 
+def replay_preservation_refusal(record, inventory, module):
+    try:
+        independent.check_inventory(inventory, module)
+    except Exception as exc:
+        status = "REFUSED" if isinstance(exc, independent.InventoryMismatch) else "ERROR"
+        require(
+            record == dict(status=status, error_type=type(exc).__name__, diagnostic=str(exc)),
+            "independent preservation refusal changed",
+        )
+        return
+    raise ValueError("claimed preservation refusal was not reproduced")
+
+
 def row_check(row, site, isa, base, pins, selected=None):
     profile = unit_profile(row, isa, selected)
     identity_check(row, site, isa)
@@ -227,7 +322,7 @@ def row_check(row, site, isa, base, pins, selected=None):
     module = base / "module.mir"
     options = ["--llvm-library", llvm["path"], "--llvm-sha256", llvm["sha256"]]
     if profile:
-        options.extend(["--linux-syscall-profile", profile])
+        options.extend([option(profile), profile])
     argv = [cc, source, "--input-kind", "llvm-ir", "--emit", "mir", "--target", machine, *options, "-o", module]
     if probe:
         target = attest_stage(row, base, "import", "target", argv, D, {2})
@@ -283,10 +378,10 @@ def row_check(row, site, isa, base, pins, selected=None):
     require(
         m["provenance"]["input_sha256"] == ir["sha256"]
         and m["target"]["triple"] == ir["target_triple"]
-        and m["target"]["data_layout"] == ir["data_layout"]
-        and m["target"].get("linux_syscall_profile") == ("linux_user_raw_v1" if profile else None),
+        and m["target"]["data_layout"] == ir["data_layout"],
         "MIR input, triple or layout changed",
     )
+    check_target(m["target"], profile)
     receipt = base / "verification.json"
     verify = [cc, module, "--input-kind", "native-ir", "--verify-native", "--receipt", receipt]
     rejected = attest_stage(row, base, "verification", "verify", verify, ROOT, {0, 1})
@@ -305,7 +400,7 @@ def row_check(row, site, isa, base, pins, selected=None):
                 "changed source witness or overclaim",
             )
         else:
-            require(proof["diagnostic"] and proof["error_type"], "missing source witness failure")
+            replay_preservation_refusal(proof, inventory, m)
     else:
         require(not proof, "inventory missing for purported comparison")
     if rejected:
@@ -420,8 +515,10 @@ def object_status(item, elf):
 
 def pilot_set(sites, selected=None):
     planned = {"src/stdio/fopencookie.c", "src/complex/conjl.c", "src/stdlib/abs.c", "crt/crt1.c"}
-    if selected:
+    if selected == SYSCALL:
         planned.add("src/stat/umask.c")
+    elif selected == TLS:
+        planned.add("src/errno/__errno_location.c")
     wanted = {s["entry"] for s in sites.values() if s["source"] in planned and s["kind"] == "c"}
     require(
         len(wanted) == len(planned) and {sites[k]["source"] for k in wanted} == planned, "incomplete pilot scope"
@@ -496,8 +593,8 @@ def inspect(args, isa, meta):
 def compare_inputs(before, baseline):
     """Allow only the standalone replay script to live at a separate revision."""
     require(
-        run_profile(before) == "linux-user-raw-v1" and run_profile(baseline) is None,
-        "expected a syscall replay and an original default run",
+        run_profile(before) in PROFILE_FIELDS and run_profile(baseline) is None,
+        "expected an opt-in replay and an original default run",
     )
     require(
         before["source_revision"] == baseline["source_revision"] == MUSL_COMMIT
