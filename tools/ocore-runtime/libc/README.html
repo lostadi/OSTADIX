@@ -1,6 +1,6 @@
 <h1>Original musl source capture</h1>
 <p>These independently declared Linux-compatible static profiles capture the unchanged complete configured musl 1.2.5 implementation at commit <code>0784374d561435f7c787a555aeab8ede699ed298</code>. They retain libc, libm, pthread, TLS, allocation, stdio, startup objects, architecture assembly, compatibility archives and every configured upstream compiler-driver tool. They do not replace existing GNU or Generic/Newlib profiles. Source-build success does not establish O-core implementation lowering, full Rust compiler execution, or native OSTADIX platform support.</p>
-<p>Each ISA receives a genuine Clang/LLVM 22.1.6 source frontend: <code>x86_64-unknown-linux-musl</code>, <code>aarch64-unknown-linux-musl</code>, or <code>riscv64-unknown-linux-musl</code>. RV64GC uses <code>-march=rv64gc -mabi=lp64d</code>; original floating-point math, register context and helpers remain requirements. The recipes select the original <code>--enable-static --disable-shared</code> profile and build upstream <code>make all</code>. No libc, pthread, TLS or math source is rewritten or disabled. The separately declared static profile alone cannot qualify the dynamic loader, JIT publication or complete Rust native dependency profile.</p>
+<p>The three primary targets use Clang/LLVM 22.1.6 with <code>x86_64-unknown-linux-musl</code>, <code>aarch64-unknown-linux-musl</code>, or <code>riscv64-unknown-linux-musl</code>. RV64GC uses <code>-march=rv64gc -mabi=lp64d</code>; original floating-point math, register context and helpers remain requirements. The recipes select the original <code>--enable-static --disable-shared</code> profile and build upstream <code>make all</code>. No libc, pthread, TLS or math source is rewritten or disabled. The separately declared static profile alone cannot qualify the dynamic loader, JIT publication or complete Rust native dependency profile.</p>
 <p>The original configure script chooses optimization, math, assembler, allocator and helper-library settings. The controlled driver selects scoped lld explicitly. <code>-Qunused-arguments</code> is supplied before configure&#39;s compile-only probes so the linker-selection flag does not corrupt flag detection; upstream also selects that diagnostic flag later for Clang. No <code>LIBCC</code> empty override, fast-math flag, source-body filter, host-header typedef substitution, or LLVM triple/DataLayout rewrite is used. Original <code>LIBCC</code> decisions and actual archive symbol providers remain dependency evidence, not admission of supplied compiler-helper objects.</p>
 <p><code>build_inventory.py</code> queries the complete evaluated original GNU Make graph and records the expanded source, replacement, startup, output, header and archive lists. It binds every planned compiler output to an original source and exact argv, including cold members and architecture overrides. Before building, <code>make --dry-run all</code> establishes the entire command plan. After building, each production frontend occurrence must match that plan exactly, and the full ordered <code>libc.a</code> member names and bytes must match the evaluated <code>AOBJS</code> graph. Generated <code>bits/alltypes.h</code>, <code>bits/syscall.h</code> and the source version header retain their original producer graph. No supplied native object is treated as an O-core implementation.</p>
 <p>The 2026-10-10 original source builds completed every configured upstream <code>make all</code> output and <code>make install-headers</code> on all three targets. The complete evaluated graph produced these results:</p>
@@ -101,6 +101,112 @@ python3 scripts/ocore_runtime_capture.py capture \
 </code></pre>
 <p>Use the correspondingly named x86-64/AArch64 recipes with fresh frontends. SDK compatibility libraries may require the installation&#39;s recorded <code>LD_LIBRARY_PATH</code>. Each helper invocation checks the digest bound by its recipe, and the generic capture worker retains its own immutable snapshot and event binding. The build uses Make <code>-k</code> so independent required sources are attempted after another source fails. The original upstream status, raw failures, journals and reports remain evidence; an independent later diagnostic never rewrites them.</p>
 <p>The required source assembly, inline assembly other than raw syscalls, and full floating-point/long-double operations still need supported O-core import and emission. Integer atomics, static TLS accesses and raw Linux syscalls now have opt-in import profiles (<code>--atomic-profile coherent-ram-v1</code>, <code>--tls-profile linux-elf-static-nonpreemptive-v1</code>, <code>--linux-syscall-profile linux-user-raw-v1</code>); the complete musl captures have not been imported again with them. Linux-compatible syscall semantics—including futex, clone, memory mapping/protection, signals, clocks, thread pointer/TLS, cancellation, files, processes and networking—need compiled dependencies or explicit verified OSTADIX interfaces. Authentic headers alone do not implement those services. Configure probes remain unclassified provenance unless their roles and absence from every runtime output are independently verified. All engine, provider, dependency-closure and native OSTADIX qualification flags remain false.</p>
+<h2>Original i686 and ARMv7 diagnostics</h2>
+<p>The additional 32-bit builds use Clang 22.1.6 directly on the same upstream
+commit. The i686 profile selects <code>i686-unknown-linux-musl -march=i686</code> and
+musl&#39;s <code>i386</code> sources. ARMv7 selects <code>armv7-unknown-linux-musleabihf</code> with
+<code>-march=armv7-a -marm -mfpu=vfpv3-d16 -mfloat-abi=hard</code> and the <code>arm</code> sources
+with subarchitecture <code>hf</code>. Neither target has a registered O-core backend.</p>
+<p>Use a fresh directory on x86-64 Linux. Set <code>MUSL_SOURCE</code>, <code>MUSL_SDK</code> and
+<code>PATH</code> as above. Set <code>OCOREC</code> to the built compiler and <code>LLVM_LIBRARY</code> and
+<code>LLVM_SHA256</code> to the importer’s pinned LLVM 22.1.6 library and trusted digest.
+The capture worker exits 1 when required units are incomplete. The audit
+also exits 1 for blocked imports. The commands below retain both statuses
+and the full diagnostics for each target.</p>
+<pre><code class="language-bash">export RUN=/path/to/new/musl-ilp32
+libc=tools/ocore-runtime/libc
+mkdir &quot;$RUN&quot;
+for isa in i686 armv7; do
+  lane=&quot;$RUN/$isa&quot;
+  mkdir -p &quot;$lane/recipe&quot;
+  cp &quot;$libc/build_inventory.py&quot; &quot;$libc/$isa.static.recipe.json&quot; &quot;$lane/recipe/&quot;
+  chmod a-w &quot;$lane/recipe/&quot;*
+  capture_status=0
+  LC_ALL=C python3 -IB scripts/ocore_runtime_capture.py capture \
+    &quot;$lane/recipe/$isa.static.recipe.json&quot; --source &quot;$MUSL_SOURCE&quot; \
+    --build &quot;$lane/build&quot; --output &quot;$lane/capture&quot; --cc &quot;$MUSL_SDK/bin/clang&quot; \
+    --cxx &quot;$MUSL_SDK/bin/clang++&quot; --llvm-nm &quot;$MUSL_SDK/bin/llvm-nm&quot; \
+    --unit-inventory &quot;$lane/build/unit-inventory.json&quot; --jobs 3 \
+    &gt; &quot;$lane/capture.log&quot; 2&gt;&amp;1 || capture_status=$?
+  echo &quot;$capture_status&quot; &gt; &quot;$lane/capture.exit&quot;
+  audit_status=0
+  LC_ALL=C python3 -IB &quot;$libc/audit_ilp32.py&quot; --isa &quot;$isa&quot; \
+    --build &quot;$lane/build&quot; --capture &quot;$lane/capture&quot; --source &quot;$MUSL_SOURCE&quot; \
+    --ocorec &quot;$OCOREC&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; --llvm-sha256 &quot;$LLVM_SHA256&quot; \
+    --llvm-readelf &quot;$MUSL_SDK/bin/llvm-readelf&quot; --jobs 2 --output &quot;$lane/audit&quot; \
+    &gt; &quot;$lane/audit.log&quot; 2&gt;&amp;1 || audit_status=$?
+  echo &quot;$audit_status&quot; &gt; &quot;$lane/audit.exit&quot;
+  cat &quot;$lane/audit.log&quot;
+done
+</code></pre>
+<p>Inspect <code>capture.log</code> and <code>audit/audit.json</code> before interpreting a status.
+Use these scripts on fresh local builds. The audit reads the session and
+individual event files to avoid loading the multi-gigabyte i686 report into
+memory. It checks the entire original plan, object identities, ELF32
+headers, ARM C object attributes, and the actual LLVM triples and layouts.
+It records separate target-selection and direct LLVM importer attempts for
+every production C unit. The direct diagnostic preserves the original module
+flags and runs without a target override. Required source assembly and
+unclassified configure probes remain visible.</p>
+<p>All 1,402 ARM C objects advertise ARMv7-A, VFPv3-D16 and AAPCS VFP.
+The 19 assembly objects omit the VFP argument attribute. The original
+<code>atomics.s</code> object advertises ARMv4T, <code>fenv-hf.S</code> advertises VFPv2 and the
+two setjmp/longjmp objects report floating point as “Not Permitted”.
+These are recorded ELF attributes. They do not qualify assembly semantics.</p>
+<table>
+<thead>
+<tr>
+<th>2027-01-01 source build</th>
+<th align="right">All units</th>
+<th align="right">Ordered archive members</th>
+<th align="right">C units</th>
+<th align="right">Assembly</th>
+<th align="right">Additional configure IR units</th>
+<th>First direct import rejection</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>i686</td>
+<td align="right">1,415</td>
+<td align="right">1,410</td>
+<td align="right">1,343</td>
+<td align="right">72</td>
+<td align="right">54</td>
+<td><code>NumRegisterParameters</code></td>
+</tr>
+<tr>
+<td>ARMv7</td>
+<td align="right">1,421</td>
+<td align="right">1,416</td>
+<td align="right">1,402</td>
+<td align="right">19</td>
+<td align="right">55</td>
+<td><code>min_enum_size</code></td>
+</tr>
+</tbody></table>
+<p>All seven upstream recipe steps succeeded for both profiles. Each retained
+five startup objects and installed 218 headers. Capture remained incomplete
+for both targets. On i686 the required <code>src/math/*</code> group also remained
+incomplete. Every production C unit stopped at the indicated module flag
+during direct import. Removing these flags would discard ABI information.</p>
+<h3>Compare original musl under QEMU</h3>
+<p>Set <code>QEMU_BIN</code> to the directory containing the exact <code>qemu-i386</code> and
+<code>qemu-arm</code> binaries from Ubuntu qemu-user <code>1:10.2.1+ds-1ubuntu3.2</code> for x86-64.
+No binfmt registration is needed. The script pins tool, archive, startup and
+generated header hashes. It links only the diagnostic callers against
+the original static musl outputs and refuses a wrong target or runner.</p>
+<pre><code class="language-bash">python3 -IB &quot;$libc/compare_ilp32.py&quot; --source &quot;$MUSL_SOURCE&quot; \
+  --i686 &quot;$RUN/i686&quot; --armv7 &quot;$RUN/armv7&quot; --llvm-bin &quot;$MUSL_SDK/bin&quot; \
+  --qemu-bin &quot;$QEMU_BIN&quot; --out &quot;$RUN/reference&quot;
+</code></pre>
+<p>The original callers at <code>-O0</code> and <code>-O2</code> matched the independent byte oracle
+under QEMU Linux user emulation on both targets. The 37 records and truncated
+input exercise variadic aggregates, floating-point arguments and returns,
+signed zero, NaN payloads, nested nonlocal jumps and I/O. The report retains
+tool and image identities, linker traces, outputs, exit codes and omitted
+provider controls. See the <a href="../validation/musl-ilp32-frontend-20270101.json">measured results</a>.
+O-core lowering, whole-provider linkage and cross-ISA execution remain open.</p>
+<h2>Inventory tests</h2>
 <p>Run the inventory regression gate with:</p>
 <pre><code class="language-bash">python3 -m unittest discover -s tools/ocore-runtime/libc -p &#39;test_*.py&#39; -v
 </code></pre>

@@ -21,7 +21,8 @@ class SourceInventoryTests(unittest.TestCase):
 
     def graph(self, isa="riscv64"):
         value = {key: "" for key in inventory.GRAPH_KEYS}
-        value.update(ARCH=isa, ADD_CFI="no", MALLOC_DIR="mallocng", STATIC_LIBS="lib/libc.a",
+        profile = inventory.PROFILES[isa]
+        value.update(ARCH=profile.get("arch", isa), SUBARCH=profile.get("subarch", ""), ADD_CFI="no", MALLOC_DIR="mallocng", STATIC_LIBS="lib/libc.a",
                      CC=f"capture-cc --target={inventory.PROFILES[isa]['triple']} " + " ".join(inventory.PROFILES[isa]["flags"]),
                      CFLAGS_ALL="-std=c99 -ffreestanding -nostdinc -frounding-math")
         return value
@@ -68,7 +69,7 @@ class SourceInventoryTests(unittest.TestCase):
             with self.assertRaises(inventory.InventoryError):
                 inventory.require_graph_producers(graph, altered, self.build)
 
-    def test_original_profile_guards_all_three_targets(self):
+    def test_original_profile_guards_all_targets(self):
         for isa in inventory.PROFILES:
             graph = self.graph(isa)
             inventory.check_profile(graph, isa)
@@ -82,6 +83,21 @@ class SourceInventoryTests(unittest.TestCase):
         for extra in [" -mabi=lp64", " -march=rv64imac", " --target=x86_64-unknown-linux-musl"]:
             with self.assertRaises(inventory.InventoryError):
                 inventory.check_profile({**graph, "CC": graph["CC"] + extra}, "riscv64")
+
+    def test_ilp32_machine_overrides_are_rejected_in_driver_and_make_flags(self):
+        for isa, arch, subarch, wrong in [
+            ("i686", "i386", "", ["-m64", "-march=pentium4", "-mregparm=3"]),
+            ("armv7", "arm", "hf", ["-mthumb", "-mfloat-abi=softfp", "-mfpu=neon", "-march=armv6"]),
+        ]:
+            graph = self.graph(isa)
+            self.assertEqual((graph["ARCH"], graph["SUBARCH"]), (arch, subarch))
+            for key in ["CC", "CFLAGS_ALL"]:
+                for flag in [*wrong, "--target=x86_64-unknown-linux-musl", "-target arm-none-eabi"]:
+                    with self.subTest(isa=isa, key=key, flag=flag), self.assertRaises(inventory.InventoryError):
+                        inventory.check_profile({**graph, key: graph[key] + " " + flag}, isa)
+            for flag in inventory.PROFILES[isa]["flags"]:
+                with self.assertRaises(inventory.InventoryError):
+                    inventory.check_profile({**graph, "CC": graph["CC"].replace(flag, "")}, isa)
 
     def test_fast_math_rejects_semantic_profile_change(self):
         graph = self.graph()

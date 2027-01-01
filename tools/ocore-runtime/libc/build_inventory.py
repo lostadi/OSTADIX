@@ -49,6 +49,9 @@ PROFILES = {
     "x86_64": {"triple": "x86_64-unknown-linux-musl", "flags": []},
     "aarch64": {"triple": "aarch64-unknown-linux-musl", "flags": []},
     "riscv64": {"triple": "riscv64-unknown-linux-musl", "flags": ["-march=rv64gc", "-mabi=lp64d"]},
+    "i686": {"triple": "i686-unknown-linux-musl", "arch": "i386", "flags": ["-march=i686"]},
+    "armv7": {"triple": "armv7-unknown-linux-musleabihf", "arch": "arm", "subarch": "hf",
+              "flags": ["-march=armv7-a", "-marm", "-mfpu=vfpv3-d16", "-mfloat-abi=hard"]},
 }
 GRAPH_KEYS = ["ARCH", "SUBARCH", "ADD_CFI", "MALLOC_DIR", "BASE_SRCS", "ARCH_SRCS", "REPLACED_OBJS",
               "LIBC_OBJS", "LDSO_OBJS", "CRT_OBJS", "AOBJS", "ALL_LIBS", "ALL_TOOLS", "ALL_INCLUDES",
@@ -121,20 +124,25 @@ def parse_graph(text: str) -> dict[str, str]:
 
 
 def check_profile(graph: dict[str, str], isa: str) -> None:
-    if graph["ARCH"] != isa or graph["SUBARCH"] or graph["MALLOC_DIR"] != "mallocng":
+    profile = PROFILES[isa]
+    if (graph["ARCH"] != profile.get("arch", isa) or graph["SUBARCH"] != profile.get("subarch", "")
+            or graph["MALLOC_DIR"] != "mallocng"):
         raise InventoryError("original architecture/allocator profile differs from declaration")
     if graph["STATIC_LIBS"].split() != ["lib/libc.a"] or graph["SHARED_LIBS"].split():
         raise InventoryError("original full static profile was reduced or relabeled")
     if graph["ADD_CFI"] != "no":
         raise InventoryError("unexpected configured assembly transformation; retain as unsupported new profile")
     cc = shlex.split(graph["CC"])
-    targets = [arg.split("=", 1)[1] for arg in cc if arg.startswith("--target=")]
-    if not targets or any(target != PROFILES[isa]["triple"] for target in targets):
+    flags = cc + shlex.split(graph["CFLAGS_ALL"])
+    if ([arg for arg in flags if arg.startswith("--target=")] != ["--target=" + profile["triple"]]
+            or "-target" in flags or "--target" in flags):
         raise InventoryError("original compiler target differs from declared Linux profile")
-    for flag in PROFILES[isa]["flags"]:
-        prefix = flag.split("=", 1)[0] + "="
-        if [arg for arg in cc if arg.startswith(prefix)] != [flag]:
-            raise InventoryError("original RV64GC LP64D context profile was lost")
+    for flag in profile["flags"]:
+        if [arg for arg in flags if arg.partition("=")[0] == flag.partition("=")[0]] != [flag]:
+            raise InventoryError("original compiler ABI or architecture flags changed")
+    if isa in {"i686", "armv7"} and any(arg.startswith("-m") and arg not in profile["flags"]
+            and not (isa == "i686" and arg == "-mtune=generic") for arg in flags):
+        raise InventoryError("unexpected machine option for the 32-bit profile")
     if any("fast-math" in flag for flag in shlex.split(graph["CFLAGS_ALL"])):
         raise InventoryError("original IEEE libc/libm source semantics were changed")
 

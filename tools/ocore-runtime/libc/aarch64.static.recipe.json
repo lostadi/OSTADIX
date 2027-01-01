@@ -13,7 +13,7 @@
   "intended_execution_profile": "ostadix-kernel-platform-adaptation-required",
   "source_inventory_helper": {
     "path": "build_inventory.py",
-    "sha256": "d9bb1cb0fb3c37a83a3470ce90888e405221ffbd410fc2d7b7f211c551c8f366"
+    "sha256": "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947"
   },
   "env": {
     "CFLAGS": "",
@@ -36,7 +36,7 @@
         "--isa",
         "aarch64",
         "--expected-helper-sha256",
-        "d9bb1cb0fb3c37a83a3470ce90888e405221ffbd410fc2d7b7f211c551c8f366"
+        "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947"
       ]
     },
     {
@@ -54,7 +54,7 @@
         "--isa",
         "aarch64",
         "--expected-helper-sha256",
-        "d9bb1cb0fb3c37a83a3470ce90888e405221ffbd410fc2d7b7f211c551c8f366"
+        "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947"
       ]
     },
     {
@@ -72,7 +72,7 @@
         "--isa",
         "aarch64",
         "--expected-helper-sha256",
-        "d9bb1cb0fb3c37a83a3470ce90888e405221ffbd410fc2d7b7f211c551c8f366",
+        "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
         "--output",
         "{build}/unit-inventory.json"
       ]
@@ -101,7 +101,7 @@
         "--isa",
         "aarch64",
         "--expected-helper-sha256",
-        "d9bb1cb0fb3c37a83a3470ce90888e405221ffbd410fc2d7b7f211c551c8f366",
+        "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
         "--post",
         "--output",
         "{build}/post-build-inventory.json"
@@ -122,7 +122,7 @@
         "--isa",
         "aarch64",
         "--expected-helper-sha256",
-        "d9bb1cb0fb3c37a83a3470ce90888e405221ffbd410fc2d7b7f211c551c8f366",
+        "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
         "--post",
         "--output",
         "{build}/unit-inventory.json"

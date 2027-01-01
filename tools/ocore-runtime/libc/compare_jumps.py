@@ -297,9 +297,14 @@ def compare(result, out, source):
     registry = linux.isa.registry_catalog(data(pin(linux.REGISTRY)).decode())
     ids = linux.isa.validate_catalog(actual)
     targets = {r["id"]: r for r in actual["targets"]}
+    # The two 32-bit source profiles have original-only probes, no O-core caller.
+    # A registered target still requires its own route and caller oracle.
+    diagnostic_only = {"i686", "armv7"}
     require(not linux.isa.catalog_differences(registry, actual)
             and ids == {r[0] for r in linux.ROUTES.values()}
-            and set(musl.PROFILES) == {r[1] for r in linux.ROUTES.values()}, "missing target or caller oracle")
+            and diagnostic_only <= set(musl.PROFILES)
+            and set(musl.PROFILES) - diagnostic_only == {r[1] for r in linux.ROUTES.values()},
+            "missing target or caller oracle")
     for name, (key, arch, _) in linux.ROUTES.items():
         try:
             require(targets[key]["architecture"] == arch, "crossed caller target")

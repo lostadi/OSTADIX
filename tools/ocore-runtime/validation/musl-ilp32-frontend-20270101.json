@@ -1,0 +1,265 @@
+{
+  "schema": "ostadix.musl-ilp32-source-diagnostic/v1",
+  "date": "2027-01-01",
+  "base": "04b92b6e472270ffe25f7ca4f854bad2760aa067",
+  "scope": "Whole original static musl source inventories and Clang-linked callers under QEMU Linux user emulation. No O-core runtime has run on either 32-bit target.",
+  "source": {
+    "url": "https://git.musl-libc.org/git/musl",
+    "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+    "profile": "--enable-static --disable-shared, make -j3 -k all, make install-headers"
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "python": "3.14.4",
+    "os": "Linux"
+  },
+  "recipe_and_reproduction": "tools/ocore-runtime/libc/README.md#original-i686-and-armv7-diagnostics",
+  "tools_sha256": {
+    "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "llvm-readelf": "bda81a3a19843085a196a87ccab98a9beca60c0e2e57f91b2952e298d1c9001a",
+    "qemu-arm": "97a55d84e8e12bd7c0b494d36fe2165cdc3c13f8efd4bceb13c69c14dc2edab4",
+    "qemu-i386": "4126823cef49eb4e5284c42fdf5c3b48468c55a9f597ff80ba48d2830e5ca36b",
+    "compare_ilp32.py": "0d8c8e1a5b61bcb44a9efc638a12ade49d6d2621c4fc375875a7744a44884e91",
+    "build_inventory.py": "1acc96781c33c199d6993249e7ea0ef8bb322a652a120749e428bf6b2002a947",
+    "ilp32_abi.h": "6fa5f3d80c5aafbab0eb8e300d96eca96e75eb710c36ac456517c4052280d7d7",
+    "ilp32_abi.c": "099e6dae455eeb835813cfc72e29b70f04ae0e8ac404825145c82d2f83ea2345",
+    "ilp32_reference.c": "69f0677246c60b40d73f875d89ee1723fdf4097ebf538015b01ecbd56c5092fd",
+    "olangc": "aecb25a67473c16a028b76b935f0abc7678f3eca89d4a10e1c2f3afb9def05d8",
+    "audit_ilp32.py": "b6992244e6ca4f6fe4a421bf4ff5cf041dc95f01e2480f51f2f2e0cd8c59904c",
+    "ocore_llvm_import.py": "6eebae8ffdc9e0fe31095f4cbb6158f3829d9c91450bc31062c87b73fa06912a",
+    "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+    "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "ocorec": "62e7de9d247e8a5c6cfdae0b7d13b88605dfeed70af327c4f28d350e8175c828",
+    "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "llvm-ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "llvm-ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+    "ocore_runtime_capture.py": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+    "llvm-nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80"
+  },
+  "profiles": {
+    "i686": {
+      "archive_members": 1410,
+      "configure_ir_units": 54,
+      "data_layout": "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i128:128-f64:32:64-f80:32-n8:16:32-S128",
+      "diagnostics": {
+        "unsupported module flag NumRegisterParameters": 1343,
+        "unsupported source assembly": 72
+      },
+      "isa": "i686",
+      "native_execution_qualified": false,
+      "ocore_lowering_complete": false,
+      "runtime_complete": false,
+      "source_kinds": {
+        "assembly": 72,
+        "c": 1343
+      },
+      "source_units": 1415,
+      "triple": "i686-unknown-linux-musl",
+      "flags": [
+        "-march=i686"
+      ],
+      "arch": "i386",
+      "subarch": "",
+      "libcc": "",
+      "recipe_sha256": "3f183949e4c29fe6ce27c3f8cdabc0e278f0d0fb7398e0ab9c23d1b11750c2cb",
+      "build_exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "startup_objects": 5,
+      "installed_headers": 218,
+      "libc_a_sha256": "a1fb6a5b4f45bcc81ae1f4833870e537d7b97a7a8035eb9a39acb9734dfbf7e7",
+      "ordered_source_sha256": "b5fa938a7c60eecb3c0542e064e54655c725dcadf3d9c1879e68acad3c7761bd",
+      "ordered_object_sha256": "6596daed165bd225a15e4b36ae5df22236a22c02a8fdf1c9a852189e0f4d3b03",
+      "elf32_relocatables": 1415,
+      "capture_complete": false,
+      "capture_exit": 1,
+      "capture_issues": 219,
+      "assembly_diagnostics": {
+        "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED": 72,
+        "assembly translation unit requires an explicit target-specific importer": 72,
+        "assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING": 1
+      },
+      "additional_incomplete_groups": [
+        "required unit incomplete: libm (src/math/*)"
+      ],
+      "audit_exit": 1,
+      "ocorec_unsupported_target_exit": 2,
+      "direct_import_exit": 1,
+      "baseline_olangc_native_isa_exit": 1,
+      "baseline_olangc_diagnostic": "cause: unsupported native ISA \"i686\"",
+      "local_receipts_sha256": {
+        "build/full-source-plan.json": "7ed4863958500545a16a3cd04289c0e9411dffa79f2da5904a11112d53ea2b04",
+        "build/unit-inventory.json": "d72840567dabbe60bf5a60de98359439d47731ff0a024799a5cbf83c68167196",
+        "capture/session.json": "12aa2161765911e13e627923cc1dc32d6a8dac3950bc17ad2902253a641acfbe",
+        "capture/report.json": "73de7a3cdb69c3569738b3691bb3567e7d86b91ba8bf91e682e63d20ad436132",
+        "capture.log": "4f93735078958b43f338a22f0bdcd7855fd98ceaf6ea45b91602c0973276892d",
+        "audit-final/audit.json": "2dc11cfddbb1013759df9ff42058db9adddf21d0e5bb25f0b62323944e104d3f"
+      },
+      "reference": {
+        "runner": "qemu-i386",
+        "cpu": "pentium3-v1",
+        "guest_sha256": {
+          "O0": "13135cffa7fd54957cfed1765b78efd70cef849e350a7f4b68a351debdc7d011",
+          "O2": "f812f6dae9f1c2c4ff33e2e52c8a9c08fecbfa7241b2c7e4098a2fa796df973c"
+        }
+      }
+    },
+    "armv7": {
+      "archive_members": 1416,
+      "configure_ir_units": 55,
+      "data_layout": "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64",
+      "diagnostics": {
+        "unsupported module flag min_enum_size": 1402,
+        "unsupported source assembly": 19
+      },
+      "isa": "armv7",
+      "native_execution_qualified": false,
+      "ocore_lowering_complete": false,
+      "runtime_complete": false,
+      "source_kinds": {
+        "assembly": 19,
+        "c": 1402
+      },
+      "source_units": 1421,
+      "triple": "armv7-unknown-linux-musleabihf",
+      "flags": [
+        "-march=armv7-a",
+        "-marm",
+        "-mfpu=vfpv3-d16",
+        "-mfloat-abi=hard"
+      ],
+      "arch": "arm",
+      "subarch": "hf",
+      "libcc": "",
+      "recipe_sha256": "7eaa72447ec9734e09015cb4b22fa65d2a76258f1a8c3e9445d3f4eebe714cbf",
+      "build_exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "startup_objects": 5,
+      "installed_headers": 218,
+      "libc_a_sha256": "41b9122c12272a1a20008f7cf5f1ac59c0640dc4cfade2bee808498200e668bb",
+      "ordered_source_sha256": "893f6cb7f542f94a7579326d76d7c4f8fcc9e59879b4587f67cf95ee213428c5",
+      "ordered_object_sha256": "027c92fff0221c5fcbf7000ac0165e758050a22936a400683a57b1723a308169",
+      "elf32_relocatables": 1421,
+      "capture_complete": false,
+      "capture_exit": 1,
+      "capture_issues": 64,
+      "assembly_diagnostics": {
+        "assembly capture-only OBJECT_OUTPUT_SELECTION_UNSUPPORTED": 19,
+        "assembly translation unit requires an explicit target-specific importer": 19,
+        "assembly capture-only CONFIGURED_ASSEMBLY_OUTPUT_MISSING": 6
+      },
+      "additional_incomplete_groups": [],
+      "audit_exit": 1,
+      "ocorec_unsupported_target_exit": 2,
+      "direct_import_exit": 1,
+      "baseline_olangc_native_isa_exit": 1,
+      "baseline_olangc_diagnostic": "cause: unsupported native ISA \"armv7\"",
+      "local_receipts_sha256": {
+        "build/full-source-plan.json": "cb28b8d44df4445153bcdf11db7d31e4a894fec1e93ee0a71a82b1035f28114b",
+        "build/unit-inventory.json": "c034c36bae589cea917b7636183f31a0489edeb621d22c9755d68d25bf1695da",
+        "capture/session.json": "2e37cabb1f12e40a327acb1e0725006265929252f951a8ed766396ba7ff34865",
+        "capture/report.json": "7df987971362e43769b1d31ce5463af005da079ec83a70d0f7dec7d546da04e5",
+        "capture.log": "283f059515d27e5b28e18281cb106f86c84d74ea9aaefdbf88947a548c211638",
+        "audit-final/audit.json": "c538930a96e48fac20ccac2f47a52b736cf4406f95e44f3c2f4abe0a5fc84001"
+      },
+      "arm_attributes": {
+        "all_c": "ARM v7 Application, VFPv3-D16, AAPCS VFP",
+        "assembly": "All 19 omit ABI_VFP_args. The object attributes that differ from ARM v7 and VFPv3-D16 are recorded below.",
+        "exceptions": {
+          "src/fenv/arm/fenv-hf.S": [
+            "ARM v7",
+            "VFPv2"
+          ],
+          "src/setjmp/arm/longjmp.S": [
+            "ARM v7",
+            "Not Permitted"
+          ],
+          "src/setjmp/arm/setjmp.S": [
+            "ARM v7",
+            "Not Permitted"
+          ],
+          "src/thread/arm/atomics.s": [
+            "ARM v4T",
+            "VFPv3-D16"
+          ]
+        }
+      },
+      "reference": {
+        "runner": "qemu-arm",
+        "cpu": "cortex-a15",
+        "guest_sha256": {
+          "O0": "14c750184f91228dc4484152f620bddc3e15989386688cac8c3fcfb6b63c1779",
+          "O2": "a3ffc4b450523fae5a080e7ed7e07964a2285a9161cabf2c4c7d08c512b50739"
+        }
+      }
+    }
+  },
+  "original_reference": {
+    "runner_version": "QEMU Linux user 10.2.1 (Ubuntu 1:10.2.1+ds-1ubuntu3.2)",
+    "report_sha256": "09ad5444da77855df61ac6ca40ee30a3d8a63b6579c94c2aefb04806a4d1330a",
+    "exit": 0,
+    "matched_original_images": 4,
+    "records_per_image": 37,
+    "cases": {
+      "records": {
+        "stdin_sha256": "7c4e81f51f15da1faca92775f0ece93121e4d7dc18a257023c459750305096ba",
+        "exit": 0,
+        "stdout_sha256": "f7cb0889e56bd932d46503fdbf5179ddb6bfcd745f5b1a3e42ac7cc979ec9d12",
+        "stdout_bytes": 2368,
+        "stderr_bytes": 0
+      },
+      "short-final": {
+        "stdin_sha256": "ac82e3cd5011c942105aa13776bd49aa98bde66665a3e1228801ae7f5f60aafa",
+        "exit": 73,
+        "stdout_sha256": "ed86d09e6cf63b536e2349022f90d19bef98d9a9e1218af2923128f9da9c9bc9",
+        "stdout_bytes": 64,
+        "stderr_bytes": 0
+      }
+    },
+    "negative_controls": [
+      "Omitting libc.a leaves setjmp, longjmp and __libc_start_main unresolved on both ISAs at both optimization levels.",
+      "Swapped recipe directories rejected for both targets.",
+      "A qemu-arm binary in place of qemu-i386 was rejected before guest dispatch."
+    ]
+  },
+  "hash_scope": "Ordered source and object digests use the SHA-256 of sha256sum lines in original command order with paths relative to the source and build respectively. Local receipts contain paths, timestamps and invocation IDs, so each fresh run has distinct receipt hashes.",
+  "tests": {
+    "libc": 26,
+    "source_release": 2,
+    "primary_jump_callers": {
+      "status": "CALLER_MATCH",
+      "profiles": [
+        "aarch64-aapcs64",
+        "riscv64-lp64d",
+        "x86_64-sysv"
+      ],
+      "matched_pairs": 3,
+      "comparison_sha256": "82f5ddc96acdb824e2a09737d4211ccd2cf7e1635d2f2900a4dbceedd3140317"
+    }
+  },
+  "review": [
+    "Independent original builds matched all 2,836 objects and 2,826 ordered archive members. The review also checked the C input dependency digests, configure IR and rejected target and import calls.",
+    "Review found the original three-target jump comparison counted both additional frontend-only profiles as backends. The guard now checks all registered targets and separately accounts for both diagnostic profiles. A fresh three-target comparison matched all pairs.",
+    "The importer diagnostic now checks the exact rejection reason for each target. The full C inventory was rerun after this change."
+  ],
+  "dependency_closure_complete": false,
+  "source_assembly_lowered": false,
+  "all_isa_identity_qualified": false,
+  "runtime_accepted": false
+}

@@ -55,7 +55,7 @@ jobs:
           import sys, unittest
           suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/libc", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun < 17 or result.skipped:
+          if not result.wasSuccessful() or result.testsRun < 26 or result.skipped:
               raise SystemExit("complete-source inventory regressions must execute without skips")
           PY
 
