@@ -136,9 +136,9 @@ jobs:
           import unittest
           suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/lua", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 76 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 78 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 76 Lua inventory and jump provider controls must execute without skips")
+              raise SystemExit("all 78 Lua inventory and jump provider controls must execute without skips")
           PYLUA
 
   ocore-constrained-fp:
@@ -1847,6 +1847,7 @@ jobs:
                         ("x86-64-fs-pointer-execution", ["tests.test_ocore_llvm_fs_access_execution"]),
                         ("x86-64-record-callback", ["tests.test_ocore_native_record_callback"]),
                         ("frame-address-sibling", ["tests.test_ocore_native_frame_address"]),
+                        ("nonlocal-alloca-layout", ["tests.test_ocore_llvm_nonlocal_layout"]),
                         ("x86-64-cet-direct", ["tests.test_ocore_llvm_cet_direct", "tests.test_ocore_llvm_futex", "tests.test_ocore_llvm_futex_inventory"]),
                         ("rust-cgu-native-byte-capture", ["tests.test_ocore_runtime_capture_rust_cgu"]),
                         ("rust-native-payload-inventory", ["tools/ocore-runtime/rust/test_payload_inventory.py"]),

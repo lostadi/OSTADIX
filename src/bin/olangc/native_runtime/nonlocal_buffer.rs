@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 struct Context<'a> {
     module: &'a NativeModule,
     target: Target,
+    layouts: Vec<Option<(u64, u64)>>,
     names: BTreeMap<&'a str, usize>,
 }
 
@@ -184,7 +185,46 @@ struct Publication<'a> {
     slot: u64,
     offset: u64,
     size: u64,
+    typed_status: Option<u64>,
     site: Value,
+}
+
+/// Independently locate the second and third fields of a linked record.
+/// A pointer into the interior of the array, or into tail padding before
+/// the status byte, is not the start of the saved environment. Keep the
+/// actual provider's field checks separate from this source layout check.
+fn record_offsets(cx: &Context<'_>, element: usize, alignment: u64) -> Option<(u64, u64)> {
+    let Type::Struct {
+        fields,
+        packed: false,
+    } = cx.module.types.get(element)?
+    else {
+        return None;
+    };
+    let [link, array, status] = fields.as_slice() else {
+        return None;
+    };
+    let Type::Array {
+        element: buffer,
+        len: 1,
+    } = cx.module.types.get(*array)?
+    else {
+        return None;
+    };
+    if !ptr(cx.module, *link)
+        || !matches!(cx.module.types[*buffer], Type::Struct { packed: false, .. })
+        || !matches!(cx.module.types[*status], Type::Int { bits: 8 })
+    {
+        return None;
+    }
+    let (_, required) = cx.layouts[element]?;
+    let (link_size, _) = cx.layouts[*link]?;
+    let (bytes, align) = cx.layouts[*array]?;
+    if bytes == 0 || alignment < required {
+        return None;
+    }
+    let start = link_size.checked_next_multiple_of(align)?;
+    Some((start, start.checked_add(bytes)?))
 }
 
 fn publication<'a>(
@@ -220,11 +260,25 @@ fn publication<'a>(
     let root = prefix
         .iter()
         .find(|ins| ins.result.is_some_and(|v| v.id == *allocation))?;
-    let Operation::Alloca { size, alignment } = root.operation else {
+    let Operation::Alloca {
+        size,
+        alignment,
+        source_layout,
+    } = root.operation
+    else {
         return None;
     };
-    // The first pointer-sized field holds the link. Require an interior
-    // pointer beyond it. The buffer's actual extent is provider-specific.
+    // Older modules have byte-only evidence. Never fall back to that test
+    // when a source type is present and disagrees with either field.
+    let typed_status = if let Some(layout) = source_layout {
+        let (start, status) = record_offsets(cx, layout.element, alignment)?;
+        if layout.count != 1 || *allocation_offset != start {
+            return None;
+        }
+        Some(status)
+    } else {
+        None
+    };
     if !unpublished(cx, prefix, *allocation, size)
         || slot % 8 != 0
         || allocation_offset % 8 != 0
@@ -257,6 +311,7 @@ fn publication<'a>(
         slot,
         offset: *allocation_offset,
         size,
+        typed_status,
         site: saved,
     })
 }
@@ -375,8 +430,15 @@ pub(super) fn candidates(
     target: Target,
     report: &NativeNonlocalReport,
 ) -> Vec<Value> {
+    if report.functions.is_empty() {
+        return Vec::new();
+    }
+    let Ok(layouts) = o_lang::ocore::native_verify::type_layouts(module) else {
+        return Vec::new();
+    };
     let cx = Context {
         module,
+        layouts,
         target,
         names: module
             .functions
@@ -401,6 +463,7 @@ pub(super) fn candidates(
             };
             for p in stores.get(&(t.slot, t.offset)).into_iter().flatten() {
                 if t.status < p.size
+                    && p.typed_status.is_none_or(|status| t.status == status)
                     && p.call.source == t.call.source
                     && t.call.signature.params
                         == [p.call.signature.params[0], p.call.signature.result]

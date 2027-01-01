@@ -3738,6 +3738,22 @@ impl<'a> Verifier<'a> {
                 matches!(&instruction.operation, Operation::Call { callee, control_effects, .. }
                 if self.module.effective_returns_twice(callee, *control_effects))
             });
+        for instruction in function.blocks.iter().flat_map(|b| &b.instructions) {
+            if let Operation::Alloca {
+                size,
+                source_layout: Some(layout),
+                ..
+            } = instruction.operation
+            {
+                if !exposed {
+                    return Err(fail(&context, "source allocation layout requires a returns_twice frame"));
+                }
+                let stride = self.sized(layout.element, &context)?.size;
+                if stride.checked_mul(layout.count) != Some(size) {
+                    return Err(fail(&context, "source allocation layout disagrees with byte extent"));
+                }
+            }
+        }
         if exposed
             && (function.signature.abi != "c"
                 || function.exception_handling.is_some()
@@ -6364,6 +6380,7 @@ mod tests {
         bad.functions[0].blocks[2].instructions[0].operation = Operation::Alloca {
             size: 1,
             alignment: 1,
+            source_layout: None,
         };
         rejects(&bad, "sspstrong storage requires stack guard lowering");
         let mut doc = serde_json::to_value(&m).unwrap();
@@ -9666,6 +9683,7 @@ mod tests {
                             operation: Operation::Alloca {
                                 size: 16,
                                 alignment: 16,
+                                source_layout: None,
                             },
                         },
                         Instruction {
@@ -9732,6 +9750,7 @@ mod tests {
                 operation: Operation::Alloca {
                     size: 64,
                     alignment: 16,
+                    source_layout: None,
                 },
             },
         );
@@ -10122,6 +10141,7 @@ mod tests {
                 operation: Operation::Alloca {
                     size: 8,
                     alignment: 1,
+                    source_layout: None,
                 },
             });
             m.functions[0].blocks[2].instructions.push(Instruction {
@@ -10818,6 +10838,7 @@ mod tests {
                 operation: Operation::Alloca {
                     size: 25,
                     alignment: 1,
+                    source_layout: None,
                 },
             },
             Instruction {

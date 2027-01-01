@@ -222,7 +222,7 @@ host libraries, sysroot and output directories available. The following
 diagnostics launch the host tools and target programs. They require GNU
 readelf, the matching glibc development headers and QEMU user mode for the
 two cross targets. Use new output directories for each attempt.</p>
-<pre><code class="language-sh">python3 -IB &quot;$D/lua/jump_frames.py&quot; --require-buffer-candidates \
+<pre><code class="language-sh">python3 -IB &quot;$D/lua/jump_frames.py&quot; --require-buffer-layout \
   --report &quot;$REPORT&quot; --output &quot;$RUN/frames&quot;
 python3 -IB &quot;$D/lua/test_jump_frames.py&quot; --frames &quot;$RUN/frames/frames.json&quot;
 python3 -IB &quot;$D/lua/jump_providers.py&quot; --comparison &quot;$RUN/hosted/comparison.json&quot; \
@@ -234,10 +234,59 @@ locations, fixed stack layout, continuation, volatile status and the handler
 chain through <code>lua_State.errorJmp</code>. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.</p>
-<p>Use <code>--require-buffer-candidates</code> for current builds. This also requires
-the frame receipt and fixed argument origins on every target. For historical
-reports that predate these candidates, <code>--require-frame-origins</code> checks only
-the earlier requirements. A mix of old and new evidence fails.</p>
+<p>Use <code>--require-buffer-layout</code> for current builds. It requires a frame
+receipt, fixed argument origins, a matching pair of call sites and the
+original LLVM allocation types on every target. For older reports,
+<code>--require-buffer-candidates</code> checks the pair and its origins.
+<code>--require-frame-origins</code> checks the earlier byte-level evidence.
+A mix of old and new evidence fails.</p>
+<p>When a call can return twice, the importer retains each fixed allocation&#39;s
+element type and count in <code>source_layout</code>. The verifier checks its byte
+extent. An independent LLVM reader checks the type, result, block, count,
+size and alignment. In the linked record, the saved environment must begin
+at the second field and the status byte at the third. Moving either pointer
+within the same allocation can otherwise leave the overall byte count
+unchanged.</p>
+<p>The <a href="../validation/typed-buffer-review-20261231.json">independent review</a>
+measured the following offsets and sizes in bytes on the pinned sources.</p>
+<table>
+<thead>
+<tr>
+<th>Linux ABI</th>
+<th align="right">Record size</th>
+<th align="right">Buffer offset</th>
+<th align="right">Buffer size</th>
+<th align="right">Status offset</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x86-64 SysV</td>
+<td align="right">216</td>
+<td align="right">8</td>
+<td align="right">200</td>
+<td align="right">208</td>
+</tr>
+<tr>
+<td>AArch64 AAPCS64</td>
+<td align="right">328</td>
+<td align="right">8</td>
+<td align="right">312</td>
+<td align="right">320</td>
+</tr>
+<tr>
+<td>RV64 LP64D</td>
+<td align="right">360</td>
+<td align="right">8</td>
+<td align="right">344</td>
+<td align="right">352</td>
+</tr>
+</tbody></table>
+<p>Each record ends with seven bytes of padding after the status byte.
+<code>frame_evidence.buffer_layout</code> describes the buffer size and alignment,
+saved register area, mask flag and signal mask. The provider check below
+compares those fields with the C probe for the same ABI. The <a href="../validation/typed-buffer-inventory-20261231.json">compiler
+inventory</a> retains
+the admission failures for <code>ldo.c</code> on all three targets.</p>
 <p>For each module with nonlocal control, <code>olangc</code> checks the saved control
 inventory against the verified body before recording
 <code>units[].nonlocal_buffer_candidates</code> in <code>lowered/coverage.json</code>.

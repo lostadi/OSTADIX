@@ -1105,7 +1105,7 @@ impl<'a> Emitter<'a> {
             )?);
         }
         for instruction in function.blocks.iter().flat_map(|b| &b.instructions) {
-            if let Operation::Alloca { size, alignment } = instruction.operation {
+            if let Operation::Alloca { size, alignment, .. } = instruction.operation {
                 result.frame = align(
                     result
                         .frame
@@ -1264,7 +1264,7 @@ impl<'a> Emitter<'a> {
         }
         for block in &self.function.blocks {
             for instruction in &block.instructions {
-                if let Operation::Alloca { size, alignment } = instruction.operation {
+                if let Operation::Alloca { size, alignment, .. } = instruction.operation {
                     let value = instruction
                         .result
                         .ok_or_else(|| error_diagnostic("nonlocal allocation result missing"))?;

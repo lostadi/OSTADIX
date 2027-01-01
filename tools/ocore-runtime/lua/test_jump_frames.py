@@ -15,13 +15,15 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
     check = jump.verify_frame_receipt
     current = "nonlocal_frame_evidence_schema" in coverage
     buffer = "buffer_candidate_sha256" in expected
-    jump.fields({"result": check(*args, required=current, require_buffer=buffer)}, result=expected)
+    typed = "buffer_layout" in expected
+    jump.fields({"result": check(*args, required=current, require_buffer=buffer,
+                                require_layout=typed)}, result=expected)
     count = 0
 
-    def refused(why, *, strict=False, require_buffer=buffer):
+    def refused(why, *, strict=False, require_buffer=buffer, require_layout=False):
         nonlocal count
         try:
-            check(*args, required=strict, require_buffer=require_buffer)
+            check(*args, required=strict, require_buffer=require_buffer, require_layout=require_layout)
         except jump.check.Unmet as exc:
             jump.require(why in str(exc), f"wrong frame receipt refusal: {exc}")
             count += 1
@@ -34,6 +36,8 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
     unit, = [u for u in coverage["units"] if u["id"] == lane["id"]]
     other = next(u for u in coverage["units"] if u["id"] != lane["id"])
     receipt = unit["independent_object_reproduction"]
+    if buffer and not typed:
+        refused("missing typed buffer layout", require_layout=True)
     frame = unit["nonlocal_frame_evidence"]
     missing = object()
 
@@ -236,6 +240,25 @@ def controls(target, lane, other, config):
             join = blocks[2]["instructions"]
             changed("previous handler", ins[8]["operation"], "value", jump.value(3))
             changed("handler publication", ins[9]["operation"], "pointer", jump.value(4))
+            if "buffer_layout" in lane["frame_evidence"]:
+                claim = ins[0]["operation"]["source_layout"]
+                rows = source["functions"][jump.SAVE]["nonlocal_allocas"]
+                changed("layout element", claim, "element", -1, "buffer type index")
+                changed("layout count", claim, "count", True, "count")
+                changed("typed allocation extent", ins[0]["operation"], "size", 1, "size")
+                outer = types[claim["element"]]
+                array = types[outer["fields"][1]]
+                env = types[array["element"]]
+                changed("array count", array, "len", True, "buffer type")
+                changed("packing", outer, "packed", 0, "buffer type")
+                changed("field order", env, "fields", env["fields"][::-1], "buffer")
+                changed("aliased type", array, "element", claim["element"], "buffer")
+                for field, bad in (("alignment", 4), ("size", 1), ("element", jump.I32),
+                                   ("count", True), ("result_id", 0), ("block", False)):
+                    reject("original layout " + field, "nonlocal_allocas", (rows[0], field, bad))
+                reject("unexpected source tag", "nonlocal_allocas", (rows[0], "bytes", 8))
+                reject("duplicated source layout", "nonlocal_allocas",
+                       (source["functions"][jump.SAVE], "nonlocal_allocas", rows * 2))
             changed("handler restore", join[1]["operation"], "value", jump.value(3))
             changed("lost lifetime end", join[4]["operation"], "end", False)
             changed("premature end", blocks[1], "instructions", [join[4], *callback])
@@ -503,6 +526,11 @@ def main():
     candidates = {"buffer_candidate_sha256" in lane["frame_evidence"] for lane in lanes.values()}
     required = result.get("require_buffer_candidates", False)
     jump.require(type(required) is bool and len(candidates) == 1, "invalid or mixed buffer evidence")
+    layouts = {"buffer_layout" in lane["frame_evidence"] for lane in lanes.values()}
+    layout_required = result.get("require_buffer_layout", False)
+    jump.require(type(layout_required) is bool and len(layouts) == 1, "invalid or mixed buffer layouts")
+    if layout_required:
+        jump.require(required and layouts == {True}, "missing required buffer layout or candidates")
     if required:
         jump.require(strict and candidates == {True}, "missing required buffer candidates or frame origins")
     if strict:

@@ -144,6 +144,19 @@ def transfers(machine, sites, code, table):
     return edges, unresolved
 
 
+def buffer_layout(machine, layout, evidence):
+    """Compare a checked caller subobject with the original provider's C probe."""
+    machine_bytes = {62: 64, 183: 176, 243: 208}[machine]
+    expected = jump.layout(f"{machine_bytes + 136} 8 {machine_bytes} {machine_bytes} "
+                           f"{machine_bytes + 8} 128\n", machine_bytes)
+    require(jump.check.exact_json(layout) == jump.check.exact_json(expected), "wrong jump-buffer probe")
+    if "buffer_layout" not in evidence:
+        return None
+    require(jump.check.exact_json(evidence["buffer_layout"]) == jump.check.exact_json(expected),
+            "caller buffer layout differs from provider probe")
+    return expected
+
+
 def paired_slots(machine, code, layout):
     """Check concrete memory operands. Staging registers do not prove pointer or TLS semantics."""
     save, restore = code["__sigsetjmp"], code["__longjmp"]
@@ -175,9 +188,8 @@ def paired_slots(machine, code, layout):
             prefix = "f" if reg.startswith("f") else ""
             yield 8*i, f"{prefix}sd {reg}, {8*i:#x}(a0)", f"{prefix}ld {reg}, {8*i:#x}(a0)"
 
-    machine_bytes = {62: 64, 183: 176, 243: 208}[machine]
-    require(all(type(value) is int for value in layout.values()) and layout == jump.layout(f"{machine_bytes + 136} 8 {machine_bytes} {machine_bytes} "
-                                  f"{machine_bytes + 8} 128\n", machine_bytes), "wrong jump-buffer probe")
+    buffer_layout(machine, layout, {})
+    machine_bytes = layout["machine_bytes"]
     entry = {62: ["endbr64", "xorl %esi, %esi"], 183: ["nop", "mov x1, #0x0"], 243: ["li a1, 0x0"]}
     require(ops(code["_setjmp"])[:-1] == entry[machine] and (machine != 183 or save[0][1] == "nop"),
             "unexpected save entry or mask argument")
@@ -253,6 +265,11 @@ def check_frame_versions(frames):
     require(type(required) is bool and len(candidates) == 1, "invalid or mixed buffer evidence")
     require(not required or (strict and candidates == {True}), "missing required buffer candidates or frame origins")
     require(candidates == {False} or versions == {replay.EVIDENCE_V2}, "buffer candidates require frame origins")
+    typed = frames.get("require_buffer_layout", False)
+    layouts = {"buffer_layout" in lane["frame_evidence"] for lane in frames["lanes"].values()}
+    require(type(typed) is bool and len(layouts) == 1, "invalid or mixed buffer layouts")
+    require(layouts == {False} or candidates == {True}, "buffer layout requires candidates")
+    require(not typed or (required and layouts == {True}), "missing required typed buffer layout")
 
 
 def check_catalog(catalog, coverage, targets):
@@ -349,7 +366,8 @@ def lane(out, key, directory, inv, frames, native, cross, report, targets):
                              require_origins=frames.get("require_frame_origins", False))
     actual = replay.verify_frame_receipt(coverage, frame, mapping, assembly, obj, targets[key],
                                          read(inv["toolchain"]), required=True,
-                                         require_buffer=frames.get("require_buffer_candidates", False))
+                                         require_buffer=frames.get("require_buffer_candidates", False),
+                                         require_layout=frames.get("require_buffer_layout", False))
     require(jump.check.exact_json([detail, actual]) == jump.check.exact_json([frame["frame"], evidence]),
             "wrong caller receipt")
     for role, symbol in (("save", "_setjmp"), ("restore", "_longjmp")):
@@ -389,7 +407,11 @@ def lane(out, key, directory, inv, frames, native, cross, report, targets):
         bodies[name] = dict(address=start, bytes=length, sha256=hashlib.sha256(raw).hexdigest(),
                             instructions=len(code[name]), source=symbol.get("unit", symbol.get("relative")))
     result["direct"], result["unresolved"] = transfers(machine, sites, code, table)
-    result["pairs"] = paired_slots(machine, code, observed["probe"]["jmp_buf"])
+    probe = observed["probe"]["jmp_buf"]
+    result["pairs"] = paired_slots(machine, code, probe)
+    matched = buffer_layout(machine, probe, actual)
+    if matched is not None:
+        result["buffer_layout"] = matched
     checked(libc["binary"])
     checked(source["debug"])
 

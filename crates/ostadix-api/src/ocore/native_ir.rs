@@ -1125,6 +1125,15 @@ pub struct Block {
     pub terminator: Terminator,
 }
 
+/// The element type and multiplicity of an original fixed LLVM allocation.
+/// Byte extents alone cannot identify the boundary of a nested save buffer.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllocaLayout {
+    pub element: TypeId,
+    pub count: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Instruction {
@@ -1417,6 +1426,8 @@ pub enum Operation {
     Alloca {
         size: u64,
         alignment: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_layout: Option<AllocaLayout>,
     },
     /// Address of the named TLS storage instance in the calling thread. It is
     /// neither a process-wide symbol address nor a constant initializer value.

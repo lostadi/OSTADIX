@@ -709,6 +709,7 @@ mod tests {
                 super::super::native_ir::Operation::Alloca {
                     size: 4,
                     alignment: 4,
+                    source_layout: None,
                 };
             let (assembly, report) = emit_with_nonlocal_report(&module, target).unwrap();
             let frame = &report.functions[0];
@@ -932,6 +933,7 @@ mod tests {
         aligned.functions[2].blocks[0].instructions[0].operation = Operation::Alloca {
             size: 32,
             alignment: 32,
+            source_layout: None,
         };
         prove_otherwise_well_typed(&aligned);
         let error = emit_with_nonlocal_report(&aligned, target).unwrap_err();
@@ -957,13 +959,15 @@ mod tests {
                 operation: Operation::Alloca {
                     size: 8,
                     alignment: 8,
+                    source_layout: None,
                 },
             });
         assert!(matches!(
             nonentry.functions[2].blocks[0].instructions[0].operation,
             Operation::Alloca {
                 size: 32,
-                alignment: 16
+                alignment: 16,
+                ..
             }
         ));
         prove_otherwise_well_typed(&nonentry);

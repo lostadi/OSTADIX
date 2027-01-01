@@ -75,7 +75,70 @@ def noreturn_fields(module):
     return dict(control_effects=dict(returns_twice=False, noreturn=True))
 
 
-def handler(body, types, arch, saving, terminal):
+def buffer_layout(body, types, arch, original=None, *, required=False):
+    """Require the pinned caller's nested types before measuring the saved object."""
+    operation = body["blocks"][0]["instructions"][0]["operation"]
+    typed = "source_layout" in operation
+    if original is not None:
+        require(("nonlocal_allocas" in original) == typed, "crossed source and MIR buffer layout")
+    if not typed:
+        require(not required, "missing typed buffer layout")
+        return {}
+
+    # The source record is {previous, jmp_buf[1], status}. In all three
+    # LP64 ABIs the saved registers and sigset contain eight-byte words.
+    def array(length, element):
+        return dict(kind="array", len=length, element=element)
+
+    def record(*fields):
+        return dict(kind="struct", packed=False, fields=list(fields))
+
+    wide = dict(kind="int", bits=64)
+    if arch == "riscv64":
+        # ra, s0..s11, sp and fs0..fs11
+        registers = array(1, record(wide, array(12, wide), wide, array(12, dict(kind="float", bits=64))))
+        words = 1 + 12 + 1 + 12
+    else:
+        words = {"x86_64": 8, "aarch64": 22}[arch]
+        registers = array(words, wide)
+    mask = record(array(16, wide))
+    environment = record(registers, I32, mask)
+    outer = record(PTR, array(1, environment), dict(kind="int", bits=8))
+    machine = words * 8
+    # Four bytes of padding follow the i32 flag to align the saved mask.
+    mask_offset, mask_bytes = machine + 8, 16 * 8
+    extent = mask_offset + mask_bytes
+    size = 8 + extent + 8
+    require(size == LAYOUT[arch][0], "unexpected typed record extent")
+    if original is not None:
+        fields(original, nonlocal_allocas=[dict(block=0, result_id=3, element=outer,
+                                                count=1, size=size, alignment=8)])
+
+    def match(index, shape):
+        require(type(index) is int and 0 <= index < len(types), "invalid buffer type index")
+        ty = types[index]
+        if shape["kind"] == "array":
+            require("element" in ty, "missing buffer array")
+            match(ty["element"], shape["element"])
+            shape = dict(shape, element=ty["element"])
+        elif shape["kind"] == "struct":
+            ids = ty.get("fields")
+            require(isinstance(ids, list) and len(ids) == len(shape["fields"]), "unexpected buffer fields")
+            for child, field in zip(ids, shape["fields"], strict=True):
+                match(child, field)
+            shape = dict(shape, fields=ids)
+        require(check.exact_json(ty) == check.exact_json(shape), "unexpected buffer type")
+
+    claim = operation["source_layout"]
+    require(isinstance(claim, dict) and set(claim) == {"count", "element"}, "invalid buffer layout")
+    fields(claim, count=1)
+    match(claim["element"], outer)
+    fields(operation, op="alloca", alignment=8, size=size)
+    return dict(buffer_layout=dict(bytes=extent, alignment=8, machine_bytes=machine,
+                                   mask_flag_offset=machine, mask_offset=mask_offset, mask_bytes=mask_bytes))
+
+
+def handler(body, types, arch, saving, terminal, original=None):
     """Match the pinned caller's complete typed CFG, including the null fallback.
 
     Equality of static address expressions does not identify the live handler
@@ -134,10 +197,13 @@ def handler(body, types, arch, saving, terminal):
     if saving:
         # Save nCcalls and the previous handler, publish the record, then
         # on either return path restore both before reading the status.
+        layout = {}
+        if buffer_layout(body, types, arch, original):
+            layout["source_layout"] = body["blocks"][0]["instructions"][0]["operation"]["source_layout"]
         sig = signature(byte, ptr, ptr, ptr)
         blocks = [
             block(0, [
-                ins(3, ptr, "alloca", size=size, alignment=8),
+                ins(3, ptr, "alloca", size=size, alignment=8, **layout),
                 gep(4, 0, 176), load(5, 4, word),
                 ins(None, void, "lifetime", pointer=value(3), end=False),
                 gep(6, 3, status), store(6, dict(kind="int", ty=byte, bits="0"), volatile=True),
@@ -310,7 +376,7 @@ def call(module, original, requirements, arch, saving):
     operand = dict(kind="symbol", name=symbol, ty=ptr)
     operands = [value(9)] if saving else [value(6), dict(kind="int", ty=integer, bits="1")]
     result = dict(id=10, ty=integer) if saving else None
-    handler(body, types, arch, saving, terminal)
+    handler(body, types, arch, saving, terminal, original["functions"][caller])
     fields(decl, linkage="external", visibility="default", alignment=0, signature=signature,
            entry=None, blocks=[], source_abi=body["source_abi"])
     fields(body["blocks"][block], id=block)
@@ -345,8 +411,11 @@ def call(module, original, requirements, arch, saving):
 def check_layout(arch, module, body, claim, frame, site):
     size, fp, ra, arg, ret = LAYOUT[arch]
     ptr = module["types"].index(PTR)
-    fields(body["blocks"][0]["instructions"][0], result=dict(id=3, ty=ptr),
-           operation=dict(op="alloca", size=size, alignment=8))
+    allocation = body["blocks"][0]["instructions"][0]
+    expected = dict(op="alloca", size=size, alignment=8)
+    if buffer_layout(body, module["types"], arch):
+        expected["source_layout"] = allocation["operation"]["source_layout"]
+    fields(allocation, result=dict(id=3, ty=ptr), operation=expected)
     # Account for every scalar SSA slot, including incoming parameters. Check
     # the *entire* disjoint layout rather than only the result and argument.
     values = body["params"] + [i["result"] for b in body["blocks"] for i in b["instructions"] if i["result"]]
@@ -681,7 +750,8 @@ def buffer_candidate(rows, lane, module, arch, *, required):
     return dict(buffer_candidate_sha256=digest(check.exact_json(wanted)))
 
 
-def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *, required, require_buffer=False):
+def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *,
+                         required, require_buffer=False, require_layout=False):
     """Join the recorded olangc result with the independent ocorec remap.
 
     The verified Lua profile has just one affected object (ldo.c). Reproduce
@@ -696,6 +766,7 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     unit, = [u for u in rows if u["id"] == lane["id"]]
     fields(unit, verified=True, lowered=False, object=lane["object"])
     schema = frame_schema(witness["nonlocal_control"])
+    require_buffer = require_buffer or require_layout
     if "nonlocal_frame_evidence_schema" not in coverage:
         require(schema == EVIDENCE_V1 and not required and not owners and not require_buffer
                 and not any("nonlocal_buffer_candidates" in u for u in rows)
@@ -728,7 +799,13 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
                  rust_ovalue_boundary_qualified=False, control_closure_complete=False,
                  runtime_accepted=False, **GATES)
     fields(unit, nonlocal_frame_evidence=frame)
-    candidate = buffer_candidate(rows, lane, module, linux.ROUTES[target["id"]][1], required=require_buffer)
+    arch = linux.ROUTES[target["id"]][1]
+    candidate = buffer_candidate(rows, lane, module, arch, required=require_buffer)
+    body, = [f for f in module["functions"] if f["name"] == SAVE]
+    layout = buffer_layout(body, module["types"], arch,
+                           read_json(lane["source_inventory"])["functions"][SAVE], required=require_layout)
+    require(not layout or candidate, "missing candidate for typed buffer layout")
+    candidate.update(layout)
 
     receipt = unit["independent_object_reproduction"]
     folder = Path(receipt["evidence_directory"])
@@ -845,7 +922,8 @@ def run_lane(result, out, report, config, target):
                              require_origins=result["require_frame_origins"])
     lane["frame_evidence"] = verify_frame_receipt(coverage, lane, witness, assembly, artifact, target, config,
                                                    required=result["require_frame_receipt"],
-                                                   require_buffer=result["require_buffer_candidates"])
+                                                   require_buffer=result["require_buffer_candidates"],
+                                                   require_layout=result["require_buffer_layout"])
     witness["nonlocal_control"]["functions"][0]["call_sites"][0]["result_capture_after_resume"] = False
     (directory / "bad.json").write_text(json.dumps(witness))
     lane["bad.json"] = pin(directory / "bad.json")
@@ -897,12 +975,16 @@ def main():
                         help="require reproduced frame receipts and fixed save argument addresses on every target")
     parser.add_argument("--require-buffer-candidates", action="store_true",
                         help="require the verified frame, fixed address and matching SSA candidate on every target")
+    parser.add_argument("--require-buffer-layout", action="store_true",
+                        help="require the matching LLVM and MIR nested buffer layout on every target")
     args = parser.parse_args()
-    origins_required = args.require_frame_origins or args.require_buffer_candidates
+    candidates_required = args.require_buffer_candidates or args.require_buffer_layout
+    origins_required = args.require_frame_origins or candidates_required
     out = args.output.resolve()
     out.mkdir(parents=True)
     result = dict(require_frame_receipt=args.require_frame_receipt or origins_required,
-                  require_frame_origins=origins_required, require_buffer_candidates=args.require_buffer_candidates,
+                  require_frame_origins=origins_required, require_buffer_candidates=candidates_required,
+                  require_buffer_layout=args.require_buffer_layout,
                   schema=SCHEMA, status="FAILED",
                   report=pin(args.report), commands=[], lanes={}, failures=[],
                   runtime_accepted=False, native_execution_qualified=False, all_isa_identity_qualified=False,
@@ -917,6 +999,8 @@ def main():
             require(len(origins) == 1, "mixed frame argument origin evidence")
             candidates = {"buffer_candidate_sha256" in lane["frame_evidence"] for lane in result["lanes"].values()}
             require(len(candidates) == 1, "mixed buffer candidates")
+            layouts = {"buffer_layout" in lane["frame_evidence"] for lane in result["lanes"].values()}
+            require(len(layouts) == 1, "mixed buffer layouts")
             result["frame_evidence_status"] = states.pop()
             result["status"] = "FRAMES_MATCH"
     except Exception as error:

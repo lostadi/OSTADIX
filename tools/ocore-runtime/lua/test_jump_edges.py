@@ -60,6 +60,41 @@ class StaticEdges(unittest.TestCase):
                 edge.check_frame_versions(dict(lanes=lanes, require_frame_origins=origins,
                                                require_buffer_candidates=required))
 
+    def test_source_buffer_is_bound_to_the_original_provider_probe(self):
+        for machine, size in ((62, 64), (183, 176), (243, 208)):
+            probe = edge.jump.layout(f"{size + 136} 8 {size} {size} {size + 8} 128\n", size)
+            self.assertIsNone(edge.buffer_layout(machine, probe, {}))
+            self.assertEqual(edge.buffer_layout(machine, probe, dict(buffer_layout=probe)), probe)
+            for key in probe:
+                for bad in (None, False, float(probe[key]), probe[key] + 1):
+                    wrong = dict(probe, **{key: bad})
+                    with self.subTest(machine=machine, key=key, value=bad):
+                        with self.assertRaises(ValueError):
+                            edge.buffer_layout(machine, probe, dict(buffer_layout=wrong))
+                        with self.assertRaises(ValueError):
+                            edge.buffer_layout(machine, wrong, dict(buffer_layout=wrong))
+            for bad in (None, {}, dict(probe, unknown=1)):
+                with self.assertRaises(ValueError):
+                    edge.buffer_layout(machine, probe, dict(buffer_layout=bad))
+
+    def test_source_layout_requires_uniform_origin_and_candidate_evidence(self):
+        sample = dict(schema=edge.replay.EVIDENCE_V2, buffer_candidate_sha256="0"*64,
+                      buffer_layout=dict(bytes=200))
+        frames = dict(require_frame_origins=True, require_buffer_candidates=True, require_buffer_layout=True,
+                      lanes={k: dict(frame_evidence=sample.copy()) for k in edge.ISA})
+        edge.check_frame_versions(frames)
+        for key in ("require_frame_origins", "require_buffer_candidates", "require_buffer_layout"):
+            for bad in (1, None):
+                with self.assertRaises(ValueError):
+                    edge.check_frame_versions(dict(frames, **{key: bad}))
+        with self.assertRaises(ValueError):
+            edge.check_frame_versions(dict(frames, require_buffer_candidates=False))
+        for key in edge.ISA:
+            del frames["lanes"][key]["frame_evidence"]["buffer_layout"]
+            with self.assertRaises(ValueError):
+                edge.check_frame_versions(frames)
+        edge.check_frame_versions(dict(frames, require_buffer_layout=False))
+
     def test_file_backed_executable_range(self):
         image = bytearray(256)
         image[:7] = b"\x7fELF\x02\x01\x01"

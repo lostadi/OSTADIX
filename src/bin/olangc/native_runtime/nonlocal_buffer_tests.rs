@@ -209,3 +209,59 @@ fn only_exact_link_and_guard_paths_produce_candidates() {
         assert!(checked(&clobber, target).is_empty());
     }
 }
+
+#[test]
+fn source_record_binds_the_full_buffer_and_status_boundaries() {
+    for &target in Target::ALL {
+        let mut good = fixture(target);
+        good["types"].as_array_mut().unwrap().extend([
+            json!({"kind":"array","element":1,"len":9}),
+            json!({"kind":"struct","fields":[6],"packed":false}),
+            json!({"kind":"array","element":7,"len":1}),
+            json!({"kind":"struct","fields":[0,8,4],"packed":false}),
+        ]);
+        let save = &mut good["functions"][2]["blocks"][0]["instructions"];
+        save[0]["operation"]["size"] = json!(88);
+        save[0]["operation"]["source_layout"] = json!({"element":9,"count":1});
+        save[5]["operation"]["offset"]["bits"] = json!("8");
+        good["functions"][3]["blocks"][2]["instructions"][2]["operation"]["offset"]["bits"] =
+            json!("8");
+        assert_eq!(checked(&good, target).len(), 1);
+
+        // These still fit in the allocation. A byte-count-only check would
+        // accept the shifted pair, the early status and changed record types.
+        let mut interior = good.clone();
+        interior["functions"][2]["blocks"][0]["instructions"][5]["operation"]["offset"]["bits"] =
+            json!("16");
+        interior["functions"][3]["blocks"][2]["instructions"][2]["operation"]["offset"]["bits"] =
+            json!("16");
+        assert!(checked(&interior, target).is_empty());
+        for (path, bad) in [
+            (
+                "/functions/3/blocks/2/instructions/0/operation/offset/bits",
+                json!("72"),
+            ),
+            ("/types/9/fields/0", json!(1)),
+            ("/types/9/fields/2", json!(2)),
+            ("/types/7/packed", json!(true)),
+            ("/types/8/element", json!(6)),
+        ] {
+            let mut altered = good.clone();
+            *altered.pointer_mut(path).unwrap() = bad;
+            assert!(checked(&altered, target).is_empty(), "{target:?} {path}");
+        }
+
+        for (field, bad) in [
+            ("element", 5u64),
+            ("element", 99),
+            ("count", 2),
+            ("count", u64::MAX),
+        ] {
+            let mut altered = good.clone();
+            altered["functions"][2]["blocks"][0]["instructions"][0]["operation"]["source_layout"]
+                [field] = json!(bad);
+            let module: NativeModule = serde_json::from_value(altered).unwrap();
+            assert!(o_lang::ocore::native_verify::verify(&module).is_err());
+        }
+    }
+}

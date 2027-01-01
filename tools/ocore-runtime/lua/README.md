@@ -270,7 +270,7 @@ readelf, the matching glibc development headers and QEMU user mode for the
 two cross targets. Use new output directories for each attempt.
 
 ```sh
-python3 -IB "$D/lua/jump_frames.py" --require-buffer-candidates \
+python3 -IB "$D/lua/jump_frames.py" --require-buffer-layout \
   --report "$REPORT" --output "$RUN/frames"
 python3 -IB "$D/lua/test_jump_frames.py" --frames "$RUN/frames/frames.json"
 python3 -IB "$D/lua/jump_providers.py" --comparison "$RUN/hosted/comparison.json" \
@@ -284,10 +284,36 @@ chain through `lua_State.errorJmp`. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.
 
-Use `--require-buffer-candidates` for current builds. This also requires
-the frame receipt and fixed argument origins on every target. For historical
-reports that predate these candidates, `--require-frame-origins` checks only
-the earlier requirements. A mix of old and new evidence fails.
+Use `--require-buffer-layout` for current builds. It requires a frame
+receipt, fixed argument origins, a matching pair of call sites and the
+original LLVM allocation types on every target. For older reports,
+`--require-buffer-candidates` checks the pair and its origins.
+`--require-frame-origins` checks the earlier byte-level evidence.
+A mix of old and new evidence fails.
+
+When a call can return twice, the importer retains each fixed allocation's
+element type and count in `source_layout`. The verifier checks its byte
+extent. An independent LLVM reader checks the type, result, block, count,
+size and alignment. In the linked record, the saved environment must begin
+at the second field and the status byte at the third. Moving either pointer
+within the same allocation can otherwise leave the overall byte count
+unchanged.
+
+The [independent review](../validation/typed-buffer-review-20261231.json)
+measured the following offsets and sizes in bytes on the pinned sources.
+
+| Linux ABI | Record size | Buffer offset | Buffer size | Status offset |
+| --- | ---: | ---: | ---: | ---: |
+| x86-64 SysV | 216 | 8 | 200 | 208 |
+| AArch64 AAPCS64 | 328 | 8 | 312 | 320 |
+| RV64 LP64D | 360 | 8 | 344 | 352 |
+
+Each record ends with seven bytes of padding after the status byte.
+`frame_evidence.buffer_layout` describes the buffer size and alignment,
+saved register area, mask flag and signal mask. The provider check below
+compares those fields with the C probe for the same ABI. The [compiler
+inventory](../validation/typed-buffer-inventory-20261231.json) retains
+the admission failures for `ldo.c` on all three targets.
 
 For each module with nonlocal control, `olangc` checks the saved control
 inventory against the verified body before recording

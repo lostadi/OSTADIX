@@ -2868,6 +2868,7 @@ fn refusal_cases() -> Vec<(&'static str, NativeModule, Vec<&'static str>)> {
             Operation::Alloca {
                 size: 8,
                 alignment: 8,
+                source_layout: None,
             },
         )),
         vec!["memory", "pointer-value"],
@@ -3565,6 +3566,7 @@ fn refusals_ignore_reachability_and_use() {
                 Operation::Alloca {
                     size: 8,
                     alignment: 8,
+                    source_layout: None,
                 },
             ),
         ),
@@ -3752,6 +3754,7 @@ fn refusals_are_complete_and_sorted_by_function_block_instruction_and_code() {
                         Operation::Alloca {
                             size: 4,
                             alignment: 4,
+                            source_layout: None,
                         },
                     ),
                 ],

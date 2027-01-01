@@ -1,0 +1,150 @@
+{
+  "schema": "ostadix.nonlocal-layout-review/v1",
+  "scope": "Independent inspection of the three original ldo.c inputs retained by the prior inventory. Fresh Python import and structural inventory plus an isolated Rust test linked to the existing typed-layout API build. No execution of the imported modules.",
+  "qualified": false,
+  "limitations": "Candidates establish a static pair of field offsets. A matching type and stack assignment do not establish a live frame, provider ABI, nonlocal transfer or accepted runtime. Pre-layout IR can still describe a byte-only candidate. The source reader checks allocation order, block and SSA IDs. Dominance remains the native verifier’s responsibility.",
+  "base": "89d97e31bebc7c2a5cc5fc24a9978456b9d20855",
+  "reviewed": "a66dca94a4287b713440f8e2ccb0036a675473b3",
+  "toolchain": {
+    "llvm_sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "python": "3.14.4",
+    "rustc": "1.97.1",
+    "rlib_sha256": "b8ac35ccf265eb9dd56f399879674aceb2af43377b4daa6c4dd2f57f5bb56375"
+  },
+  "source_sha256": {
+    "scripts/ocore_llvm_import.py": "5e16132701ab0c6f09f54b175cb32b53de73d2179d046c50aed29448f5e27ee6",
+    "tests/ocore_llvm_source_inventory.py": "d1369a0ceebcd4a27b8f549e845515dd18e76ac8963cb7e8aa5e3063e622e84d",
+    "src/bin/olangc/native_runtime/source_inventory.py": "d1369a0ceebcd4a27b8f549e845515dd18e76ac8963cb7e8aa5e3063e622e84d",
+    "src/bin/olangc/native_runtime/nonlocal_buffer.rs": "8b6ebb9f0910adcea9195d08435443227c5ba112a3d789d5531cbbc2205a6d8c",
+    "crates/ostadix-api/src/ocore/native_verify.rs": "66688b87cd6b2e49b4bbac20bc83e5b3471a7b6eadab808c9d72fa06b49c7585"
+  },
+  "oracle": "Used LLVMOffsetOfElement, LLVMABISizeOfType and LLVMABIAlignmentOfType on the original first alloca of luaD_rawrunprotected. Checked both the published interior pointer and the terminal field offsets against luaD_throw. Nested array element is the saved environment. Each record includes seven bytes of tail padding.",
+  "lanes": {
+    "x86_64": {
+      "input_sha256": "c70591b44f968b755c50616ca45f63e027aa2f493f1112b9c6b5afc169cd24aa",
+      "python_import_sha256": "cd1a175f9d5497307175f8e319af104c9d0d0bb73db8cef34202a2906b378614",
+      "record": {
+        "bytes": 216,
+        "alignment": 8,
+        "offsets": [
+          0,
+          8,
+          208
+        ],
+        "sizes": [
+          8,
+          200,
+          1
+        ]
+      },
+      "buffer": {
+        "bytes": 200,
+        "alignment": 8,
+        "offsets": [
+          0,
+          64,
+          72
+        ],
+        "sizes": [
+          64,
+          4,
+          128
+        ]
+      }
+    },
+    "aarch64": {
+      "input_sha256": "2a2c859d24c92a41ab1f064701f79a4c20f4f19798f5c4f62dd273473d058fa6",
+      "python_import_sha256": "17691ce0c58adff55f58ab4706707df35de8566686c0c202e6310283bef0895b",
+      "record": {
+        "bytes": 328,
+        "alignment": 8,
+        "offsets": [
+          0,
+          8,
+          320
+        ],
+        "sizes": [
+          8,
+          312,
+          1
+        ]
+      },
+      "buffer": {
+        "bytes": 312,
+        "alignment": 8,
+        "offsets": [
+          0,
+          176,
+          184
+        ],
+        "sizes": [
+          176,
+          4,
+          128
+        ]
+      }
+    },
+    "riscv64": {
+      "input_sha256": "ea6833a0bdedefe1b4329c554deadb84ca21f2b913ac3246d8ed2b05d0c1a189",
+      "python_import_sha256": "811abf3f3c9d322bc4fbf89d09f608d86700483628c2b5cdb35ddcccf50c8a08",
+      "record": {
+        "bytes": 360,
+        "alignment": 8,
+        "offsets": [
+          0,
+          8,
+          352
+        ],
+        "sizes": [
+          8,
+          344,
+          1
+        ]
+      },
+      "buffer": {
+        "bytes": 344,
+        "alignment": 8,
+        "offsets": [
+          0,
+          208,
+          216
+        ],
+        "sizes": [
+          208,
+          4,
+          128
+        ]
+      }
+    }
+  },
+  "counts": {
+    "real_imports": 3,
+    "standalone_rust_assemblies_identical_to_layoutless": 3,
+    "typed_candidates": 3,
+    "legacy_candidates": 3,
+    "rejected_candidates": 15,
+    "parser_or_structural_rejections": 24,
+    "stale_frame_receipts_rejected": 3,
+    "changed_typed_inventory_rejections": 132,
+    "synthetic_import_reader_matches": 192
+  },
+  "cases": [
+    "Per target, cross eight allocation shapes with four site and declaration effect combinations, reachable and cold calls. Shapes include packed, integer, vector, aggregate and zero-size cases. Verify effect reset in the next ordinary function.",
+    "Reject in-bounds paired shift, early status, reordered fields, wrong same-size record and under-alignment.",
+    "Reject malformed element identity, count, unknown field, overflow, and typed metadata in a non-exposed function. Revalidate the report against layout removal even when assembly is unchanged."
+  ],
+  "review": [
+    "Malformed extra allocation/result fields and duplicate allocation IDs initially passed independent inspection. Fixed and exercised on all targets.",
+    "The first Rust negative test unwrapped an already-verifying parser on invalid types. The corrected test deserializes before requiring structural rejection."
+  ],
+  "logs_sha256": {
+    "rust-control.log": "89f21cd56cf525730b852cdfdc12bc69640c8071ff883e6b11fae5a3d346082a",
+    "edges92.log": "0146a8af57c76aed25f4e31485e9b4e4a4f1d54c356ba614a9183c4d17c59625",
+    "test92new.log": "c527341a332befd3bd30f989577c17898936c60f1d5a691bf5e6295cff7f442c",
+    "offset.json": "808f943de984505bc47c2e678a4301aaea0c44d99487668c940ac9614ddcb845",
+    "src/control.rs": "17a063c449c951d4e873365b74a19c27c164ba4d153685c91a72483168a4d558",
+    "test92new.py": "81331de60360a8b0583a5d009e2d0740e1eb1200d09fb09592f47d76f3c9d6aa",
+    "edges92.py": "94b6a93e4c50bc4dc5575ad490325b81339d92a37426137baebae57516538662",
+    "offset.py": "516faf0712f65c560459dc77bbb333edf8cff5cae674d5c19470455506d52f29"
+  }
+}

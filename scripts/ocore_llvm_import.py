@@ -3883,12 +3883,13 @@ class Importer:
             self.scalar(a.TypeOf(count))
             self.refinements.add(f"{self.symbol}: alloca inalloca/swifterror restrictions, if present, refined to ordinary storage; every ABI-dependent use is rejected")
             allocated = a.GetAllocatedType(value)
-            self.ty(allocated)
-            size = a.ABISizeOfType(self.layout, allocated) * self.bounded_integer(count)
+            element, length = self.ty(allocated), self.bounded_integer(count)
+            size = a.ABISizeOfType(self.layout, allocated) * length
             if size >= 1 << 64:
                 self.reject("alloca byte extent exceeds u64")
             operation = {"op": "alloca", "size": size,
                          "alignment": self.instruction_alignment(value)}
+            self.frame_allocas.append((operation, element, length))
         elif opcode == 29:
             operation = {"op": "gep", "base": operand(0), "offset": self.gep_offset(value, instructions), "inbounds": bool(a.IsInBounds(value))}
         elif opcode in {27, 28}:
@@ -3945,6 +3946,7 @@ class Importer:
             site_effects = self.control_effects(value, call=True)
             declared_effects = self.control_effects(callee) if a.IsAFunction(callee) else {}
             if site_effects.get("returns_twice") or declared_effects.get("returns_twice"):
+                self.returns_twice_frame = True
                 if (not a.IsAFunction(callee) or intrinsic or signature["abi"] != "c"
                         or signature["variadic"] or self.current_abi != "c"
                         or self.exception_handling is not None):
@@ -4318,6 +4320,8 @@ class Importer:
         self.instruction_positions = {}
         self.source_sites = {}
         self.call_target_constraints = []
+        self.frame_allocas = []
+        self.returns_twice_frame = False
         for param in params:
             self.values[param] = len(self.values)
         for block in blocks:
@@ -4350,6 +4354,11 @@ class Importer:
                     "intrinsic": a.name(callee) if callee and a.IsAFunction(callee) and a.GetIntrinsicID(callee) else None})
             debug_blocks.append({"block": self.block_ids[block], "instructions": debug_instructions})
             imported.append({"id": self.block_ids[block], "instructions": instructions, "terminator": self.terminator(terminator)})
+        # A direct declaration or a call site can expose the frame. Keep the
+        # original element identity even when several layouts have equal size.
+        if self.returns_twice_frame:
+            for operation, element, count in self.frame_allocas:
+                operation["source_layout"] = {"element": element, "count": count}
         for call, fields in self.record_callbacks.items():
             site = self.source_sites[call]
             if site["instruction"] != 3 or site["source_instruction"] != 3 or site["instruction_count"] != 1:

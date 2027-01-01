@@ -2052,6 +2052,7 @@ mod tests {
                 Operation::Alloca {
                     size: 8,
                     alignment: 8,
+                    source_layout: None,
                 },
             )],
             terminator: Terminator::Unreachable,

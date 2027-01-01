@@ -1554,7 +1554,9 @@ class Reader:
             cet = self.x86_protection(module)
             if cet:
                 output["x86_branch_protection"] = cet
-            for function in self.sequence(self.GetFirstFunction, self.GetNextFunction, module):
+            effects = {f: self.control_effects(f)
+                       for f in self.sequence(self.GetFirstFunction, self.GetNextFunction, module)}
+            for function in effects:
                 name = self.name(function)
                 if self.GetSection(function) is not None:
                     raise InventoryMismatch("unsupported source function section")
@@ -1606,6 +1608,7 @@ class Reader:
                 if policy:
                     output.setdefault("stack_protection", []).append(policy)
                 sites, direct_calls, references, indirect, phis, code_sites, control_calls = [], [], set(), [], [], [], []
+                has_checkpoint = False
                 primitive_counts, gep_counts = Counter(), Counter()
                 ssa_calls, vector_sites, linux_syscalls, pointer_integer_sites, fp_register_barriers = [], [], [], [], []
                 if self.HasPersonalityFn(function):
@@ -1759,6 +1762,9 @@ class Reader:
                                     "args": [self.operand(self.GetOperand(instruction, i), values)
                                              for i in range(self.GetNumArgOperands(instruction))],
                                     "control_effects": self.control_effects(instruction, call=True)})
+                                if (opcode == 45 and (control_calls[-1]["control_effects"]["returns_twice"]
+                                                     or effects.get(callee, {}).get("returns_twice"))):
+                                    has_checkpoint = True
 
                             if callee in values:
                                 kind = self.GetMDKindIDInContext(self.context, b"callees", 7)
@@ -1809,10 +1815,27 @@ class Reader:
                     "intrinsic_sites": sites, "direct_call_sites": direct_calls,
                     "extension_attributes": self.extension_vectors(function), "primitive_graph_counts": dict(primitive_counts),
                     "gep_offset_graph_counts": dict(gep_counts), "symbol_references": sorted(references),
-                    "control_effects": self.control_effects(function), "control_call_sites": control_calls,
+                    "control_effects": effects[function], "control_call_sites": control_calls,
                     "block_ids": list(range(len(blocks))), "indirect_branches": indirect, "phis": phis,
                     "block_address_sites": code_sites, "constant_pointer_integer_sites": pointer_integer_sites, "ssa_indirect_calls": ssa_calls, "vector_sites": vector_sites, "linux_syscalls": linux_syscalls, "fp_register_barriers": fp_register_barriers,
                     **self.contract(function)}
+                if has_checkpoint:
+                    # Collect the whole frame, including storage not passed to
+                    # the call. LLVM source IDs precede expansion in the MIR.
+                    slots = output["functions"][name]["nonlocal_allocas"] = []
+                    for inst, position in positions.items():
+                        if self.GetInstructionOpcode(inst) != 26:
+                            continue
+                        count = self.GetOperand(inst, 0)
+                        if (position["block"] != 0 or not self.IsAConstantInt(count)
+                                or self.GetIntTypeWidth(self.TypeOf(count)) > 64):
+                            raise InventoryMismatch("unsupported nonlocal alloca")
+                        count = self.ConstIntGetZExtValue(count)
+                        ty = self.GetAllocatedType(inst)
+                        element = self.shape(ty)
+                        slots.append(dict(block=position["block"], result_id=values[inst], count=count,
+                                          element=element, size=count * self.ABISizeOfType(self.layout, ty),
+                                          alignment=self.GetAlignment(inst) or (1 << 32)))
             opaque_groups = {}
             for global_ in self.sequence(self.GetFirstGlobal, self.GetNextGlobal, module):
                 ty, initial = self.GlobalGetValueType(global_), self.GetInitializer(global_)
@@ -2545,6 +2568,41 @@ def normalized_control_effects(value):
     if value.get("noreturn"):
         effects["noreturn"] = True
     return effects
+
+
+def check_nonlocal_allocas(original, function, types):
+    """Match the ordered typed stack slots by block and original SSA identity."""
+    expected = original.get("nonlocal_allocas")
+    actual = []
+    message = f"nonlocal alloca layout changed: {function['name']}"
+    try:
+        if expected:
+            definitions = Counter(p["id"] for p in function["params"])
+            definitions.update(i["result"]["id"] for b in function["blocks"]
+                               for i in b["instructions"] if i.get("result") is not None)
+        for block in function["blocks"]:
+            for ins in block["instructions"]:
+                op = ins["operation"]
+                if expected is None or op["op"] != "alloca":
+                    if "source_layout" in op:
+                        raise InventoryMismatch(message)
+                    continue
+                layout = op["source_layout"]
+                result = ins["result"]
+                pointer = native_shape(types, result["ty"])
+                if (not expected or set(op) != {"op", "size", "alignment", "source_layout"}
+                        or set(result) != {"id", "ty"} or definitions[result["id"]] != 1
+                        or set(layout) != {"element", "count"}
+                        or pointer != {"kind": "pointer", "address_space": 0}
+                        or type(pointer["address_space"]) is not int):
+                    raise InventoryMismatch(message)
+                actual.append(dict(block=block["id"], result_id=result["id"], alignment=op["alignment"],
+                                   size=op["size"], count=layout["count"],
+                                   element=native_shape(types, layout["element"])))
+        if expected is not None and json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+            raise InventoryMismatch(message)
+    except (KeyError, IndexError, TypeError, ValueError, RecursionError) as exc:
+        raise InventoryMismatch(message) from exc
 
 
 def check_control_call_sites(original, function, types, intrinsic_names):
@@ -3371,6 +3429,7 @@ def check_inventory(source, module):
                 require(normalized_control_effects(translated.get("control_effects", {})) == original["control_effects"],
                         f"function control effects changed: {name}")
                 check_control_call_sites(original, translated, types, intrinsic_names)
+                check_nonlocal_allocas(original, translated, types)
 
                 call_proofs = check_call_target_constraints(original, translated, types)
                 mappings["call_target_constraints"].append({"function": name, "ssa_call_sites": call_proofs})
