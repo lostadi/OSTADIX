@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -93,6 +94,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("glibc-jumps", "--cross-archives"),
             ("glibc-jump-asm", "--host-archives"),
             ("glibc-jump-syntax", "--ocorec-sha256"),
+            ("glibc-jump-csel", "--jump-asm"),
+            ("glibc-jump-rv64", "--jump-asm"),
             ("glibc-jump-trace", "--jumps"),
             ("glibc-sighold", "--host-archives"),
             ("glibc-sighold-trace", "--sighold"),
@@ -203,6 +206,33 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                 self.assertIn("missing input.json", saved["failures"][0])
                 self.assertEqual(saved["lanes"], {})
                 self.assertIs(saved["provider_qualified"], False)
+
+    def test_jump_observations_report_missing_capture_and_preserve_existing_output(self) -> None:
+        self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
+        directory = Path(self.temporary.name)
+        for command, filename in [("glibc-jump-csel", "report.json"), ("glibc-jump-rv64", "reference.json")]:
+            with self.subTest(command=command):
+                output = directory / (command + " output")
+                args = [command, "--jump-asm", str(directory / "missing capture.json"), "--output", str(output)]
+                failed = self.run_cli(*args)
+                self.assertEqual(failed.returncode, 1, failed.stderr)
+                path = output / filename
+                raw = path.read_bytes()
+                saved = json.loads(raw)
+                self.assertEqual(saved["status"], "FAILED")
+                self.assertTrue(saved["failures"])
+                self.assertEqual(saved["commands"], [])
+                self.assertIs(saved["machine_body_admitted"], False)
+                self.assertIs(saved["native_execution_qualified"], False)
+                receipt, digest = failed.stdout.strip().rsplit(" ", 1)
+                status, reported = receipt.split(" ", 1)
+                self.assertEqual(status, "FAILED")
+                self.assertEqual(Path(reported).resolve(), path.resolve())
+                self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
+                refused = self.run_cli(*args)
+                self.assertEqual(refused.returncode, 2, refused.stderr)
+                self.assertIn("new writable output directory", refused.stderr)
+                self.assertEqual(path.read_bytes(), raw)
 
     def test_jump_trace_rejects_signal_profile_before_building(self) -> None:
         self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)

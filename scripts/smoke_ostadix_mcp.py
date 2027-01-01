@@ -422,6 +422,8 @@ def _run_agent_surface_smoke(
         ("glibc-jumps", "glibc-jumps", ["--help"]),
         ("glibc-jump-asm", "glibc-jump-asm", ["--help"]),
         ("glibc-jump-syntax", "glibc-jump-syntax", ["--help"]),
+        ("glibc-jump-csel", "glibc-jump-csel", ["--help"]),
+        ("glibc-jump-rv64", "glibc-jump-rv64", ["--help"]),
         ("glibc-jump-trace", "glibc-jump-trace", ["--help"]),
         ("glibc-sighold", "glibc-sighold", ["--help"]),
         ("glibc-sighold-trace", "glibc-sighold-trace", ["--help"]),
@@ -462,6 +464,13 @@ def _run_agent_surface_smoke(
             usage = " ".join(results[0].split())
             if not all(word in usage for word in (*required, "jump-asm.json", "--output", "BLOCKED", "Exit 2")):
                 raise SmokeError(f"missing {key} prerequisites or diagnostic limits")
+            continue
+        if key in ("glibc-jump-csel", "glibc-jump-rv64"):
+            required = (("AArch64", "qemu-aarch64", "cortex-a53", "OCORE_AARCH64_CSEL_REPORT")
+                        if key == "glibc-jump-csel" else ("RV64", "QEMU", "LLD", "synthetic"))
+            usage = " ".join(results[0].split())
+            if not all(word in usage for word in (*required, "--jump-asm", "--output", "trusted", "__longjmp")):
+                raise SmokeError(f"missing {key} capture or guest requirements")
             continue
         if key == "glibc-jump-trace":
             usage = " ".join(results[0].split())

@@ -77,6 +77,8 @@ static COMMANDS: &[Capability] = &[
     script!("glibc-jumps", "compiler", "Check glibc setjmp sources sigjmp.c and longjmp.c on three Linux targets. Add --with-sigprocmask, --with-errno, --with-unwind or --with-cleanup for the extended source builds. The cross profiles use early declarations on AArch64 and RV64GC. Use --with-cross-errno for four files, --with-cross-unwind for five or --with-cross-cleanup for six including the cleanup callback loop.", "tools/ocore-runtime/c-compiler/probe_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-asm", "compiler", "Capture configured glibc jump assembly for setjmp.S and __longjmp.S on x86-64, AArch64 and RV64GC. Reassemble nine GNU objects and save jump-asm.json.", "tools/ocore-runtime/c-compiler/probe_glibc_jump_asm.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-syntax", "compiler", "Inspect configured glibc jump assembly including setjmp.S and __longjmp.S from a trusted jump-asm.json. Use a pinned ocorec to report unsupported syntax without running target code.", "tools/ocore-runtime/c-compiler/check_glibc_jump_syntax.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-csel", "compiler", "Observe the AArch64 CSEL value selection in glibc __longjmp with QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux. No stack restoration or branch.", "tools/ocore-runtime/c-compiler/aarch64_csel_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("glibc-jump-rv64", "compiler", "Observe glibc RV64GC __longjmp with synthetic buffers under QEMU user for a Rust replay. Requires a trusted jump-asm.json on x86-64 Linux, GNU ld and LLD.", "tools/ocore-runtime/c-compiler/rv64_longjmp_oracle.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-jump-trace", "compiler", "Compare glibc longjmp calls with inert providers from a trusted jumps.json on x86-64 Linux and QEMU user images for AArch64 and RV64GC. Separate --with-errno, --with-unwind and --with-cleanup callback traces run on x86-64 only. On all three targets, use --with-cross-errno for errno, --with-cross-unwind for the frame handoff or --with-cross-cleanup for the callback loop.", "tools/ocore-runtime/c-compiler/check_glibc_jumps.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold", "compiler", "Capture original glibc sighold.c and inspect Linux stack guard requirements on x86-64, AArch64 and RV64GC. This diagnostic leaves provider resolution open.", "tools/ocore-runtime/c-compiler/probe_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("glibc-sighold-trace", "compiler", "Compare glibc sighold stack guard behavior from a trusted sighold.json on native x86-64 Linux and QEMU user mode on AArch64 and RV64GC. Uses controlled test providers.", "tools/ocore-runtime/c-compiler/check_glibc_sighold.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
@@ -436,6 +438,18 @@ fn recipes(query: &str) -> Vec<Value> {
             "guide_topic":"compiler", "human":"o glibc-jump-syntax --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-syntax","args":["--help"]}},
             "effect":"shows the capture and compiler requirements without invoking ocorec"
+        }),
+        json!({
+            "id":"glibc-jump-csel", "summary":"Inspect AArch64 CSEL prerequisites to observe glibc __longjmp value selection under QEMU user from jump-asm.json and replay it in Rust.",
+            "guide_topic":"compiler", "human":"o glibc-jump-csel --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-csel","args":["--help"]}},
+            "effect":"shows the capture and tool requirements without running a guest"
+        }),
+        json!({
+            "id":"glibc-jump-rv64", "summary":"Inspect RV64GC prerequisites to observe glibc __longjmp under QEMU user with synthetic buffers from jump-asm.json and replay it in Rust.",
+            "guide_topic":"compiler", "human":"o glibc-jump-rv64 --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"glibc-jump-rv64","args":["--help"]}},
+            "effect":"shows the capture and linker requirements without running a guest"
         }),
         json!({
             "id":"glibc-jump-trace", "summary":"Inspect prerequisites for a glibc longjmp trace with inert providers from a trusted jumps.json, including --with-errno, --with-unwind and --with-cleanup callback cases, plus --with-cross-errno, --with-cross-unwind and --with-cross-cleanup for AArch64 and RV64GC.",
@@ -834,6 +848,27 @@ Select a trusted host ocorec supporting --emit assembly-syntax. Replace SHA256 w
   ostadix-mcp-client --background --cli glibc-jump-syntax --jump-asm CAPTURE/jump-asm.json --ocorec BIN/ocorec --ocorec-sha256 SHA256 --output INSPECTION
   o_cli {"command":"glibc-jump-syntax","args":["--jump-asm","CAPTURE/jump-asm.json","--ocorec","BIN/ocorec","--ocorec-sha256","SHA256","--output","INSPECTION"],"background":true}
 Read INSPECTION/syntax.json and each unit report. Exit 1 with BLOCKED and no failures means all nine inputs were checked twice. Inspect problems even when both runs match. Exit 2 at either step means invalid inputs or incomplete evidence. Neither step admits providers or runs target code.
+
+Observe glibc __longjmp under QEMU user and replay the measurements in Rust
+Use the complete trusted CAPTURE/jump-asm.json above on x86-64 Linux. Keep the original checkout, helpers, tools, packages and build paths intact. Choose one interface per probe and a fresh output directory. For MCP keep the job ID and read the final stdout and exit_code.
+
+AArch64 CSEL checks the last three register instructions before the branch. It uses the captured GNU assembler, adjacent ld.bfd and qemu-aarch64 with cortex-a53. It performs no stack restoration or jump.
+  o glibc-jump-csel --help
+  ostadix-mcp-client --cli glibc-jump-csel --help
+  o glibc-jump-csel --jump-asm CAPTURE/jump-asm.json --output CSEL
+  ostadix-mcp-client --background --cli glibc-jump-csel --jump-asm CAPTURE/jump-asm.json --output CSEL
+  o_cli {"command":"glibc-jump-csel","args":["--jump-asm","CAPTURE/jump-asm.json","--output","CSEL"],"background":true}
+
+RV64GC runs the original GNU __longjmp with synthetic buffers in two static guests. It uses the captured GNU assembler, adjacent ld.bfd, LLD, readelf and qemu-riscv64. No setjmp or signal handling runs.
+  o glibc-jump-rv64 --help
+  ostadix-mcp-client --cli glibc-jump-rv64 --help
+  o glibc-jump-rv64 --jump-asm CAPTURE/jump-asm.json --output RV64
+  ostadix-mcp-client --background --cli glibc-jump-rv64 --jump-asm CAPTURE/jump-asm.json --output RV64
+  o_cli {"command":"glibc-jump-rv64","args":["--jump-asm","CAPTURE/jump-asm.json","--output","RV64"],"background":true}
+
+Require exit 0, OBSERVED and no failures. Exit 1 means observation failed. Exit 2 indicates invalid arguments or output directory. Keep all files. From the matching checkout, replace each SHA256 below with the digest printed by its successful probe and use the absolute report path. Require the named test to pass. These diagnostics do not qualify native execution, generated code or a runtime provider.
+  OCORE_AARCH64_CSEL_REPORT="$PWD/CSEL/report.json" OCORE_AARCH64_CSEL_REPORT_SHA256=SHA256 cargo test --locked -p ostadix-api --lib -- --ignored --exact ocore::native_machine_lift_aarch64::tests::csel_oracle::replay_pinned_aarch64_csel_observations
+  OCORE_RV64_LONGJMP_REPORT="$PWD/RV64/reference.json" OCORE_RV64_LONGJMP_SHA256=SHA256 cargo test --locked -p ostadix-api --lib -- --ignored --exact ocore::native_machine_asm_unit::rv64_longjmp::inspect_rv64_glibc_longjmp
 
 Compare recorded glibc jump calls on Linux
   o glibc-jump-trace --help
@@ -1301,6 +1336,54 @@ mod tests {
         assert!(guide.contains("three ASSEMBLY_CAPTURED lanes"));
         assert!(guide.contains("INSPECTION/syntax.json"));
         assert!(guide.contains("Neither step admits providers or runs target code"));
+    }
+
+    #[test]
+    fn jump_observations_pair_background_calls_with_explicit_pinned_replay() {
+        let guide = guide("compiler").unwrap();
+        for (command, program, query, output, report, digest, test) in [
+            (
+                "glibc-jump-csel",
+                "aarch64_csel_oracle.py",
+                "AArch64 CSEL replay",
+                "CSEL",
+                "OCORE_AARCH64_CSEL_REPORT=\"$PWD/CSEL/report.json\"",
+                "OCORE_AARCH64_CSEL_REPORT_SHA256",
+                "native_machine_lift_aarch64::tests::csel_oracle::replay_pinned_aarch64_csel_observations",
+            ),
+            (
+                "glibc-jump-rv64",
+                "rv64_longjmp_oracle.py",
+                "RV64 longjmp replay",
+                "RV64",
+                "OCORE_RV64_LONGJMP_REPORT=\"$PWD/RV64/reference.json\"",
+                "OCORE_RV64_LONGJMP_SHA256",
+                "native_machine_asm_unit::rv64_longjmp::inspect_rv64_glibc_longjmp",
+            ),
+        ] {
+            for query in [command, query, "glibc longjmp QEMU", "jump-asm.json"] {
+                let results = catalog(Path::new("."), Some(query));
+                let entry = |kind: &str| {
+                    results[kind].as_array().unwrap().iter().find(|row| row["id"] == command).unwrap()
+                };
+                assert_eq!(entry("commands")["guide_topic"], "compiler");
+                assert_eq!(entry("commands")["program"], format!("tools/ocore-runtime/c-compiler/{program}"));
+                assert_eq!(entry("commands")["help_args"], json!(["--help"]));
+                assert_eq!(entry("recipes")["human"], format!("o {command} --help"));
+                assert_eq!(entry("recipes")["mcp"], json!({"tool":"o_cli","arguments":{"command":command,"args":["--help"]}}));
+            }
+            let args = ["--jump-asm", "CAPTURE/jump-asm.json", "--output", output];
+            for prefix in ["o", "ostadix-mcp-client --background --cli"] {
+                let expected = format!("{prefix} {command} {}", args.join(" "));
+                assert!(guide.lines().any(|line| line.trim() == expected));
+            }
+            let expected = json!({"command":command,"args":args,"background":true});
+            assert!(guide.lines().filter_map(|line| line.trim().strip_prefix("o_cli "))
+                .any(|line| serde_json::from_str::<Value>(line).ok().as_ref() == Some(&expected)));
+            assert!(guide.contains(&format!("{report} {digest}=SHA256 cargo test --locked -p ostadix-api --lib -- --ignored --exact ocore::{test}")));
+        }
+        assert!(guide.contains("Require exit 0, OBSERVED and no failures"));
+        assert!(guide.contains("do not qualify native execution"));
     }
 
     #[test]

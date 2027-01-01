@@ -365,6 +365,8 @@ class PersistentBridgeTests(unittest.TestCase):
             ("lua provider help", "lua-provider-stage", ["--help"]),
             ("jump assembly help", "glibc-jump-asm", ["--help"]),
             ("jump syntax help", "glibc-jump-syntax", ["--help"]),
+            ("CSEL observation help", "glibc-jump-csel", ["--help"]),
+            ("RV64 observation help", "glibc-jump-rv64", ["--help"]),
             ("jump trace", "glibc-jump-trace", ["--help"]),
             ("signal source", "glibc-sighold", ["--help"]),
             ("signal trace", "glibc-sighold-trace", ["--help"]),
@@ -395,6 +397,7 @@ class PersistentBridgeTests(unittest.TestCase):
         lua = ["--report", "Lua check/report.json", "--olangc", "compiler bin/olangc", "--output", "new λ"]
         syntax = ["--jump-asm", "saved path/jump-asm.json", "--ocorec", "bin dir/ocorec",
                   "--ocorec-sha256", "ab" * 32, "--output", "syntax dir"]
+        observe = ["--jump-asm", "retained run/jump-asm.json", "--output", "guest λ"]
         mask_trace = ["--pthread-sigmask", "saved path/pthread-sigmask.json", *trace[2:]]
         calls = [
             (["--background", "--cli", "lua-provider-stage", *lua], "o_cli",
@@ -412,6 +415,10 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="glibc-jump-asm", args=mask, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-syntax", *syntax], "o_cli",
              dict(command="glibc-jump-syntax", args=syntax, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-csel", *observe], "o_cli",
+             dict(command="glibc-jump-csel", args=observe, cwd=str(origin), background=True)),
+            (["--background", "--cli", "glibc-jump-rv64", *observe], "o_cli",
+             dict(command="glibc-jump-rv64", args=observe, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", *trace], "o_cli",
              dict(command="glibc-jump-trace", args=trace, cwd=str(origin), background=True)),
             (["--background", "--cli", "glibc-jump-trace", "--with-errno", *trace], "o_cli",
