@@ -1,0 +1,190 @@
+{
+  "schema": "ostadix.glibc-jump-cross-unwind-results/v1",
+  "date": "2026-12-31",
+  "status": "BLOCKED",
+  "exit_code": 1,
+  "outcome": "All 15 selected units passed independent source readmission and reproduced their objects. Five restore names per target resolve _longjmp_unwind. The hidden cleanup target remains unresolved.",
+  "command": "o glibc-jumps --with-cross-unwind --provider PROVIDER.json --tools TOOLS.json --host-archives HOST --cross-archives CROSS --output NEW",
+  "scope": "glibc shared Make actions under bubblewrap with GCC 15 for x86-64 glibc 2.43 and GCC 13 for AArch64 and RV64GC glibc 2.39. Clang/LLVM 22.1.6 replayed the source in a separate static TLS profile. No link or target execution in this probe.",
+  "host": {
+    "isa": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "kernel": "7.0.14-38-ostadix-native"
+  },
+  "probe_tree": "f238809966746950be26380c14af1795f20924dc",
+  "compiler_tree": "3e9d6c3ed7c19d778bdb1e6edcc81eac294ade31",
+  "report": {
+    "bytes": 1771855,
+    "sha256": "b844e012c0dbc8bed9bbf16ee6d616c252bf25f776a12db50abc4782fb995dc3"
+  },
+  "tools": {
+    "ocorec": "6620cedd117f945de50f4554d7aed8ad9ce129882884ff39d689c9425c3468a6",
+    "olangc": "426fbb2aa5f93c68b68723eb8d6d0f20524e61c131884ed067443493fe3dcc47",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "inventory_helper": "20c46fae76ef381d139e8e0185ec81b20f5de60167725e406f9df1618ed23fbe",
+    "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f"
+  },
+  "inputs": {
+    "provider": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+    "toolchain": "58d1ea71e19ef8230d11359cb546a3701711b77d4ec5503ea9d624bcbe54d4c4",
+    "manifest": "ace14bee1e38f33a6d1127b54b30e81940e9ec41295c90bb18c8983cc4501bca",
+    "signal_manifest": "11dd30375414cf08c151f9f35a6a7e238eec186425e7254be66f31d59df50f34",
+    "errno_manifest": "8b79d394a58c6b5fe888d054c3f99ad1a03d6410afcb30bd7978a3cb85f98bb6",
+    "unwind_manifest": "8ef0aca104ca06e35ce19d597be9566bca63a7df4903b9acb5a75e8e5d109867",
+    "early_manifest": "f595da66052319eaf3e05920fea788ef2ed330532f95387c91277f48461db3b5",
+    "cross_unwind_manifest": "95450c58f67323c10b32139b6754e5802fefcac660f1f8412f569cf97aed26e9"
+  },
+  "tls_profile": "linux-elf-static-nonpreemptive-v1",
+  "selected_units_readmitted": true,
+  "units": [
+    "sigjmp",
+    "longjmp",
+    "jmp-unwind",
+    "errno",
+    "sigprocmask"
+  ],
+  "early_declaration": "The Clang cross profile adds the exact glibc strtod declarations before jmp-unwind, errno and sigprocmask. The GCC actions are unchanged. Each object hash is for a separate relocatable file.",
+  "lanes": {
+    "aarch64-aapcs64": {
+      "gcc_producer_sha256": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515",
+      "readmitted": 5,
+      "restore_references": 5,
+      "outstanding": [
+        "__GI___pthread_cleanup_upto",
+        "__GI___pthread_sigmask",
+        "__longjmp"
+      ],
+      "wrapper_source_sha256": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63",
+      "gcc_action_sha256": "7359c12a82fa23190982e3c1e863958b401c93a3bebef90fcfd761a669cae675",
+      "llvm_sha256": "ba29d4fc5e029869ec0e492db2777fa7e2757dd96de83ea932ad5ff4672d1b63",
+      "gcc_object_sha256": "a49a32fa5ca23ba37c62068c09d4ad0c882fc6b70c14887021052412f375655b",
+      "clang_object_sha256": "2721a9c98b26a0aee83513b949cd4f7281ddff7fac528cd9762d6a77e322bcd2",
+      "owned_object_sha256": "77a10d1c8aa4ae184010671ca3e891a349b6563b9c7845377488ffe55dfb716c",
+      "frame_operand": "frame_address depth 0",
+      "status_parameter": "i32",
+      "tail_relocation": "R_AARCH64_JUMP26",
+      "tail_offsets_gcc_clang_owned": [
+        16,
+        16,
+        16
+      ],
+      "relax": [],
+      "clang_and_owned_text_equal": true,
+      "gcc_and_owned_text_equal": true
+    },
+    "riscv64-lp64d": {
+      "gcc_producer_sha256": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b",
+      "readmitted": 5,
+      "restore_references": 5,
+      "outstanding": [
+        "__GI___pthread_cleanup_upto",
+        "__GI___pthread_sigmask",
+        "__longjmp"
+      ],
+      "wrapper_source_sha256": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63",
+      "gcc_action_sha256": "19914f7ccf80fdd3379e029dd0d7c1bf900d76227b7df3da996ed31749d90f70",
+      "llvm_sha256": "d2d115ccce53f8afccc61fc2bf8b2fc3008332e4e3730f2a87af78fd9dadf47e",
+      "gcc_object_sha256": "2f1b61b0f2017e852842796b5491b60855ae9b6f4a40ce1db77e1a96bec29881",
+      "clang_object_sha256": "c2c4e57a4d78d37a05edcfd7a54db4208ee24226ba682eb36704c191effdf03a",
+      "owned_object_sha256": "d74b6636b3bca0a91043d4fb93fe99befc8dad0ed4209b2d9a7a80b02bd4eb66",
+      "frame_operand": "frame_address depth 0",
+      "status_parameter": "i32 signext",
+      "tail_relocation": "R_RISCV_CALL_PLT",
+      "tail_offsets_gcc_clang_owned": [
+        12,
+        16,
+        16
+      ],
+      "relax": [
+        "gcc",
+        "clang"
+      ],
+      "clang_and_owned_text_equal": true,
+      "gcc_and_owned_text_equal": false
+    },
+    "x86_64-sysv": {
+      "gcc_producer_sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+      "readmitted": 5,
+      "restore_references": 5,
+      "outstanding": [
+        "__GI___pthread_cleanup_upto",
+        "__GI___pthread_sigmask",
+        "__longjmp",
+        "__longjmp_cancel"
+      ],
+      "wrapper_source_sha256": "ebaf83053382a5993970a9666810ad575489ca9b1bc5220ec129d91baad21b11",
+      "gcc_action_sha256": "fd082e7801dd5fd9b3d9a97cf80e513f1f854e40d7f99d57b78480ed2d73dc28",
+      "llvm_sha256": "e99c659db468a834714a4d3a1f64e4c056ad0b97c37c64fdb45801bec8b604c3",
+      "gcc_object_sha256": "4b963368577b6321bfd68f12d84981c09b6505834fef6eace79ad0e4ddbd796b",
+      "clang_object_sha256": "fda5844f5a350ef9e99139ec63e0eb367f7757bc5c33514c2db44c0bc9b83d40",
+      "owned_object_sha256": "650123f7241d44e519ce4ac28e7ccd83237b7a5540cc7dbf46e7970ff869a916",
+      "frame_operand": "x86_frame_stack_pointer"
+    }
+  },
+  "controls": "Each of the five conflicting modes returned exit 2 over MCP without creating output. For both cross targets, replay of jmp-unwind and pthread_cleanup_upto without the early declarations reproduced the Clang diagnostic at include/stdlib.h:272. Restoring the declarations reproduced all four LLVM inputs byte for byte.",
+  "exploratory_cleanup": {
+    "scope": "Separate scratch six-action expansion, with the same early declarations also forced for pthread_cleanup_upto. The first script called a missing postcheck helper after both captures. An independent pass rechecked the original and private build trees and command logs. No successful cleanup import or provider resolution is claimed.",
+    "next": "Both thread-pointer forms, cleanup callback targets and platform state need explicit support. AArch64 also loads __pointer_chk_guard via the GOT. Both read the saved stack field at byte 104 and load the next record after the indirect callback.",
+    "lanes": {
+      "aarch64-aapcs64": {
+        "status": "IMPORT_BLOCKED",
+        "captured": 6,
+        "lowered": 5,
+        "source_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+        "gcc_action_sha256": "ffc6a42e957d643cc703c8c8c986f7c6ea6f05120b389ef2d725d451a28602a4",
+        "gcc_object_sha256": "90ab0881aee10972debc3c54c2436d3ba62ebaca2a770a09d6b65ce9fe485dad",
+        "clang_object_sha256": "326a57fcb822107b3e7271d5fc5207e71216d60f204f67cd313819835d894d17",
+        "llvm_sha256": "36773765897fa42571c862ee619583ed414bea73dc095b0db90bac9b33075ee1",
+        "failure": "unsupported intrinsic in sspstrong definition",
+        "diagnostic_sha256": "081794e123836b71f6dabba9cd3cdd9a281b92bf66c2f3809b3924683c346f1f",
+        "thread_pointer": "llvm.thread.pointer.p0",
+        "thread_offsets": [
+          -688,
+          -680,
+          -1608
+        ],
+        "pointer_guard": "__pointer_chk_guard"
+      },
+      "riscv64-lp64d": {
+        "status": "IMPORT_BLOCKED",
+        "captured": 6,
+        "lowered": 5,
+        "source_sha256": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+        "gcc_action_sha256": "5a2e16c3b6865d1c59a376aee67bebaba4727b20fb36865e6a62f4ae4dab3563",
+        "gcc_object_sha256": "dfcff6c2f8fee1128081e7ad6734488ee6a500160c998424d98a67352bf8ce39",
+        "clang_object_sha256": "24054d57c6fc55a1eaaee46db1d92207f61d7217b18358cda58d2bed48b0f1b0",
+        "llvm_sha256": "783e1d6a57de42b7750c11500100319d1622b21e9304559def99d227bce188ad",
+        "failure": "unsupported named metadata llvm.named.register.tp",
+        "diagnostic_sha256": "362fe4d81d83e92622481cf792c09bf9bee1d47459f88cc2e88730febd4db8da",
+        "thread_pointer": "llvm.read_register.i64 referencing tp",
+        "thread_offsets": [
+          -720,
+          -712,
+          -1640
+        ],
+        "pointer_guard": null
+      }
+    }
+  },
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "lowering_complete": false,
+  "link_performed": false,
+  "artifact_complete": false,
+  "cli_replay": {
+    "exit_code": 1,
+    "report": {
+      "bytes": 1775591,
+      "sha256": "f8b0d9146b677f5805cc83fa6037927cba719274770676bec739ef575bbf798d"
+    },
+    "wrapper_inputs_and_owned_objects_matched": true
+  }
+}

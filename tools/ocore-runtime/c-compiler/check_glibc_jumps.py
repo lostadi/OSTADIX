@@ -20,6 +20,8 @@ invokes the callback loop with isolated thread data.
 Use --with-cross-errno only with the four-action build of that name.
 It requires successful readmission on all three targets and runs errno
 checks for AArch64 and RV64GC under QEMU user mode.
+Use --with-cross-unwind with the matching five-action build for the
+frame-address handoff on all three targets.
 """
 import argparse
 import importlib.util
@@ -134,6 +136,7 @@ def require_profile(report, expected):
         "ostadix.glibc-jump-errno-probe/v1": "with --with-errno",
         "ostadix.glibc-jump-unwind-probe/v1": "with --with-unwind",
         "ostadix.glibc-jump-cross-errno-probe/v1": "with --with-cross-errno",
+        "ostadix.glibc-jump-cross-unwind-probe/v1": "with --with-cross-unwind",
         "ostadix.glibc-jump-cleanup-probe/v1": "with --with-cleanup",
     }
     actual = report.get("schema")
@@ -201,11 +204,12 @@ def readmission(item, folder, tools):
 
 
 def paired(lane, root, arch, selected, runner, *, with_errno=False, with_unwind=False,
-           with_cleanup=False, with_cross_errno=False):
+           with_cleanup=False, with_cross_errno=False, with_cross_unwind=False):
     """Join fixed action paths back to original source, object and readmission pins."""
-    require(sum((with_errno, with_unwind, with_cleanup, with_cross_errno)) <= 1, "conflicting jump profiles")
+    require(sum((with_errno, with_unwind, with_cleanup, with_cross_errno, with_cross_unwind)) <= 1,
+            "conflicting jump profiles")
     names = (jump.inventory.WITH_CLEANUP if with_cleanup else
-             jump.inventory.WITH_UNWIND if with_unwind else
+             jump.inventory.WITH_UNWIND if with_unwind or with_cross_unwind else
              jump.inventory.WITH_ERRNO if with_errno or with_cross_errno else jump.UNITS)
     require(set(selected) == set(names) == set(lane["units"]) == set(lane["gcc"]),
             "changed action inventory")
@@ -256,7 +260,7 @@ def paired(lane, root, arch, selected, runner, *, with_errno=False, with_unwind=
         if name in jump.UNITS:
             check_abi(module, arch)
         for key, obj in (("gcc", gcc["object"]), ("clang", item["reference_object"]), ("owned", item["object"])):
-            label = (arch + "-" if with_cross_errno else "") + key + "-" + name
+            label = (arch + "-" if with_cross_errno or with_cross_unwind else "") + key + "-" + name
             path = checked(obj)
             text = p.elf_table(runner, label, path, "-s")
             symbols = jump.symbols(text, name, arch == "x86_64", key == "gcc", arch=arch,
@@ -423,15 +427,18 @@ def main():
     profile.add_argument("--with-unwind", action="store_true", help="trace the cleanup handoff from a five-action build")
     profile.add_argument("--with-cleanup", action="store_true", help="trace the callback loop from a six-action build")
     profile.add_argument("--with-cross-errno", action="store_true", help="trace errno on AArch64 and RV64GC under QEMU")
+    profile.add_argument("--with-cross-unwind", action="store_true",
+                         help="check the five-action frame handoff on all three targets with inert cleanup")
     parser.add_argument("--jumps", required=True, type=Path,
                         help="matching jumps.json (default requires both actions on all three targets)")
     parser.add_argument("--tools", required=True, type=Path, help="exact tools manifest used by the source probe")
     parser.add_argument("--output", required=True, type=Path, help="new directory for traces.json and test images")
     args = parser.parse_args()
-    if args.with_errno or args.with_unwind or args.with_cleanup or args.with_cross_errno:
+    if args.with_errno or args.with_unwind or args.with_cleanup or args.with_cross_errno or args.with_cross_unwind:
         # Only load a known sibling chosen explicitly by the caller. The receipt
         # cannot select code, and each observer validates its own input schema.
-        sibling = ("check_glibc_cross_errno.py" if args.with_cross_errno else
+        sibling = ("check_glibc_cross_unwind.py" if args.with_cross_unwind else
+                   "check_glibc_cross_errno.py" if args.with_cross_errno else
                    "check_glibc_cleanup.py" if args.with_cleanup else
                    "check_glibc_errno.py" if args.with_errno else "check_glibc_unwind.py")
         spec = importlib.util.spec_from_file_location("observer", Path(__file__).resolve().with_name(sibling))

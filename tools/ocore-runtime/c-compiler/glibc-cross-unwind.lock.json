@@ -1,0 +1,13 @@
+{
+  "schema": "ostadix.glibc-cross-unwind/v1",
+  "targets": {
+    "aarch64-aapcs64": {
+      "llvm_sha256": "ba29d4fc5e029869ec0e492db2777fa7e2757dd96de83ea932ad5ff4672d1b63",
+      "headers_sha256": "a8d85968fb47f83bb5e8bb72e2fcb42552e048dc905a1351b4cfaa5774c87645"
+    },
+    "riscv64-lp64d": {
+      "llvm_sha256": "d2d115ccce53f8afccc61fc2bf8b2fc3008332e4e3730f2a87af78fd9dadf47e",
+      "headers_sha256": "110173b2e9cf00b4d3e98305f6fa7f643803e93cb72fe06013a8dbf775cd4d4f"
+    }
+  }
+}

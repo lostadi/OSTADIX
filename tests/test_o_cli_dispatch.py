@@ -132,7 +132,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         jumps, tools = root / "trusted jumps.json", root / "tools.json"
         jumps.write_text(json.dumps({"schema": "ostadix.glibc-jump-probe/v1"}))
         tools.write_text("{}")
-        for name in ("errno", "unwind", "cleanup", "cross-errno"):
+        for name in ("errno", "unwind", "cleanup", "cross-errno", "cross-unwind"):
             with self.subTest(profile=name):
                 out = root / (name + " traces")
                 result = self.run_cli("glibc-jump-trace", "--with-" + name, "--jumps", str(jumps),
@@ -147,7 +147,8 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                 self.assertEqual(report["commands"], [])
         for flags in (["--with-errno", "--with-unwind"], ["--with-err"], ["--with-cle"],
                       ["--with-cleanup", "--with-errno"], ["--with-unwind", "--with-cleanup"],
-                      ["--with-errno", "--with-cross-errno"], ["--with-cross"]):
+                      ["--with-errno", "--with-cross-errno"], ["--with-cross-errno", "--with-cross-unwind"],
+                      ["--with-cross"]):
             out = root / "invalid profile"
             result = self.run_cli("glibc-jump-trace", *flags, "--jumps", str(jumps), "--tools", str(tools),
                                   "--output", str(out))

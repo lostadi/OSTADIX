@@ -1,7 +1,9 @@
 """Cross-target signal and errno checker controls. No compiler or execution required."""
 from copy import deepcopy
 import importlib.util
+import os
 from pathlib import Path
+import tempfile
 import unittest
 
 spec = importlib.util.spec_from_file_location("jump", Path(__file__).with_name("probe_glibc_jumps.py"))
@@ -120,6 +122,147 @@ class CrossErrno(unittest.TestCase):
                        dict(linux_syscall_profile="raw"), dict(wide_volatile_profile="test")):
             with self.assertRaises(ValueError):
                 jump.signal_signature(dict(mod, target=dict(mod["target"], **change)), dict(signature=sig), "riscv64")
+
+
+class CrossUnwind(unittest.TestCase):
+    def setUp(self):
+        cpu = dict(target_cpu="generic", target_features="+fp-armv8,+neon,+outline-atomics,+v8a,-fmv")
+        target = dict(triple="aarch64-unknown-linux-gnu", pointer_bits=64, little_endian=True,
+                      abi=None, atomic_profile=None, tls_profile="linux_elf_static_nonpreemptive_v1",
+                      strict_fp_profile="integer_only_v1",
+                      data_layout="e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32")
+
+        def function(name, args, result, hidden=False):
+            signature = dict(params=args, result=result, abi="c", variadic=False, param_attributes=[[] for _ in args],
+                             result_attributes=[], return_storage=None)
+            row = dict(name=name, linkage="external", visibility="hidden" if hidden else "default",
+                       comdat=None, alignment=0, intrinsic=None, managed_method=None, exception_handling=None,
+                       params=[dict(id=i, ty=arg) for i, arg in enumerate(args)], signature=signature, blocks=[], entry=None)
+            if name.startswith("llvm."):
+                row["intrinsic"] = name
+            else:
+                row["source_abi"] = cpu
+            return row
+
+        def call(f, arg):
+            return dict(result=None, operation=dict(op="call", signature=deepcopy(f["signature"]),
+                        callee=dict(kind="symbol", name=f["name"], ty=0),
+                        args=[dict(kind="value", id=0), dict(kind="value", id=arg)]))
+
+        decl = function("_longjmp_unwind", [0, 2], 1)
+        caller = function("__libc_siglongjmp", [0, 2], 1, True)
+        caller.update(entry=0, blocks=[dict(id=0, instructions=[call(decl, 1)])])
+        types = [dict(kind="pointer", address_space=0), dict(kind="void"), dict(kind="int", bits=32)]
+        self.source = dict(functions=[decl, caller], target=target, types=types)
+        cleanup = function("__GI___pthread_cleanup_upto", [0, 0], 1, True)
+        frame = function("llvm.frameaddress.p0", [2], 0)
+        sample = dict(result=dict(id=2, ty=0), operation=dict(op="frame_address", depth=0))
+        block = dict(id=0, instructions=[sample, call(cleanup, 2)], terminator=dict(op="return", value=None))
+        self.wrapper = dict(target=target, types=types, aliases=[], globals=[],
+                            functions=[dict(decl, entry=0, blocks=[block]), cleanup, frame],
+                            stack_protection=[dict(function=decl["name"], kind="sspstrong", buffer_size=8)])
+
+    def test_early_unwind_headers_and_legacy_separation(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            cwd = root / "product/capture/source-origin/source/setjmp"
+            cwd.mkdir(parents=True)
+            generated = root / "configured/libc-modules.h"
+            extra = root / "declarations/hidden.h"
+            for path in (generated, extra):
+                path.parent.mkdir()
+                path.write_text(path.name)
+            deps = [jump.pin(generated), jump.pin(extra)]
+            prefix = ["-include", os.path.relpath(generated, cwd), "-include", "../include/libc-symbols.h"]
+            suffix = ["-include", os.path.relpath(extra, cwd)]
+            args = prefix + suffix
+            unit = dict(dependencies=deps, replay_argv=[*args, "-o", "output.ll"])
+            event = dict(cwd=str(cwd), argv=args, units=[unit])
+            manifest = dict(early_manifest={}, cross_unwind_manifest={}, early_declaration=dict(
+                actions=[jump.UNWIND, jump.ERRNO, jump.SIGNAL], generated=jump.pin(extra)))
+            jump.check_unwind_include(event, root, early=True)
+            self.assertEqual(jump.original_dependencies(manifest, root, event, unit, jump.UNWIND), deps[:1])
+            with self.assertRaises(ValueError):
+                jump.check_unwind_include(event, root)
+            with self.assertRaises(ValueError):
+                jump.check_unwind_include(event, root, jump.CLEANUP, early=True)
+            for changed in (dict(unit, replay_argv=prefix), dict(unit, replay_argv=suffix + prefix),
+                            dict(unit, replay_argv=args + suffix), dict(unit, dependencies=deps[:1]),
+                            dict(unit, dependencies=deps + deps[1:])):
+                with self.assertRaises(ValueError):
+                    jump.original_dependencies(manifest, root, event, changed, jump.UNWIND)
+            del manifest["cross_unwind_manifest"]
+            with self.assertRaises(ValueError):
+                jump.original_dependencies(manifest, root, event, unit, jump.UNWIND)
+
+    def test_cross_unwind_wrapper_uses_depth_zero(self):
+        def check(module):
+            return jump.check_module(module, jump.UNWIND, False, arch="aarch64")
+
+        self.assertEqual(check(self.wrapper)["definitions"], ["_longjmp_unwind"])
+        owner, dest, frame = self.wrapper["functions"]
+        fp, call = owner["blocks"][0]["instructions"]
+        for field, key, wrong in ((fp["operation"], "depth", 1), (fp["operation"], "depth", False),
+                                  (fp["operation"], "op", "x86_frame_stack_pointer"),
+                                  (call["operation"]["args"][0], "id", 1), (call["operation"]["args"][1], "id", 0),
+                                  (dest, "visibility", "default"), (frame, "intrinsic", None),
+                                  (frame["signature"], "result", 2), (owner["signature"], "param_attributes", [[], ["signext"]]),
+                                  (owner["source_abi"], "target_cpu", "generic-rv64")):
+            old, field[key] = field[key], wrong
+            with self.subTest(key=key, value=wrong), self.assertRaises(ValueError):
+                check(self.wrapper)
+            field[key] = old
+        with self.assertRaises(ValueError):
+            jump.check_module(self.wrapper, jump.UNWIND, False, arch="riscv64")
+
+    def test_cross_unwind_caller_forwards_status(self):
+        jump.cross_unwind_caller(self.source, "aarch64")
+        self.assertEqual(jump.unwind_signature(2, "riscv64")["param_attributes"], [[], ["signext"]])
+        self.assertEqual(jump.unwind_signature(0, "riscv64")["param_attributes"], [[], []])
+        decl, caller = self.source["functions"]
+        first = caller["blocks"][0]["instructions"]
+        call = first[0]["operation"]
+        for field, key, wrong in ((decl["signature"], "param_attributes", [[], ["signext"]]),
+                                  (call["signature"], "variadic", True), (call["args"][1], "id", 0),
+                                  (call["args"][0], "id", 1), (decl, "entry", 0), (caller, "entry", 1),
+                                  (caller["blocks"][0], "instructions", first * 2)):
+            old, field[key] = field[key], wrong
+            with self.subTest(key=key, value=wrong), self.assertRaises(ValueError):
+                jump.cross_unwind_caller(self.source, "aarch64")
+            field[key] = old
+
+    def test_cross_unwind_tail_relocations_and_relaxation(self):
+        for arch in ("riscv64", "aarch64"):
+            rv = arch == "riscv64"
+            for gcc, owned in ((True, False), (False, False), (False, True)):
+                elf = Fixture(rv)
+                elf.index[".rela.text"] = 6
+                code = "fd7bbfa9fd030091e1031daafd7bc1a800000014"
+                if rv:
+                    code = ("411122e40008a285226441011703000067000300" if gcc else
+                            "411106e422e00008a285a260026441011703000067000300")
+                raw = bytes.fromhex(code)
+                elf.sections[5] = section(1, 6, len(raw))
+                elf.symbols[3:] = [("_longjmp_unwind", 18, 0, 5, 0, len(raw)),
+                                   ("__GI___pthread_cleanup_upto", 16, 0 if gcc else 2, 0, 0, 0)]
+                elf.data = lambda idx, kind: raw
+                offset = 12 if rv and gcc else 16
+                info = (4 << 32) | (19 if rv else 282)
+                tail = [(offset, info, 0)]
+                pair = [(offset, 51, 0)] if rv and not owned else []
+                elf.rela = tail + pair
+                elf.sections.append(section(4, 64, 24 * len(elf.rela), 1, 5))
+                jump.cross_unwind_relocations(elf, arch, gcc, owned)
+                for stale in (tail + [(offset + 4, 51, 0)], tail * 2, [(offset, info, -4)] + pair,
+                              [(offset, info - (1 << 32), 0)] + pair, [(offset - 4, info, 0)] + pair,
+                              [(offset, info + 1, 0)] + pair, tail if pair else tail + [(offset, 51, 0)]):
+                    elf.rela = stale
+                    with self.subTest(arch=arch, gcc=gcc, owned=owned, stale=stale), self.assertRaises(ValueError):
+                        jump.cross_unwind_relocations(elf, arch, gcc, owned)
+                elf.rela = tail + pair
+                elf.data = lambda idx, kind: b"\x00" + raw[1:]
+                with self.assertRaises(ValueError):
+                    jump.cross_unwind_relocations(elf, arch, gcc, owned)
 
 
 if __name__ == "__main__":

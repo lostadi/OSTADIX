@@ -932,6 +932,49 @@ closure and hardware execution remain open. The [full Lua and chibicc
 inventory](../validation/frame-address-inventory-20261231.json) records
 the other compiler checks and remaining admission failures.
 
+### Compare the unwind wrapper on three Linux targets
+
+Use `--with-cross-unwind` to check the frame address that glibc passes
+to its cleanup function. This adds `jmp-unwind.c` to the four sources
+in the cross-errno build. Use the same prerequisites and new output
+directories. Keep the original archives, tools and build tree available.
+
+```sh
+o glibc-jumps --with-cross-unwind \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --output "$RUN/cross-unwind"
+```
+
+The [source run](../validation/glibc-cross-unwind-actions-20261231.json)
+reproduced all 15 selected objects. GCC used the upstream build actions.
+On both cross targets, Clang read glibc's own `strtod` declarations
+before compiling `jmp-unwind.c`, `errno.c` and `sigprocmask.c`. The hidden
+cleanup function still needs a provider. Expect exit 1 and `BLOCKED`.
+Continue only if `jumps.json` shows `selected_units_readmitted: true`,
+no failures and `SELECTED_UNITS_READMITTED` on every target.
+
+```sh
+o glibc-jump-trace --with-cross-unwind \
+  --jumps "$RUN/cross-unwind/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/cross-unwind-traces"
+```
+
+Agents can discover both commands with
+`ostadix-mcp-client --find "glibc cross unwind"`. To run either as a
+background job, replace the leading `o` with
+`ostadix-mcp-client --background --cli`. Keep each job ID and check its
+exit code. A successful trace exits 0 and writes `MATCHED` in `traces.json`.
+
+The [trace comparison](../validation/glibc-cross-unwind-traces-20261231.json)
+used native x86-64 Linux and QEMU user mode for AArch64 and RV64GC.
+The guest recorder starts on a dedicated 4 KiB stack at a checked
+address in the linked image. This makes each saved stack pointer
+predictable before execution. Across the three targets, 1,890 records
+matched the expected frame and argument values and 3,528 records from
+altered images showed the expected differences. The recorder returns
+without running a cleanup callback or transferring to a live handler.
+
 ### Check the x86-64 rotate used by thread cleanup
 
 The original glibc cleanup routine rotates a saved 64-bit word right by

@@ -753,6 +753,40 @@ does not dereference the frame address or perform live cleanup. Provider
 closure and hardware execution remain open. The <a href="../validation/frame-address-inventory-20261231.json">full Lua and chibicc
 inventory</a> records
 the other compiler checks and remaining admission failures.</p>
+<h3>Compare the unwind wrapper on three Linux targets</h3>
+<p>Use <code>--with-cross-unwind</code> to check the frame address that glibc passes
+to its cleanup function. This adds <code>jmp-unwind.c</code> to the four sources
+in the cross-errno build. Use the same prerequisites and new output
+directories. Keep the original archives, tools and build tree available.</p>
+<pre><code class="language-sh">o glibc-jumps --with-cross-unwind \
+  --provider &quot;$RUN/atexit-coherent/provider.json&quot; --tools &quot;$TOOLS&quot; \
+  --host-archives &quot;$HOST_PACKAGE_DIR&quot; --cross-archives &quot;$CROSS_PACKAGE_DIR&quot; \
+  --output &quot;$RUN/cross-unwind&quot;
+</code></pre>
+<p>The <a href="../validation/glibc-cross-unwind-actions-20261231.json">source run</a>
+reproduced all 15 selected objects. GCC used the upstream build actions.
+On both cross targets, Clang read glibc&#39;s own <code>strtod</code> declarations
+before compiling <code>jmp-unwind.c</code>, <code>errno.c</code> and <code>sigprocmask.c</code>. The hidden
+cleanup function still needs a provider. Expect exit 1 and <code>BLOCKED</code>.
+Continue only if <code>jumps.json</code> shows <code>selected_units_readmitted: true</code>,
+no failures and <code>SELECTED_UNITS_READMITTED</code> on every target.</p>
+<pre><code class="language-sh">o glibc-jump-trace --with-cross-unwind \
+  --jumps &quot;$RUN/cross-unwind/jumps.json&quot; --tools &quot;$TOOLS&quot; \
+  --output &quot;$RUN/cross-unwind-traces&quot;
+</code></pre>
+<p>Agents can discover both commands with
+<code>ostadix-mcp-client --find &quot;glibc cross unwind&quot;</code>. To run either as a
+background job, replace the leading <code>o</code> with
+<code>ostadix-mcp-client --background --cli</code>. Keep each job ID and check its
+exit code. A successful trace exits 0 and writes <code>MATCHED</code> in <code>traces.json</code>.</p>
+<p>The <a href="../validation/glibc-cross-unwind-traces-20261231.json">trace comparison</a>
+used native x86-64 Linux and QEMU user mode for AArch64 and RV64GC.
+The guest recorder starts on a dedicated 4 KiB stack at a checked
+address in the linked image. This makes each saved stack pointer
+predictable before execution. Across the three targets, 1,890 records
+matched the expected frame and argument values and 3,528 records from
+altered images showed the expected differences. The recorder returns
+without running a cleanup callback or transferring to a live handler.</p>
 <h3>Check the x86-64 rotate used by thread cleanup</h3>
 <p>The original glibc cleanup routine rotates a saved 64-bit word right by
 17 before combining it with a thread value. The LLVM importer recognizes
