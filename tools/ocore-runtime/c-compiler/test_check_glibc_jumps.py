@@ -53,7 +53,7 @@ class TraceControls(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "without --with-sigprocmask"):
                 trace.held({**report, **extra}, report["toolchain"])
         modes = {"": "without a profile flag", "-errno": "with --with-errno", "-unwind": "with --with-unwind",
-                 "-cleanup": "with --with-cleanup"}
+                 "-cleanup": "with --with-cleanup", "-cross-errno": "with --with-cross-errno"}
         for actual, hint in modes.items():
             for expected, required in modes.items():
                 if actual == expected:

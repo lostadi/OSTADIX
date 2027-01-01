@@ -789,6 +789,58 @@ covers 252 observations for each of nine pairs and each redirected pair.
 The host provides thread startup. This diagnostic does not establish
 signal delivery, a complete libc link or cross-target behavior.
 
+### Compare errno storage on three Linux targets
+
+Use `--with-cross-errno` for both commands below. The source build needs
+the same provider, archive directories and tools as the two-action build.
+The trace also needs native x86-64 Linux, GNU ld, LLD, the cross sysroots
+and QEMU user mode for AArch64 and RV64GC. To find the commands and
+their agent equivalents, run `o guide compiler` or
+`ostadix-mcp-client --find "glibc cross errno"`.
+
+```sh
+o glibc-jumps --with-cross-errno \
+  --provider "$RUN/atexit-coherent/provider.json" --tools "$TOOLS" \
+  --host-archives "$HOST_PACKAGE_DIR" --cross-archives "$CROSS_PACKAGE_DIR" \
+  --output "$RUN/cross-errno"
+```
+
+The source build exits 1 with `BLOCKED` while the original routines still
+need external providers. Before tracing, check that `jumps.json` reports
+`selected_units_readmitted: true`, an empty `failures` array and
+`SELECTED_UNITS_READMITTED` for each target. Keep the trusted local
+build tree and the exact tools manifest. Choose a new directory for
+each trace.
+
+```sh
+o glibc-jump-trace --with-cross-errno \
+  --jumps "$RUN/cross-errno/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/cross-errno-traces"
+```
+
+For a background job, keep the job ID and check its exit code before
+reading `traces.json`.
+
+```sh
+ostadix-mcp-client --background --cli glibc-jump-trace --with-cross-errno \
+  --jumps "$RUN/cross-errno/jumps.json" --tools "$TOOLS" \
+  --output "$RUN/cross-errno-agent"
+```
+
+All four source files and GCC actions remain unchanged. For the two
+cross-target Clang actions that compile `sigprocmask.c` and `errno.c`,
+a [pinned include](glibc-early-strtod.lock.json) brings glibc's own
+`strtod` declarations ahead of the inline `atof` definition. The checks
+bind the extra file to those actions and verify the original dependencies
+separately. The older `--with-errno` profile preserves both cross-target
+frontend failures.
+
+The [recorded comparison](../validation/glibc-cross-errno-traces-20261231.json)
+matched all 13,608 records from 54 static test images. Redirecting
+`__libc_errno` changed exactly 4,860 records. Only x86-64 ran on hardware.
+The test supplies an inert signal-mask provider. Real signal delivery,
+TLS lifecycle and a complete runtime link remain open.
+
 ### Add the original jump cleanup wrapper
 
 Use the same tools, packages and provider inputs with `--with-unwind`

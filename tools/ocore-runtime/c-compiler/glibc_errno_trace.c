@@ -1,4 +1,4 @@
-/* Static x86-64 Linux diagnostic. The provider never calls a signal API. */
+/* Static Linux LP64 diagnostic. The provider never calls a signal API. */
 #define _GNU_SOURCE
 #include <limits.h>
 #include <pthread.h>
@@ -7,7 +7,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if !defined(__linux__) || !defined(__x86_64__) || defined(__ILP32__)
+#if !defined(__linux__) || !defined(__LP64__)
+#error Requires LP64 Linux
+#endif
+#if defined(TRACE_CROSS)
+#if !defined(__aarch64__) && !(defined(__riscv) && __riscv_xlen == 64 && defined(__riscv_float_abi_double))
+#error Requires AArch64 or RV64GC LP64D
+#endif
+#elif !defined(__x86_64__)
 #error Requires x86-64 Linux
 #endif
 _Static_assert(sizeof(int) == 4 && sizeof(sigset_t) == 128, "expected native ABI");

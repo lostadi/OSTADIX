@@ -1,0 +1,183 @@
+{
+  "schema": "ostadix.glibc-cross-errno-trace-results/v1",
+  "date": "2026-12-31",
+  "status": "MATCHED",
+  "exit_code": 0,
+  "scope": "Manual LP64 static links. Only x86-64 ran natively. AArch64 and RV64GC used QEMU Linux user mode.",
+  "command": "o glibc-jump-trace --with-cross-errno --jumps JUMPS.json --tools TOOLS.json --output NEW",
+  "requires": "Trusted four-action cross-errno build with its original files, SDK, host static glibc and pthread support, Clang and LLD, GNU ld.bfd and readelf, bubblewrap and both QEMU user binaries.",
+  "host": {
+    "isa": "x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+    "platform": "Linux-7.0.14-38-ostadix-native-x86_64-with-glibc2.43"
+  },
+  "original_probe": {
+    "command": "o glibc-jumps --with-cross-errno --provider PROVIDER.json --tools TOOLS.json --host-archives HOST --cross-archives CROSS --output NEW",
+    "status": "BLOCKED",
+    "exit_code": 1,
+    "selected_units_readmitted": true,
+    "units": 12,
+    "tls_profile": "linux-elf-static-nonpreemptive-v1",
+    "report": {
+      "bytes": 1368241,
+      "sha256": "cf355d357420031158b42a7b42babee5deacc83627fcb0a8d333dcbc01145399"
+    },
+    "toolchain": {
+      "bytes": 5034,
+      "sha256": "a7789e39167a59d4a318c5cd951aed7dffd9013c88b6a199a4bf9ad36d8410e7"
+    },
+    "compiler_source_tree": "f797fb4480e7ccd4b4da783eb590c41efdd4c021",
+    "declaration_note": "For cross-target errno and sigprocmask Clang actions only, an extra forced include places the pinned original strtod declaration and hidden prototype before inline atof. The original GCC recipes are unchanged.",
+    "header_sha256": "a1b17f892bb4ff2310676e6935b244913bf45999b08a6182bb517414d63d47e6"
+  },
+  "traces": {
+    "mcp": {
+      "bytes": 608361,
+      "sha256": "640a92925755ab29b481f5f4e28f34909f0c1035eed09d6748a40ea5b52e4ac4"
+    },
+    "cli": {
+      "bytes": 608361,
+      "sha256": "414cc4ae8063994b12b59c026efff9e69345998016573273cecc1b71e82f1f8d"
+    }
+  },
+  "tools_sha256": {
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+    "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+    "ocorec": "db475d5538fe53d40f4faf4001ad00d0c024658804b74b18da5ea490a00f8e8a",
+    "olangc": "2eef973cd82de67c43751a635d9a975313cbc86e1f77d5a8dfc600603da9ba4a",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+    "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+  },
+  "check_sha256": {
+    "check_glibc_cross_errno.py": "6f2a8d919a5bf3539126558df1c1e81f1421668e219bffdafab6a738a3c9d0ce",
+    "check_cross_errno_inputs.py": "3662a1848a0ad336435cae82f82a78eb8ae8616eed0150a1d089bb5a7c55b9d3",
+    "check_glibc_errno.py": "9140c37295868575ab979dc615f3dce71fd48c4c70fa7e591522eb475e4fdb8f",
+    "glibc_errno_trace.c": "327b828360dfcc8b586a2d0a8a6ad348a84786d3d548a60b48e65ffa58c06d34"
+  },
+  "digests": "Order objects by GCC, Clang, O-core. Compute each set digest by hashing the concatenated binary SHA-256 hashes. Order images by errno producer, then sigprocmask producer, then direct before redirected. Sort support file hashes before concatenation.",
+  "targets": {
+    "x86_64-sysv": {
+      "runner": "native",
+      "elf_machine": 62,
+      "linker": "ld.bfd",
+      "unresolved": [
+        "__GI___pthread_sigmask",
+        "__longjmp",
+        "__longjmp_cancel",
+        "_longjmp_unwind"
+      ],
+      "gcc_sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+      "recorder_sha256": "f18d946176c938f7ec824bd09af88fbb6d36a3186f69a2456ba6246dcca3ef45",
+      "support_input_set_sha256": "0f70492f918fde05b77ae7db6655bb98fd41a07c67d409929fba078d9b09ddeb",
+      "image_set_sha256": "1b1df71eeae32c7f6a1cd502997fc1ac8f42c2c1af6351fbbc578651f24fd50d",
+      "objects_sha256": {
+        "errno": [
+          "919995bb8bb0eeae6a74d2da20a843fdff01c27cd681498966d6c01db84def24",
+          "e4c19bcddc4707539cf34bc44215874864cd78ede0a03c5426c31308af8dc723",
+          "411d9c5123c5d952604d608758770bcac7afb2c8c6b23974df1ef56c42892c58"
+        ],
+        "sigprocmask": [
+          "a490b1e23df165c92ecf0e77875c5bfd921ce3e0b87178be16b51c9b14f7fbc1",
+          "063e18808d73ab38202516815f3c030f6f71ca7b90a356ebdec4b14068009c69",
+          "3656cc99e20d01cd7b411b5abd58330d62a0076631c8e82412b8644853f855bb"
+        ]
+      },
+      "llvm_sha256": {
+        "errno": "a153f9ed7c2f128d9b3aaa7a618dd1bf0d5c7508c45ad419d3c055f608e2aec2",
+        "sigprocmask": "09500154caa5aa9479311295b164a4919ba5dd373e6e07b2198fef3672fcaf13"
+      }
+    },
+    "aarch64-aapcs64": {
+      "runner": "QEMU user",
+      "elf_machine": 183,
+      "linker": "lld",
+      "cpu": "max",
+      "version": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+      "unresolved": [
+        "__GI___pthread_sigmask",
+        "__longjmp",
+        "_longjmp_unwind"
+      ],
+      "gcc_sha256": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515",
+      "recorder_sha256": "3fb8e82a6ac6a31e00aa656f8cd42e0351c648af8928af1606b9c7dcb0b9ecaa",
+      "support_input_set_sha256": "caaf8ac200ac0a1bc0ee132b667cae831ae9bd24a6ec08865296e186da698508",
+      "image_set_sha256": "58379b68ee80ed2f7919e0cd717e5d2c01790910aaa3b52bb72ce151f76c79c1",
+      "objects_sha256": {
+        "errno": [
+          "8b54caec3ad1cfd2b2f02f893660b06c5f17b045539f161b0c89308812b3af99",
+          "0bce69989886ef2ff3f574543dbcdced430553c2f99ea697ab2fa9f81b7348c1",
+          "d2da999b0d5781265a312c688f0da09f6b682117216c478c297de95f95736def"
+        ],
+        "sigprocmask": [
+          "fa8f0fd65130ad2cea977a33120b3ab1e1927e662d7a08d95130d2ce44135e0d",
+          "7b21a8651ce1cb80d4441150cd7eda3045088c80f8bdc29a9176ba25e84ea5b8",
+          "b1e23e407ed877dafe6648671e1a65c03b9d1c0bdbb3266db27b1ea69398ecf4"
+        ]
+      },
+      "llvm_sha256": {
+        "errno": "430a7f1f7ee3f195be16c53280300f577f5ab32831f7be8d4ba207dd0b5d571a",
+        "sigprocmask": "66ea1242e4d622d293795e67e5e43ebeea53a3f84e6ddbc972ba3d2af9f3434d"
+      }
+    },
+    "riscv64-lp64d": {
+      "runner": "QEMU user",
+      "elf_machine": 243,
+      "linker": "lld",
+      "cpu": "rv64",
+      "version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+      "unresolved": [
+        "__GI___pthread_sigmask",
+        "__longjmp",
+        "_longjmp_unwind"
+      ],
+      "gcc_sha256": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b",
+      "recorder_sha256": "ff17b207e6004476c00c7721baf84d9cae89142caf1d5701b5ce06a5c2ba7cf2",
+      "support_input_set_sha256": "b7d17430d75ef14464a27b5c772201ccc57a2b840cf194e6fe70a2fd87dd97f4",
+      "image_set_sha256": "51b851c7039119bcab397c0ad0273c073fcb5322f3dcdef8209e290016c22f6a",
+      "objects_sha256": {
+        "errno": [
+          "5a42714649a01b65fd57b74fae095af35dfd8b21b0e3d2af517a8c71fdf2ba52",
+          "7d1a2d4feceb6e1c9c22275deee1813feee80b3233f74a917b51de1dd03d5f1d",
+          "792b3922c4585717042bfe15668abb30a32f3cb2ca85c990783c6f13c04920cf"
+        ],
+        "sigprocmask": [
+          "aa011185b18a55b00aa118383804a4c5ae1385c8a626bc7de2515195d584d28d",
+          "afa77670b1a299e8cf7c8e8a81923e2020198c0156e87d38763c0ad116fdc2a3",
+          "c9c08a7a37d16e830dc22e035e112b9d154e133810db80d82027c7e3de939912"
+        ]
+      },
+      "llvm_sha256": {
+        "errno": "15680519ea12c8d3981be7dbcb2f67c01a9bbbe8db94717fd3d23a7701dbb371",
+        "sigprocmask": "6909558e2f18df27c3851255b01bc4ecf8e1f531c13f3f26a4b98c8319392b93"
+      }
+    }
+  },
+  "workload": "Each image exercises three workers, three entry names, four pointer combinations and seven return codes. The recorder replaces __GI___pthread_sigmask and writes 11 signed 32-bit little-endian integers per row.",
+  "oracle": "Compared all bytes to independently computed results for both modes, then across producers and targets. Redirecting __libc_errno preserved the original cell and changed the trap cell on exactly 180 rows per redirected image.",
+  "diagnostic_links": 54,
+  "records": 13608,
+  "redirected_differences": 4860,
+  "rows_per_image": 252,
+  "bytes_per_image": 11088,
+  "output_sha256": {
+    "direct": "8385e9a6ce16d60225ca10965ca205fdc8fc505e28b871adc380713e0d24555c",
+    "redirect": "d6bb2e1eb30440322e37a2e7569d3c3c31f3af240d218f69f8a95077d2c48129"
+  },
+  "repetitions": "CLI and MCP reproduced the same image and output hashes. Counts refer to one replay.",
+  "limits": "No live signal service, nonlocal transfer, TLS lifecycle, native guest execution, all-schedules equivalence, complete runtime or provider closure.",
+  "runtime_link_performed": false,
+  "provider_qualified": false,
+  "live_handler_proved": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false,
+  "runtime_complete": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "lowering_complete": false,
+  "artifact_complete": false,
+  "incompatible_input": "Supplying a six-action cleanup report to the cross-errno mode exited 1 with no commands issued.",
+  "history": "The earlier --with-errno build still records both guest frontend failures. The direct and redirected output hashes here also match the original x86-64-only glibc-errno-traces-20261231.json."
+}

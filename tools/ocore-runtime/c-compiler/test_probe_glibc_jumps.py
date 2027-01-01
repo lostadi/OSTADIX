@@ -1,7 +1,9 @@
 """Independent mutation controls. No glibc checkout, compiler or execution required."""
 from copy import deepcopy
+import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +34,77 @@ class JumpInventoryTests(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         self.source, self.build = self.root / "source", self.root / "build"
         self.make_events(jump.UNITS)
+
+    def early_inputs(self):
+        rows = {
+            "stdlib/stdlib.h": b"\n" * 117 + b"extern double strtod\n(args)\nattr;\nother\n",
+            "include/stdlib.h": b"\n" * 271 + b"libc_hidden_proto (strtod)\nother\n",
+            "stdlib/bits/stdlib-float.h": b"inline atof\n",
+            "include/features.h": b"features\n",
+        }
+        expected = b"#include <features.h>\nextern double strtod\n(args)\nattr;\nlibc_hidden_proto (strtod)\n"
+        manifest = dict(schema="ostadix.glibc-early-strtod/v1", headers={},
+                        include_sha256=hashlib.sha256(expected).hexdigest())
+        for name, data in rows.items():
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            manifest["headers"][name] = jump.pin(path)["sha256"]
+        return rows, manifest, expected
+
+    def test_early_declaration_uses_only_pinned_original_lines(self):
+        rows, manifest, expected = self.early_inputs()
+        generated, inputs = jump.early_strtod(self.source, manifest)
+        self.assertEqual(generated, expected)
+        self.assertEqual(set(inputs), set(rows))
+        for name, data in rows.items():
+            path = self.source / name
+            path.write_bytes(data + b"changed")
+            with self.subTest(header=name), self.assertRaisesRegex(ValueError, "sha256"):
+                jump.early_strtod(self.source, manifest)
+            path.write_bytes(data)
+        manifest["include_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "changed early strtod"):
+            jump.early_strtod(self.source, manifest)
+
+    def test_early_declaration_is_separate_and_bound_to_capture_and_replay(self):
+        _, manifest, _ = self.early_inputs()
+        lock = self.root / "lock"
+        lock.write_text(json.dumps(manifest))
+        lane = dict(early_manifest=jump.pin(lock))
+        jump.prepare_early_strtod(lane, self.source, self.build)
+        header = lane["early_declaration"]["generated"]
+        keep = jump.pin(self.source / "include/features.h")
+        for name in jump.inventory.WITH_ERRNO:
+            cwd = self.build / "product/capture/source-origin/source" / jump.inventory.folder(name)
+            cwd.mkdir(parents=True, exist_ok=True)
+            spelling = os.path.relpath(header["path"], cwd)
+            prefix = ["-include", str(self.build / "configured/libc-modules.h"),
+                      "-include", "../include/libc-symbols.h"]
+            selected = name in (jump.SIGNAL, jump.ERRNO)
+            suffix = ["-include", spelling]
+            args = prefix + (suffix if selected else [])
+            action = dict(argv=args, cwd=str(cwd))
+            deps = [keep, header] if selected else [keep]
+            unit = dict(dependencies=deps, replay_argv=args + ["-o", "output.ll"])
+            validate = jump.original_dependencies
+            self.assertEqual(validate(lane, self.build, action, unit, name), [keep])
+            self.assertEqual(validate({}, self.build, action, unit, name), deps)
+            other = prefix if selected else prefix + suffix
+            for new_action, new_unit in (
+                    (dict(action, cwd=str(self.root)), unit),
+                    (dict(action, argv=other), unit),
+                    (dict(action, argv=args + suffix), unit),
+                    (dict(action, argv=["-include", "unexpected"] + args), unit),
+                    (action, dict(unit, replay_argv=other)),
+                    (action, dict(unit, replay_argv=args + ["-include"])),
+                    (action, dict(unit, dependencies=deps + [header])),
+                    (action, dict(unit, dependencies=[keep] if selected else [keep, header]))):
+                with self.subTest(name=name, action=new_action, unit=new_unit), self.assertRaises(ValueError):
+                    validate(lane, self.build, new_action, new_unit, name)
+        Path(header["path"]).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "generated"):
+            validate(lane, self.build, action, unit, name)
 
     def make_events(self, names):
         for folder in {jump.inventory.folder(name) for name in names}:

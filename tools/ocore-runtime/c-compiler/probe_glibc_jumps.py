@@ -12,6 +12,7 @@ select the static Linux TLS profile. This profile cannot qualify a DSO.
 Return 1 while provider closure is unresolved, 2 for invalid evidence.
 """
 import argparse
+import functools
 import hashlib
 import importlib.util
 import json
@@ -35,6 +36,7 @@ SIGNAL_MANIFEST = HELPER.with_name("glibc-sigprocmask.lock.json")
 ERRNO_MANIFEST = HELPER.with_name("glibc-errno.lock.json")
 UNWIND = inventory.UNWIND
 UNWIND_MANIFEST = HELPER.with_name("glibc-jmp-unwind.lock.json")
+EARLY_MANIFEST = HELPER.with_name("glibc-early-strtod.lock.json")
 CLEANUP = inventory.CLEANUP
 CLEANUP_MANIFEST = HELPER.with_name("glibc-pthread-cleanup.lock.json")
 TLS = "linux-elf-static-nonpreemptive-v1"
@@ -193,6 +195,58 @@ def check_unwind_include(event, directory, name=UNWIND):
     return dict(relative_path=spelling, generated_header=expected)
 
 
+def early_strtod(source, manifest):
+    """Forward glibc's own declarations before the inline atof first uses strtod."""
+    expect(manifest, schema="ostadix.glibc-early-strtod/v1")
+    headers = {}
+    for name in ("stdlib/stdlib.h", "include/stdlib.h", "stdlib/bits/stdlib-float.h", "include/features.h"):
+        record = headers[name] = pin(source / name)
+        expect(record, sha256=manifest["headers"][name])
+    public = checked(headers["stdlib/stdlib.h"]).read_bytes().splitlines(keepends=True)
+    internal = checked(headers["include/stdlib.h"]).read_bytes().splitlines(keepends=True)
+    # Exact original prototype (including its attributes) and visibility macro.
+    # No new definition, macro override or change to inlining/optimization.
+    header = b"#include <features.h>\n" + b"".join(public[117:120]) + internal[271]
+    require(hashlib.sha256(header).hexdigest() == manifest["include_sha256"], "changed early strtod include")
+    return header, headers
+
+
+def prepare_early_strtod(lane, source, directory):
+    header, headers = early_strtod(source, read(lane["early_manifest"]))
+    path = directory / "declarations/hidden.h"
+    path.parent.mkdir()
+    with path.open("xb") as stream:
+        stream.write(header)
+    lane["early_declaration"] = dict(inputs=headers, generated=pin(path), actions=[ERRNO, SIGNAL])
+
+
+def original_dependencies(lane, directory, action, unit, name):
+    """Check the additional Clang input separately from the upstream dependency set."""
+    deps = unit["dependencies"]
+    if "early_manifest" not in lane:
+        return deps
+    extra = lane["early_declaration"]
+    path = directory / "declarations/hidden.h"
+    expect(extra, generated=pin(path), actions=[ERRNO, SIGNAL])
+    cwd = directory / "product/capture/source-origin/source" / inventory.folder(name)
+    spelling = os.path.relpath(path, cwd)
+    selected = name in (SIGNAL, ERRNO)
+    require(action["cwd"] == str(cwd) and path == Path(extra["generated"]["path"])
+            and (cwd / spelling).resolve(strict=True) == path, "changed early declaration roots")
+    forced = [str(directory / "configured/libc-modules.h"), "../include/libc-symbols.h"]
+    if selected:
+        forced.append(spelling)
+    for argv in (action["argv"], unit["replay_argv"]):
+        includes = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-include" and i + 1 < len(argv)]
+        require(includes == forced and argv.count("-include") == len(forced)
+                and argv.count(spelling) == int(selected), "changed early declaration arguments")
+    require(deps.count(extra["generated"]) == int(selected), "missing or crossed early declaration")
+    if not selected:
+        return deps
+    require(action["argv"][-2:] == ["-include", spelling], "changed early declaration position")
+    return [row for row in deps if row != extra["generated"]]
+
+
 def recipe(lane, roots, directory, spec, config, package):
     source, build, _, _ = roots
     key = spec["id"]
@@ -221,6 +275,9 @@ def recipe(lane, roots, directory, spec, config, package):
                    .replace(str(source), "{source}") for i, arg in enumerate(argv)]
         if name in (UNWIND, CLEANUP):
             options = unwind_include(options, directory, name)
+        if "early_manifest" in lane and name in (ERRNO, SIGNAL):
+            cwd = directory / "product/capture/source-origin/source" / inventory.folder(name)
+            options.extend(["-include", os.path.relpath(checked(lane["early_declaration"]["generated"]), cwd)])
         steps.append(dict(name="build-" + name, cwd="{source}/" + inventory.folder(name), argv=["{cc}", *prefix, *options]))
         outputs.append(inventory.folder(name) + "/" + name + ".os")
         units.append(dict(id=name, kind="clang", source=record["source"], role="runtime", build_step="build-" + name))
@@ -404,7 +461,43 @@ def check_cleanup_loop(blocks, signature):
             "changed cleanup call count")
 
 
-def check_module(module, name, host):
+def cross_profile(module, arch):
+    """Require the actual LP64 frontends used by these source actions."""
+    require(arch in ("aarch64", "riscv64"), "missing cross signal target")
+    rv = arch == "riscv64"
+    layout = ("e-m:e-p:64:64-i64:64-i128:128-n32:64-S128" if rv else
+              "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32")
+    target = dict(triple=arch + "-unknown-linux-gnu", data_layout=layout, pointer_bits=64,
+                  little_endian=True, abi="lp64d" if rv else None, strict_fp_profile="integer_only_v1",
+                  tls_profile=TLS.replace("-", "_"), atomic_profile=None)
+    require(exact(module["target"]) == exact(target), "wrong signal target profile")
+
+
+def cross_signal_cpu(fn, arch):
+    # Pin the full CPU and target feature set from the original two-action Clang captures.
+    profile = {"aarch64": "62303b6b7275836cd6c355ceadb453e9c15e0984cb9bba70e7e3e58af81ea6ec",
+               "riscv64": "16c09874443c8cf1708d34c31363a6e1c12164ac32cf065f09fc473d5070fc6c"}
+    expect(fn, comdat=None, managed_method=None, intrinsic=None, exception_handling=None)
+    require("control_effects" not in fn, "unexpected signal control effects")
+    require(hashlib.sha256(exact(fn["source_abi"])).hexdigest() == profile[arch], "changed signal CPU profile")
+
+
+def signal_signature(module, fn, arch):
+    """Function type IDs are module-local. The bare alias type has no ABI attributes."""
+    cross_profile(module, arch)
+    sig = fn["signature"]
+    integer, pointer = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
+    attr = ["signext"] if arch == "riscv64" else []
+    expect(sig, abi="c", variadic=False, param_attributes=[attr, [], []], result_attributes=attr, return_storage=None)
+    require(exact([source_type(module, i) for i in sig["params"]]) == exact([integer, pointer, pointer])
+            and exact(source_type(module, sig["result"])) == exact(integer), "wrong signal ABI")
+
+
+def check_module(module, name, host, *, arch=None):
+    if arch is not None:
+        require(arch in ("x86_64", "aarch64", "riscv64") and host == (arch == "x86_64"), "wrong target")
+    if name in (ERRNO, SIGNAL) and not host:
+        cross_profile(module, arch)
     if name == CLEANUP:
         require(host, "cleanup requires the x86-64 source profile")
         return check_cleanup(module)
@@ -443,11 +536,19 @@ def check_module(module, name, host):
         expect(errno, name="__libc_errno", linkage="external", visibility="default", thread_local=True,
                initializer=None, constant=False, tls_model="initial_exec", alignment=4)
         expect(source_type(module, errno["ty"]), kind="int", bits=32)
+        bare = owner["signature"]
+        if not host:
+            expect(errno, comdat=None)
+            cross_signal_cpu(owner, arch)
+            signal_signature(module, owner, arch)
+            bare = dict(bare, param_attributes=[[], [], []], result_attributes=[])
         for alias in module["aliases"]:
-            expect(source_type(module, alias["ty"]), kind="function", signature=owner["signature"])
+            expect(source_type(module, alias["ty"]), kind="function", signature=bare)
         pthread, = [f for f in module["functions"] if f["name"] == "__GI___pthread_sigmask"]
         expect(pthread, entry=None, linkage="external", visibility="hidden",
                signature=owner["signature"], source_abi=owner["source_abi"])
+        if not host:
+            cross_signal_cpu(pthread, arch)
         require(direct_calls(module, pthread["name"], owner["signature"]) == [owner["name"]],
                 "changed pthread signal call")
         addresses = [i["operation"] for b in owner["blocks"] for i in b["instructions"]
@@ -467,13 +568,163 @@ def check_module(module, name, host):
     return dict(definitions=sorted(defs), entry_aliases=aliases)
 
 
-def symbols(table, name, host, gcc):
+@functools.cache
+def cross_elf():
+    return p.imp.load(Path(__file__).with_name("check_atexit_handle.py")).Elf
+
+
+def cross_errno_rows(elf, table, arch, gcc):
+    """Allow mapping symbols and non-allocating debug labels, never additional TLS storage."""
+    rv = arch == "riscv64"
+    entries = elf.symbols
+    names = list(elf.index)
+    idx = elf.index[".symtab"]
+    first = elf.sections[idx][7]
+    tbss = elf.index[".tbss"]
+    tls = elf.sections[tbss]
+    require(tls[1:4] == (8, 0x403, 0) and tls[5:] == (4, 0, 0, 4, 0), "changed .tbss extent or flags")
+    require(0 < first < len(entries) and entries[0] == ("", 0, 0, 0, 0, 0), "invalid symbol partition")
+    refs = set()
+    for i, section in enumerate(elf.sections):
+        kind, flags = section[1:3]
+        require(not (flags & 0x400 or flags & 2 and section[5]) or i == tbss, "unexpected allocated data")
+        if section[6] == idx:
+            if names[i] == ".llvm_addrsig" and kind == 0x6fff4c03 and flags == 0x80000000 and not section[5]:
+                continue
+            require(kind == 4 and names[i].startswith(".rela.debug") and flags == 64, "unexpected relocation")
+            refs.update(info >> 32 for _, info, _ in elf.relocations(names[i]))
+        else:
+            require(kind not in (2, 4, 9, 11) or i == idx, "unexpected symbol or relocation section")
+    lines = [row for row in map(str.split, table.splitlines())
+             if row and row[0][:-1].isdigit() and row[0].endswith(":")]
+    require(len(lines) == len(entries) and all(0 < n < len(entries) for n in refs), "changed symbol count or reference")
+    require(elf.symbol("errno")[1:] == (22, 0, tbss, 0, 4)
+            and elf.symbol("__libc_errno")[1:] == (22, 2, tbss, 0, 4), "changed errno TLS names or extent")
+    markers = set()
+    keep = []
+    for i, (name, info, other, sec, value, size) in enumerate(entries):
+        local = i < first
+        require(info >> 4 == (0 if local else 1) and other in (0, 2), "invalid errno symbol partition")
+        kind = {0: "NOTYPE", 3: "SECTION", 4: "FILE", 6: "TLS"}.get(info & 15)
+        ndx = {0: "UND", 0xfff1: "ABS"}.get(sec, str(sec))
+        require(sec in (0, 0xfff1) or sec < len(names), "bad section index")
+        label = names[sec] if kind == "SECTION" and sec < len(names) else name
+        require(lines[i] == [str(i) + ":", f"{value:016x}", str(size), kind, "LOCAL" if local else "GLOBAL",
+                             "HIDDEN" if other else "DEFAULT", ndx, *label.split()], "ELF symbol table mismatch")
+        if i == 0:
+            continue
+        if not local:
+            if kind == "NOTYPE":
+                require(not (sec or size or value) and name in
+                        ("__GI_memmove", "__GI_memset", "__GI_memcpy", "__stack_chk_fail_local")
+                        and other == (2 if name == "__stack_chk_fail_local" else 0), "unexpected errno import")
+            else:
+                require(kind == "TLS" and sec == tbss, "wrong TLS section")
+            keep.append(lines[i])
+            continue
+        require(size == other == 0, "invalid local symbol")
+        if info == 4:
+            require(name == "errno.c" and value == 0 and sec == 0xfff1, "invalid file symbol")
+            continue
+        require(0 < sec < len(names), "bad local section")
+        if info == 3:
+            require(not name and value == 0, "invalid section symbol")
+            continue
+        meta = not elf.sections[sec][2] & 7 and names[sec].startswith(".debug")
+        if name == "$d":
+            require(sec not in markers and i not in refs and value == 0
+                    and info == (6 if sec == tbss and not rv else 0)
+                    and not (sec != tbss and elf.sections[sec][2] & 7)
+                    and (sec == tbss or meta or names[sec] == ".comment" or rv and names[sec] == ".riscv.attributes"),
+                    "invalid data mapping symbol")
+            markers.add(sec)
+        else:
+            require(rv and info == 0 and meta and value < elf.sections[sec][5] and name.startswith(".L")
+                    and (name == ".L0 " or name[1:].isascii() and name[1:].isidentifier()),
+                    "unexpected debug label")
+    require((tbss in markers) == (not rv or not gcc), "changed .tbss marker")
+    return keep
+
+
+def cross_signal_relocations(elf, arch, gcc, owned):
+    """Check the three pinned .text relocation streams, including RV64 relaxation pairs."""
+    rv = arch == "riscv64"
+    pthread, cell = "__GI___pthread_sigmask", "__libc_errno"
+    text = elf.index[".text"]
+    table = elf.index[".symtab"]
+    first = elf.sections[table][7]
+    require(0 < first < len(elf.symbols) and elf.symbols[0] == ("", 0, 0, 0, 0, 0)
+            and all((s[1] >> 4 == 0) == (i < first) for i, s in enumerate(elf.symbols)),
+            "wrong signal symbol partition")
+    for name, idx in elf.index.items():
+        section = elf.sections[idx]
+        if section[1] == 4:
+            require(section[2] == 0x40 and section[6:8] == (table, elf.index.get(name[5:]))
+                    and (name in (".rela.text", ".rela.eh_frame") or name.startswith(".rela.debug")),
+                    "changed signal relocation section")
+        else:
+            require(section[1] not in (2, 9, 11) or idx == table, "extra signal symbol or relocation table")
+    code = elf.data(text, 1)
+    require(elf.sections[text][2] == 6 and code, "invalid signal text section")
+    for symbol, info, other in (("__GI___sigprocmask", 18, 2), ("__sigprocmask", 18, 0), ("sigprocmask", 34, 0)):
+        require(elf.symbol(symbol)[1:] == (info, other, text, 0, len(code)), "wrong signal extent or alias")
+    require(elf.symbol(pthread)[1:] == (16, 0 if gcc else 2, 0, 0, 0)
+            and elf.symbol(cell)[1:] == (22, 0, 0, 0, 0), "wrong signal imports")
+    relocs = elf.relocations(".rela.text")
+    # Exact instruction offsets for the pinned GCC, Clang and owned forms.
+    if not rv:
+        tls = 24 if gcc else 16
+        layout = [(112, 283), (196, 549), (200, 551)] if owned else [(8, 283), (tls, 541), (tls+4, 542)]
+    elif owned:
+        layout = [(108, 19), (210, 29), (214, 32), (218, 30)]
+    else:
+        tls = 26 if gcc else 18
+        layout = [(8, 19), (8, 51), (16, 44), (tls, 21), (tls+4, 24), (tls+4, 51)]
+        if gcc:
+            layout.append((40, 45))
+    require([(offset, info & 0xffffffff) for offset, info, _ in relocs] == layout, "changed signal relocation sites")
+    last = -1
+    for offset, info, addend in relocs:
+        kind, index = info & 0xffffffff, info >> 32
+        require(addend == 0 and offset % (2 if rv else 4) == 0 and index < len(elf.symbols)
+                and offset + (2 if kind in (44, 45) else 8 if kind == 19 else 4) <= len(code),
+                "invalid signal relocation")
+        if kind == 51:  # R_RISCV_RELAX modifies the preceding call or LO12 relocation.
+            require(index == 0 and offset == last, "unpaired RV64 relaxation")
+            continue
+        require(offset > last, "out of order signal relocation")
+        if kind in (44, 45, 24):
+            _, binding, visibility, section, dest, size = elf.symbols[index]
+            require((binding, visibility, section, size) == (0, 0, text, 0)
+                    and dest < len(code) and dest == {44: 26 if gcc else 32, 45: 18, 24: offset - 4}[kind],
+                    "wrong RV64 local target")
+        else:
+            require(index == elf.symbol(pthread if kind in (283, 19) else cell)[0],
+                    "wrong signal relocation symbol")
+        last = offset
+
+
+def symbols(table, name, host, gcc, *, arch=None, object_path=None, owned=False):
     """Check entry binding and alias addresses in each relocatable object."""
     rows = [line.split() for line in table.splitlines() if len(line.split()) == 8]
+    if arch is not None:
+        require(arch in ("x86_64", "aarch64", "riscv64") and host == (arch == "x86_64"), "wrong target")
+    if not host and name in (ERRNO, SIGNAL):
+        require(arch and object_path and not (owned and gcc), "missing cross target or object")
+        elf = cross_elf()(Path(object_path).read_bytes(), 243 if arch == "riscv64" else 183, 1)
+        if name == ERRNO:
+            rows = cross_errno_rows(elf, table, arch, gcc)
+        else:
+            cross_signal_relocations(elf, arch, gcc, owned)
+            for symbol in ("__GI___sigprocmask", "__sigprocmask", "sigprocmask"):
+                row = p.one(r for r in rows if r[7] == symbol)
+                idx, _, _, section, addr, size = elf.symbol(symbol)
+                require((row[0], int(row[6]), int(row[1], 16), int(row[2])) == (f"{idx}:", section, addr, size),
+                        "crossed signal symbols")
     if name == ERRNO:
         # Include the unnamed null symbol. The glibc headers also emit
         # undefined NOTYPE references, but no executable or data providers.
-        for record in map(str.split, table.splitlines()):
+        for record in (map(str.split, table.splitlines()) if host else rows):
             if not record or not record[0].endswith(":") or not record[0][:-1].isdigit():
                 continue
             require(len(record) in (7, 8) and (record[3] in ("FILE", "SECTION")
@@ -557,11 +808,13 @@ def readmit(record, row, directory, target, config, reader, name, gcc, clang):
     fresh = result["fresh_owned_diagnostic_object"]
     require(checked(row["object"]).read_bytes() == Path(fresh["path"]).read_bytes(),
             "readmitted diagnostic object differs")
-    record.update(check_module(read(record["claimed_module"]), name, target["id"] == lock.KEY))
+    arch = p.linux.ROUTES[target["id"]][1]
+    record.update(check_module(read(record["claimed_module"]), name, target["id"] == lock.KEY, arch=arch))
     record["symbol_evidence"] = {}
     for label, item in (("gcc", gcc), ("clang", clang), ("owned", row["object"])):
         text = p.elf_table(runner, "symbols-" + label, checked(item), "-s")
-        record["symbol_evidence"][label] = symbols(text, name, target["id"] == lock.KEY, label == "gcc")
+        record["symbol_evidence"][label] = symbols(text, name, target["id"] == lock.KEY, label == "gcc",
+                                                    arch=arch, object_path=checked(item), owned=label == "owned")
     if name == CLEANUP:
         # This re-import compares the original body and object only. The driver
         # explicitly withheld the unit from group admission after emission.
@@ -670,21 +923,30 @@ def check_cleanup_failure(coverage, lane):
     expect(lane, cleanup_obligation=dict(failure=CALLBACK_FAILURE, outstanding=outstanding, **obligations))
 
 
-def signal_edges(modules):
+def signal_edges(modules, *, arch="x86_64"):
     """Compare hidden function types after resolving per-module type indices."""
     symbol = "__GI___sigprocmask"
     integer, pointer = dict(kind="int", bits=32), dict(kind="pointer", address_space=0)
     expected = {"sigjmp": ["__sigjmp_save"], "longjmp": ["__libc_longjmp", "__libc_siglongjmp"], SIGNAL: []}
+    if arch != "x86_64":
+        expected["longjmp"] = ["__libc_siglongjmp"]
     require(set(modules) == set(expected), "missing original jump or signal module")
+    if arch != "x86_64":
+        check_module(modules[SIGNAL], SIGNAL, False, arch=arch)
     source_abi = dict(target_cpu="x86-64", target_features="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+    attr = ["signext"] if arch == "riscv64" else []
     for name, callers in expected.items():
         module = modules[name]
-        expect(module["target"], triple="x86_64-unknown-linux-gnu", tls_profile=TLS.replace("-", "_"))
+        expect(module["target"], triple=arch + "-unknown-linux-gnu", tls_profile=TLS.replace("-", "_"))
         fn, = [f for f in module["functions"] if f["name"] == symbol]
+        if arch != "x86_64":
+            signal_signature(module, fn, arch)
+            cross_signal_cpu(fn, arch)
+            source_abi = fn["source_abi"]
         expect(fn, linkage="external", visibility="hidden")
         signature = fn["signature"]
         expect(signature, abi="c", variadic=False, return_storage=None,
-               param_attributes=[[], [], []], result_attributes=[])
+               param_attributes=[attr, [], []], result_attributes=attr)
         expect(fn, source_abi=source_abi)
         require((fn["entry"] is not None) == (name == SIGNAL)
                 and exact([source_type(module, i) for i in signature["params"]]) == exact([integer, pointer, pointer])
@@ -752,7 +1014,7 @@ def function_resolution(table, ids, units, owner, symbol, callers, contract):
     return dict(resolved_unit=owner, selection=selection, declarations=declarations, references=references)
 
 
-def signal_resolution(coverage, units):
+def signal_resolution(coverage, units, *, arch="x86_64"):
     """Require actual same-group symbol resolution, including the three restore aliases."""
     symbol = "__GI___sigprocmask"
     group = coverage["name"]
@@ -767,9 +1029,17 @@ def signal_resolution(coverage, units):
         return dict(kind="function", params=params, result=result, abi="c", variadic=False,
                     param_attributes=[[] for _ in params], result_attributes=[], return_storage=None)
 
-    result = function_resolution(table, ids, units, ids[SIGNAL], symbol, UNITS,
-                                 signature([integer, pointer, pointer], integer))
-    expected = ["__GI___pthread_sigmask", "__longjmp", "__longjmp_cancel"]
+    contract = signature([integer, pointer, pointer], integer)
+    expected = ["__GI___pthread_sigmask", "__longjmp"]
+    if arch == "x86_64":
+        expected.append("__longjmp_cancel")
+    else:
+        require(arch in ("aarch64", "riscv64") and set(units) == set(inventory.WITH_ERRNO),
+                "unsupported signal group")
+        expect(coverage, requested_target=arch + "-unknown-none")
+        if arch == "riscv64":
+            contract.update(param_attributes=[["signext"], [], []], result_attributes=["signext"])
+    result = function_resolution(table, ids, units, ids[SIGNAL], symbol, UNITS, contract)
     if ERRNO in units:
         result[ERRNO] = errno_resolution(table, ids, units[SIGNAL])
     else:
@@ -909,7 +1179,13 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
     product = directory / "product"
     source = product / "capture/source-origin/source"
     build, mirror = product / "build", directory / "configured"
-    if SIGNAL in names and spec["id"] != lock.KEY:
+    if "early_manifest" in lane:
+        require(names == inventory.WITH_ERRNO and spec["id"] != lock.KEY, "unexpected early declaration profile")
+        expected_header, captured = early_strtod(source, read(lane["early_manifest"]))
+        extra = lane["early_declaration"]
+        require(checked(extra["generated"]).read_bytes() == expected_header, "changed captured declaration")
+        extra["captured_inputs"] = captured
+    elif SIGNAL in names and spec["id"] != lock.KEY:
         return cross_signal_failure(lane, product, selected, roots, config, spec)
     for field, path in (("driver", "source-recipe.json"), ("capture", "capture/report.json"),
                         ("inventory", "build/unit-inventory.json"), ("lowering", "lowered/coverage.json")):
@@ -956,7 +1232,8 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
         expect(unit["ir"], **llvm)
         consumed = pin(folder / "original-input.ll")
         require(llvm["sha256"] == expected["llvm_sha256"] and dict(llvm, path=consumed["path"]) == consumed
-                and digest_headers(unit["dependencies"], (source, mirror, *roots[2:])) == expected["headers_sha256"],
+                and digest_headers(original_dependencies(lane, directory, action, unit, name),
+                                   (source, mirror, *roots[2:])) == expected["headers_sha256"],
                 "changed LLVM or original source dependencies")
         expect(row, input=unit["ir"], required_for_lowering=True)
         expect(row["source_action_contract"], schema="ocore-source-action-unit-lineage-v1", original_unit=unit,
@@ -1002,8 +1279,9 @@ def validate_outputs(lane, directory, spec, config, reader, selected, roots):
     if SIGNAL in names:
         if CLEANUP not in names:
             require(complete, "missing member of the signal group")
-            lane["signal_resolution"] = signal_resolution(coverage, lane["units"])
-        lane["signal_calls"] = signal_edges({k: read(lane["units"][k]["claimed_module"]) for k in inventory.GROUP})
+            lane["signal_resolution"] = signal_resolution(coverage, lane["units"], arch=p.linux.ROUTES[spec["id"]][1])
+        lane["signal_calls"] = signal_edges({k: read(lane["units"][k]["claimed_module"]) for k in inventory.GROUP},
+                                           arch=p.linux.ROUTES[spec["id"]][1])
     else:
         require(any("__GI___sigprocmask" in issue for issue in coverage["issues"]), "signal dependency disappeared")
     lane["remaining_issues"] = coverage["issues"]
@@ -1027,6 +1305,8 @@ def run_lane(lane, directory, context, config, held, spec, selected, packages, o
     action_names(selected)
     lane["files"] = copy_package(packages, original, directory / "packages")
     original_make(lane, directory, roots, held, spec, selected)
+    if "early_manifest" in lane:
+        prepare_early_strtod(lane, roots[0], directory)
     rules = recipe(lane, roots, directory, spec, config, packages)
     compile_recipe(lane, directory, spec, config, rules)
     reader = p.imp.load(checked(config["tools"]["inventory_helper"]))
@@ -1041,6 +1321,11 @@ def recheck(lane, directory, held):
         checked(item)
     for gcc in lane["gcc"].values():
         for item in (*gcc["inputs"], gcc["object"], gcc["dependencies"]):
+            checked(item)
+    if "early_manifest" in lane:
+        checked(lane["early_manifest"])
+        extra = lane["early_declaration"]
+        for item in (extra["generated"], *extra["inputs"].values(), *extra["captured_inputs"].values()):
             checked(item)
     if lane["status"] == "FRONTEND_BLOCKED":
         for item in lane["capture_inputs"]:
@@ -1108,10 +1393,23 @@ def observe(out, directory, archives):
         require(cleanup["targets"].keys() == context["targets"].keys(), "uncovered cleanup target")
         for key, selected in frozen["targets"].items():
             selected[CLEANUP] = cleanup["targets"][key]
+    if "early_manifest" in out:
+        early = read(out["early_manifest"])
+        expect(early, schema="ostadix.glibc-early-strtod/v1")
+        require(set(early["targets"]) == set(context["targets"]) - {lock.KEY}, "incomplete cross declaration pins")
+        out["helpers"].extend(pin(HELPER.with_name(name)) for name in
+                              ("check_atexit_handle.py", "object_bindings.py", "compare_atexit.py"))
+        for key, units in early["targets"].items():
+            require(set(units) == {SIGNAL, ERRNO}, "unexpected early declaration actions")
+            for name, hashes in units.items():
+                require(set(hashes) == {"llvm_sha256", "headers_sha256"}, "unexpected cross frontend fields")
+                frozen["targets"][key][name].update(hashes)
     previous = {}
     for key, spec in context["targets"].items():
         lane = out["lanes"][key] = dict(status="FAILED", commands=[])
         try:
+            if "early_manifest" in out and key != lock.KEY:
+                lane["early_manifest"] = out["early_manifest"]
             directory_key = directory / key
             directory_key.mkdir(mode=0o700)
             held = previous[key] = inputs.lane(context, key)
@@ -1144,6 +1442,8 @@ def observe(out, directory, archives):
     if "cleanup_manifest" in out:
         checked(out["cleanup_manifest"])
     p.gcc.recheck_logs(out["commands"])
+    if "early_manifest" in out:
+        checked(out["early_manifest"])
     if not out["failures"]:
         out["status"] = "BLOCKED"
         out["selected_units_readmitted"] = all(
@@ -1162,7 +1462,13 @@ def main():
                         help="add nptl/pthread_cleanup_upto.os to the five unwind actions")
     parser.add_argument("--with-unwind", action="store_true",
                         help="include the signal mask, errno and original setjmp/jmp-unwind.os action")
+    parser.add_argument("--with-cross-errno", action="store_true",
+                        help="build four actions per target with the original glibc 2.39 strtod declarations included early for cross Clang")
     args = parser.parse_args()
+    if args.with_cross_errno:
+        if args.with_unwind or args.with_cleanup or args.with_sigprocmask or args.with_errno:
+            parser.error("--with-cross-errno selects a separate four-action build")
+        args.with_errno = True
     directory = args.output.resolve()
     directory.mkdir()
     out = dict(schema="ostadix.glibc-jump-probe/v1", status="FAILED", commands=[], lanes={}, failures=[],
@@ -1178,6 +1484,8 @@ def main():
             out.update(schema="ostadix.glibc-jump-unwind-probe/v1", unwind_manifest=pin(UNWIND_MANIFEST))
         if args.with_cleanup:
             out.update(schema="ostadix.glibc-jump-cleanup-probe/v1", cleanup_manifest=pin(CLEANUP_MANIFEST))
+        if args.with_cross_errno:
+            out.update(schema="ostadix.glibc-jump-cross-errno-probe/v1", early_manifest=pin(EARLY_MANIFEST))
         observe(out, directory, dict(host=args.host_archives, cross=args.cross_archives))
     except Exception as error:
         out["failures"].append(f"{type(error).__name__}: {error}")

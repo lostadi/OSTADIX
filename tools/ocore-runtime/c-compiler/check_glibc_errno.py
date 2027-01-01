@@ -52,27 +52,31 @@ def verify_trace(data, redirect):
     return dict(records=len(data) // ROW.size, differences_from_ordinary=changed)
 
 
-def linked(text, provider_visibility, redirect):
+def linked(text, provider_visibility, redirect, *, lld_guest=False):
     """Require the distinct test cell, real shared TLS extent and direct entries."""
     rows = [line.split() for line in text.splitlines() if len(line.split()) == 8]
     names = (*NAMES, "__GI___pthread_sigmask", "errno", "__libc_errno", "__wrap___libc_errno")
     found = {name: p.one(row for row in rows if row[7] == name) for name in names}
     for name, row in found.items():
         require(int(row[6]) > 0 and int(row[2]) > 0, "unresolved " + name)
+    # The guest links use LLD, which localizes hidden symbols.
+    def binding(visibility):
+        return "LOCAL" if lld_guest and visibility == "HIDDEN" else "GLOBAL"
+
     fn = found[NAMES[0]]
     for name, visibility in zip(NAMES, ("HIDDEN", "HIDDEN", "DEFAULT")):
         entry = found[name]
         require(entry[1:4] == fn[1:4] and entry[6] == fn[6] and entry[3] == "FUNC"
-                and entry[4:6] == ["WEAK" if name == "sigprocmask" else "GLOBAL", visibility],
+                and entry[4:6] == ["WEAK" if name == "sigprocmask" else binding(visibility), visibility],
                 "changed signal alias " + name)
     stub = found["__GI___pthread_sigmask"]
     a, b = int(fn[1], 16), int(stub[1], 16)
-    require(stub[3:6] == ["FUNC", "GLOBAL", provider_visibility] and a > 0 and b > 0
+    require(stub[3:6] == ["FUNC", binding(provider_visibility), provider_visibility] and a > 0 and b > 0
             and (a + int(fn[2]) <= b or b + int(stub[2]) <= a), "missing or overlapping recorder")
     for name in names[-3:]:
-        hidden = name == "__libc_errno" or (name == "__wrap___libc_errno" and redirect)
+        hidden = name == "__libc_errno" or (name == "__wrap___libc_errno" and redirect and not lld_guest)
         visibility = "HIDDEN" if hidden else "DEFAULT"
-        require(found[name][2:6] == ["4", "TLS", "GLOBAL", visibility], "wrong TLS symbol " + name)
+        require(found[name][2:6] == ["4", "TLS", binding(visibility), visibility], "wrong TLS symbol " + name)
     original, alias, trap = (found[n] for n in names[-3:])
     require(original[1] == alias[1] and original[6] == alias[6]
             and abs(int(original[1], 16) - int(trap[1], 16)) >= 4, "incorrect TLS cells")
@@ -81,8 +85,8 @@ def linked(text, provider_visibility, redirect):
     require(tls[6] == "R" and int(tls[7], 16) >= 4 and stack[6] == "RW"
             and all(int(tls[4], 16) <= int(s[1], 16) <= int(tls[5], 16) - 4
                     and int(s[1], 16) % 4 == 0 for s in (original, trap)), "wrong TLS or stack segment")
-    require("IBT, SHSTK" in text and "INTERP" not in text and " DYNAMIC " not in text
-            and "EXEC (Executable file)" in text, "expected static CET ELF with TLS")
+    require((lld_guest or "IBT, SHSTK" in text) and "INTERP" not in text and " DYNAMIC " not in text
+            and "EXEC (Executable file)" in text, "wrong static ELF or protection profile")
     return found
 
 

@@ -1,0 +1,32 @@
+{
+  "schema": "ostadix.glibc-early-strtod/v1",
+  "targets": {
+    "aarch64-aapcs64": {
+      "sigprocmask": {
+        "llvm_sha256": "66ea1242e4d622d293795e67e5e43ebeea53a3f84e6ddbc972ba3d2af9f3434d",
+        "headers_sha256": "6ded8c8238a29fb597e1ddb9fb3b5803cede369fa09c0313edd6a953dedb0078"
+      },
+      "errno": {
+        "llvm_sha256": "430a7f1f7ee3f195be16c53280300f577f5ab32831f7be8d4ba207dd0b5d571a",
+        "headers_sha256": "c220734e1a71d9a44269c67ce8201c244a2f98e35828e0b00b66b16b4a34068f"
+      }
+    },
+    "riscv64-lp64d": {
+      "errno": {
+        "llvm_sha256": "15680519ea12c8d3981be7dbcb2f67c01a9bbbe8db94717fd3d23a7701dbb371",
+        "headers_sha256": "7afaf08bdd79c28c45215f31e34cbe8278d5df77f5f6e7566cfd27612e001d7a"
+      },
+      "sigprocmask": {
+        "llvm_sha256": "6909558e2f18df27c3851255b01bc4ecf8e1f531c13f3f26a4b98c8319392b93",
+        "headers_sha256": "65a557b83758ff5bc5512eae6e1425ef3569c4374ba07cdd04a7280e9d965e61"
+      }
+    }
+  },
+  "headers": {
+    "stdlib/stdlib.h": "21500d5cb6062df47d6507baef6111cc951ceece4e2df26289a420fcf05ebec4",
+    "include/stdlib.h": "3ae9fc95edc23f890ca4ccee0d7d459935e24fe9ebb104eceb13c54deab57831",
+    "stdlib/bits/stdlib-float.h": "ba3d25100d93a324122c4c8121759c689607656aedf0efa148f0bfe8826c9794",
+    "include/features.h": "940d486d050fc87420d8ffc008e17f31ffb04467534ad1b039ed25abc52382f9"
+  },
+  "include_sha256": "a1b17f892bb4ff2310676e6935b244913bf45999b08a6182bb517414d63d47e6"
+}
