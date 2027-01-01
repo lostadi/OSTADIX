@@ -177,12 +177,16 @@ pub(super) fn x86_entries(
         let owner = functions
             .get(alias.aliasee.as_str())
             .context("missing x86 CET alias owner")?;
-        if alias.linkage != "external"
-            || !matches!(module.types.get(alias.ty), Some(Type::Function { signature }) if *signature == owner.signature)
+        let binding = match alias.linkage.as_str() {
+            "external" => 1,
+            "weak" if owner.linkage == "external" => 2,
+            _ => bail!("unsupported x86 CET function alias binding"),
+        };
+        if !matches!(module.types.get(alias.ty), Some(Type::Function { signature }) if *signature == owner.signature)
             || required
                 .insert(
                     alias.name.as_str(),
-                    (owner.name.as_str(), 1, visibility_bits(alias.visibility)),
+                    (owner.name.as_str(), binding, visibility_bits(alias.visibility)),
                 )
                 .is_some()
         {

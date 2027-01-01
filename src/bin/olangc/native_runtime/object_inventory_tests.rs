@@ -134,6 +134,27 @@ fn x86_cet_only_shares_the_exact_typed_aliasee_entry() {
     let rows = check(&source, entries()).unwrap();
     assert_eq!(rows[0]["aliasee"], "f");
     assert_eq!(rows[1]["function"], "f");
+    let mut weak = source.clone();
+    weak.aliases[0].linkage = "weak".into();
+    let weak_entries = || {
+        let mut rows = entries();
+        rows[0].binding = 2;
+        rows
+    };
+    assert_eq!(check(&weak, weak_entries()).unwrap(), rows);
+    assert!(check(&weak, entries()).is_err());
+    assert!(check(&source, weak_entries()).is_err());
+    let mut moved = weak_entries();
+    moved[0].value = 5;
+    assert!(check(&weak, moved).is_err());
+    let mut local = weak_entries();
+    local[1].binding = 0;
+    weak.functions[0].linkage = "internal".into();
+    assert!(check(&weak, local).is_err());
+    weak.functions[0].linkage = "external".into();
+    weak.aliases[0].linkage = "weak_odr".into();
+    assert!(check(&weak, weak_entries()).is_err());
+
     let reject = |change: fn(&mut ObjectSymbol)| {
         let mut rows = entries();
         change(&mut rows[0]);

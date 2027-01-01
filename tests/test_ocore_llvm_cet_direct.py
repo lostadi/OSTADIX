@@ -48,6 +48,9 @@ Word direct(Word x) {
 extern Word twin(Word x) __attribute__((alias("direct")));
 """
 
+WEAK = DIRECT.replace("Word direct(", '__attribute__((visibility("hidden"))) Word direct(').replace(
+    "y + (x >> 3)", "y + (x < 13 ? 13 : x)").replace('alias("direct")', 'weak, alias("direct")')
+
 ENTRY = r"""
 typedef unsigned long Word;
 extern Word direct(Word);
@@ -123,7 +126,7 @@ class CetDirectTests(unittest.TestCase):
     def setUpClass(cls):
         baseline.LlvmImportTests.setUpClass.__func__(cls)
 
-    def check_entry(self, raw):
+    def check_entry(self, raw, weak=False):
         elf = Elf(raw)
         self.assertEqual(elf.machine, 62)
         note, = [s for s in elf.sections if s["name"] == ".note.gnu.property"]
@@ -132,7 +135,10 @@ class CetDirectTests(unittest.TestCase):
                          struct.pack("<III4sIIII", 4, 16, 5, b"GNU\0", 0xc0000002, 4, 3, 0))
         entries = [s for s in elf.symbols if s["info"] & 15 == 2 and s["section"]]
         self.assertCountEqual([s["name"] for s in entries], ["direct", "twin"])
-        self.assertEqual({s["info"] for s in entries}, {0x12})  # GLOBAL, FUNC
+        self.assertEqual({s["name"]: s["info"] for s in entries},
+                         {"direct": 0x12, "twin": 0x22 if weak else 0x12})  # STB_WEAK vs STB_GLOBAL, FUNC
+        if weak:
+            self.assertEqual({s["name"]: s["other"] for s in entries}, {"direct": 2, "twin": 0})
         self.assertEqual(len({(s["section"], s["value"], s["size"]) for s in entries}), 1)
         start = entries[0]["value"]
         text = elf.sections[entries[0]["section"]]
@@ -183,7 +189,7 @@ class CetDirectTests(unittest.TestCase):
                 self.assertIn(message.encode(), result.stderr)
                 self.assertFalse(receipt.exists())
 
-    def compare(self, body, changed, *, switch=False):
+    def compare(self, body, changed, *, switch=False, weak=False):
         def need(ok, why):
             if not ok:
                 if os.environ.get("OCORE_TEST_REQUIRE_ALL_ISAS") == "1":
@@ -219,6 +225,11 @@ class CetDirectTests(unittest.TestCase):
         self.assertEqual(ir["x86_branch_protection"], dict(cf_protection_return=1, cf_protection_branch=1))
         self.assertEqual(ir["stack_protection"], [dict(function="direct", kind="sspstrong", buffer_size=8)])
         self.assertEqual([(a["name"], a["aliasee"]) for a in ir["aliases"]], [("twin", "direct")])
+        if weak:
+            self.assertEqual(ir["aliases"][0]["linkage"], "weak")
+            owner = next(f for f in ir["functions"] if f["name"] == "direct")
+            self.assertEqual(owner["visibility"], "hidden")
+            self.assertEqual([f["intrinsic"] for f in ir["functions"] if f["intrinsic"]], ["llvm.umax.i64"])
         string, = ir["globals"]
         self.assertEqual((string["name"], string["linkage"], string["initializer"]["bytes"]),
                          (".str", "private", list(b"Q!\0")))
@@ -231,6 +242,40 @@ class CetDirectTests(unittest.TestCase):
         self.assertEqual(sum(op["op"] == "phi" for op in ops), 1)
         call, = [op for op in ops if op["op"] == "call"]
         self.assertEqual((call["callee"]["name"], call["args"][1]["name"]), ("observe", ".str"))
+        if weak:
+            self.assertEqual([op["kind"] for op in ops if op["op"] == "integer_min_max"], ["umax"])
+            for variant in ("nonentry", "odr", "register", "alias_call", "intrinsic_call", "other_intrinsic"):
+                bad = copy.deepcopy(ir)
+                alias = bad["aliases"][0]
+                if variant == "nonentry":
+                    alias["aliasee"] = "observe"
+                elif variant == "odr":
+                    alias["linkage"] = "weak_odr"
+                elif variant == "register":
+                    alias["name"] = "Rcx"
+                elif variant in ("alias_call", "intrinsic_call"):
+                    owner = next(f for f in bad["functions"] if f["name"] == "direct")
+                    invoke = next(i["operation"] for b in owner["blocks"] for i in b["instructions"]
+                                  if i["operation"]["op"] == "call")
+                    if variant == "alias_call":
+                        invoke["callee"]["name"] = "twin"
+                        invoke["signature"] = owner["signature"]
+                        invoke["args"] = invoke["args"][:1]
+                    else:
+                        decl = next(f for f in bad["functions"] if f["intrinsic"])
+                        invoke["callee"]["name"] = decl["name"]
+                        invoke["signature"] = decl["signature"]
+                        invoke["args"] = [invoke["args"][0]] * 2
+                else:
+                    decl = next(f for f in bad["functions"] if f["intrinsic"])
+                    decl["intrinsic"] = decl["name"] = "llvm.usub.sat.i64"
+                source = self.directory / f"{variant}.json"
+                incompatible = self.directory / f"{variant}.receipt"
+                source.write_text(json.dumps(bad))
+                result = subprocess.run([compiler, source, "--input-kind", "native-ir", "--verify-native",
+                                         "--receipt", incompatible], cwd=self.directory, capture_output=True, timeout=45)
+                self.assertEqual(result.returncode, 1, (variant, result.stderr))
+                self.assertFalse(incompatible.exists())
         receipt = self.directory / "verified.json"
         run(compiler, module, "--input-kind", "native-ir", "--verify-native", "--receipt", receipt)
         verification = json.loads(receipt.read_bytes())
@@ -256,15 +301,18 @@ class CetDirectTests(unittest.TestCase):
             "-nostdinc", "-c", "entry.c", "-o", "entry.o")
         (self.directory / "changed.c").write_text(changed)
         run(*emit, "-c", "changed.c", "-o", "changed.o")
+        if weak:
+            (self.directory / "replacement.c").write_text("unsigned long twin(unsigned long x) { return x ^ 73; }")
+            run(*emit, "-c", "replacement.c", "-o", "replacement.o")
         outputs = {}
         for lane in ("reference", "owned", "changed"):
             obj = self.directory / (lane + ".o")
             raw = bytearray(obj.read_bytes())
-            start = self.check_entry(raw)
+            start = self.check_entry(raw, weak)
             if lane == "owned":
                 raw[start] ^= 1  # Only alter the in-memory inspection copy.
                 with self.assertRaisesRegex(AssertionError, "missing ENDBR64"):
-                    self.check_entry(raw)
+                    self.check_entry(raw, weak)
             image = self.directory / lane
             run(linker, "-static", "-e", "_start", "--no-undefined", "-z", "cet-report=error",
                 "-z", "noexecstack", "--no-relax", "-o", image, "entry.o", obj)
@@ -272,6 +320,15 @@ class CetDirectTests(unittest.TestCase):
             result = run(image)
             self.assertEqual(result.stderr, b"")
             outputs[lane] = result.stdout
+            if weak:
+                # The linker can select a different definition for the alias
+                # without replacing the protected body it originally named.
+                for index, objects in enumerate(((obj, "replacement.o"), ("replacement.o", obj))):
+                    image = self.directory / f"{lane}-override-{index}"
+                    run(linker, "-static", "-e", "_start", "--no-undefined", "-z", "cet-report=error",
+                        "-z", "noexecstack", "--no-relax", "-o", image, "entry.o", *objects)
+                    require_elf_arch(image, "x86_64", {2})
+                    outputs[lane, index] = run(image).stdout
         return outputs
 
     def test_direct_phi_and_alias(self):
@@ -287,3 +344,22 @@ class CetDirectTests(unittest.TestCase):
         self.assertEqual(outputs["owned"], outputs["reference"])
         self.assertEqual(outputs["changed"], expected_switch(-12))
         self.assertNotEqual(outputs["changed"], outputs["reference"])
+
+    def test_weak_entry_and_scalar_umax_allow_strong_replacement(self):
+        outputs = self.compare(WEAK, WEAK.replace("13", "37"), weak=True)
+        mask = (1 << 64) - 1
+        for lane in ("reference", "owned", "changed"):
+            for replacement in (None, 0, 1):
+                calls = 0
+                rows = bytearray()
+                for i in range(512):
+                    x = i if i < 256 else mask - (i - 256)
+                    y = x * 17 + 0x5121 if x & 1 else x ^ 85
+                    result = (y + max(x, 37 if lane == "changed" else 13)) & mask
+                    before = calls + (x & 1)
+                    calls = before + (x & 1) if replacement is None else before
+                    twin = result if replacement is None else x ^ 73
+                    rows.extend(struct.pack("<5Q", x, result, before, twin, calls))
+                self.assertEqual(outputs[lane if replacement is None else (lane, replacement)], bytes(rows))
+        self.assertNotEqual(outputs["owned"], outputs["changed"])
+        self.assertNotEqual(outputs["owned"], outputs["owned", 0])

@@ -324,10 +324,19 @@ native x86-64 Linux and QEMU user mode for AArch64 and RV64GC. Runtime
 provider closure is checked separately.
 
 On x86-64 Linux the direct control-flow profile requires both CET flags
-together. It covers fixed C calls, branches, joins and returns. An alias
-must name the same protected entry and cover the same bytes as its owner.
-Indirect transfers and nonlocal returns remain unsupported in this profile. O-core emits `endbr64` at every function entry and records
-IBT and shadow-stack compatibility in the GNU property note. Runtime
+together. It covers fixed C calls, branches, joins, returns and scalar
+integer minima and maxima. An alias must name the same protected entry
+and cover the same bytes as its owner. A weak alias needs a strong
+definition with the same signature. A separate strong definition of the
+alias can replace it at link time. Calls through the alias or through a
+retained min/max declaration are rejected.
+
+The [CET checks](../validation/cet-aliases-20261231.json) cover weak names
+in the original glibc `longjmp.c` object. That object still needs external
+providers for signal handling, unwinding and machine-specific transfers.
+Indirect transfers and nonlocal returns remain unsupported in this profile.
+O-core emits `endbr64` at every function entry and records IBT and
+shadow-stack compatibility in the GNU property note. Runtime
 enforcement depends on the linked program, loader, operating system and CPU.
 
 `SELECTED_UNITS_VERIFIED` covers this source on the three Linux targets.

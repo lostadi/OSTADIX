@@ -159,9 +159,13 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
         })
         || module.aliases.iter().any(|alias| {
             !x86_symbol(&alias.name)
-                || alias.linkage != "external"
+                // A weak entry can be interposed independently at link time.
+                // Only export a second name for an existing protected body.
+                // Calls still have to name a function directly below.
+                || !matches!(alias.linkage.as_str(), "external" | "weak")
                 || !functions.get(alias.aliasee.as_str()).is_some_and(|f| {
                     f.entry.is_some()
+                        && (alias.linkage != "weak" || f.linkage == "external")
                         && matches!(module.types.get(alias.ty),
                         Some(Type::Function {signature}) if *signature == f.signature)
                 })
@@ -197,10 +201,20 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
     };
     for f in &module.functions {
         let sig = &f.signature;
-        if !x86_symbol(&f.name)
+        // A retained intrinsic declaration is metadata for the scalar
+        // operation. It must never introduce a callable symbol or an entry.
+        let valid_name = match &f.intrinsic {
+            None => x86_symbol(&f.name),
+            Some(name) => {
+                f.entry.is_none()
+                    && f.linkage == "external"
+                    && name == &f.name
+                    && super::native_verify::integer_minmax_intrinsic(name).is_some()
+            }
+        };
+        if !valid_name
             || !matches!(f.linkage.as_str(), "external" | "internal" | "private")
             || f.comdat.is_some()
-            || f.intrinsic.is_some()
             || f.exception_handling.is_some()
             || f.managed_method.is_some()
             || !f.call_target_constraints.is_empty()
@@ -265,6 +279,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     }
                     | Operation::Gep { .. }
                     | Operation::ICmp { .. }
+                    | Operation::IntegerMinMax { .. }
                     | Operation::ExtractValue { .. }
                     | Operation::X86FsLoad64 { .. }
                     | Operation::AtomicLoad {
@@ -300,9 +315,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                         callee: Operand::Symbol { name, .. },
                         signature,
                         ..
-                    } => functions
-                        .get(name.as_str())
-                        .is_some_and(|decl| &decl.signature == signature),
+                    } => functions.get(name.as_str()).is_some_and(|decl| {
+                        decl.intrinsic.is_none() && &decl.signature == signature
+                    }),
                     _ => false,
                 };
                 if !direct {
