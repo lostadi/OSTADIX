@@ -408,11 +408,18 @@ def _run_agent_surface_smoke(
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
-    for topic in ("compiler", "musl"):
+    for topic in ("compiler", "musl", "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
         if json.loads(read_all(human_guide_job["job_id"], "stdout")) != guides[topic]:
             raise SmokeError(f"human and MCP {topic} guides disagree")
+    ref = guides["ocorec"]
+    help_call = {"tool":"o_cli", "arguments":{"command":"ocorec", "args":["--help"]}}
+    if (ref.get("guide_topic") != "core" or ref.get("help", {}).get("mcp") != help_call
+            or ref.get("follow_up") != {"tool":"o_guide", "arguments":{"topic":"core"}}
+            or guides["ostadix-lsp"].get("help", "missing") is not None):
+        raise SmokeError("command guide offered incorrect help or follow-up")
+    call("o_guide", {"topic": "ocorec --help"}, error=True)
     compiler_guide = guides["compiler"]
     # Follow only the read-only recipes. A build template must stay inert.
     recipes = {row["id"]: row for row in capabilities["recipes"]}
@@ -646,6 +653,7 @@ def _run_agent_surface_smoke(
         ("ostadix://capabilities", capabilities),
         ("ostadix://guide/all", guide["guide"]),
         ("ostadix://guide/musl", guides["musl"]["guide"]),
+        ("ostadix://guide/ocorec", guides["ocorec"]["guide"]),
     ):
         resource = request("resources/read", {"uri": uri})
         contents = resource.get("contents", [])

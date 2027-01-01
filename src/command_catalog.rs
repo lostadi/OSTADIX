@@ -813,6 +813,38 @@ pub fn guide(topic: &str) -> Option<&'static str> {
     }
 }
 
+/// Return a workflow or a short command reference without resolving binaries.
+/// Existing topic names and aliases retain their original responses.
+pub fn guide_response(topic: &str) -> Option<Value> {
+    if let Some(text) = guide(topic) {
+        return Some(json!({"topic": topic, "guide": text}));
+    }
+    let entry = COMMANDS.iter().find(|entry| entry.id == topic)?;
+    let id = entry.id;
+    let workflow = entry.guide;
+    let mut text = format!("{id}\n{}\n", entry.summary);
+    let help = entry.help.then(|| {
+        let human = format!("o tool {id} --help");
+        let args = json!({"command":id, "args":["--help"]});
+        // The CLI and MCP crates use different serde_json map ordering.
+        text.push_str(&format!(
+            "\n  {human}\n  o_cli {{\"command\":{},\"args\":[\"--help\"]}}\n",
+            json!(id)
+        ));
+        json!({"human":human, "mcp":{"tool":"o_cli", "arguments":args}})
+    });
+    let guide_args = json!({"topic":workflow});
+    text.push_str(&format!(
+        "\nRelated workflow\n  o guide {workflow}\n  o_guide {guide_args}\n\nRead more\n  {}",
+        entry.docs.join("\n  ")
+    ));
+    Some(json!({
+        "topic": id, "guide":text, "command":id, "guide_topic":workflow,
+        "help":help, "docs":entry.docs,
+        "follow_up":{"tool":"o_guide", "arguments":guide_args},
+    }))
+}
+
 const START_GUIDE: &str = r#"Your first O program
 Check the syntax and preview the plan without executing the program.
   o check --eval 'python^(1 + 1)_python'
@@ -864,6 +896,8 @@ Use route for explicit project execute/plan/IR/DOT selection. Use node to send a
 Use o tool COMMAND [ARGS...] or o_cli for expert project/route-policy/retained-evidence options, compiler controls, packaging, hosted-session administration, Worlds, signed records, O-core, boot media and absorbed systems. o_eval and legacy tools remain compatible.
 All native argument forms remain accessible through the named-command runner. Pass arguments as separate strings, use an explicit working directory and absolute backend paths. Use independent jobs for long builds, servers, interactive processes and large output; poll/retrieve retained output and cancel only the job you own. Preserve runtime graph/mesh worker capacity.
 For original runtime progress and saved compiler diagnostics, use o guide reports or o_guide(topic="reports").
+For a command reference, use its exact catalog ID with o guide ocorec or o_guide {"topic":"ocorec"}. This reads the source catalog without running the command.
+
 Choose guide topics runtime, returns, compiler, musl, reports, jobs, projects, operations, mesh, core, live, capacity, device or agents. Source guides describe capabilities, not proof that optional runtimes, devices, peers or current artifacts have been qualified."#;
 
 const JOBS_GUIDE: &str = r#"Find a job and read its output
@@ -1475,6 +1509,59 @@ mod tests {
             .collect();
         assert_eq!(listed, binaries);
         assert_eq!(listed.len(), 15);
+    }
+
+    #[test]
+    fn command_references_only_offer_declared_help_and_keep_workflows_unchanged() {
+        for topic in
+            GUIDE_TOPICS
+                .iter()
+                .copied()
+                .chain(["eval", "o check", "runtime-report", "wasm"])
+        {
+            assert_eq!(
+                guide_response(topic),
+                Some(json!({"topic":topic, "guide":guide(topic).unwrap()}))
+            );
+        }
+        for entry in COMMANDS {
+            let id = entry.id;
+            let reply = guide_response(id).unwrap();
+            if let Some(text) = guide(id) {
+                assert_eq!(reply["guide"], text);
+                continue;
+            }
+            assert_eq!(reply["command"], id);
+            assert_eq!(reply["guide_topic"], entry.guide);
+            assert_eq!(reply["docs"], json!(entry.docs));
+            assert_eq!(
+                reply["follow_up"],
+                json!({"tool":"o_guide","arguments":{"topic":entry.guide}})
+            );
+            let text = reply["guide"].as_str().unwrap();
+            assert!(text.contains(entry.summary));
+            assert!(text.contains(&format!("o guide {}", entry.guide)));
+            if entry.help {
+                assert_eq!(reply["help"]["human"], format!("o tool {id} --help"));
+                assert!(text.contains(&format!(r#"o_cli {{"command":"{id}","args":["--help"]}}"#)));
+                assert_eq!(
+                    reply["help"]["mcp"],
+                    json!({"tool":"o_cli","arguments":{"command":id,"args":["--help"]}})
+                );
+            } else {
+                assert!(reply["help"].is_null());
+                assert!(!text.contains(&format!("o tool {id} --help")));
+            }
+        }
+        for invalid in [
+            "ocorec --help",
+            "OCOREC",
+            "tools/lsp/server.py",
+            "ocorec\n",
+            "",
+        ] {
+            assert!(guide_response(invalid).is_none(), "{invalid:?}");
+        }
     }
 
     #[test]

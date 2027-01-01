@@ -142,7 +142,7 @@ enum IntentCommand {
     /// Discover every command family and task recipe shared with the MCP.
     #[command(visible_alias = "discover")]
     Capabilities(CapabilitiesArgs),
-    /// Read the same task guide exposed to LLMs through o_guide.
+    /// Read a workflow or look up a command by its exact catalog ID.
     Guide(GuideArgs),
     /// Run any cataloged command with its complete native argument interface.
     Tool(ToolArgs),
@@ -195,7 +195,7 @@ struct CapabilitiesArgs {
 
 #[derive(Debug, Args)]
 struct GuideArgs {
-    /// Use start for check, plan, eval and run. Find other topics with `o capabilities`.
+    /// Try start, or an exact command ID such as ocorec. Discover names with `o capabilities`.
     #[arg(default_value = "all")]
     topic: String,
     /// Emit the same topic/guide object returned by o_guide.
@@ -1275,21 +1275,18 @@ fn guide_command(args: &GuideArgs) -> Result<i32> {
 }
 
 fn write_guide(args: &GuideArgs, output: &mut impl Write) -> Result<()> {
-    let guide = command_catalog::guide(&args.topic).with_context(|| {
+    let reply = command_catalog::guide_response(&args.topic).with_context(|| {
         format!(
-            "unknown guide topic {:?}; choose {}",
+            "unknown guide topic {:?}. Choose {} or an exact command ID from o capabilities",
             args.topic,
             command_catalog::GUIDE_TOPICS.join(", ")
         )
     })?;
     if args.json {
-        writeln!(
-            output,
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({"topic":args.topic,"guide":guide}))?
-        )?;
+        writeln!(output, "{}", serde_json::to_string_pretty(&reply)?)?;
     } else {
-        writeln!(output, "{guide}")?;
+        let text = reply["guide"].as_str().context("guide text is missing")?;
+        writeln!(output, "{text}")?;
     }
     Ok(())
 }

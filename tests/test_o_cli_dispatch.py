@@ -441,6 +441,31 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                     self.assertEqual(alias.returncode, 0, alias.stderr)
                     self.assertEqual(alias.stdout, result.stdout)
 
+    def test_guide_accepts_exact_command_ids_without_invoking_them(self) -> None:
+        environment = self.environment.copy()
+        environment["O_LANG_LINK_BIN"] = str(self.fake)
+        for name, topic in (("o-link", "projects"), ("ocorec", "core"), ("musl-abi", "musl"),
+                            ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):
+            with self.subTest(command=name):
+                result = self.run_cli("guide", name, "--json", environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                found = json.loads(result.stdout)
+                self.assertEqual(found["command"], name)
+                self.assertEqual(found["guide_topic"], topic)
+                plain = self.run_cli("guide", name, environment=environment)
+                self.assertEqual(plain.stdout, found["guide"] + "\n")
+                self.assertNotIn("arg=<", plain.stdout)
+                if name == "ostadix-lsp":
+                    self.assertIsNone(found["help"])
+                else:
+                    self.assertEqual(found["help"]["mcp"]["arguments"],
+                                     {"command": name, "args": ["--help"]})
+        for invalid in ("ocorec --help", "OCOREC", "o-link extra"):
+            error = self.run_cli("guide", invalid, environment=environment)
+            self.assertNotEqual(error.returncode, 0)
+            self.assertEqual(error.stdout, "")
+            self.assertIn("o capabilities", error.stderr)
+
     def test_help_finds_guides_and_keeps_compiler_tools_idle(self) -> None:
         environment = self.environment.copy()
         environment["O_LANG_KERNEL_CLI_BIN"] = str(self.fake)

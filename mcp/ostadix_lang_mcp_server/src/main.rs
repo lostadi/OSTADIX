@@ -2015,7 +2015,7 @@ struct CapabilityArgs {
 
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 struct GuideArgs {
-    /// Workflow topic: all, start, operations, runtime, returns, compiler, musl, reports, jobs, projects, mesh, core, live, capacity, device, agents.
+    /// Exact command ID from o_capabilities, or a workflow topic such as all, start, operations, runtime, returns, compiler, musl, reports, jobs, projects, mesh, core, live, capacity, device, agents.
     topic: Option<String>,
 }
 
@@ -2610,7 +2610,7 @@ impl OstadixMcp {
     }
 
     #[tool(
-        description = "Read shared human and LLM workflows. Use topic start for the first program and exact o_execute examples. Other topics include operations, runtime, returns, compiler, musl, reports, jobs, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
+        description = "Read shared workflows or pass an exact command ID from o_capabilities for its reference and supported help. This does not run the command. Use topic start for the first program and exact o_execute examples. Other topics include operations, runtime, returns, compiler, musl, reports, jobs, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn o_guide(
@@ -2618,10 +2618,10 @@ impl OstadixMcp {
         Parameters(args): Parameters<GuideArgs>,
     ) -> Result<CallToolResult, McpError> {
         let topic = args.topic.as_deref().unwrap_or("all");
-        match capabilities::guide(topic) {
-            Some(guide) => structured_result(serde_json::json!({"topic": topic, "guide": guide})),
+        match capabilities::guide_response(topic) {
+            Some(reply) => structured_result(reply),
             None => structured_failure(format!(
-                "unknown guide topic. Choose {}",
+                "unknown guide topic. Choose {} or an exact command ID from o_capabilities",
                 capabilities::GUIDE_TOPICS.join(", ")
             )),
         }
@@ -3783,9 +3783,9 @@ Never pass the literal string O_BACKENDS_DIR; never put $VAR inside .O sources (
         } else if let Some(value) = watcher_resources::read_resource(&request.uri) {
             value.to_string()
         } else if let Some(topic) = request.uri.strip_prefix("ostadix://guide/") {
-            capabilities::guide(topic)
+            capabilities::guide_response(topic)
+                .and_then(|reply| reply["guide"].as_str().map(str::to_owned))
                 .ok_or_else(|| McpError::invalid_params("unknown Ostadix guide", None))?
-                .to_string()
         } else {
             return Err(McpError::invalid_params("unknown Ostadix resource", None));
         };

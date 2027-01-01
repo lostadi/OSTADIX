@@ -1016,7 +1016,7 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--stop", action="store_true")
     action.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     action.add_argument("--guide", metavar="TOPIC", action="append",
-                        help="Read a workflow via o_guide. Try --guide start or --guide reports.")
+                        help="Read a workflow or exact command reference. Try --guide start or --guide ocorec.")
     action.add_argument("--find", metavar="QUERY", action="append",
                         help='Search the command catalog via o_capabilities. Quote phrases such as "runtime report".')
     action.add_argument("--check", metavar="INPUT", action="append", help="Parse a path or piped O source (-) without execution.")

@@ -341,6 +341,7 @@ class PersistentBridgeTests(unittest.TestCase):
         for option, tool, fields in [
             (["--guide", "reports"], "o_guide", {"topic": "reports"}),
             (["--guide", "musl"], "o_guide", {"topic": "musl"}),
+            (["--guide", "ocorec"], "o_guide", {"topic": "ocorec"}),
             (["--find", "runtime λ report"], "o_capabilities", {"query": "runtime λ report"}),
             (["--find=--cli"], "o_capabilities", {"query": "--cli"}),
         ]:
