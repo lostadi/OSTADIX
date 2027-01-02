@@ -112,6 +112,7 @@ static COMMANDS: &[Capability] = &[
     script!("musl-wcscmp", "compiler", "Compare original and O-core musl wcscmp for signed and unsigned wchar_t on native x86-64 Linux and QEMU user AArch64 and RV64. Requires a full replay and --audit-sha256. Builds and runs six programs in a new output directory.", "tools/ocore-runtime/libc/reimport/wcscmp.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-wmem", "compiler", "Compare original and O-core musl wmemcpy and wmemmove with disjoint and overlapping ranges on x86-64 Linux and QEMU user AArch64 and RV64. Requires --audit-sha256 and --ocorec-sha256. Builds and runs six programs. Requires 4 KiB pages and a fresh output directory.", "tools/ocore-runtime/libc/reimport/wmem.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-catgets", "compiler", "Compare original and O-core musl catgets and bsearch with real message catalogs and original startup on x86-64 Linux and QEMU user AArch64 and RV64. Requires --audit-sha256 and --ocorec-sha256. Builds and runs twelve programs in a new directory.", "tools/ocore-runtime/libc/reimport/catgets.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
+    script!("musl-cttz", "compiler", "Check 32-bit and 64-bit LLVM cttz trailing-zero counts, realloc, qsort and ffs against Clang and original musl providers. Requires --audit-sha256 and --ocorec-sha256. Builds and runs hosted programs.", "tools/ocore-runtime/libc/reimport/cttz.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-atomic-controls", "compiler", "Recheck a trusted musl atomic pilot and run separate LLVM compiler controls for coherent-ram-v1 on three targets. Writes objects and missing-profile refusals. No target code runs.", "tools/ocore-runtime/libc/reimport/atomic_controls.py", "python3", "musl", "tools/ocore-runtime/libc/reimport/README.md"),
     script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
@@ -263,7 +264,7 @@ fn resolve(root: &Path, command: &Capability) -> Result<(PathBuf, Vec<String>), 
             let mut prefix = vec![script.to_string_lossy().into_owned()];
             if matches!(
                 command.id,
-                "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-memcpy" | "musl-assembly" | "musl-paired" | "musl-reimport" | "musl-reimport-check" | "musl-wcscmp" | "musl-catgets" | "musl-wmem" | "musl-atomic-controls"
+                "musl-abi" | "musl-cookie" | "musl-errno" | "musl-fnmatch" | "musl-memcpy" | "musl-assembly" | "musl-paired" | "musl-reimport" | "musl-reimport-check" | "musl-wcscmp" | "musl-catgets" | "musl-cttz" | "musl-wmem" | "musl-atomic-controls"
             ) {
                 // Match the documented isolated Python invocation, even for help.
                 prefix.insert(0, "-IB".into());
@@ -333,6 +334,7 @@ pub fn help_in_checkout<T: AsRef<std::ffi::OsStr>>(name: &str, args: &[T]) -> bo
             | "musl-wcscmp"
             | "musl-wmem"
             | "musl-catgets"
+            | "musl-cttz"
             | "musl-atomic-controls"
     ) && matches!(args, [flag] if flag.as_ref() == "--help" || flag.as_ref() == "-h")
 }
@@ -720,6 +722,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "id":"musl-catgets", "summary":"Show the musl catgets and bsearch message catalog comparison inputs, --audit-sha256 and --ocorec-sha256.",
             "guide_topic":"musl", "human":"o musl-catgets --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"musl-catgets","args":["--help"]}},
+            "effect":"shows the required files and digests without building or running programs"
+        }),
+        json!({
+            "id":"musl-cttz", "summary":"Show the musl cttz, realloc, qsort and ffs comparison inputs, --audit-sha256 and --ocorec-sha256.",
+            "guide_topic":"musl", "human":"o musl-cttz --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-cttz","args":["--help"]}},
             "effect":"shows the required files and digests without building or running programs"
         }),
         json!({
@@ -1142,7 +1150,7 @@ Read selection.diagnostics.groups for the first recorded issue per occurrence. A
 Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
 For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
 
-const MUSL_GUIDE: &str = r#"Inspect musl ABIs, replay imports or assembly, check memcpy or compare fopencookie, errno, fnmatch, wcscmp, catgets and wide-character copies
+const MUSL_GUIDE: &str = r#"Inspect musl ABIs, replay imports or assembly, check memcpy or compare fopencookie, errno, fnmatch, wcscmp, catgets, wide-character copies and trailing zeros
 Start with help. These calls create no reports and run no target code.
   o musl-abi --help
   o_cli {"command":"musl-abi","args":["--help"]}
@@ -1168,6 +1176,8 @@ Start with help. These calls create no reports and run no target code.
   o_cli {"command":"musl-wmem","args":["--help"]}
   o musl-catgets --help
   o_cli {"command":"musl-catgets","args":["--help"]}
+  o musl-cttz --help
+  o_cli {"command":"musl-cttz","args":["--help"]}
   o musl-atomic-controls --help
   o_cli {"command":"musl-atomic-controls","args":["--help"]}
 
@@ -1201,6 +1211,12 @@ Use a full REPLAY with catgets and bsearch verified for x86-64, AArch64 and RV64
   o musl-catgets --source MUSL --build-root BUILD_ROOT --run REPLAY --audit AUDIT.json --audit-sha256 AUDIT_SHA256 --ocorec-sha256 OCOREC_SHA256 --llvm-bin LLVM_BIN --output CATGETS
   o_cli {"command":"musl-catgets","args":["--source","MUSL","--build-root","BUILD_ROOT","--run","REPLAY","--audit","AUDIT.json","--audit-sha256","AUDIT_SHA256","--ocorec-sha256","OCOREC_SHA256","--llvm-bin","LLVM_BIN","--output","CATGETS"],"cwd":"CHECKOUT","background":true}
 Look for exit 0 and MATCH in CATGETS/report.json. Each target runs all four combinations of original and O-core catgets and bsearch with original musl providers. The test checks text, result pointers and errno on native x86-64 and under QEMU user for AArch64 and RV64. Full runtime acceptance and all-ISA qualification remain open.
+
+Check trailing zeros, allocation, sorting and first-set bits
+Use a full REPLAY with realloc verified on AArch64 and RV64 and qsort, ffs, ffsl and ffsll verified on RV64. Start in CHECKOUT, the cwd recorded in REPLAY/inputs.json. Keep the original MUSL checkout and captured target builds in BUILD_ROOT. Use trusted digests for the musl-reimport-check output AUDIT.json and the compiler. Point LLVM_BIN to the pinned LLVM tools. On x86-64 Linux put qemu-aarch64 and qemu-riscv64 on PATH or set OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64. Use a fresh COUNTS directory.
+  o musl-cttz --source MUSL --build-root BUILD_ROOT --run REPLAY --audit AUDIT.json --audit-sha256 AUDIT_SHA256 --ocorec-sha256 OCOREC_SHA256 --llvm-bin LLVM_BIN --output COUNTS
+  o_cli {"command":"musl-cttz","args":["--source","MUSL","--build-root","BUILD_ROOT","--run","REPLAY","--audit","AUDIT.json","--audit-sha256","AUDIT_SHA256","--ocorec-sha256","OCOREC_SHA256","--llvm-bin","LLVM_BIN","--output","COUNTS"],"cwd":"CHECKOUT","background":true}
+Look for exit 0 and MATCH in COUNTS/report.json. Each machine compares both LLVM cttz widths and flags. Zero with the poison flag has no defined reference value. The O-core probe separately checks the chosen width in that case. The programs retain original musl startup and providers. The comparison replaces only the six named objects across AArch64 and RV64. Only the x86-64 programs run natively.
 
 Compare wide-character copies and overlapping moves
 Use a full REPLAY with wmemcpy and wmemmove verified for x86-64, AArch64 and RV64. Run from CHECKOUT, the cwd recorded in REPLAY/inputs.json. Keep the original musl checkout, captures and target objects in place. Use the musl-reimport-check output AUDIT.json and trusted SHA-256 digests of that file and the replay compiler. Set LLVM_BIN to the pinned LLVM tools directory. On x86-64 Linux put qemu-aarch64 and qemu-riscv64 on PATH or set OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64. Use a host with 4 KiB pages and choose a new WIDE directory with at least 250 MB available.
@@ -1650,7 +1666,7 @@ Use only trusted inputs. Inspect both help pages first. Build the two kernels fr
   o_cli {"command":"glibc-sigmask-guests","args":["--linux-archive","LINUX.tar.gz","--kernels","KERNELS/kernels.json","--traces","TRACE/traces.json","--opensbi","fw_dynamic.bin","--qemu-aarch64","QEMU_ARM","--qemu-riscv64","QEMU_RISCV","--output","GUESTS"],"background":true}
 Wait for the kernel job to succeed before starting the guest job. Read GUESTS/system.json and retain TRACE/traces.json. A guest match covers those images and inputs only. Preserve any QEMU user-mode conflict.
 
-For musl ABI inventories, assembly replay, paired saved stages, x86-64 memcpy checks, import profiles (default, TLS, raw syscalls or atomics) and comparisons of fopencookie, errno, fnmatch, wcscmp, catgets or wide-character copies, use o guide musl or o_guide with {"topic":"musl"}.
+For musl ABI inventories, assembly replay, paired saved stages, x86-64 memcpy checks, import profiles (default, TLS, raw syscalls or atomics) and comparisons of fopencookie, errno, fnmatch, wcscmp, catgets, wide-character copies or trailing zeros, use o guide musl or o_guide with {"topic":"musl"}.
 
 Compare the original musl getuid and _Exit functions on three Linux targets
   o musl-process --help
@@ -3036,6 +3052,7 @@ mod tests {
             ("musl-wcscmp", "wcscmp.py", 1),
             ("musl-wmem", "wmem.py", 1),
             ("musl-catgets", "catgets.py", 1),
+            ("musl-cttz", "cttz.py", 1),
             ("musl-reimport", "reimport.py", 2),
             ("musl-reimport-check", "check.py", 3),
             ("musl-atomic-controls", "atomic_controls.py", 1),
@@ -3044,6 +3061,12 @@ mod tests {
                 "musl-wcscmp" => &["musl wcscmp", "musl wchar_t", "musl --audit-sha256"],
                 "musl-wmem" => &["musl wmemcpy", "musl wmemmove", "musl --ocorec-sha256"],
                 "musl-catgets" => &["musl catgets", "musl bsearch", "musl --ocorec-sha256"],
+                "musl-cttz" => &[
+                    "musl cttz",
+                    "musl realloc",
+                    "musl ffs",
+                    "musl --ocorec-sha256",
+                ],
                 "musl-paired" => &[
                     "musl saved stages",
                     "musl assembly olangc",
@@ -3101,7 +3124,11 @@ mod tests {
             for (args, call) in human[1..].iter().zip(&paired[1..]) {
                 if !matches!(
                     name,
-                    "musl-atomic-controls" | "musl-wcscmp" | "musl-wmem" | "musl-catgets"
+                    "musl-atomic-controls"
+                        | "musl-wcscmp"
+                        | "musl-wmem"
+                        | "musl-catgets"
+                        | "musl-cttz"
                 ) {
                     assert!(args.contains(&"--trust"));
                 }
@@ -3145,6 +3172,15 @@ mod tests {
                 );
                 assert!(!help_in_checkout(name, &human[1]));
                 assert!(text.contains("MATCH in CATGETS/report.json"));
+            } else if name == "musl-cttz" {
+                assert_eq!(
+                    human[1],
+                    "--source MUSL --build-root BUILD_ROOT --run REPLAY --audit AUDIT.json --audit-sha256 AUDIT_SHA256 --ocorec-sha256 OCOREC_SHA256 --llvm-bin LLVM_BIN --output COUNTS"
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                );
+                assert!(!help_in_checkout(name, &human[1]));
+                assert!(text.contains("MATCH in COUNTS/report.json"));
             } else if name == "musl-wmem" {
                 assert_eq!(
                     human[1],

@@ -288,6 +288,11 @@ retained under <code>audits/</code> with byte identities.</p>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p>O-core lowers 32-bit and 64-bit LLVM trailing-zero counts. Six more
+original musl objects now verify. Use <code>o musl-cttz</code> or the paired MCP
+call in <code>o guide musl</code> to compare allocator, sort and bit-scan behavior
+with the original library. Full musl lowering remains incomplete.</p>
+</li>
 <li><p>The RV64 <code>lua-handlers</code> check with <code>--rv64-jumps</code> now reports which
 active handler each jump targets. It checks the owner,
 buffer and status before the restore. Each image must also reject a

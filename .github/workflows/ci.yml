@@ -55,7 +55,7 @@ jobs:
           import sys, unittest
           suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/libc", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun < 113 or result.skipped:
+          if not result.wasSuccessful() or result.testsRun < 121 or result.skipped:
               raise SystemExit("complete-source inventory regressions must execute without skips")
           PY
 
@@ -331,7 +331,7 @@ jobs:
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("all 7 vector transport controls must execute without skips")
           PYVECTOR
-      - name: Compare strict integer copies with Clang on all primary ISAs
+      - name: Compare strict integer copies and trailing-zero counts with Clang on all primary ISAs
         run: |
           set -euo pipefail
           python3 -B - <<'PYCOPY' 2>&1 | tee target/ocore-constrained-fp/strict-integer.log
@@ -355,12 +355,17 @@ jobs:
                             OCORE_TEST_REQUIRE_ALL_ISAS="1", OCORE_TEST_STRICT_FP_OUTPUT_DIR=str(output),
                             OCORE_TEST_QEMU_AARCH64=paths[-2], OCORE_TEST_QEMU_RISCV64=paths[-1],
                             PATH=str(sdk) + os.pathsep + os.environ["PATH"])
-          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_ocore_llvm_strict_fp")
+          groups = [unittest.defaultTestLoader.loadTestsFromName("tests.test_ocore_llvm_" + name)
+                    for name in ("strict_fp", "trailing_zeros")]
+          if [group.countTestCases() for group in groups] != [13, 7]:
+              raise SystemExit("expected 13 strict integer cases and seven trailing-zero cases")
+          suite = unittest.TestSuite(groups)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           logs = list(output.glob("*/execution.json"))
           observed = json.loads(logs[0].read_text()) if len(logs) == 1 else {}
-          passed = (result.wasSuccessful() and result.testsRun == 13 and not result.skipped
+          passed = (result.wasSuccessful() and result.testsRun == 20 and not result.skipped
                     and bool(observed.get("required_targets_checked"))
+                    and observed.get("trailing_zero_calls_per_environment") == 386
                     and not result.expectedFailures and not result.unexpectedSuccesses
                     and all(digest(path) == sha for path, sha in pins.items()))
           (root / "strict-integer-result.json").write_text(json.dumps({
@@ -368,7 +373,7 @@ jobs:
               "execution": observed, "whole_runtime_lowering": False,
           }, indent=2) + "\n")
           if not passed:
-              raise SystemExit("strict integer tests require all 13 cases, all three ISAs and unchanged tools")
+              raise SystemExit("strict integer tests require all 20 cases, all three ISAs and unchanged tools")
           PYCOPY
       - name: Retain exact prerequisite and original-source execution evidence
         if: always()

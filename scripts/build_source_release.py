@@ -287,6 +287,7 @@ CONSTRAINED_FP_RELEASE_PATHS = frozenset(
     {
         "crates/ostadix-api/src/ocore/common.rs",
         "tests/test_ocore_llvm_strict_fp.py",
+        "tests/test_ocore_llvm_trailing_zeros.py",
         ".github/workflows/ci.yml",
         "ci/llvm-22.1.6-LICENSE.TXT",
         "ci/llvm-22.1.6-linux-x64.json",
@@ -329,6 +330,12 @@ FAILURE_SRCLOC_RELEASE_PATHS = frozenset(
 )
 NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
     {
+        "tools/ocore-runtime/libc/reimport/cttz.py",
+        "tools/ocore-runtime/libc/reimport/cttz_cases.py",
+        "tools/ocore-runtime/libc/reimport/cttz_pins.json",
+        "tools/ocore-runtime/libc/reimport/cttz_probe.c",
+        "tools/ocore-runtime/libc/test_cttz.py",
+        "tests/test_ocore_llvm_integer_unary.py",
         "tests/test_ocore_llvm_funnel_shift.py",
         "tests/test_ocore_llvm_funnel_shifts.py",
         "tests/fixtures/llvm-funnel/LICENSE.TXT",

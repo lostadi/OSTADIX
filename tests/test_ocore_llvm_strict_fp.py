@@ -65,6 +65,26 @@ def integer_copy_body():
                       *loads, *stores, "  ret void", "}", ""])
 
 
+def trailing_zeros_body():
+    rows = []
+    for width in (32, 64):
+        name = f"llvm.cttz.i{width}"
+        rows.append(f"declare i{width} @{name}(i{width}, i1 immarg)")
+        for flag in ("true", "false"):
+            # Keep the C interface i64 on every target, including RV64.
+            rows.append(f"define i64 @zeros{width}_{flag}(i64 %x) strictfp {{")
+            if width == 32:
+                rows.append("  %lo = trunc i64 %x to i32")
+            arg = "%lo" if width == 32 else "%x"
+            rows.append(f"  %count = call i{width} @{name}(i{width} {arg}, i1 {flag})")
+            if width == 32:
+                rows.extend(["  %wide = zext i32 %count to i64", "  ret i64 %wide"])
+            else:
+                rows.append("  ret i64 %count")
+            rows.append("}")
+    return "\n".join(rows) + "\n"
+
+
 def carrier():
     prefix = weak.carrier(11).split("extern u64 chosen_global", 1)[0]
     return prefix + r'''
@@ -111,6 +131,25 @@ static u64 environment_case(u64 original,u64 mode,u64 flags) {
 #endif
 extern u64 integer_only(u64),wide_integer_only(u64),ordered_effects(u64,u64);
 extern void copy_vectors(const unsigned char *,unsigned char *);
+extern u64 zeros32_true(u64),zeros32_false(u64),zeros64_true(u64),zeros64_false(u64);
+static int check_counts(u64 state) {
+ // Only false defines the original result at zero.
+ if(zeros32_false(0)!=32 || read_environment()!=state)return 39;
+ if(zeros64_false(0)!=64 || read_environment()!=state)return 40;
+ for(unsigned bit=0;bit<64;bit++) {
+  u64 one=1ULL<<bit;
+  for(unsigned upper=0;upper<2;upper++) {
+   u64 value=upper ? 0ULL-one : one;
+   if(zeros64_false(value)!=bit || read_environment()!=state)return 41;
+   if(zeros64_true(value)!=bit || read_environment()!=state)return 42;
+   if(bit<32) {
+    if(zeros32_false(value)!=bit || read_environment()!=state)return 43;
+    if(zeros32_true(value)!=bit || read_environment()!=state)return 44;
+   }
+  }
+ }
+ return 0;
+}
 static int check_copies(u64 state) {
  unsigned char area[160],original[160];
  const int shifts[]={0,-17,-1,1,7,16,23};
@@ -136,6 +175,7 @@ int conformance_main(void) {
   write_environment(state);
   if(read_environment()!=state)return 30;
   int error=check_copies(state); if(error)return error;
+  error=check_counts(state); if(error)return error;
   for(u64 i=0;i<6;i++) {
    const u64 expected=(inputs[i]*17)^42;
    if(integer_only(inputs[i])!=expected)return 31;
@@ -494,7 +534,7 @@ define i32 @integer_only(i32 %value) nounwind {
                 if require_all:
                     raise
                 continue
-            source = self.write(INTEGER_BODY + integer_copy_body(), triple=triple)
+            source = self.write(INTEGER_BODY + integer_copy_body() + trailing_zeros_body(), triple=triple)
             module = importer.import_module(source, library_path=self.library,
                                             expected_sha256=self.library_sha256)
             imported = self.directory / f"{isa}.json"
@@ -524,7 +564,7 @@ define i32 @integer_only(i32 %value) nounwind {
             "scope": "Integer copies and calls under strictfp. Floating-point arithmetic remains unqualified.",
             "required_targets_checked": covered,
             "rounding_modes": 4, "exception_flag_patterns": 7, "integer_inputs": 6,
-            "unaligned_copy_bytes": 96, "integer_vector_shapes": 8, "overlap_cases": 7,
+            "trailing_zero_calls_per_environment": 386, "unaligned_copy_bytes": 96, "integer_vector_shapes": 8, "overlap_cases": 7,
             "records": records}, indent=2) + "\n")
 
 

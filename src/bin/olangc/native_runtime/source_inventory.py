@@ -49,6 +49,8 @@ def sigmask_order(arch):
 
 # Exact intrinsic identifiers for the pinned LLVM 22 parser.
 THREE_WAY_IDS = {"llvm.scmp.i32.i32": 326, "llvm.ucmp.i32.i32": 376}
+TRAILING_WIDTHS = {"llvm.cttz.i32": 32, "llvm.cttz.i64": 64}
+SCALAR_GRAPH_IDS = {**THREE_WAY_IDS, "llvm.cttz.i32": 74, "llvm.cttz.i64": 74}
 
 
 THREAD_POINTERS = {
@@ -298,17 +300,18 @@ class Reader:
         count = self.GetNumArgOperands(value) if call else self.CountParams(value)
         return {"params": [at(index + 1) for index in range(count)], "result": at(0)}
 
-    def three_way_source(self, fn, name):
-        integer = dict(kind="int", bits=32)
-        signature = dict(kind="function", params=[integer, integer], result=integer, variadic=False)
+    def scalar_graph_source(self, fn, name):
+        integer = dict(kind="int", bits=TRAILING_WIDTHS.get(name, 32))
+        second = dict(kind="int", bits=1) if name in TRAILING_WIDTHS else integer
+        signature = dict(kind="function", params=[integer, second], result=integer, variadic=False)
         family = name.split(".i", 1)[0].encode("ascii")
-        if (name not in THREE_WAY_IDS or self.GetIntrinsicID(fn) != THREE_WAY_IDS[name]
-                or self.LookupIntrinsicID(family, len(family)) != THREE_WAY_IDS[name]
+        if (name not in SCALAR_GRAPH_IDS or self.GetIntrinsicID(fn) != SCALAR_GRAPH_IDS[name]
+                or self.LookupIntrinsicID(family, len(family)) != SCALAR_GRAPH_IDS[name]
                 or self.GetLinkage(fn) or self.GetVisibility(fn) or self.GetFirstBasicBlock(fn)
                 or self.GetPointerAddressSpace(self.TypeOf(fn)) or self.GetFunctionCallConv(fn)
                 or self.shape(self.GlobalGetValueType(fn)) != signature or any(self.control_effects(fn).values())
                 or self.extension_vectors(fn) != dict(params=[[], []], result=[])):
-            raise InventoryMismatch("expected an external C i32 three-way comparison intrinsic")
+            raise InventoryMismatch("expected an exact external C scalar comparison or trailing-zero intrinsic")
 
     def control_effects(self, value, call=False):
         attrs = self.slot_attributes(value, 0xffffffff, call)
@@ -2589,8 +2592,8 @@ class Reader:
             vector_functions = {}
             for function in effects:
                 name = self.name(function)
-                if name.startswith(("llvm.scmp.", "llvm.ucmp.")):
-                    self.three_way_source(function, name)
+                if name.startswith(("llvm.scmp.", "llvm.ucmp.", "llvm.cttz.")):
+                    self.scalar_graph_source(function, name)
                 if self.GetSection(function) is not None:
                     raise InventoryMismatch("unsupported source function section")
                 output["strict_fp_required"] |= self.strict_fp(function)
@@ -2872,17 +2875,21 @@ class Reader:
                                     "args": [self.operand(self.GetOperand(instruction, index), values)
                                              for index in range(self.GetNumArgOperands(instruction))],
                                     "fast_math": self.GetFastMathFlags(instruction) if intrinsic_name.startswith(("llvm.fabs.", "llvm.floor.", "llvm.ceil.", "llvm.trunc.", "llvm.experimental.constrained.fmul.")) else 0})
-                                if intrinsic_name in THREE_WAY_IDS:
+                                if intrinsic_name in SCALAR_GRAPH_IDS:
+                                    if intrinsic_name in TRAILING_WIDTHS and (
+                                            self.GetNumArgOperands(instruction) != 2
+                                            or not self.IsAConstantInt(self.GetOperand(instruction, 1))):
+                                        raise InventoryMismatch("expected constant i1 trailing-zero poison flag")
                                     if (opcode != 45 or self.GetInstructionCallConv(instruction)
                                             or self.GetNumOperandBundles(instruction) or self.GetTailCallKind(instruction) == 2
                                             or self.GetCalledFunctionType(instruction) != self.GlobalGetValueType(callee)
                                             or any(self.control_effects(instruction, call=True).values())
                                             or self.extension_vectors(instruction, call=True) != dict(params=[[], []], result=[])):
-                                        raise InventoryMismatch("changed three-way comparison call contract")
+                                        raise InventoryMismatch("changed scalar graph call contract")
                                     users = [self.GetUser(use) for use in self.sequence(
                                         self.GetFirstUse, self.GetNextUse, instruction)]
                                     if any(user not in positions for user in users):
-                                        raise InventoryMismatch("three-way result used outside its source function")
+                                        raise InventoryMismatch("scalar graph result used outside its source function")
                                     sites[-1]["use_count"] = len(users)
                                     sites[-1]["direct_returns"] = sorted(
                                         positions[user]["block"] for user in users if self.GetInstructionOpcode(user) == 1)
@@ -2896,9 +2903,9 @@ class Reader:
                                             if self.IsAFunction(dest) and self.name(dest) in THREE_WAY_IDS:
                                                 continue
                                         if consumer == 28 and (self.GetOrdering(user) or self.GetVolatile(user)):
-                                            raise InventoryMismatch("unsupported ordered three-way store")
+                                            raise InventoryMismatch("unsupported ordered scalar graph store")
                                         if consumer not in scalar | {1, 28}:
-                                            raise InventoryMismatch("unsupported three-way result consumer")
+                                            raise InventoryMismatch("unsupported scalar graph result consumer")
                                     if any(self.GetInstructionOpcode(u) == 28 for u in users):
                                         # Count all ordinary stores in block order, even stores of other values.
                                         indices = Counter()
@@ -3425,7 +3432,11 @@ def funnel_width(name):
     return None
 
 
-def three_way_users(sites, function, types, claims):
+def same_scalar_shape(actual, expected):
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def scalar_graph_users(sites, function, types, claims):
     """Synthetic intermediates have no consumers beyond their verified local graph."""
     uses = Counter()
     def count(item):
@@ -3450,29 +3461,91 @@ def three_way_users(sites, function, types, claims):
                    for row in block["instructions"] if row.get("result")}
     for site in sites:
         output = site["result_id"]
-        if uses[output] != site["use_count"]:
-            raise InventoryMismatch("changed three-way result use count")
+        if type(site["use_count"]) is not int or uses[output] != site["use_count"]:
+            raise InventoryMismatch("changed scalar graph result use count")
         for ident in claims[output] - {output}:
             expected = 2 if definitions[ident][1]["operation"]["op"] == "freeze" else 1
             if uses[ident] != expected:
-                raise InventoryMismatch("escaped three-way graph intermediate")
+                raise InventoryMismatch("escaped scalar graph intermediate")
         for store in site.get("store_users", []):
             block = next(b for b in function["blocks"] if b["id"] == store["block"])
             stores = [row for row in block["instructions"] if row["operation"]["op"] == "store"]
             index = store["index"]
-            if index >= len(stores) or stores[index].get("result") is not None or (
+            if type(index) is not int or not 0 <= index < len(stores) or stores[index].get("result") is not None or (
                     json.dumps(normalize(stores[index]["operation"]), sort_keys=True)
                     != json.dumps(store["operation"], sort_keys=True)):
-                raise InventoryMismatch("changed three-way store consumer")
+                raise InventoryMismatch("changed scalar graph store consumer")
         for user in site["scalar_users"]:
             ident = user["result_id"]
             if ident not in definitions:
-                raise InventoryMismatch("missing three-way result user")
+                raise InventoryMismatch("missing scalar graph result user")
             block, row = definitions[ident]
             actual = dict(block=block, result_id=ident, result_type=native_shape(types, row["result"]["ty"]),
                           operation=normalize(row["operation"]))
-            if json.dumps(actual, sort_keys=True) != json.dumps(user, sort_keys=True):
-                raise InventoryMismatch("changed three-way result user")
+            if not same_scalar_shape(actual, user):
+                raise InventoryMismatch("changed scalar graph result user")
+
+
+def check_trailing_zero_sites(source, module):
+    expected = []
+    for owner, fn in source["functions"].items():
+        for site in fn["intrinsic_sites"]:
+            if site["name"] not in TRAILING_WIDTHS:
+                continue
+            control = site["args"][1]
+            # Matching JSON integers by Python equality would also accept
+            # true or 1.0 as the i1 width. Keep the literal and type exact.
+            flag = control["bits"]
+            if flag not in ("0", "1") or not same_scalar_shape(
+                    control, dict(kind="int", type=dict(kind="int", bits=1), bits=flag)):
+                raise InventoryMismatch("invalid source cttz poison flag")
+            record = {k: site[k] for k in ("name", "source_instruction", "block", "result_id")}
+            if any(type(record[k]) is not int or record[k] < 0 for k in ("source_instruction", "block", "result_id")):
+                raise InventoryMismatch("invalid source cttz location")
+            record.update(function=owner, zero_is_poison=flag == "1")
+            expected.append("cttz-v1 " + json.dumps(record, separators=(",", ":"), sort_keys=True))
+    actual = [s for s in module["provenance"]["refinements"] if s.startswith("cttz-v1 ")]
+    if sorted(expected) != sorted(actual):
+        raise InventoryMismatch("changed cttz source sites or poison controls")
+
+
+def trailing_zero_graph(site, function, block, result, types, operand_type, graph_claims):
+    """The mask is one below the lowest set bit, or all ones at zero."""
+    width = TRAILING_WIDTHS[site["name"]]
+    word, bit = dict(kind="int", bits=width), dict(kind="int", bits=1)
+    if (not result or len(site["args"]) != 2 or not same_scalar_shape(site["arg_types"], [word, bit])
+            or not same_scalar_shape(site["result_type"], word) or not same_scalar_shape(site.get("fast_math"), 0)):
+        return False
+    rows = block["instructions"]
+    end = next(i for i, item in enumerate(rows) if item.get("result") is result)
+    graph = rows[max(0, end - 4):end + 1]
+    if (len(graph) != 5 or any(not item.get("result") or native_shape(types, item["result"]["ty"]) != word
+                               for item in graph)):
+        return False
+    ids = [item["result"]["id"] for item in graph]
+    if len(set(ids)) != 5 or not all(type(i) is int for i in ids):
+        return False
+    value, predecessor, inverse, mask, count = [dict(kind="value", id=i) for i in ids]
+    expected = [
+        dict(op="freeze", value=site["args"][0]),
+        dict(op="binary", kind="sub", flags=[], lhs=value, rhs=dict(kind="int", type=word, bits="1")),
+        dict(op="binary", kind="xor", flags=[], lhs=value, rhs=dict(kind="int", type=word, bits=str((1 << width)-1))),
+        dict(op="binary", kind="and", flags=[], lhs=predecessor, rhs=inverse),
+        dict(op="integer_population_count", value=mask),
+    ]
+    actual = [{k: native_operand(v, types) if isinstance(v, dict) else v for k, v in row["operation"].items()}
+              for row in graph]
+    if not same_scalar_shape(actual, expected):
+        return False
+    if operand_type(graph[0]["operation"]["value"]) != word:
+        return False
+    returns = sorted(b["id"] for b in function["blocks"]
+                     if same_scalar_shape(b["terminator"], dict(op="return", value=count)))
+    if not same_scalar_shape(returns, site.get("direct_returns")):
+        return False
+    if graph_claims is not None:
+        graph_claims[result["id"]] = set(ids)
+    return True
 
 
 def three_way_graph(site, function, block, result, types, operand_type, graph_claims):
@@ -3646,6 +3719,8 @@ def intrinsic_mapping(site, function, types, graph_claims=None):
             flags = {flag: bool(site["fast_math"] & (1 << bit))
                      for bit, flag in enumerate(("reassoc", "nnan", "ninf", "nsz", "arcp", "contract", "afn"))}
             return op == "float_abs" and same("value", 0) and operation["flags"] == flags
+        if name in TRAILING_WIDTHS:
+            return trailing_zero_graph(site, function, block, result, types, operand_type, graph_claims)
         if name in THREE_WAY_IDS:
             return three_way_graph(site, function, block, result, types, operand_type, graph_claims)
         if name.startswith("llvm.usub.sat.i"):
@@ -5298,6 +5373,10 @@ def check_inventory(source, module):
         raise InventoryMismatch("malformed x86 FS access inventory") from exc
     check_rotate_graphs(source, module)
     try:
+        check_trailing_zero_sites(source, module)
+    except (KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise InventoryMismatch("malformed cttz sites or controls") from exc
+    try:
         check_x86_inline_atomics(source, module)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
         raise InventoryMismatch("malformed x86 inline atomic transfer") from exc
@@ -5483,12 +5562,12 @@ def check_inventory(source, module):
 
                 call_proofs = check_call_target_constraints(original, translated, types)
                 mappings["call_target_constraints"].append({"function": name, "ssa_call_sites": call_proofs})
-                if name in THREE_WAY_IDS:
-                    require(original["intrinsic_id"] == THREE_WAY_IDS[name] and not translated["blocks"]
+                if name in SCALAR_GRAPH_IDS:
+                    require(original["intrinsic_id"] == SCALAR_GRAPH_IDS[name] and not translated["blocks"]
                             and signature["abi"] == "c" and signature.get("return_storage") is None
                             and signature.get("result_attributes", []) == []
                             and signature.get("param_attributes", []) in ([], [[], []]),
-                            "changed LLVM i32 three-way comparison declaration")
+                            "changed LLVM integer comparison or trailing-zero declaration")
                 if original["intrinsic_id"]:
                     require(translated.get("intrinsic") == name, f"missing intrinsic semantic binding: {name}")
                     mappings["intrinsic_bindings"].append({"name": name, "llvm_id": original["intrinsic_id"], "mapping": "retained typed intrinsic binding; not an ordinary external provider"})
@@ -5575,12 +5654,13 @@ def check_inventory(source, module):
                                   if (site["block"], index) not in consumed and index > previous.get(site["block"], -1)), None)
                     require(match is not None, f"intrinsic site count/order changed: {name}/{site['name']}")
                     consumed.add((site["block"], match[0])); previous[site["block"]] = match[0]
-                    if (site["name"] in THREE_WAY_IDS or site["name"].startswith("llvm.usub.sat.i")
+                    if (site["name"] in SCALAR_GRAPH_IDS or site["name"].startswith("llvm.usub.sat.i")
                             or re.fullmatch(r"llvm\.bswap\.i(?:16|32|48|64|128)", site["name"])
                             or re.fullmatch(r"llvm\.(floor|ceil|trunc)\.f(32|64|128)", site["name"])
                             or funnel_width(site["name"]) is not None):
                         claimed = graph_claims.get(match[1]["result"]["id"], set())
-                        graph_kind = ("three-way comparison" if site["name"] in THREE_WAY_IDS else
+                        graph_kind = ("trailing-zero" if site["name"] in TRAILING_WIDTHS else
+                                      "three-way comparison" if site["name"] in THREE_WAY_IDS else
                                       "saturation" if site["name"].startswith("llvm.usub.sat.i") else
                                       "byte-swap" if site["name"].startswith("llvm.bswap.i") else
                                       "funnel" if funnel_width(site["name"]) is not None else "rounding")
@@ -5592,9 +5672,9 @@ def check_inventory(source, module):
                         "native_block": site["block"], "native_instruction": match[0],
                         "native_operation": match[1]["operation"], "ordinary_external_provider_required": False,
                         "metadata_graph_identity_qualified_here": False})
-                comparisons = [site for site in original["intrinsic_sites"] if site["name"] in THREE_WAY_IDS]
-                if comparisons:
-                    three_way_users(comparisons, translated, types, graph_claims)
+                graphs = [site for site in original["intrinsic_sites"] if site["name"] in SCALAR_GRAPH_IDS]
+                if graphs:
+                    scalar_graph_users(graphs, translated, types, graph_claims)
                 # These operations are one-to-one translations of source calls.
                 # An extra well-typed unused operation must not evade accounting
                 # merely because every required source site was also retained.
@@ -5606,7 +5686,7 @@ def check_inventory(source, module):
                             require((block["id"], index) in consumed,
                                     f"unaccounted scalar intrinsic operation: {name}")
                 if name in rotations or any(
-                       site["name"] in THREE_WAY_IDS or site["name"].startswith("llvm.usub.sat.i")
+                       site["name"] in SCALAR_GRAPH_IDS or site["name"].startswith("llvm.usub.sat.i")
                        or re.fullmatch(r"llvm\.bswap\.i(?:16|32|48|64|128)", site["name"])
                        or re.fullmatch(r"llvm\.(floor|ceil|trunc)\.f(32|64|128)", site["name"])
                        or funnel_width(site["name"]) is not None
@@ -5624,6 +5704,8 @@ def check_inventory(source, module):
                             count = int(site["name"].rsplit("i", 1)[1]) // 8
                             expected_counts.update({"freeze": 1, "binary:l_shr": count,
                                 "binary:and": count, "binary:shl": count, "binary:or": count - 1})
+                        elif site["name"] in TRAILING_WIDTHS:
+                            expected_counts.update({"freeze": 1, "binary:sub": 1, "binary:xor": 1, "binary:and": 1})
                         elif site["name"] in THREE_WAY_IDS:
                             expected_counts.update({"freeze": 2, "i_cmp": 2, "select": 2})
                         elif site["name"].startswith("llvm.usub.sat.i"):
@@ -5673,7 +5755,7 @@ def check_inventory(source, module):
                         if item.get("op") == "thread_local_address":
                             native_refs.add(item["global"])
                         pending.extend(item.values())
-                require(not native_refs.intersection(THREE_WAY_IDS), "three-way intrinsic escaped as a symbol")
+                require(not native_refs.intersection(SCALAR_GRAPH_IDS), "integer graph intrinsic escaped as a symbol")
                 require(native_refs - intrinsic_names == original_refs, f"function source symbol dependencies changed: {name}")
                 mappings["function_references"].append({"function": name, "symbols": sorted(original_refs)})
             else:

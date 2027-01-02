@@ -1625,6 +1625,15 @@ pub fn is_i32_three_way_intrinsic(name: &str) -> bool {
     matches!(name, "llvm.scmp.i32.i32" | "llvm.ucmp.i32.i32")
 }
 
+/// Only scalar i32 and i64 cttz have an owned integer operation graph.
+pub fn trailing_zeros_intrinsic(name: &str) -> Option<u16> {
+    match name {
+        "llvm.cttz.i32" => Some(32),
+        "llvm.cttz.i64" => Some(64),
+        _ => None,
+    }
+}
+
 fn builtin_signature(name: &str) -> Option<&'static [IntrinsicArgument]> {
     use IntrinsicArgument::{Integer, Metadata, Pointer};
     match name {
@@ -1664,6 +1673,7 @@ pub fn is_builtin_intrinsic(name: &str) -> bool {
         || integer_minmax_intrinsic(name).is_some()
         || funnel_shift_intrinsic(name).is_some()
         || float_abs_intrinsic(name).is_some()
+        || trailing_zeros_intrinsic(name).is_some()
         || integer_unary_intrinsic(name).is_some()
         || integer_population_count_intrinsic(name).is_some()
         || integer_byte_swap_intrinsic(name).is_some()
@@ -4513,8 +4523,11 @@ impl<'a> Verifier<'a> {
                 sig.params.len() == 1
                     && matches!(self.module.types.get(sig.params[0]), Some(Type::Float { bits: actual }) if *actual == bits)
                     && matches!(self.module.types.get(sig.result), Some(Type::Float { bits: actual }) if *actual == bits)
-            } else if let Some((_, bits)) = integer_unary_intrinsic(&function.name) {
-                sig.params.len() == 2
+            } else if let Some(bits) = trailing_zeros_intrinsic(&function.name)
+                .or_else(|| integer_unary_intrinsic(&function.name).map(|(_, bits)| bits))
+            {
+                (trailing_zeros_intrinsic(&function.name).is_none() || function.control_effects.is_empty())
+                    && sig.params.len() == 2
                     && matches!(self.module.types.get(sig.params[0]), Some(Type::Int { bits: actual }) if *actual == bits)
                     && matches!(
                         self.module.types.get(sig.params[1]),
@@ -6182,6 +6195,10 @@ impl<'a> Verifier<'a> {
         if matches!(callee, Operand::Symbol { name, .. } if integer_byte_swap_intrinsic(name).is_some())
         {
             return Err(fail(context, "byte-swap intrinsic requires its lowered integer operation graph, never an ordinary call or invoke"));
+        }
+        if matches!(callee, Operand::Symbol { name, .. } if trailing_zeros_intrinsic(name).is_some())
+        {
+            return Err(fail(context, "trailing-zero intrinsic requires its lowered integer operation graph, never an ordinary call or invoke"));
         }
         if matches!(callee, Operand::Symbol { name, .. } if is_i32_three_way_intrinsic(name)) {
             return Err(fail(context, "three-way comparison intrinsic requires its lowered integer operation graph, never an ordinary call or invoke"));
@@ -9913,12 +9930,17 @@ mod tests {
     }
 
     #[test]
-    fn i32_three_way_comparisons_require_exact_declarations_without_calls_or_invokes() {
-        for name in ["llvm.scmp.i32.i32", "llvm.ucmp.i32.i32"] {
+    fn three_way_and_trailing_zeros_require_exact_declarations_without_calls_or_invokes() {
+        // The EH fixture uses 1 = i1, 2 = i64 and 5 = i32.
+        for (name, ty, second) in [
+            ("llvm.scmp.i32.i32", 5, 5),
+            ("llvm.ucmp.i32.i32", 5, 5),
+            ("llvm.cttz.i32", 5, 1),
+            ("llvm.cttz.i64", 2, 1),
+        ] {
             assert!(is_builtin_intrinsic(name));
             let mut m = eh_module();
-            let ty = 5; // i32 in the EH fixture
-            let mut declaration = builtin(name, &[ty, ty]);
+            let mut declaration = builtin(name, &[ty, second]);
             declaration.signature.result = ty;
             let expected = declaration.signature.clone();
             m.functions.push(declaration);
@@ -9929,7 +9951,7 @@ mod tests {
                 let function = invalid.functions.last_mut().unwrap();
                 match change {
                     0 => function.intrinsic = None,
-                    1 => function.signature.result = 2,
+                    1 => function.signature.result = if ty == 2 { 5 } else { 2 },
                     2 => function.signature.params[1] = 2,
                     3 => function.signature.abi = "fastcc".into(),
                     4 => function.signature.variadic = true,
@@ -9948,7 +9970,7 @@ mod tests {
                 ty: 3,
                 name: name.into(),
             };
-            let arguments = vec![integer(ty, 1), integer(ty, 0)];
+            let arguments = vec![integer(ty, 1), integer(second, 0)];
             let mut called = m.clone();
             called.functions[0].blocks[0]
                 .instructions
@@ -9961,8 +9983,11 @@ mod tests {
                         args: arguments.clone(),
                     },
                 });
-            let reason =
-                "three-way comparison intrinsic requires its lowered integer operation graph";
+            let reason = if second == 1 {
+                "trailing-zero intrinsic requires its lowered integer operation graph"
+            } else {
+                "three-way comparison intrinsic requires its lowered integer operation graph"
+            };
             rejects(&called, reason);
             m.functions[0].signature.result = ty;
             let Terminator::Invoke {
@@ -9982,6 +10007,11 @@ mod tests {
             rejects(&m, reason);
         }
         for name in [
+            "llvm.cttz.i16",
+            "llvm.cttz.i128",
+            "llvm.cttz.i032",
+            "llvm.cttz.v2i64",
+            "llvm.cttz.i64.extra",
             "llvm.scmp.i32",
             "llvm.ucmp.i32.i64",
             "llvm.scmp.i64.i32",

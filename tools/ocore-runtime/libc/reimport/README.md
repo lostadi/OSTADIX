@@ -1,5 +1,48 @@
 # Recheck every production input in a static musl build
 
+## Check trailing zeros in the allocator, sort and bit scans
+
+Use `o guide musl` or MCP `o_guide` with `{"topic":"musl"}` for both
+forms of the command. Start with `o musl-cttz --help`. The comparison
+requires the clean original musl checkout, its static build trees, the
+completed coherent RAM replay, the independent audit and trusted digests
+of the audit and compiler. Run from the checkout recorded by the replay.
+Use the matching LLVM 22 tools, x86-64 Linux and QEMU user for AArch64
+and RV64. Set `OCORE_TEST_QEMU_AARCH64` and `OCORE_TEST_QEMU_RISCV64`
+to select the runners. Give each run a fresh output directory.
+
+```bash
+o musl-cttz --source "$MUSL" --build-root "$BUILD_ROOT" \
+  --run "$RUN/atomic" --audit "$RUN/atomic.checked.json" \
+  --audit-sha256 "$AUDIT_SHA256" --ocorec-sha256 "$OCOREC_SHA256" \
+  --llvm-bin "$MUSL_SDK/bin" --output "$RUN/counts"
+```
+
+For MCP, pass `command: "musl-cttz"` to `o_cli` with the same arguments
+as an array, `cwd` set to the recorded checkout and `background: true`.
+Keep the job ID and use `o_job_status` and `o_job_read` to check completion.
+Require exit 0, `MATCH` and empty `failures` in `counts/report.json`.
+Keep the linked images, maps, raw streams and receipts with that report.
+Local wrapper paths appear in the MIR, inventory and proof. Moving the
+output changes those digests and the verification receipt.
+
+The [full replay](../../validation/musl-trailing-zeros-20270101.json)
+covers 6,887 inputs. It retained all 2,064 previously verified objects
+and their MIR byte for byte. New verified objects replace `__libc_realloc`
+on AArch64 and RV64 and `__qsort_r`, `ffs`, `ffsl` and `ffsll` on RV64.
+The other nine selected units still fail import. All six images use
+original musl startup code and providers. The x86-64 pair exercises the
+two LLVM widths and both flags with no musl object replacement.
+
+For each image the independent oracle checks 69,958 words, 98 sorts and
+66 reallocations, including 1,158,736 bytes that must survive resizing.
+The harness compares all 5,776,944 output bytes. It masks true-flag zero
+inputs on both sides of the comparison. Only the O-core wrapper checks
+that this case returns the width. The link checks remove required inputs
+one at a time and require rejection. These hosted comparisons leave
+4,666 import refusals, 151 assembly inputs, complete provider closure,
+i686 and ARMv7 unresolved.
+
 ## Compare wide-character copies and moves
 
 Use the original musl static captures and the checked output from a full

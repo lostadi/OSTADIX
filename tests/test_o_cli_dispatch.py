@@ -112,6 +112,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("musl-paired", "--olangc-sha256"),
             ("musl-wcscmp", "--audit-sha256"),
             ("musl-wmem", "--ocorec-sha256"),
+            ("musl-cttz", "--ocorec-sha256"),
             ("musl-catgets", "--ocorec-sha256"),
             ("musl-reimport", "--tls-profile"),
             ("musl-atomic-controls", "--pilot"),
@@ -160,7 +161,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         )
         output = Path(self.temporary.name) / "new output"
         for command in ("musl-abi", "musl-cookie", "musl-errno", "musl-fnmatch", "musl-memcpy",
-                        "musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-wcscmp", "musl-catgets", "musl-wmem", "musl-atomic-controls"):
+                        "musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-wcscmp", "musl-catgets", "musl-cttz", "musl-wmem", "musl-atomic-controls"):
             with self.subTest(command=command):
                 help_text = self.run_cli("help", command, environment=environment)
                 self.assertEqual(help_text.returncode, 0, help_text.stderr)
@@ -223,6 +224,9 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assertEqual(marker.read_bytes(), b"prior results")
         self.assertEqual(list(output.iterdir()), [marker])
 
+    def test_musl_cttz_requires_compiler_pin_and_fresh_output(self) -> None:
+        self.check_musl_output("musl-cttz", "--source", "musl tree", "--build-root", "old build")
+
     def test_musl_catgets_requires_compiler_pin_and_fresh_output(self) -> None:
         self.check_musl_output("musl-catgets", "--source", "musl tree", "--build-root", "old build")
 
@@ -283,7 +287,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT), O_LANG_OCLI_BIN=cli)
         caller = Path(self.temporary.name) / "outside checkout"
         caller.mkdir()
-        for command in ("musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-wcscmp", "musl-catgets", "musl-wmem", "musl-atomic-controls"):
+        for command in ("musl-assembly", "musl-paired", "musl-reimport", "musl-reimport-check", "musl-wcscmp", "musl-catgets", "musl-cttz", "musl-wmem", "musl-atomic-controls"):
             expected = self.run_cli(command, "--help", environment=environment)
             self.assertEqual(expected.returncode, 0, expected.stderr)
             for args in ([command, "--help"], ["tool", command, "-h"], ["help", command]):
@@ -301,7 +305,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         environment = dict(self.environment, O_LANG_ROOT=str(PROJECT_ROOT), O_LANG_OCLI_BIN=cli)
         caller = Path(self.temporary.name) / "other folder"
         caller.mkdir()
-        for command in ("musl-reimport-check", "musl-wcscmp", "musl-catgets", "musl-wmem"):
+        for command in ("musl-reimport-check", "musl-wcscmp", "musl-catgets", "musl-cttz", "musl-wmem"):
             with self.subTest(command=command):
                 result = subprocess.run([cli, command], cwd=caller, env=environment, timeout=20,
                                         capture_output=True, text=True)
@@ -616,6 +620,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                             ("musl-errno", "musl"), ("musl-fnmatch", "musl"), ("musl-memcpy", "musl"),
                             ("musl-assembly", "musl"), ("musl-paired", "musl"), ("musl-wcscmp", "musl"),
                             ("musl-wmem", "musl"),
+                            ("musl-cttz", "musl"),
                             ("musl-catgets", "musl"),
                             ("musl-reimport", "musl"), ("musl-reimport-check", "musl"),
                             ("musl-atomic-controls", "musl"), ("o", "all"), ("O", "runtime"), ("ostadix-lsp", "agents")):

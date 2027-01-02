@@ -682,7 +682,7 @@ class Importer:
                            for bits in range(1, 65)}
     # Exact selected LLVM22 provider IDs, not recognition by a name prefix.
     INTEGER_UNARY_INTRINSICS = {f"llvm.{kind}.i{bits}": (kind, bits)
-                                for kind in ("ctlz", "abs") for bits in (32, 64)}
+                                for kind in ("ctlz", "cttz", "abs") for bits in (32, 64)}
     INTEGER_POPULATION_COUNT_INTRINSICS = {f"llvm.ctpop.i{bits}": bits for bits in (32, 64)}
     INTEGER_BYTE_SWAP_INTRINSICS = {f"llvm.bswap.i{bits}": bits for bits in (16, 32, 48, 64, 128)}
     INTEGER_FUNNEL_INTRINSICS = {f"llvm.{kind}.i{bits}": (kind, bits)
@@ -1750,6 +1750,9 @@ class Importer:
                 self.refinements.add("frameaddress constant depth is zero in a protected Linux sibling forwarder")
             elif (intrinsic in self.INTEGER_UNARY_INTRINSICS and name == "immarg" and index == 2
                     and not call and a.IsEnumAttribute(attribute) and a.GetEnumAttributeValue(attribute) == 0):
+                if intrinsic.startswith("llvm.cttz."):
+                    self.refinements.add(f"{intrinsic}: original constant i1 immarg recorded at each source site. Zero yields the width, exactly for false and as a permitted poison refinement for true.")
+                    continue
                 self.refinements.add(f"{intrinsic}: original second-argument immarg retained as an exact constant i1 poison-control field on every owned operation")
             elif (intrinsic in self.MEMORY_INTRINSICS and name == "immarg" and index == 4
                     and not call and a.IsEnumAttribute(attribute) and a.GetEnumAttributeValue(attribute) == 0):
@@ -2042,6 +2045,9 @@ class Importer:
                 or a.GetFirstBasicBlock(value)):
             self.reject(f"intrinsic {name} requires its exact pinned LLVM integer-{kind} declaration identity")
 
+        if kind == "cttz" and (expected != 74 or a.GetVisibility(value) or a.GetFunctionCallConv(value)
+                               or self.control_effects(value)):
+            self.reject(f"intrinsic {name} requires a returning external LLVM22 cttz declaration")
         self.refinements.add(f"{name}: exact intrinsic declaration validated after pinned LLVM22.1.6 UpgradeIntrinsicFunction attribute normalization; input_sha256 binds the original unit bytes; declaration defaults are not inherited by call sites, whose ABI extension attributes remain independently checked")
 
     def float_abs_identity(self, value, name):
@@ -4001,7 +4007,7 @@ class Importer:
         return {"op": "binary", "kind": "or", "lhs": joined,
                 "rhs": terms[-1], "flags": []}
 
-    def three_way_consumers(self, result):
+    def scalar_graph_consumers(self, result, description):
         # Only consumers which the independent source inventory can bind.
         a = self.a
         for use in a.sequence(a.GetFirstUse, a.GetNextUse, result):
@@ -4015,7 +4021,26 @@ class Importer:
                 callee = a.GetCalledValue(user)
                 if a.IsAFunction(callee) and a.name(callee) in self.THREE_WAY_INTRINSICS:
                     continue
-            self.reject("unsupported consumer of an i32 three-way comparison")
+            self.reject(f"unsupported consumer of {description}")
+
+    def trailing_zeros(self, instruction, name, arg, ty, width, flag, instructions):
+        """The low zeros of x are exactly the ones of (x-1) & ~x, including x=0."""
+        self.scalar_graph_consumers(instruction, "a trailing-zero count")
+        value = self.synthetic({"op": "freeze", "value": arg}, ty, instructions)
+
+        def binary(kind, lhs, rhs):
+            return self.synthetic({"op": "binary", "kind": kind, "lhs": lhs, "rhs": rhs, "flags": []},
+                                  ty, instructions)
+
+        minus_one = binary("sub", value, self.literal(1, width))
+        inverted = binary("xor", value, self.literal(-1, width))
+        mask = binary("and", minus_one, inverted)
+        block, ordinal = self.instruction_positions[instruction]
+        record = dict(function=self.symbol, block=block, source_instruction=ordinal, name=name,
+                      result_id=self.values[instruction], zero_is_poison=bool(flag))
+        self.refinements.add("cttz-v1 " + json.dumps(record, sort_keys=True, separators=(",", ":")))
+        self.refinements.add(f"{name}: one freeze preserves defined bits and chooses a permitted stable undef/poison refinement without assuming noundef. Flag-free modular (x-1) & ~x has one bit per trailing zero. Its population count at zero is the width, defined for false and a deterministic poison refinement for true.")
+        return {"op": "integer_population_count", "value": mask}
 
     def three_way_comparison(self, name, args, ty, instructions):
         """Select the comparison result without subtracting potentially extreme operands."""
@@ -4773,6 +4798,9 @@ class Importer:
                 self.reject("protected intrinsic/inline-assembly call requires separate attribute realization")
             site_effects = self.control_effects(value, call=True)
             declared_effects = self.control_effects(callee) if a.IsAFunction(callee) else {}
+            if intrinsic in {"llvm.cttz.i32", "llvm.cttz.i64"} and (
+                    site_effects or a.GetCalledFunctionType(value) != a.GlobalGetValueType(callee)):
+                self.reject("trailing-zero counts require ordinary returning calls with exact declaration types")
             if intrinsic in self.THREE_WAY_INTRINSICS and site_effects:
                 self.reject("three-way comparisons require ordinary returning call sites")
             if site_effects.get("returns_twice") or declared_effects.get("returns_twice"):
@@ -4845,7 +4873,7 @@ class Importer:
                 operation = {"op": "integer_population_count", "value": args[0]}
                 self.refinements.add(f"{intrinsic}: original same-width single scalar operand/result retained as owned population count; zero is defined as zero and no poison-control flag, helper dependency, vector operation or optional target instruction is introduced")
             elif intrinsic in self.THREE_WAY_INTRINSICS:
-                self.three_way_consumers(value)
+                self.scalar_graph_consumers(value, "an i32 three-way comparison")
                 operation = self.three_way_comparison(intrinsic, args, signature["result"], instructions)
             elif intrinsic in self.INTEGER_SATURATING_SUB_INTRINSICS:
                 operation = self.integer_saturating_sub(intrinsic, args, signature["result"], instructions)
@@ -4864,11 +4892,14 @@ class Importer:
                 if flag not in {0, 1}:
                     self.reject(f"{intrinsic} has a non-boolean poison control")
                 kind, width = self.INTEGER_UNARY_INTRINSICS[intrinsic]
-                operation = {"op": "integer_count_leading_zeros" if kind == "ctlz" else "integer_abs",
-                             "value": args[0],
-                             "zero_is_poison" if kind == "ctlz" else "int_min_is_poison": bool(flag)}
-                boundary = "zero yields the original source width" if kind == "ctlz" else "INT_MIN yields its original wrapped bit pattern"
-                self.refinements.add(f"{intrinsic}: exact original i{width} operand/result and constant poison flag={flag} retained; {boundary}; when flag=true the boundary result is a permitted deterministic poison refinement under llvm_defined_behavior_v1, and when false it is defined LLVM behavior; no duplicated operand use, optimization assumption, target-extension instruction or runtime helper")
+                if kind == "cttz":
+                    operation = self.trailing_zeros(value, intrinsic, args[0], signature["result"], width, flag, instructions)
+                else:
+                    operation = {"op": "integer_count_leading_zeros" if kind == "ctlz" else "integer_abs",
+                                 "value": args[0],
+                                 "zero_is_poison" if kind == "ctlz" else "int_min_is_poison": bool(flag)}
+                    boundary = "zero yields the original source width" if kind == "ctlz" else "INT_MIN yields its original wrapped bit pattern"
+                    self.refinements.add(f"{intrinsic}: exact original i{width} operand/result and constant poison flag={flag} retained; {boundary}; when flag=true the boundary result is a permitted deterministic poison refinement under llvm_defined_behavior_v1, and when false it is defined LLVM behavior; no duplicated operand use, optimization assumption, target-extension instruction or runtime helper")
             elif intrinsic in self.FLOAT_ABS_INTRINSICS:
                 operation = {"op": "float_abs", "value": args[0], "flags": self.fast_math(value)}
                 self.refinements.add(f"{intrinsic}: exact owned significant-bit sign clearing retains original scalar format, operand, result, NaN payloads and all seven call-site fast-math flags; no comparison, host conversion, arithmetic helper or unresolved intrinsic provider")

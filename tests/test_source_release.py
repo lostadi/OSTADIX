@@ -4557,6 +4557,13 @@ class SourceReleaseTests(unittest.TestCase):
 
     def test_native_registry_and_inventory_source_closure_is_required(self) -> None:
         self.assertLessEqual({
+            "tools/ocore-runtime/libc/reimport/cttz.py",
+            "tools/ocore-runtime/libc/reimport/cttz_cases.py",
+            "tools/ocore-runtime/libc/reimport/cttz_pins.json",
+            "tools/ocore-runtime/libc/reimport/cttz_probe.c",
+            "tools/ocore-runtime/libc/test_cttz.py",
+            "tests/test_ocore_llvm_integer_unary.py",
+            "tests/test_ocore_llvm_three_way.py",
             "tests/test_ocore_llvm_funnel_shift.py",
             "tests/test_ocore_llvm_funnel_shifts.py",
             "tests/fixtures/llvm-funnel/LICENSE.TXT",
@@ -4610,6 +4617,7 @@ class SourceReleaseTests(unittest.TestCase):
         paths = sorted(release.CONSTRAINED_FP_RELEASE_PATHS)
         self.assertIn("crates/ostadix-api/src/ocore/common.rs", paths)
         self.assertIn("tests/test_ocore_llvm_strict_fp.py", paths)
+        self.assertIn("tests/test_ocore_llvm_trailing_zeros.py", paths)
         self._commit()
         self._git("rm", *paths)
         self._git("commit", "-q", "-m", "remove mandatory exact-LLVM scalar FP source closure")

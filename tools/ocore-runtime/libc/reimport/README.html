@@ -1,4 +1,40 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Check trailing zeros in the allocator, sort and bit scans</h2>
+<p>Use <code>o guide musl</code> or MCP <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;musl&quot;}</code> for both
+forms of the command. Start with <code>o musl-cttz --help</code>. The comparison
+requires the clean original musl checkout, its static build trees, the
+completed coherent RAM replay, the independent audit and trusted digests
+of the audit and compiler. Run from the checkout recorded by the replay.
+Use the matching LLVM 22 tools, x86-64 Linux and QEMU user for AArch64
+and RV64. Set <code>OCORE_TEST_QEMU_AARCH64</code> and <code>OCORE_TEST_QEMU_RISCV64</code>
+to select the runners. Give each run a fresh output directory.</p>
+<pre><code class="language-bash">o musl-cttz --source &quot;$MUSL&quot; --build-root &quot;$BUILD_ROOT&quot; \
+  --run &quot;$RUN/atomic&quot; --audit &quot;$RUN/atomic.checked.json&quot; \
+  --audit-sha256 &quot;$AUDIT_SHA256&quot; --ocorec-sha256 &quot;$OCOREC_SHA256&quot; \
+  --llvm-bin &quot;$MUSL_SDK/bin&quot; --output &quot;$RUN/counts&quot;
+</code></pre>
+<p>For MCP, pass <code>command: &quot;musl-cttz&quot;</code> to <code>o_cli</code> with the same arguments
+as an array, <code>cwd</code> set to the recorded checkout and <code>background: true</code>.
+Keep the job ID and use <code>o_job_status</code> and <code>o_job_read</code> to check completion.
+Require exit 0, <code>MATCH</code> and empty <code>failures</code> in <code>counts/report.json</code>.
+Keep the linked images, maps, raw streams and receipts with that report.
+Local wrapper paths appear in the MIR, inventory and proof. Moving the
+output changes those digests and the verification receipt.</p>
+<p>The <a href="../../validation/musl-trailing-zeros-20270101.json">full replay</a>
+covers 6,887 inputs. It retained all 2,064 previously verified objects
+and their MIR byte for byte. New verified objects replace <code>__libc_realloc</code>
+on AArch64 and RV64 and <code>__qsort_r</code>, <code>ffs</code>, <code>ffsl</code> and <code>ffsll</code> on RV64.
+The other nine selected units still fail import. All six images use
+original musl startup code and providers. The x86-64 pair exercises the
+two LLVM widths and both flags with no musl object replacement.</p>
+<p>For each image the independent oracle checks 69,958 words, 98 sorts and
+66 reallocations, including 1,158,736 bytes that must survive resizing.
+The harness compares all 5,776,944 output bytes. It masks true-flag zero
+inputs on both sides of the comparison. Only the O-core wrapper checks
+that this case returns the width. The link checks remove required inputs
+one at a time and require rejection. These hosted comparisons leave
+4,666 import refusals, 151 assembly inputs, complete provider closure,
+i686 and ARMv7 unresolved.</p>
 <h2>Compare wide-character copies and moves</h2>
 <p>Use the original musl static captures and the checked output from a full
 replay. Run from the checkout recorded in the replay&#39;s <code>inputs.json</code>.

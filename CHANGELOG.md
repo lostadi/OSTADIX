@@ -257,6 +257,11 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- O-core lowers 32-bit and 64-bit LLVM trailing-zero counts. Six more
+  original musl objects now verify. Use `o musl-cttz` or the paired MCP
+  call in `o guide musl` to compare allocator, sort and bit-scan behavior
+  with the original library. Full musl lowering remains incomplete.
+
 - The RV64 `lua-handlers` check with `--rv64-jumps` now reports which
   active handler each jump targets. It checks the owner,
   buffer and status before the restore. Each image must also reject a

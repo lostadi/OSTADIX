@@ -1247,6 +1247,18 @@ block. If an operation prevents this audit, the inventory retains its
 source sites and diagnostic and verification fails. The
 <a href="../tools/ocore-runtime/libc/reimport/README.md#compare-wide-character-copies-and-moves">wide-character comparison</a>
 exercises original musl code on three Linux targets.</p>
+<p>Scalar <code>llvm.cttz.i32</code> and <code>llvm.cttz.i64</code> calls require a constant
+<code>i1</code> poison flag. The importer freezes the operand once, subtracts one
+with wrapping arithmetic and counts the set bits of <code>(x - 1) &amp; ~x</code>.
+Each low zero in <code>x</code> becomes a one in the mask. Zero returns the width.
+LLVM defines this result when the flag is false. With a true flag the
+source result at zero is poison, so the selected width is a refinement
+and cannot serve as an original reference value.</p>
+<p>The reader checks the original call location, flag, types, operand,
+intermediate operations and result uses. The
+<a href="../tools/ocore-runtime/libc/reimport/README.md#check-trailing-zeros-in-the-allocator-sort-and-bit-scans">allocator, sort and bit-scan comparison</a>
+exercises the six new musl objects and separate calls for both widths
+and flags. Use <code>o musl-cttz --help</code> or MCP <code>o_guide</code> with topic <code>musl</code>.</p>
 <p>The separate <code>scalar_dynamic_mul_v1</code>
 profile also admits scalar f32/f64 <code>llvm.experimental.constrained.fmul</code> with
 <code>round.dynamic</code> and <code>fpexcept.ignore</code>. Import requires the actual LLVM intrinsic,
