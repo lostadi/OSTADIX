@@ -9,6 +9,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- The native O-core kernel probes under `ocore/kernel/native_*` build again.
+  Their source lists had no file for the framebuffer module that `serial.oc`
+  imports. A new test fails when one of those lists lacks an imported module.
+
 - A thread in the x86-64 O-core kernel could stop making progress when another
   thread's system call or contained fault put it on the CPU late in a timer
   interval. The pending tick ended its turn before its first instruction, and

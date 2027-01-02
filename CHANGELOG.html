@@ -6,6 +6,10 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li><p>The native O-core kernel probes under <code>ocore/kernel/native_*</code> build again.
+Their source lists had no file for the framebuffer module that <code>serial.oc</code>
+imports. A new test fails when one of those lists lacks an imported module.</p>
+</li>
 <li><p>A thread in the x86-64 O-core kernel could stop making progress when another
 thread&#39;s system call or contained fault put it on the CPU late in a timer
 interval. The pending tick ended its turn before its first instruction, and

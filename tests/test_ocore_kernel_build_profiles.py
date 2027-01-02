@@ -6,6 +6,7 @@ compile a kernel, measure its footprint, or run the native QEMU smoke gate.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 
 
@@ -390,6 +392,54 @@ class KernelEndLimitContractTests(unittest.TestCase):
                         else:
                             self.assertNotEqual(result.returncode, 0)
                             self.assertIn(KERNEL_END_MESSAGE, result.stderr)
+
+
+def _native_probe_sources(probe: Path) -> list[Path] | None:
+    """Evaluate the source list a native probe compiles, or None if it reuses another's."""
+    # The probes are O documents. Lift the Python block out the way they load each other.
+    text = probe.read_text(encoding="utf-8")
+    opener = re.search(r"^python(\{[^}\n]*\})?\^\(\n", text, re.M)
+    block = text[opener.end():text.rindex("\n)_" + opener.group(0)[:-3] + "\n") + 1]
+    module = types.ModuleType(probe.parent.name)
+    module.__file__ = str(probe)
+    exec(compile(block, str(probe), "exec"), module.__dict__)
+    main = next(node for node in ast.parse(block).body
+                if isinstance(node, ast.FunctionDef) and node.name == "main")
+    lists = [node.value for node in ast.walk(main) if isinstance(node, ast.Assign)
+             and any(isinstance(target, ast.Name) and target.id == "sources" for target in node.targets)]
+    if not lists:
+        return None
+    first = min(lists, key=lambda value: value.lineno)
+    return eval(compile(ast.Expression(first), str(probe), "eval"), module.__dict__)
+
+
+class NativeProbeSourceTests(unittest.TestCase):
+    """The native probes list their kernel sources themselves instead of using build.sh.
+
+    CI does not run them, since they need the original codec closure. This check
+    catches a list that an import added elsewhere in the kernel has left short.
+    """
+
+    def test_native_probes_list_every_module_their_sources_import(self) -> None:
+        kernel = ROOT / "ocore/kernel"
+        probes = {path.parent.name: path for path in sorted(kernel.glob("native_*/verify.O"))}
+        self.assertEqual(list(probes), ["native_credentials", "native_idle", "native_linux_exit",
+                                        "native_original_process", "native_posix_files", "native_tls"])
+        lists = {name: _native_probe_sources(path) for name, path in probes.items()}
+        # native_credentials runs native_idle with one more source and edits its probe.
+        self.assertIsNone(lists["native_credentials"])
+        lists["native_credentials"] = [*lists["native_idle"], ROOT / "ocore/runtime/x86_64/linux_credentials.oc"]
+        for name, sources in lists.items():
+            probe = kernel / ("native_idle" if name == "native_credentials" else name) / "probe.oc"
+            declared, imported = set(), {}
+            # Every probe also compiles the adapters that it lifts out of m6_stub.oc.
+            for source in [*sources, probe, kernel / "m6_stub.oc"]:
+                text = source.read_text(encoding="utf-8")
+                declared.update(re.findall(r"^module ([\w:]+);", text, re.M))
+                for module in re.findall(r"^use ([\w:]+)::\w+(?: as \w+)?;", text, re.M):
+                    imported.setdefault(module, source.name)
+            with self.subTest(probe=name):
+                self.assertEqual({}, {module: user for module, user in imported.items() if module not in declared})
 
 
 if __name__ == "__main__":
