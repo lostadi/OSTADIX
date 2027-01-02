@@ -46,6 +46,7 @@
       ],
       "sources": [
         "benchmarks/fidelity/integer_precision.O",
+        "benchmarks/fidelity/multi_observer.O",
         "benchmarks/fidelity/type_tag.O"
       ]
     },
