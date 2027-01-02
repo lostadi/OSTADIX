@@ -3738,7 +3738,10 @@ pub fn eager_block_value(canonical: &str, lines: &[(OValue, EagerLineV1)]) -> Re
             last.is_some_and(|(_, line)| line.ended == Some(EagerLineEndV1::Exited)),
             last.and_then(|(_, line)| line.status).unwrap_or(0),
             stdout,
-            lines.iter().map(|(_, line)| line.stderr.as_str()).collect(),
+            &lines
+                .iter()
+                .map(|(_, line)| line.stderr.as_str())
+                .collect::<String>(),
         ),
         "python" => {
             // SystemExit(0) is a null result, whatever the block printed.
@@ -3766,24 +3769,22 @@ fn bash_block_value(
     shell_exited: bool,
     status: i32,
     stdout: String,
-    stderr: String,
+    stderr: &str,
 ) -> Result<OValue> {
-    #[cfg(unix)]
-    let status = std::os::unix::process::ExitStatusExt::from_raw((status & 0xff) << 8);
-    #[cfg(windows)]
-    let status = std::os::windows::process::ExitStatusExt::from_raw(status as u32);
-    output_to_value(
-        if shell_exited {
+    if status != 0 {
+        let label = if shell_exited {
             BASH_SESSION_ENDED
         } else {
             "bash"
-        },
-        Output {
-            status,
-            stdout: stdout.into_bytes(),
-            stderr: stderr.into_bytes(),
-        },
-    )
+        };
+        return Err(exit_failure(
+            &format!("{label} exited with failure"),
+            Some(status),
+            stdout.as_bytes(),
+            stderr.as_bytes(),
+        ));
+    }
+    Ok(stdout_to_ovalue(stdout))
 }
 
 fn output_to_value(label: &str, output: Output) -> Result<OValue> {
@@ -3799,19 +3800,26 @@ fn expect_success(label: impl AsRef<str>, output: &Output) -> Result<()> {
     if output.status.success() {
         return Ok(());
     }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let code = output
-        .status
-        .code()
-        .map(|code| code.to_string())
-        .unwrap_or_else(|| "signal".to_string());
-    if stdout.trim().is_empty() {
-        bail!("{} (code {code})\n{}", label.as_ref(), stderr.trim());
-    }
-    bail!(
-        "{} (code {code})\nSTDERR:\n{}\nSTDOUT:\n{}",
+    Err(exit_failure(
         label.as_ref(),
+        output.status.code(),
+        &output.stdout,
+        &output.stderr,
+    ))
+}
+
+/// The error for a program that ended with this exit code, or with a signal
+/// when it has none. It takes no `ExitStatus`, because a WASI build cannot make
+/// one.
+fn exit_failure(label: &str, code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> anyhow::Error {
+    let stderr = String::from_utf8_lossy(stderr);
+    let stdout = String::from_utf8_lossy(stdout);
+    let code = code.map_or_else(|| "signal".to_string(), |code| code.to_string());
+    if stdout.trim().is_empty() {
+        return anyhow!("{label} (code {code})\n{}", stderr.trim());
+    }
+    anyhow!(
+        "{label} (code {code})\nSTDERR:\n{}\nSTDOUT:\n{}",
         stderr.trim(),
         stdout.trim()
     )
@@ -5237,7 +5245,6 @@ mod eager_line_tests {
         )
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_shell_block_is_read_as_one_output_not_line_by_line() {
         // Each line alone would be a number; the block is two lines of text.
@@ -5248,7 +5255,6 @@ mod eager_line_tests {
         assert_eq!(eager_block_value("bash", &[]).unwrap(), OValue::str_(""));
     }
 
-    #[cfg(unix)]
     #[test]
     fn only_the_last_shell_status_fails_the_block() {
         let mut failed = printed("");
