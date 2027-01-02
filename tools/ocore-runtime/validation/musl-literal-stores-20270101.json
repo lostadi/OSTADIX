@@ -1,0 +1,1353 @@
+{
+  "schema": "ostadix.musl-literal-stores/v1",
+  "date": "2027-01-01",
+  "status": "RED",
+  "scope": "Original musl production input replay with 33 newly verified objects. Six freestanding images execute three functions with their original and O-core objects. Strict integer controls execute constant stores with Clang and O-core.",
+  "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "profile": "coherent-ram-v1",
+  "implementation_sha256": {
+    "crates/ostadix-api/src/ocore/native_verify.rs": "2e6c57c54ae98cda49647517f33cfacf78b3cef6b60e184b7b50f806140cf8e0",
+    "scripts/ocore_llvm_import.py": "5001fbbd3e42472c6a4b6450618571e199ceab4fb9653f5bfd477d30eace2cbd",
+    "tests/ocore_llvm_source_inventory.py": "e14e6bc3a37c3ded08892e58efe6a6f18d1da76e678f6fb77918e643d1a099bf",
+    "src/bin/olangc/native_runtime/source_inventory.py": "e14e6bc3a37c3ded08892e58efe6a6f18d1da76e678f6fb77918e643d1a099bf",
+    "tests/test_ocore_llvm_strict_fp.py": "de44acfd031726ec24eb93f182045ebbd890619b9e3148e2c203fbe2f69726d2",
+    "tools/ocore-runtime/libc/test_literal.py": "112d570394b94d5f61ffc8a056487ee2a3e3829e33fe346b1deb307616eced08"
+  },
+  "baseline": {
+    "units_sha256": "2e618ac5cf4d09d1f66c406c3bbe59a4de2e8e634cdbbd78398659867540fafc",
+    "audit": "222d5fea47db9cf31cb0cac12b3c4662425ce2128e3533193a1d05fd5cd3ec7d",
+    "verified_objects": 2070
+  },
+  "final_inventory": {
+    "lanes": {
+      "aarch64": {
+        "required": 1350,
+        "identical_prior_objects_and_mir": 665,
+        "counts": {
+          "IMPORT_REFUSED": 642,
+          "UNSUPPORTED_ASSEMBLY": 16,
+          "VERIFIED": 692,
+          "import_exit_0": 692,
+          "import_exit_1": 642,
+          "object_exit_0": 692,
+          "preservation_MATCH": 692,
+          "reader_RECORDED": 1237,
+          "reader_REFUSED": 97,
+          "verification_exit_0": 692
+        },
+        "raw_results_sha256": "bebdc4b41e882170304577b29a681b2a3747faac617311ceef7e442922ddae99"
+      },
+      "armv7": {
+        "required": 1421,
+        "identical_prior_objects_and_mir": 0,
+        "counts": {
+          "IMPORT_REFUSED": 1402,
+          "UNSUPPORTED_ASSEMBLY": 19,
+          "direct_import_exit_1": 1402,
+          "import_exit_2": 1402,
+          "reader_RECORDED": 1250,
+          "reader_REFUSED": 152,
+          "unsupported module flag min_enum_size": 1402
+        },
+        "raw_results_sha256": "f596850a61b56cf037f49d9e3763b3097e102b5e44777a1b6098f6c16592c7e3"
+      },
+      "i686": {
+        "required": 1415,
+        "identical_prior_objects_and_mir": 0,
+        "counts": {
+          "IMPORT_REFUSED": 1343,
+          "UNSUPPORTED_ASSEMBLY": 72,
+          "direct_import_exit_1": 1343,
+          "import_exit_2": 1343,
+          "reader_RECORDED": 1102,
+          "reader_REFUSED": 241,
+          "unsupported module flag NumRegisterParameters": 1343
+        },
+        "raw_results_sha256": "62cc03cb9fec6580478e5a48b6c39042f7a6c24d63f5c75dec833a15ff2e9eab"
+      },
+      "riscv64": {
+        "required": 1351,
+        "identical_prior_objects_and_mir": 716,
+        "counts": {
+          "IMPORT_REFUSED": 623,
+          "UNSUPPORTED_ASSEMBLY": 12,
+          "VERIFIED": 716,
+          "import_exit_0": 716,
+          "import_exit_1": 623,
+          "object_exit_0": 716,
+          "preservation_MATCH": 716,
+          "reader_RECORDED": 1275,
+          "reader_REFUSED": 64,
+          "verification_exit_0": 716
+        },
+        "raw_results_sha256": "44b3a49576fa84392363e71625c29baaf4a9c01d99948c2ad0afd20e7105ff96"
+      },
+      "x86_64": {
+        "required": 1350,
+        "identical_prior_objects_and_mir": 689,
+        "counts": {
+          "IMPORT_REFUSED": 623,
+          "UNSUPPORTED_ASSEMBLY": 32,
+          "VERIFIED": 695,
+          "import_exit_0": 695,
+          "import_exit_1": 623,
+          "object_exit_0": 695,
+          "preservation_MATCH": 695,
+          "reader_RECORDED": 1200,
+          "reader_REFUSED": 118,
+          "verification_exit_0": 695
+        },
+        "raw_results_sha256": "9753b58c4cb9dcd87fa0b7ccb790b82201159fa3ba6741506a974bb92f7b13a1"
+      }
+    },
+    "counts": {
+      "IMPORT_REFUSED": 4633,
+      "reader_RECORDED": 6064,
+      "UNSUPPORTED_ASSEMBLY": 151,
+      "reader_REFUSED": 672,
+      "VERIFIED": 2103
+    },
+    "status": "RED",
+    "tools": {
+      "audit_ilp32.py": "c2db90087942a569676c592c07e84eb71d2a11b60ea10bf8ec6ac75c7f9c304e",
+      "build_inventory.py": "aeba176a9180094ecadc541c91521521b8153ce89cf074a2bf3df9a0a1cbdb57",
+      "check_configure_probes.py": "697aa0d5a7337514479d3e317cbdcab7eebf18c335c86c5d60f668e01729b294",
+      "check_function_abi.py": "c71a75808938d731ceda97470fca32f8d001ade22910d4133faeb985356482d8",
+      "check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+      "clang-22": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "ilp32_layout.py": "ee838e4b66a4a99410844ca581748aff849a2251b44f3a3cde78b442d68c25e0",
+      "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "musl-function-abi-20270101.json": "684d0ec1fa1e9c507753e453b211d29e2c55f4b2ac85df890ad39321ed631109",
+      "ocore_llvm_bitcode.py": "0ce283fc1f2677cd93a98fa9079b3bf936659cf8cacd9629cb990c2db6accb85",
+      "ocore_llvm_import.py": "5001fbbd3e42472c6a4b6450618571e199ceab4fb9653f5bfd477d30eace2cbd",
+      "ocore_llvm_source_inventory.py": "e14e6bc3a37c3ded08892e58efe6a6f18d1da76e678f6fb77918e643d1a099bf",
+      "ocore_producer_registry.json": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48",
+      "ocore_runtime_capture.py": "1ef8bbd6a1613e5e02c76bf7d5e40208205f02b8146f223dc0d14aae168fb9f5",
+      "ocorec": "761f11ffb53c42e696728712f3a6b6f00a94e2a0f1998626f9ae6fe5b8298cb4",
+      "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "reimport.py": "1fb4c8fa985bffa344d2c7de8f74d093bb8ce02ead8cbe42ca7c28f5fbe0aedf",
+      "source_inventory.py": "e14e6bc3a37c3ded08892e58efe6a6f18d1da76e678f6fb77918e643d1a099bf",
+      "trusted.json": "98bbbd007bcad4672b8f51dca3ba0e785a32a2324b1e8f9af90bf061d0d551c6"
+    },
+    "units_sha256": "87083d7bc743983a28d7ac7615edf81b64d3c4ee022fcd2bbb809a28ac6c1819",
+    "full_audit_sha256": "628f8549b3495e36a33d1eae03fc124cd0d18cff265d1b365a612c79e6105ffd",
+    "report_sha256": "ef15ca787cf9c0a871b8e35ff387dbe7d198617d440b2ff7d4329fe410e48455",
+    "display_sha256": "8a214a95f1c37e9389a52dcbe016373129592b7bb9776ec3b74bc48c49f971ce"
+  },
+  "new_objects": {
+    "scope": "Each retained textual IR file was assembled to LLVM bitcode, imported and compiled again. All 33 objects match the replay. Every constant store in the O-core modules was then altered and checked against the original IR.",
+    "literal_stores": 90,
+    "lane_types": {
+      "2 x i64": 31,
+      "2 x i32 zero": 3,
+      "8 x i8": 2,
+      "4 x i8": 2,
+      "2 x i64 zero": 4,
+      "2 x ptr zero": 25,
+      "2 x i32": 4,
+      "4 x i32 zero": 4,
+      "4 x i32": 15
+    },
+    "altered_stores": {
+      "lane": 65,
+      "alignment": 90,
+      "volatile": 90,
+      "pointer": 90,
+      "missing": 90,
+      "twice": 90,
+      "order": 81,
+      "address": 65
+    },
+    "refused_alterations": {
+      "lane": 65,
+      "alignment": 90,
+      "volatile": 90,
+      "pointer": 90,
+      "missing": 90,
+      "twice": 90,
+      "order": 81,
+      "address": 65
+    },
+    "units": [
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0087",
+        "source": "src/crypt/crypt_sha512.c",
+        "original": "123ac059116b9fb0076e35d4651aa2f75f5b67d2273ec845c52086a81283155f",
+        "bitcode": "dcd4bdd0f6a2a85dfc97f03e1544f6b951ddcf256a13e35286640f15c381059e",
+        "matching_object": "b16f8d5ab797e383eb160bab25a4cd7653e741f53590d5754dad3f8131327275",
+        "sites": {
+          "sha512crypt": 24
+        },
+        "altered_stores_refused": 186
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0133",
+        "source": "src/dirent/rewinddir.c",
+        "original": "0cf4cd62c97404dfdef53ba28a37df789dff9134b4fab097de1b76df83aae3c4",
+        "bitcode": "4980499093b1536f54b6ba129ff502d1a1cbd6b03debdc751bf3e64d51693d0d",
+        "matching_object": "36730bc5c457a4b9caee784f420497f0551dd3aeb7aa4dc34c6d9da5b480f1d7",
+        "sites": {
+          "rewinddir": 1
+        },
+        "altered_stores_refused": 8
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0135",
+        "source": "src/dirent/seekdir.c",
+        "original": "d66e4859ec29d78283bf222856df85a14affec7f4361fcae76733cd8893f0be8",
+        "bitcode": "4a8a12f339e957b5f0fa04275680c6a77b2bb6d8443f9ad17116097f6e9ef8ef",
+        "matching_object": "08c57b74395e144000701b06ab3294a65a134c2dce19e561eb1bbddccfafd4fe",
+        "sites": {
+          "seekdir": 1
+        },
+        "altered_stores_refused": 8
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0177",
+        "source": "src/internal/procfdname.c",
+        "original": "e63ae7ad1d5a2e5b8fbe5dd2cb03ecab7c68ea5eaf1ca74df0ac76f4c137f32f",
+        "bitcode": "28ff3dd81fc48fcc7fe41b8711b83735c9d6a6b49d6c1889c1e5839e0987c759",
+        "matching_object": "1b79f8bf4ea8d740c33317ab0cffff77d1baf706da7b59217d8c340954754c58",
+        "sites": {
+          "__procfdname": 2
+        },
+        "altered_stores_refused": 15
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0198",
+        "source": "src/ldso/dl_iterate_phdr.c",
+        "original": "f60bb89adfa9125cb72004cdd88a2488e3595cf5e0e0a3b2d2642baf13a5f9bb",
+        "bitcode": "95aaa0d0899824bd82393ae900ab96ca2a9323075444f10307c274b81ff40d48",
+        "matching_object": "48e55346b4849a111ba602427ef30a7f9855efff8426cd375ba9012eec8b009a",
+        "sites": {
+          "static_dl_iterate_phdr": 3
+        },
+        "altered_stores_refused": 23
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0583",
+        "source": "src/misc/lockf.c",
+        "original": "a591f72ac3b99c3a10154250bb2efd809fb96e3144a282da843c95c9378f6cc0",
+        "bitcode": "f949113f611104d05b4c9d9ab5e4646361dd085d711738615c55999757a7f56d",
+        "matching_object": "c0c8aab33fc817fec98ef59796666fb3c8bd58af230bcdb0c40e89389087f552",
+        "sites": {
+          "lockf": 1
+        },
+        "altered_stores_refused": 8
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0586",
+        "source": "src/misc/nftw.c",
+        "original": "1b8f546cf4c05df09703f7a57f8afe7e8dd6dac8e6956c5a7623d5fb7d3dfb11",
+        "bitcode": "28e4a07bac9b91ca4e61cf583b6933a32f5fb40e8bb5f1b5fcf917fb813872ed",
+        "matching_object": "8a7d243db5812fb22299ff4d21873ad4f2ecc97602d7181d825e5f30fdc1cef6",
+        "sites": {
+          "do_nftw": 1
+        },
+        "altered_stores_refused": 6
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0597",
+        "source": "src/misc/wordexp.c",
+        "original": "1dfc5b88a981a1e99ed997b70642f2ee76341775894297f41ec7e2019132b237",
+        "bitcode": "3511dbc2b120537033b8050355a959ad3320e3e6a585ac7f347ed2650937ea55",
+        "matching_object": "605f2eced0649f8beaef333c27a13c98850f4476ecac4db0bceb25c11faaae74",
+        "sites": {
+          "wordexp": 2
+        },
+        "altered_stores_refused": 14
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0687",
+        "source": "src/network/lookup_ipliteral.c",
+        "original": "dab4301f04be17e1d7fc099b2cbc5c2c42b87867686d18e63bf5809858385db4",
+        "bitcode": "af72da89e93485d960a2fc2e42dd2b725ede99dfbe03b6d1c06c3fe6a39999af",
+        "matching_object": "2175b48f6f61612e06b14c04ac8dadb109e3a0d41fa008c12fbabb2f9abb8ddd",
+        "sites": {
+          "__lookup_ipliteral": 1
+        },
+        "altered_stores_refused": 6
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0692",
+        "source": "src/network/ns_parse.c",
+        "original": "7e896fca36d9ca74144defa464ff869d7ad96beacf7fae16967e7e80075b5835",
+        "bitcode": "e003c1cccced7bb90971fc9e56a0c8e3c9c7caffd07752a7682ec5dc29bd4f72",
+        "matching_object": "4c40aac0d1596764b9755f768fc07aa4bd05cab3bd9e82a4f5386e9ce175cc04",
+        "sites": {
+          "ns_initparse": 1
+        },
+        "altered_stores_refused": 8
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0707",
+        "source": "src/network/resolvconf.c",
+        "original": "a9d5efd3c8a5df13e32ba2d424a94fa51b21e52c18849b2cc93d39ebd3e3f4d4",
+        "bitcode": "21d7e64e22cd0168fa894b04c21ccd196237c37b84d8fb7868cfd806a2284ac2",
+        "matching_object": "3230697d90d58d7ad31cb595991938c30d386c156ced373da155956a08b8d37d",
+        "sites": {
+          "__get_resolv_conf": 1
+        },
+        "altered_stores_refused": 8
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0760",
+        "source": "src/process/posix_spawn_file_actions_addchdir.c",
+        "original": "d9573f65b770b0f61f29bec2f52e1fb1197e038776ab3709e500f27156ee789e",
+        "bitcode": "52aba0f5ce395b83b4c2f17c84cabfd3074ce65356c586e3a4a2908da983077a",
+        "matching_object": "a9ddf8d4f276892c0a0b3d5bfcd9edfd47d9f04b19c60657dc6e6f9fe7daef59",
+        "sites": {
+          "posix_spawn_file_actions_addchdir_np": 1
+        },
+        "altered_stores_refused": 8
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0784",
+        "source": "src/regex/glob.c",
+        "original": "612f4ef47c4bf08481835d187a1600fbdcd2a92711b367ed6a753930ac46353d",
+        "bitcode": "f257a4589521dd0cd1c28d4e8e3521335578827e7ba838c77e72b33b724d8f6d",
+        "matching_object": "80f4633bfd941b97af7ecebc01f035682c88fcb42cb8b1fb96846b400f16de13",
+        "sites": {
+          "glob": 2
+        },
+        "altered_stores_refused": 13
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0787",
+        "source": "src/regex/regexec.c",
+        "original": "29f4328a743a34f98c8cb3f5b54789d014091140852b5808a63ff1ea60af84b5",
+        "bitcode": "2cd9f96be4776d3e6318c9f4edd8fece72e1873c4ed6402053c869b65f0dfa43",
+        "matching_object": "03c57d84bef3ee29356bd8e3e2a3c172567a3144d3780e4bed9f41b7d777462f",
+        "sites": {
+          "regexec": 1,
+          "tre_fill_pmatch": 5
+        },
+        "altered_stores_refused": 40
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0800",
+        "source": "src/search/insque.c",
+        "original": "d54b65178a03a841423d75a19f55054b1604264a34ea851f88b50a95e6bb593c",
+        "bitcode": "90f2b26a4181d28ee836fad26c6e5a448f12b5177dff2347833c08c85a1d3866",
+        "matching_object": "0a637984f8ff6264a3ea61a430d128ce531592721b8fe638fdccd0293f12e313",
+        "sites": {
+          "insque": 1
+        },
+        "altered_stores_refused": 5
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0805",
+        "source": "src/search/tsearch.c",
+        "original": "83d943533b68253c1e1de645031ef9aab41d6faca30cfe4ef24f72b24e50c82d",
+        "bitcode": "b2f5d48e1cde536c938fb28ce34c3550d5f8b9265d6712e96ae7c81752cb034a",
+        "matching_object": "9ab4419a6f78e1ea9ca72eab31e0e37aabbed3a388584851f459d5abbaa87e65",
+        "sites": {
+          "tsearch": 1
+        },
+        "altered_stores_refused": 7
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0810",
+        "source": "src/select/select.c",
+        "original": "a0f1003b64efef68ed01c939510b4a176f74e2e98bc8272bea862271a29d9515",
+        "bitcode": "f44a5524a63c85eb0196bc7cd1a838e5d0af739c71774eed6ed8ed3cd72cd3c6",
+        "matching_object": "aae182b0e0e8bc5ccd7ce473f77d3b085822b4aedbc2958a58e54cd0c3544744",
+        "sites": {
+          "select": 1
+        },
+        "altered_stores_refused": 6
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0883",
+        "source": "src/stdio/__toread.c",
+        "original": "56e368ebfec2519f9abff659a10150700c85baf0412b0884fef5b4272f141df3",
+        "bitcode": "6201c3627f2cbfe9da5bd1f9c3aaf17f4214b134773cab2a5a038c75fbc762dd",
+        "matching_object": "b1b38745238bfa1942b8b594ed9b2efb0aa89956c2e549308eb4e780fa6ab2a6",
+        "sites": {
+          "__toread": 1
+        },
+        "altered_stores_refused": 7
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0884",
+        "source": "src/stdio/__towrite.c",
+        "original": "c4f731b7f736d317f78c019596144fd9354f69f405af6ae67778001b5d964d22",
+        "bitcode": "e2f73117de809bdf008cde7a8033affb1aa2d58862c73d219f0b4c4e1333926a",
+        "matching_object": "97e66d17dd803641c86213f0d6fc40dfdf4888c9829fa64ab6a8bf74684a614c",
+        "sites": {
+          "__towrite": 1
+        },
+        "altered_stores_refused": 7
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0889",
+        "source": "src/stdio/ext.c",
+        "original": "9ca4c730108b05ba07a71832a8bd566eb6eb7d2cdc6f3021e0afe3496378aec8",
+        "bitcode": "476c6fca77059ec43fd5d2f2b2799717d0ad50611944afdf9d00539f1f783813",
+        "matching_object": "d5f4f3c3064bf71c57830109362494622a6956a79728ff06c83b08b39a5b5c50",
+        "sites": {
+          "__fpurge": 2
+        },
+        "altered_stores_refused": 14
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0894",
+        "source": "src/stdio/fflush.c",
+        "original": "108a29ea0dc39a5bacc0199e7bd5e006e25000288e1741b6d42f93736e0b76e0",
+        "bitcode": "b1383212de7ab27a53ded2a1e830e391489135132fab3187360aa80920540d79",
+        "matching_object": "4ce896497e70285047ca9345081ce0949a5651c17f8816fce6567206c6c20bc8",
+        "sites": {
+          "fflush": 2
+        },
+        "altered_stores_refused": 14
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0905",
+        "source": "src/stdio/fopencookie.c",
+        "original": "13c5080dc7438ebb26dbfe12df9171996385c60a1c80368442ecc58c82f3168b",
+        "bitcode": "66f715528c0b3c80ce5784045dc62c14684bc70878013493172acff84a6cff4f",
+        "matching_object": "51eb7b2e0b80546a396956172f5a5d6e6e3130022760b192e8cae3977c1de32d",
+        "sites": {
+          "cookiewrite": 1
+        },
+        "altered_stores_refused": 7
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0914",
+        "source": "src/stdio/fseek.c",
+        "original": "4e1dd17b55dc09dc93a1e1603d1a5799a6f4a75a9818af52ae192f5b3c53866c",
+        "bitcode": "d6ad6b89ba47168999e255c595f3eee8452f61905e64bd48b2cdb01c906c34b2",
+        "matching_object": "0007bb169f9250ec748f4881e55e291b077a197203f457a8eb5f77f054543765",
+        "sites": {
+          "__fseeko": 2,
+          "__fseeko_unlocked": 2
+        },
+        "altered_stores_refused": 28
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0981",
+        "source": "src/stdio/vswprintf.c",
+        "original": "2f631cdc338c9ce671c3eef51ed29d6cd9d7b26223563a60d1e3777f3ed7a8ac",
+        "bitcode": "0c155aa55725f440d5ee524c575cc7fd8c6ae532afb0273f6cb9daef26f315f5",
+        "matching_object": "2b7fcab74bb889e36d9117aa9dd9fd66bfad2e2744cfebbee051f2d83689718a",
+        "sites": {
+          "sw_write": 1
+        },
+        "altered_stores_refused": 7
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-0982",
+        "source": "src/stdio/vswscanf.c",
+        "original": "4018ac49d9beebf9b4fc882be6103393c1d2e5e6aad11e38cbc78445ba578fe4",
+        "bitcode": "438e7f8e0a276d315031811d22dc5653de59d1dd00462aff6895abdfb3d80e87",
+        "matching_object": "5cabc6467b752b14e1553a30940ed67b18e8ee1e8fe10db41df1d2a5fe71ff61",
+        "sites": {
+          "wstring_read": 1
+        },
+        "altered_stores_refused": 6
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-1197",
+        "source": "src/thread/pthread_setattr_default_np.c",
+        "original": "88da48dae92d8bfa057fd7c2763aef907c93a6d92fc5f0a809123f57b37a8e22",
+        "bitcode": "44711a2b56f68d3a98636fd3079b0828fddccf534cb6d2185697eccb73ba1bdf",
+        "matching_object": "d982046c3b45bf553e25beb98b4d743ecd43b857adf90c876f832bc3b74bfb55",
+        "sites": {
+          "pthread_setattr_default_np": 1
+        },
+        "altered_stores_refused": 6
+      },
+      {
+        "isa": "aarch64",
+        "entry": "native-source-1236",
+        "source": "src/time/__tz.c",
+        "original": "0284a8ffb014f44918b81bb93e6fd8f7f63e2a47dc8ea1dae371a4483ddeeba6",
+        "bitcode": "5d1b8f68f374f91eea13f32ee97afea95e5f9ffce71d5ac8d55eca78a0f1e29e",
+        "matching_object": "8eec08e33ac85caf652ce2c328521bf1cb9ee7dc8a9d0ecc4f828202b7dd4b41",
+        "sites": {
+          "do_tzset": 3
+        },
+        "altered_stores_refused": 20
+      },
+      {
+        "isa": "x86_64",
+        "entry": "native-source-0084",
+        "source": "src/crypt/crypt_md5.c",
+        "original": "294f4be1dbeb506ae24612b535c88e75448dcd4ce266518903ebce12e869f1e8",
+        "bitcode": "b83c8ec9d09425c5a8f3e2cfd3ffdf6d5b3c5ef5f93170c44af76c716df77350",
+        "matching_object": "13e659506fd3d3c339e03cf634151f0350d87ed9003b2e4030fb2184f9d0ccd2",
+        "sites": {
+          "md5crypt": 3
+        },
+        "altered_stores_refused": 24
+      },
+      {
+        "isa": "x86_64",
+        "entry": "native-source-0086",
+        "source": "src/crypt/crypt_sha256.c",
+        "original": "24a51944a6dc3f9a2731c716a5d02bfbea7ad2a9b8cd8a07445a0ceb4eb43c99",
+        "bitcode": "4ea4d8887605defbdeb899b2c66ac370853808674b8dba664c5693614edb6e25",
+        "matching_object": "87bd9cc9fb5fe31c99a4895c8b8ccaa325bcc5627c1b4c4d9dbdab61ba3a63e2",
+        "sites": {
+          "sha256crypt": 12
+        },
+        "altered_stores_refused": 96
+      },
+      {
+        "isa": "x86_64",
+        "entry": "native-source-0177",
+        "source": "src/internal/procfdname.c",
+        "original": "e5e05191ed50bfb22c38aedec942431eaf643bf367645d693c9a6cd6b2d445d7",
+        "bitcode": "d7c22c54e3f381e97f4a6a579724842101962907e2098e1f6edf2ea0eca9b7a1",
+        "matching_object": "cb6a62ec3c78660fc42e41dfa467d9ae98354038b9bd42670f44ddd41672451a",
+        "sites": {
+          "__procfdname": 2
+        },
+        "altered_stores_refused": 15
+      },
+      {
+        "isa": "x86_64",
+        "entry": "native-source-0597",
+        "source": "src/misc/wordexp.c",
+        "original": "246a177e7b97dccbde7e1db25c3303b26adeaf997d33160bf2f1ff887be90b52",
+        "bitcode": "57bc93da9278e277d04d9baf3ebf816c7a39882bf243b92fb8ef2c81167a09b1",
+        "matching_object": "fa7421bffdafc0509a3bb343dbd4758cad93a5cd7110469beacab407e12b0bc5",
+        "sites": {
+          "wordexp": 2
+        },
+        "altered_stores_refused": 14
+      },
+      {
+        "isa": "x86_64",
+        "entry": "native-source-0784",
+        "source": "src/regex/glob.c",
+        "original": "83b88777d122be8f9a23bd1144918888db1972fb95aa24556e710d4991378945",
+        "bitcode": "0bfc38ef7eb0621147bdd62de9d99bac79df3d52b14f36dfba98ac6297154138",
+        "matching_object": "e0a15a482d224b06ee17962d2928d7e97fe92d2a929572840e79723073c3d99a",
+        "sites": {
+          "glob": 2
+        },
+        "altered_stores_refused": 13
+      },
+      {
+        "isa": "x86_64",
+        "entry": "native-source-1236",
+        "source": "src/time/__tz.c",
+        "original": "a697135f1f3eb7ac0067d7c1e240a1135983cc0d1044180451224880d0e91041",
+        "bitcode": "1beef45ea3b8f86bbfcf1d1673a067a66c5f888e40f7f30489cd72cfa530bc87",
+        "matching_object": "2e3fd7ebab65217a56d41d5e269ce4b0808122e9eeae39587b05460f6f7a8519",
+        "sites": {
+          "do_tzset": 2
+        },
+        "altered_stores_refused": 14
+      }
+    ],
+    "tools": {
+      "ocorec": "761f11ffb53c42e696728712f3a6b6f00a94e2a0f1998626f9ae6fe5b8298cb4",
+      "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "llvm-as": "320392690e320788ea6a47e3fef57ddc87204000f88a54be72ea5070e55e8496",
+      "source_inventory.py": "e14e6bc3a37c3ded08892e58efe6a6f18d1da76e678f6fb77918e643d1a099bf"
+    }
+  },
+  "strict_integer_control": {
+    "passed": true,
+    "tests": 25,
+    "tools": {
+      "ocorec": "761f11ffb53c42e696728712f3a6b6f00a94e2a0f1998626f9ae6fe5b8298cb4",
+      "libLLVM.so.22.1-rust-1.97.1-stable": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "qemu-aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "qemu-riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "execution": {
+      "ok": true,
+      "scope": "Integer copies, literal stores and calls under strictfp. Floating-point arithmetic remains unqualified.",
+      "required_targets_checked": [
+        "aarch64-unknown-none",
+        "riscv64-unknown-none",
+        "x86_64-unknown-none"
+      ],
+      "rounding_modes": 4,
+      "exception_flag_patterns": 7,
+      "integer_inputs": 6,
+      "literal_stores_per_call": 19,
+      "literal_offsets_per_environment": 16,
+      "trailing_zero_calls_per_environment": 386,
+      "unaligned_copy_bytes": 96,
+      "integer_vector_shapes": 8,
+      "overlap_cases": 7,
+      "records": [
+        {
+          "isa": "x86_64",
+          "kind": "native",
+          "exit_code": 0,
+          "stdout": "OCORE-STRICTFP-INTEGER PASS\n",
+          "sha256": "c95b7e0d3074cd8a59db0a366fd874b8204ef4f860fb402130809b7cbf959ac2",
+          "triple": "x86_64-unknown-linux-gnu",
+          "execution": "native Linux"
+        },
+        {
+          "isa": "x86_64",
+          "kind": "reference",
+          "exit_code": 0,
+          "stdout": "OCORE-STRICTFP-INTEGER PASS\n",
+          "sha256": "4cd8383a216ed2a8d8f9a0fe9008fdb0b26be76cd61bbdc0966cab16c6bd7b44",
+          "triple": "x86_64-unknown-linux-gnu",
+          "execution": "native Linux"
+        },
+        {
+          "isa": "aarch64",
+          "kind": "native",
+          "exit_code": 0,
+          "stdout": "OCORE-STRICTFP-INTEGER PASS\n",
+          "sha256": "74d2497e9645e3ab43b3f258d99be62fa28c7f9f0741c7ecdc6c5466516299bf",
+          "triple": "aarch64-unknown-linux-gnu",
+          "execution": "QEMU user",
+          "runner": [
+            "qemu-aarch64"
+          ]
+        },
+        {
+          "isa": "aarch64",
+          "kind": "reference",
+          "exit_code": 0,
+          "stdout": "OCORE-STRICTFP-INTEGER PASS\n",
+          "sha256": "ad18239ec973332c28b1fa4062a59bbfae6dea2388b97779aafa22ec0c333e39",
+          "triple": "aarch64-unknown-linux-gnu",
+          "execution": "QEMU user",
+          "runner": [
+            "qemu-aarch64"
+          ]
+        },
+        {
+          "isa": "riscv64",
+          "kind": "native",
+          "exit_code": 0,
+          "stdout": "OCORE-STRICTFP-INTEGER PASS\n",
+          "sha256": "5804bc89fcaa9a0152aed215827d5862077adf55241ec24cca5282b2de5e2a90",
+          "triple": "riscv64-unknown-linux-gnu",
+          "execution": "QEMU user",
+          "runner": [
+            "qemu-riscv64"
+          ]
+        },
+        {
+          "isa": "riscv64",
+          "kind": "reference",
+          "exit_code": 0,
+          "stdout": "OCORE-STRICTFP-INTEGER PASS\n",
+          "sha256": "b58a61671b11b913bc9d301c825ad7c153893831c4f8c5e3fc7a03b82eccbbfe",
+          "triple": "riscv64-unknown-linux-gnu",
+          "execution": "QEMU user",
+          "runner": [
+            "qemu-riscv64"
+          ]
+        }
+      ]
+    },
+    "whole_runtime_lowering": false
+  },
+  "independent_checks": {
+    "review": "A second reviewer checked the importer, the native verifier and the source reader with separate programs and altered modules. It found that a changed address producer could keep its value identifier and redirect a constant store through a call. Four of six such changes were accepted. The reader now follows call operands. All six are refused.",
+    "refused_producer_changes": [
+      "via-call",
+      "via-direct",
+      "neighbor-scalar",
+      "neighbor-memset",
+      "neighbor-call",
+      "call-before"
+    ],
+    "mutation_log_sha256": "c3912930830d197023e2940aae72c79ed35273e570b0b06d7eeea102a0e8e294",
+    "execution": {
+      "scope": "The reviewer wrote this program and its byte oracle separately from the repository tests. It runs 20 functions at 16 offsets. Bitcode and text produce the same O-core object.",
+      "expected_sha256": "b98492ecd2829d0caea7d520bc13803a5cba8f7f2165c5b0b5cdcbeb77a65bb7",
+      "records": [
+        {
+          "isa": "x86_64",
+          "kind": "ocorec",
+          "object": "4dc5cc7a4a14b75b66904e169f5b25c93374fe84752cdaa54fed46de42e9ddca",
+          "image": "462032888a3cf8029cff366eb160811370f64b0ca9da91823316daccc6b3ff11",
+          "stdout": "b98492ecd2829d0caea7d520bc13803a5cba8f7f2165c5b0b5cdcbeb77a65bb7",
+          "bytes": 20480,
+          "execution": "native Linux"
+        },
+        {
+          "isa": "x86_64",
+          "kind": "clang",
+          "object": "0604e81ef2816af796714dda07a488586701b50baa275563c58f91f37992205d",
+          "image": "29bc4412f72142845fed0f8f29354e95a59c0b1197970c3f0dd4a7f06336bb96",
+          "stdout": "b98492ecd2829d0caea7d520bc13803a5cba8f7f2165c5b0b5cdcbeb77a65bb7",
+          "bytes": 20480,
+          "execution": "native Linux"
+        },
+        {
+          "isa": "aarch64",
+          "kind": "ocorec",
+          "object": "0590cba6937306edf4aef5dfc924a752de5768a688a084ecfa85397c01c1f876",
+          "image": "61b63bce81ee6c3d79f763ab0361b7d953f5278bab0ce22aa338014ea34ca48a",
+          "stdout": "b98492ecd2829d0caea7d520bc13803a5cba8f7f2165c5b0b5cdcbeb77a65bb7",
+          "bytes": 20480,
+          "execution": "QEMU user"
+        },
+        {
+          "isa": "aarch64",
+          "kind": "clang",
+          "object": "f9813cca7c131905d4d3d1669d657802f80485343af132d4a9a313d0981cec15",
+          "image": "b1a9590a8294ebf89370fd4e46b43d05804274d61fd326320d0b1abf3278ed9d",
+          "stdout": "b98492ecd2829d0caea7d520bc13803a5cba8f7f2165c5b0b5cdcbeb77a65bb7",
+          "bytes": 20480,
+          "execution": "QEMU user"
+        },
+        {
+          "isa": "riscv64",
+          "kind": "ocorec",
+          "object": "0444e4d002ace212481a0eed800a6d9be3a7fea5b3b543f0ff376fafacd945b6",
+          "image": "e8e7c9f30a82cad86b1b3d94bd1001095b2778c072b3adad73e13140177984f8",
+          "stdout": "b98492ecd2829d0caea7d520bc13803a5cba8f7f2165c5b0b5cdcbeb77a65bb7",
+          "bytes": 20480,
+          "execution": "QEMU user"
+        },
+        {
+          "isa": "riscv64",
+          "kind": "clang",
+          "object": "6e7fd580af96fc538196ca5fd5c6946948b46f76186351fbfd9d05e9005252eb",
+          "image": "6cc5bf8410c10a2a441872c541b29d17ed51ba40253101f6ad4387fdb95cf06c",
+          "stdout": "b98492ecd2829d0caea7d520bc13803a5cba8f7f2165c5b0b5cdcbeb77a65bb7",
+          "bytes": 20480,
+          "execution": "QEMU user"
+        }
+      ]
+    },
+    "outside_the_block": {
+      "observation": "An added memcpy, an added lifetime marker and a changed branch target in another block are accepted. Scalar stores, vector copies and functions without strictfp behave the same way with the previous reader.",
+      "previous_reader_sha256": "f863dd04c62741c101a4921209032b7f785aa6685da5474792e9c08e3606e3c4",
+      "previous_log_sha256": "dc9ad1ee37c3f72d9535c25047593056530b3463dfaebea4e1e4f2eeee1dc0c1",
+      "log_sha256": "414161e7fa7d7b3f14d116ac73f137dfff247ca018b0d4ab3f92b2f55adc6e92"
+    }
+  },
+  "comparison": {
+    "commands": [
+      "o musl-literal",
+      "o_cli musl-literal"
+    ],
+    "cli_sha256": "6d1b5c28512984ee1934435613c19ea5e80399dd365936f6eb6c65014a6571be",
+    "mcp_sha256": "6d1b5c28512984ee1934435613c19ea5e80399dd365936f6eb6c65014a6571be",
+    "report": {
+      "all_isa_identity_qualified": false,
+      "audit_sha256": "628f8549b3495e36a33d1eae03fc124cd0d18cff265d1b365a612c79e6105ffd",
+      "canonical_targets": [
+        "aarch64-unknown-none",
+        "riscv64-unknown-none",
+        "x86_64-unknown-none"
+      ],
+      "compiler_sha256": "761f11ffb53c42e696728712f3a6b6f00a94e2a0f1998626f9ae6fe5b8298cb4",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V",
+      "failures": {},
+      "git_sha256": "d568b97d259381d6dc350a67339e62f1043b8136a08783e1a956e0b80907aac7",
+      "harness": {
+        "catgets.py": "fca0ef2d078460de26138baed156354c2881656b36b9dd3fe19385417efcf62e",
+        "check.py": "e47a9ca7238f4a4ff69aac66ec2da0c5ee7378e63c821d8f12b230607e6ffb08",
+        "check_ocore_foreign_frontends.py": "07ee2ffe79ec09010cfbba6900ae2489c5b668b5dc1d8ab3220abf725dfbb899",
+        "check_ocore_native_equivalence.py": "4e735f3fbcf3650b6e74d485bcb91da7096f158b29391d11fc9e13f90f00b5cd",
+        "common.rs": "2ce16b2f6855d3f84fe976bc1d57ff54bfb4fb31ce8ed3987145fd754405684b",
+        "compare_errno.py": "97a963ce771e5a4262cde799ea6a6faab6d8ebbab30a9cfe5ea0abe283b7ff34",
+        "literal.py": "ed210efc709811a3e5c9d89a39283d2db9c755ba9f0a7e078e2b258cbe2b6564",
+        "literal_cases.py": "b0d8a5f90d635de271d892ebc28b38dc15c2fd7cd92b7f9f912ed03ea5b809f9",
+        "literal_pins.json": "425f8e68bc876551d2087dcbc58351459d113d9fb07edc5c2f3ec5a83176c9da",
+        "literal_probe.c": "bc3693fd933381432726d8a871fdea0967b7b8a30355ea7270a16a9e7d9962f0",
+        "source_inventory.py": "e14e6bc3a37c3ded08892e58efe6a6f18d1da76e678f6fb77918e643d1a099bf",
+        "wmem.py": "8ff7a0a97ed1bbe707c6282c10f08875d0da06210098792fa21cfc497f456c98"
+      },
+      "lanes": {
+        "aarch64": {
+          "cpu": "cortex-a53",
+          "execution": "QEMU user",
+          "negative_controls": [
+            "missing procfdname",
+            "wrong owner procfdname",
+            "missing insque",
+            "wrong owner insque",
+            "wrong ELF machine"
+          ],
+          "original_archive": "e6ac7d180c5c11d9ee9bc776e64517003e9b6b93ab108b99a147d9237b77015c",
+          "probe": "fc6c2cef488f457ffad58075289839ad552ce2e3a2430150686862e905d504ef",
+          "qemu_sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+          "runs": {
+            "original": {
+              "bytes": 463040,
+              "exit_code": 0,
+              "image": "6e6d7c766a9d9345178405678fb318a37135ec18dc5e7f70ce9bad18265e1bba",
+              "output": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+              "stderr_bytes": 0
+            },
+            "owned": {
+              "bytes": 463040,
+              "exit_code": 0,
+              "image": "987b8bd79100d91acde44fbbf3c453f425745c386db1cd222812ec973aa3056e",
+              "output": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+              "stderr_bytes": 0
+            }
+          },
+          "units": {
+            "insque": {
+              "entry": "native-source-0800",
+              "event_sha256": "348c91a562e52a352065a267a178b081d3b352ed1aabb07bbf7fe7a9df0e682e",
+              "ir_sha256": "d54b65178a03a841423d75a19f55054b1604264a34ea851f88b50a95e6bb593c",
+              "literal_sites": 1,
+              "original": "32232814f0ca3629ef48c07b2b808357d809ba9fbba3f029d041e7e95f1fd91f",
+              "owned": "0a637984f8ff6264a3ea61a430d128ce531592721b8fe638fdccd0293f12e313",
+              "source": "src/search/insque.c",
+              "source_sha256": "2f16aeabe85a54fa81ea6c22b9e83f1ae9b6e474cf64e3d637cca0f527102c18"
+            },
+            "procfdname": {
+              "entry": "native-source-0177",
+              "event_sha256": "49d24bdf469e9e679704d2195c84e5e3388647b72bcc44b39fe13bb8af4f9707",
+              "ir_sha256": "e63ae7ad1d5a2e5b8fbe5dd2cb03ecab7c68ea5eaf1ca74df0ac76f4c137f32f",
+              "literal_sites": 2,
+              "original": "ecb2abb08676e1221f73b36682fc0db1bb3b30f047b0080771e466ea87855dcc",
+              "owned": "1b79f8bf4ea8d740c33317ab0cffff77d1baf706da7b59217d8c340954754c58",
+              "source": "src/internal/procfdname.c",
+              "source_sha256": "87152d06fc7821873c5be9584dfa2180eba472ca195e1a77519825969688fc78"
+            }
+          }
+        },
+        "riscv64": {
+          "cpu": "rv64",
+          "execution": "QEMU user",
+          "negative_controls": [
+            "missing procfdname",
+            "wrong owner procfdname",
+            "missing insque",
+            "wrong owner insque",
+            "wrong ELF machine"
+          ],
+          "original_archive": "5f793f47594c6a1b218e5759b9eaf4711949d7da02c429bd7e766711b82b2b73",
+          "probe": "4199393186cb68c5880caabccf6ad378fba0dc1046cc2affbaec9724384fa462",
+          "qemu_sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+          "runs": {
+            "original": {
+              "bytes": 463040,
+              "exit_code": 0,
+              "image": "99a0fdc515da6a6f288db87cb086fa2da697c4b39f9c4c97a98d43dc71180ff7",
+              "output": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+              "stderr_bytes": 0
+            },
+            "owned": {
+              "bytes": 463040,
+              "exit_code": 0,
+              "image": "5dca7672d3acf26c5f373517f7321d6d26fd124406ccfc464045b7db2a6b6a79",
+              "output": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+              "stderr_bytes": 0
+            }
+          },
+          "units": {
+            "insque": {
+              "entry": "native-source-0801",
+              "event_sha256": "bef87e330dcbac924438ff91754e18be7741e93ed6545e10a76e3bbaa720507e",
+              "ir_sha256": "40ae1b73721d436ca80835440435f08c4b09b3376dedea3b7ec9a324b6cebcf4",
+              "literal_sites": 0,
+              "original": "7155738545c8ba5cca5d9aeada0f9e8fa992319b1d6b272cca8a47f2b08e8133",
+              "owned": "019d522bf18b93bce8a80a8e915a8d56f0a1d2f408c02c5e0f0ed463781a375d",
+              "source": "src/search/insque.c",
+              "source_sha256": "2f16aeabe85a54fa81ea6c22b9e83f1ae9b6e474cf64e3d637cca0f527102c18"
+            },
+            "procfdname": {
+              "entry": "native-source-0178",
+              "event_sha256": "c1be3df49028f575e93b52335e5a420d95ca6d434b53353eed4d15389053e3b1",
+              "ir_sha256": "49356e6734f0f366f664ae95d46f03bcae500a5296c2c43425bec79d3ad4b1d3",
+              "literal_sites": 0,
+              "original": "32b4a825c3788c1555193e57904fa7e523a23ffd7d1e9ae0c856b8cad311be8d",
+              "owned": "54db89710a96674ea5c37947219a21e831ef7ad238f7ebb6e0256d895e3547bf",
+              "source": "src/internal/procfdname.c",
+              "source_sha256": "87152d06fc7821873c5be9584dfa2180eba472ca195e1a77519825969688fc78"
+            }
+          }
+        },
+        "x86_64": {
+          "cpu": "x86_64",
+          "execution": "native Linux",
+          "negative_controls": [
+            "missing procfdname",
+            "wrong owner procfdname",
+            "missing insque",
+            "wrong owner insque",
+            "wrong ELF machine"
+          ],
+          "original_archive": "869d2dee05766833605380f9b16818be0100ad9119d0824dde53d94d5564381d",
+          "probe": "bf3430a5fa45d22da2f6265e5dab628abdc8f174d0a64d6fe6a082c357cacbb8",
+          "qemu_sha256": null,
+          "runs": {
+            "original": {
+              "bytes": 463040,
+              "exit_code": 0,
+              "image": "661a1dfa5fcfca780accbdbe290c8df2656680ae425d4e4a26f4b19cb81654a3",
+              "output": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+              "stderr_bytes": 0
+            },
+            "owned": {
+              "bytes": 463040,
+              "exit_code": 0,
+              "image": "dfc526c646a68640fe1099ba78afc5eaecfecf62d707171d8a78543b3ad446ee",
+              "output": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+              "stderr_bytes": 0
+            }
+          },
+          "units": {
+            "insque": {
+              "entry": "native-source-0800",
+              "event_sha256": "af0341364a3a641c1a74679009c91efd4201b30aeb89401ff3ad19e322ad563f",
+              "ir_sha256": "ac5493077fa9e82381031034dad150e83c4716d8c5effef554ac1bbee4c3414c",
+              "literal_sites": 0,
+              "original": "4e741eb8b98d372e148eb28a1a82ae391743c93046ffb6dcad4613c43f46e3a4",
+              "owned": "c0f006fbb1670f7be772991da735e0d57aeb8e2818eaacced56e7c6b8fb7198e",
+              "source": "src/search/insque.c",
+              "source_sha256": "2f16aeabe85a54fa81ea6c22b9e83f1ae9b6e474cf64e3d637cca0f527102c18"
+            },
+            "procfdname": {
+              "entry": "native-source-0177",
+              "event_sha256": "811b6196fda3ad71383eedce282a2feef00bcbcccf281de5b1599756b45b9a8f",
+              "ir_sha256": "e5e05191ed50bfb22c38aedec942431eaf643bf367645d693c9a6cd6b2d445d7",
+              "literal_sites": 2,
+              "original": "4e40f3ccdb5742bcb1873b93d9f8391a681b271298f5fae297531001400d050e",
+              "owned": "cb6a62ec3c78660fc42e41dfa467d9ae98354038b9bd42670f44ddd41672451a",
+              "source": "src/internal/procfdname.c",
+              "source_sha256": "87152d06fc7821873c5be9584dfa2180eba472ca195e1a77519825969688fc78"
+            }
+          }
+        }
+      },
+      "llvm": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "native_execution_qualified": false,
+      "platform": "Linux-7.0.14-38-ostadix-native-x86_64-with-glibc2.43",
+      "profile": "coherent-ram-v1",
+      "python": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "replay_status": "RED",
+      "runtime_accepted": false,
+      "schema": "ostadix.musl-literal/v1",
+      "source_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+      "status": "MATCH",
+      "tools": {
+        "clang": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "ld.lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "llvm-ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+        "llvm-nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+        "llvm-readelf": "bda81a3a19843085a196a87ccab98a9beca60c0e2e57f91b2952e298d1c9001a"
+      },
+      "workload": {
+        "bytes": 463040,
+        "corpus_sha256": "cd1c376ebd8093fac5280b7c841c38b7a191d23ebfb66d48253c83c66807f4c7",
+        "expected_sha256": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+        "fd_count": 195,
+        "link_records": 172,
+        "path_records": 6240
+      }
+    }
+  },
+  "other_original_inventories": {
+    "schema": "ostadix.original-inventory-comparison/v1",
+    "date": "2027-01-01",
+    "status": "RED",
+    "host": {
+      "isa": "x86_64",
+      "kernel": "7.0.14-38-ostadix-native",
+      "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+    },
+    "architecture": "Linux x86-64 native, AArch64 and RV64GC LP64D QEMU user 10.2.1 with RV64 CPU rv64. No full-system boot.",
+    "comparison": "Complete original Lua, chibicc default and chibicc signed-char inventories by target and source. Source and diagnostic object bytes must match. Permit only checked build-root changes on LLVM DIFile lines. Require matching module, verifier receipt and nonlocal control evidence after checking and removing each file name and its dependent hashes or action ID. Raw hosted exit codes, stdout, stderr and chibicc assembly bytes must match prior runs. Retain all profile differences.",
+    "inventory": {
+      "bytes": 16822,
+      "sha256": "ed161f98b8470d6e036c3893ed26cf1444fcfdc2e7e32ba930298c4a1a986969"
+    },
+    "prior_inventory": {
+      "bytes": 16822,
+      "sha256": "661b838a44c08b92f47939273ff939a4ea33bf0ab0288e128379a86786d9e09d"
+    },
+    "compiler_base": "4ebdbd2f7f950f58bce060da6a26b917140828a9",
+    "tool_versions": {
+      "cc": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+      "lld": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+      "qemu_aarch64": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+      "qemu_riscv64": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)"
+    },
+    "tool_sha256": {
+      "olangc": "39f018772331e152c5184c6f7263aa369fa0480a0af6ff4f60bd4b62067afdc9",
+      "ocorec": "761f11ffb53c42e696728712f3a6b6f00a94e2a0f1998626f9ae6fe5b8298cb4",
+      "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "inventory_helper": "e14e6bc3a37c3ded08892e58efe6a6f18d1da76e678f6fb77918e643d1a099bf",
+      "capture_verifier": "1ef8bbd6a1613e5e02c76bf7d5e40208205f02b8146f223dc0d14aae168fb9f5",
+      "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+      "ostadix-mcp": "41742b0b7cded27ddbc3d4da94767de31cc9b2ddf4d52169fe755001e8640a72",
+      "o-cli": "3a6eb1eee16e2546fe1bd52d05952b940b8c47468a2474725cad3a19cdcc5878"
+    },
+    "script_sha256": {
+      "tools/ocore-runtime/acceptance/check_runtime.py": "b2f7c268b396707b8f82b5416afd128f5dc4251477aa9b87c5b53e84feffc625",
+      "tools/ocore-runtime/lua/compare_linux.py": "5e680497a0a8939c7a0b809da32daa4f0d16b728b9eeba5f49b1ccd047038d3c",
+      "tools/ocore-runtime/c-compiler/compare_linux.py": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c",
+      "tools/ocore-runtime/lua/test_hosted_inputs.py": "e9ed84fa513356abd26e0d6f3618347ae544d3e0fbc71bce40e06d68faa6716e",
+      "tools/ocore-runtime/c-compiler/prepare_linux_tools.py": "680b396cb91b62b7a0de775c50d7e0abed3c580b04573d3c0ee8c24187efef86"
+    },
+    "measurement_sha256": {
+      "verify.py": "0874919a5a7d4bfd50f433f3af1cf5e02f368c8e2a7a700fc4d38d90ae8f1845",
+      "hostcompare.py": "0b72ef744c1ccedbb731332c7e242ee5a2ec9f8843cadf3359e5cf841afe1b2d",
+      "pairs.py": "91539cb059c89078ddc1a16bf2c6974383954e6504b92a43f79c7410bb0a4089",
+      "summary.py": "0b734f61c798b98445ad21160082906da3e46132ae2690c09c1fb8e99857f6b0",
+      "run.sh": "2fa0b7dc59494aa36fe546881367bb855120e1f6a045cb026bb50f0088e53e3e",
+      "matched.py": "959a76d3832e5c687d3136d9f16739157296d9c906a5079f325e2f59889fac49",
+      "hosted.sh": "5d79b8529daf76f0f0d6599dcfd0e7b64cfbe451363adc373135417ce3138572"
+    },
+    "totals": {
+      "matching_source_bytes": 156,
+      "matching_outcomes": 156,
+      "identical_objects": 156,
+      "identical_llvm_inputs": 102,
+      "changed_debug_file_lines": 54,
+      "matching_module": 156,
+      "matching_receipt": 156,
+      "matching_nonlocal_requirements": 156
+    },
+    "profiles": {
+      "lua": {
+        "prior_report": {
+          "sha256": "f594db68172fc0834ffa310b540f0c83663f028405019ac9fbca12224ba53668",
+          "bytes": 2572360
+        },
+        "candidate_report": {
+          "sha256": "30b7f40e39d2dafaa0b656db1f3cefe0cba4dbc3cd9d0d1766dbab55b8145e8a",
+          "bytes": 2420014
+        },
+        "prior_hosted": {
+          "sha256": "abb9954536f7c982602d995efa471e3e4356c014fd28ca75fd0631be377f4705",
+          "bytes": 243800
+        },
+        "candidate_hosted": {
+          "sha256": "d39e7c8e36e282b1f5a8fb043a93daedb926c40f0a1e1f888d391bc3d10325e8",
+          "bytes": 226203
+        },
+        "mcp_runtime_check_exit": 1,
+        "hosted_exit": 0,
+        "units": {
+          "bytes": 90546,
+          "sha256": "40233b2cb20b67b761b9d9b9d859534e951c72cbf979e47afefba76a55f96a4b"
+        },
+        "counts": {
+          "matching_source_bytes": 102,
+          "matching_outcomes": 102,
+          "identical_objects": 102,
+          "identical_llvm_inputs": 102,
+          "changed_debug_file_lines": 0,
+          "matching_module": 102,
+          "matching_receipt": 102,
+          "matching_nonlocal_requirements": 102
+        },
+        "matching_prior_observations": {
+          "reference": 24,
+          "diagnostic": 24,
+          "broken": 24
+        },
+        "execution": {
+          "riscv64-lp64d": "qemu-user",
+          "x86_64-sysv": "native",
+          "aarch64-aapcs64": "qemu-user"
+        },
+        "profile": null,
+        "matching_elf_binary_hashes": null,
+        "status": "HOSTED_MATCH",
+        "retained_failures": [],
+        "retained_differences": []
+      },
+      "chibicc": {
+        "prior_report": {
+          "sha256": "138cb3d2c5b662c92a36ab2ca21dfb6e2c2131ca145968533f2823e9238d3bce",
+          "bytes": 1070774
+        },
+        "candidate_report": {
+          "sha256": "abc14eb673ded6c0f5b2a90e1cae2015945e0fd059a97b1b95be29e4bb4f3305",
+          "bytes": 1015563
+        },
+        "prior_hosted": {
+          "sha256": "e0fc9eacb2dfd9b1acdb37227d7d4111c13b9e041ea7863f5f8ab4eaa885f8ae",
+          "bytes": 1398515
+        },
+        "candidate_hosted": {
+          "sha256": "adf7bc640e1f14e5549ee2f92e4373927569de258e63a107fe5378e8f1a09015",
+          "bytes": 1292185
+        },
+        "mcp_runtime_check_exit": 1,
+        "hosted_exit": 1,
+        "units": {
+          "bytes": 24723,
+          "sha256": "b27f63d94d0c1003089c1d9259e884f6a521975aba97f9db76bce8e1f0ce7392"
+        },
+        "counts": {
+          "matching_source_bytes": 27,
+          "matching_outcomes": 27,
+          "identical_objects": 27,
+          "identical_llvm_inputs": 0,
+          "changed_debug_file_lines": 27,
+          "matching_module": 27,
+          "matching_receipt": 27,
+          "matching_nonlocal_requirements": 27
+        },
+        "matching_prior_observations": {
+          "reference": 150,
+          "diagnostic": 150
+        },
+        "execution": {
+          "riscv64-lp64d": "qemu-user",
+          "x86_64-sysv": "native",
+          "aarch64-aapcs64": "qemu-user"
+        },
+        "profile": {
+          "riscv64-lp64d": "unsigned",
+          "x86_64-sysv": "signed",
+          "aarch64-aapcs64": "unsigned"
+        },
+        "matching_elf_binary_hashes": 3,
+        "status": "FAILED",
+        "retained_failures": [
+          "raw output differences retained in comparisons"
+        ],
+        "retained_differences": [
+          {
+            "left": [
+              "x86_64-sysv",
+              "diagnostic"
+            ],
+            "right": [
+              "aarch64-aapcs64",
+              "diagnostic"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          },
+          {
+            "left": [
+              "x86_64-sysv",
+              "diagnostic"
+            ],
+            "right": [
+              "riscv64-lp64d",
+              "diagnostic"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          },
+          {
+            "left": [
+              "x86_64-sysv",
+              "reference"
+            ],
+            "right": [
+              "aarch64-aapcs64",
+              "reference"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          },
+          {
+            "left": [
+              "x86_64-sysv",
+              "reference"
+            ],
+            "right": [
+              "riscv64-lp64d",
+              "reference"
+            ],
+            "cases": 50,
+            "differences": {
+              "test/constexpr.c": [
+                "assembly"
+              ],
+              "test/literal.c": [
+                "assembly"
+              ],
+              "test/string.c": [
+                "assembly"
+              ],
+              "test/unicode.c": [
+                "assembly"
+              ],
+              "tokenize.c": [
+                "assembly"
+              ],
+              "unicode.c": [
+                "assembly"
+              ]
+            }
+          }
+        ]
+      },
+      "chibicc-signed": {
+        "prior_report": {
+          "sha256": "ef7e6ed5746020aa93ec325cbb175d9d85a3c93ff7178092e2b471518e79f4f0",
+          "bytes": 1084475
+        },
+        "candidate_report": {
+          "sha256": "70b5bb9933b36bf839a80af934f2ad9c7cc75fe94ed40153f978ecfcf0a08bef",
+          "bytes": 1029221
+        },
+        "prior_hosted": {
+          "sha256": "c229a20e94cb656bb54dd3b4be16e2a6c06dc2936d497ddce4c6c23d24f20fef",
+          "bytes": 1429315
+        },
+        "candidate_hosted": {
+          "sha256": "4e788f239834d637e033b7e42a65b644a1bc4f11827d3d02c0202a2cf0c0d0e1",
+          "bytes": 1322985
+        },
+        "mcp_runtime_check_exit": 1,
+        "hosted_exit": 0,
+        "units": {
+          "bytes": 24723,
+          "sha256": "4c60bef92463b795314c4a6c72247feb6cbb5bf58174409d323b13832497f212"
+        },
+        "counts": {
+          "matching_source_bytes": 27,
+          "matching_outcomes": 27,
+          "identical_objects": 27,
+          "identical_llvm_inputs": 0,
+          "changed_debug_file_lines": 27,
+          "matching_module": 27,
+          "matching_receipt": 27,
+          "matching_nonlocal_requirements": 27
+        },
+        "matching_prior_observations": {
+          "reference": 150,
+          "diagnostic": 150
+        },
+        "execution": {
+          "riscv64-lp64d": "qemu-user",
+          "x86_64-sysv": "native",
+          "aarch64-aapcs64": "qemu-user"
+        },
+        "profile": {
+          "riscv64-lp64d": "signed",
+          "x86_64-sysv": "signed",
+          "aarch64-aapcs64": "signed"
+        },
+        "matching_elf_binary_hashes": 3,
+        "status": "HOSTED_MATCH",
+        "retained_failures": [],
+        "retained_differences": []
+      }
+    },
+    "independent_inputs_rejected": 30,
+    "red_gates": [
+      "Original Lua ldo.c returns_twice closure remains unadmitted on all three primary targets.",
+      "The declared source dependency lacks a verified included native module-set on all nine lanes.",
+      "Default chibicc retains 24 assembly differences across targets. Signed plain char is a separate profile.",
+      "Hosted cc1 output comparison does not execute generated programs or admit compiler-output routing."
+    ],
+    "runtime_accepted": false,
+    "provider_closure": false,
+    "complete_olangc_artifact": false,
+    "native_execution_qualified": false,
+    "all_isa_identity_qualified": false
+  },
+  "open_gates": [
+    "4,633 import refusals and 151 assembly inputs remain. The i686 and ARMv7 target foundations remain missing.",
+    "Thirty of the 33 new objects have been verified but not executed.",
+    "The source reader does not bind memory operations added to other blocks or branch targets.",
+    "This comparison leaves full original runtime and compiler lowering, provider closure, a complete WebAssembly file and functional identity on every ISA open."
+  ],
+  "runtime_accepted": false,
+  "provider_closure": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

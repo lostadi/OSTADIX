@@ -65,6 +65,29 @@ def integer_copy_body():
                       *loads, *stores, "  ret void", "}", ""])
 
 
+def literal_store_body():
+    # Use a distinct byte pattern for each lane width, plus aggregate zero.
+    # All 19 stores have the same weak alignment at every actual address.
+    rows = ["define void @put_literals(ptr %base) strictfp {"]
+    slot = 0
+    for width in (32, 64, 128):
+        for lane in (8, 16, 32, 64):
+            if lane >= width:
+                continue
+            ty = f"<{width // lane} x i{lane}>"
+            raw = bytes((131 + 17 * (slot + 1 + i)) % 256 for i in range(width // 8))
+            size = lane // 8
+            fields = [f"i{lane} {int.from_bytes(raw[i:i+size], 'little')}"
+                      for i in range(0, len(raw), size)]
+            for value in ("<" + ", ".join(fields) + ">", "zeroinitializer"):
+                rows.extend([f"  %p{slot} = getelementptr i8, ptr %base, i64 {slot * 24}",
+                             f"  store {ty} {value}, ptr %p{slot}, align 1"])
+                slot += 1
+    rows.extend([f"  %ptrs = getelementptr i8, ptr %base, i64 {slot * 24}",
+                 "  store <2 x ptr> zeroinitializer, ptr %ptrs, align 1", "  ret void", "}"])
+    return "\n".join(rows) + "\n"
+
+
 def trailing_zeros_body():
     rows = []
     for width in (32, 64):
@@ -132,6 +155,25 @@ static u64 environment_case(u64 original,u64 mode,u64 flags) {
 extern u64 integer_only(u64),wide_integer_only(u64),ordered_effects(u64,u64);
 extern void copy_vectors(const unsigned char *,unsigned char *);
 extern u64 zeros32_true(u64),zeros32_false(u64),zeros64_true(u64),zeros64_false(u64);
+extern void put_literals(unsigned char *);
+static int check_literals(u64 state) {
+ _Alignas(16) unsigned char area[480];
+ const unsigned widths[]={4,4,8,8,8,16,16,16,16};
+ for(unsigned offset=0;offset<16;offset++) {
+  for(unsigned j=0;j<sizeof area;j++)area[j]=(j*13+73)&255;
+  put_literals(area+offset);
+  if(read_environment()!=state)return 45;
+  for(unsigned j=0;j<sizeof area;j++) {
+   unsigned slot=j<offset ? 19 : (j-offset)/24;
+   unsigned k=(j-offset)%24, expected=(j*13+73)&255;
+   if(slot<18 && k<widths[slot/2])
+    expected=(slot&1) ? 0 : (131+17*(slot+1+k))&255;
+   if(slot==18 && k<16)expected=0;
+   if(area[j]!=expected)return 46;
+  }
+ }
+ return 0;
+}
 static int check_counts(u64 state) {
  // Only false defines the original result at zero.
  if(zeros32_false(0)!=32 || read_environment()!=state)return 39;
@@ -176,6 +218,7 @@ int conformance_main(void) {
   if(read_environment()!=state)return 30;
   int error=check_copies(state); if(error)return error;
   error=check_counts(state); if(error)return error;
+  error=check_literals(state); if(error)return error;
   for(u64 i=0;i<6;i++) {
    const u64 expected=(inputs[i]*17)^42;
    if(integer_only(inputs[i])!=expected)return 31;
@@ -267,6 +310,194 @@ class StrictFloatingPointTests(unittest.TestCase):
                          for block in function["blocks"] for item in block["instructions"]
                          if item["operation"]["op"] == "call"]
                 self.assertEqual(calls, ["write_environment", "read_environment", "integer_only"])
+
+    def test_strict_literal_stores_bind_lanes_addresses_and_neighboring_effects(self):
+        reader = Reader(self.library, self.library_sha256)
+        body = """
+define void @put(ptr %out, ptr %src) strictfp {
+  %dst = getelementptr i8, ptr %out, i64 13
+  %v = load <2 x i32>, ptr %src, align 1
+  store <4 x i8> <i8 -1, i8 4, i8 7, i8 0>, ptr %dst, align 1
+  store i8 1, ptr %src, align 1
+  store <4 x i16> zeroinitializer, ptr %src, align 1
+  store <2 x i32> <i32 4, i32 -1>, ptr %out, align 1
+  store <2 x i64> <i64 0, i64 -1>, ptr %src, align 1
+  store <2 x ptr> zeroinitializer, ptr %out, align 1
+  store <2 x i32> %v, ptr %dst, align 1
+  ret void
+}
+"""
+        for triple in baseline.TRIPLES:
+            source = self.write(body, triple=triple)
+            for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+                with self.subTest(triple=triple, format=path.suffix):
+                    original = reader.read(path)
+                    module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                    proof = check_inventory(original, module)
+                    self.assertFalse(proof["executable_semantics_qualified"])
+                    self.assertEqual(module["target"]["strict_fp_profile"], "integer_only_v1")
+                    self.assertTrue(any("ordinary vector literal stores" in note
+                                        for note in module["provenance"]["refinements"]))
+                    self.assertEqual(len(proof["mappings"]["strict_integer_copies"]["put"]), 1)
+                    literals = proof["mappings"]["strict_vector_literal_stores"]["put"]
+                    self.assertEqual(len(literals), 5)
+                    first = literals[0]["operation"]["value"]
+                    self.assertEqual([x["bits"] for x in first["elements"]], ["255", "4", "7", "0"])
+                    self.assertEqual(literals[-1]["operation"]["value"], {
+                        "kind": "aggregate_zero", "type": {"kind": "vector", "len": 2,
+                            "element": {"kind": "pointer", "address_space": 0}}})
+                    for fault in ("lane", "width", "poison", "null", "offset", "order", "volatile",
+                                  "align", "destination", "missing", "profile"):
+                        changed = copy.deepcopy(module)
+                        rows = changed["functions"][0]["blocks"][0]["instructions"]
+                        value = rows[2]["operation"]["value"]
+                        if fault == "lane":
+                            value["elements"][0]["bits"] = "254"
+                        elif fault == "width":
+                            changed["types"][value["ty"]]["len"] = 4.0
+                        elif fault == "poison":
+                            lane = value["elements"][0]
+                            value["elements"][0] = dict(kind="poison", ty=lane["ty"])
+                        elif fault == "null":
+                            rows[7]["operation"]["value"] = rows[4]["operation"]["value"]
+                        elif fault == "offset":
+                            rows[0]["operation"]["offset"]["bits"] = "14"
+                        elif fault == "order":
+                            rows[2], rows[3] = rows[3], rows[2]
+                        elif fault == "volatile":
+                            rows[2]["operation"]["volatile"] = True
+                        elif fault == "align":
+                            rows[2]["operation"]["alignment"] = True
+                        elif fault == "destination":
+                            rows[2]["operation"]["pointer"]["id"] = 0
+                        elif fault == "missing":
+                            del rows[2]
+                        elif fault == "profile":
+                            changed["target"]["strict_fp_profile"] = "scalar_dynamic_mul_v1"
+                        with self.assertRaises(InventoryMismatch, msg=fault):
+                            check_inventory(original, changed)
+
+    def test_strict_literal_stores_reject_unsupported_bits_and_operations(self):
+        for value in (
+            "<2 x i32> poison", "<2 x i32> undef", "<2 x i32> <i32 0, i32 poison>",
+            "<2 x i32> <i32 undef, i32 3>", "<64 x i1> zeroinitializer",
+            "<1 x i64> zeroinitializer", "<3 x i8> zeroinitializer",
+            "<4 x i64> zeroinitializer", "<2 x float> zeroinitializer",
+            "<1 x ptr> zeroinitializer", "<2 x ptr> <ptr null, ptr @other>",
+            "volatile <2 x ptr> zeroinitializer", "volatile <2 x i64> zeroinitializer",
+        ):
+            body = f"""
+@other = external global i8
+define void @put(ptr %out) strictfp {{
+  store {value}, ptr %out, align 1
+  ret void
+}}
+"""
+            with self.subTest(value=value):
+                self.assert_rejected_text_and_bitcode(body, ())
+
+    def test_strict_literal_store_stack_and_memory_effects(self):
+        reader = Reader(self.library, self.library_sha256)
+        body = """
+declare void @llvm.lifetime.start.p0(ptr)
+declare void @llvm.lifetime.end.p0(ptr)
+declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)
+declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)
+define void @put(ptr %src) strictfp {
+  %buf = alloca [32 x i8], align 16
+  call void @llvm.lifetime.start.p0(ptr %buf) strictfp
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %buf, ptr align 2 %src, i64 32, i1 false) strictfp
+  call void @llvm.memset.p0.i64(ptr align 8 %buf, i8 7, i64 16, i1 false) strictfp
+  store <2 x i64> zeroinitializer, ptr %buf, align 16
+  call void @llvm.lifetime.end.p0(ptr %buf) strictfp
+  ret void
+}
+"""
+        for triple in baseline.TRIPLES:
+            source = self.write(body, triple=triple)
+            for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+                original = reader.read(path)
+                module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                check_inventory(original, module)
+                effects = original["functions"]["put"]["strict_copy_effects"]
+                self.assertEqual([row["operation"]["op"] for row in effects],
+                                 ["alloca", "lifetime", "memory_copy", "memory_set", "store", "lifetime"])
+                for index, key, value in (
+                        (0, "size", 64), (0, "alignment", 8), (1, "end", True),
+                        (2, "destination_alignment", 1), (2, "source_alignment", 1),
+                        (2, "allow_overlap", True), (2, "volatile", True), (3, "alignment", 1),
+                        (3, "value", dict(kind="value", id=0)), (5, "pointer", dict(kind="value", id=0)),
+                        (4, "swap", 3), (2, "swap", 3), (1, "swap", 2), (4, "swap", 5)):
+                    with self.subTest(triple=triple, format=path.suffix, index=index, key=key):
+                        changed = copy.deepcopy(module)
+                        rows = next(f for f in changed["functions"] if f["name"] == "put")["blocks"][0]["instructions"]
+                        if key == "swap":
+                            rows[index], rows[value] = rows[value], rows[index]
+                        else:
+                            rows[index]["operation"][key] = value
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(original, changed)
+
+    def test_strict_literal_stores_bind_producers_through_calls(self):
+        reader = Reader(self.library, self.library_sha256)
+        body = """
+declare ptr @ident(ptr)
+declare void @consume(ptr)
+define void @put(ptr %out, i8 %v) strictfp {
+  %start = getelementptr i8, ptr %out, i64 1
+  %dst = call ptr @ident(ptr %start) strictfp
+  br label %write
+write:
+  %later = getelementptr i8, ptr %out, i64 2
+  %byte = add i8 %v, 3
+  store <2 x i32> <i32 1, i32 2>, ptr %dst, align 1
+  store i8 %byte, ptr %dst, align 1
+  call void @consume(ptr %later) strictfp
+  ret void
+}
+"""
+        for triple in baseline.TRIPLES:
+            source = self.write(body, triple=triple)
+            for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+                original = reader.read(path)
+                module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                check_inventory(original, module)
+                # The call and store operand IDs are unchanged in every case.
+                for block, index, field in ((0, 0, "offset"), (1, 0, "offset"), (1, 1, "rhs")):
+                    with self.subTest(triple=triple, format=path.suffix, block=block, index=index):
+                        changed = copy.deepcopy(module)
+                        fn = next(f for f in changed["functions"] if f["name"] == "put")
+                        op = fn["blocks"][block]["instructions"][index]["operation"]
+                        op[field]["bits"] = "4"
+                        with self.assertRaisesRegex(InventoryMismatch, "producer changed"):
+                            check_inventory(original, changed)
+
+    def test_strict_literal_store_unchecked_neighbors_remain_refused(self):
+        reader = Reader(self.library, self.library_sha256)
+        for name, call in (
+                ("llvm.ctpop.i32", "%n = call i32 @llvm.ctpop.i32(i32 1) strictfp"),
+                ("llvm.memset.p0.i64", "call void @llvm.memset.p0.i64(ptr %out, i8 0, i64 4, i1 true) strictfp"),
+                ("llvm.memmove.p0.p0.i64",
+                 "call void @llvm.memmove.p0.p0.i64(ptr %out, ptr %in, i64 8, i1 false) strictfp")):
+            source = self.write(f"""
+declare i32 @llvm.ctpop.i32(i32)
+declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)
+declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)
+define void @put(ptr %out, ptr %in) strictfp {{
+  {call}
+  store <2 x i32> zeroinitializer, ptr %out, align 1
+  ret void
+}}
+""")
+            for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+                with self.subTest(name=name, format=path.suffix):
+                    original = reader.read(path)
+                    record = original["functions"]["put"]
+                    self.assertEqual(len(record["vector_sites"]), 1)
+                    self.assertIn("intrinsic", record["strict_copy_refusal"])
+                    module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                    with self.assertRaisesRegex(InventoryMismatch, "intrinsic"):
+                        check_inventory(original, module)
 
     def test_strict_integer_copy_sites_and_mutations(self):
         reader = Reader(self.library, self.library_sha256)
@@ -534,9 +765,12 @@ define i32 @integer_only(i32 %value) nounwind {
                 if require_all:
                     raise
                 continue
-            source = self.write(INTEGER_BODY + integer_copy_body() + trailing_zeros_body(), triple=triple)
+            source = self.write(INTEGER_BODY + integer_copy_body() + literal_store_body() + trailing_zeros_body(), triple=triple)
             module = importer.import_module(source, library_path=self.library,
                                             expected_sha256=self.library_sha256)
+            original = Reader(self.library, self.library_sha256).read(source)
+            proof = check_inventory(original, module)
+            self.assertEqual(len(proof["mappings"]["strict_vector_literal_stores"]["put_literals"]), 19)
             imported = self.directory / f"{isa}.json"
             imported.write_text(json.dumps(module))
             native, reference, host = [self.directory / f"{isa}-{name}.o"
@@ -561,9 +795,10 @@ define i32 @integer_only(i32 %value) nounwind {
         self.assertTrue(any(r["isa"] == "x86_64" for r in records))
         covered = required_copy_coverage(records, TARGETS) if require_all else None
         (self.directory / "execution.json").write_text(json.dumps({"ok": True,
-            "scope": "Integer copies and calls under strictfp. Floating-point arithmetic remains unqualified.",
+            "scope": "Integer copies, literal stores and calls under strictfp. Floating-point arithmetic remains unqualified.",
             "required_targets_checked": covered,
             "rounding_modes": 4, "exception_flag_patterns": 7, "integer_inputs": 6,
+            "literal_stores_per_call": 19, "literal_offsets_per_environment": 16,
             "trailing_zero_calls_per_environment": 386, "unaligned_copy_bytes": 96, "integer_vector_shapes": 8, "overlap_cases": 7,
             "records": records}, indent=2) + "\n")
 

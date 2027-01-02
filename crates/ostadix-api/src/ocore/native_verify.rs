@@ -3651,6 +3651,32 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
             | Operand::Poison { ty } => value_type(module, *ty),
         }
     }
+    // These stores materialize fully defined bits directly. No vector
+    // register argument, arithmetic, FP or pointer relocation is required.
+    fn literal_store(module: &NativeModule, value: &Operand) -> Result<bool> {
+        if module.target.strict_fp_profile != Some(StrictFpProfile::IntegerOnlyV1) {
+            return Ok(false);
+        }
+        let ty = match value {
+            Operand::Aggregate { ty, .. } | Operand::AggregateZero { ty }
+                if matches!(module.types.get(*ty), Some(Type::Vector { .. })) => *ty,
+            _ => return Ok(false),
+        };
+        let shape = fixed_vector_layout(module, ty)?;
+        let zero = matches!(value, Operand::AggregateZero { .. });
+        Ok(match module.types.get(shape.element) {
+            Some(Type::Pointer { address_space: 0 }) => zero && shape.len == 2,
+            Some(Type::Int { bits: 8 | 16 | 32 | 64 }) => {
+                shape.len >= 2
+                    && matches!(shape.bit_width, 32 | 64 | 128)
+                    && (zero || matches!(value, Operand::Aggregate { elements, .. }
+                        if u64::try_from(elements.len()).ok() == Some(shape.len)
+                            && elements.iter().all(|lane| matches!(lane, Operand::Int { ty, .. }
+                                if *ty == shape.element))))
+            }
+            _ => false,
+        })
+    }
     fn binary(kind: BinaryOp) {
         match kind {
             BinaryOp::Add
@@ -3675,9 +3701,9 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
         for parameter in &function.params {
             value_type(module, parameter.ty)?;
         }
-        // Only whole, byte-sized integer lanes carried from one ordinary
-        // load to one later store may bypass the scalar type check. Index
-        // all results first so even a cold, forward use cannot escape it.
+        // Vector SSA values may only carry byte-sized integer lanes from
+        // one ordinary load to one later store. Index all results first so
+        // even a cold, forward use cannot escape the scalar type check.
         let vectors: HashSet<_> = function
             .blocks
             .iter()
@@ -3705,10 +3731,11 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     }
                 }
                 if let Operation::Store {
-                    pointer, value: Operand::Value { id }, volatile: false, ..
+                    pointer, value, volatile: false, ..
                 } = &instruction.operation
                 {
-                    if pending.remove(id) {
+                    let paired = matches!(value, Operand::Value { id } if pending.remove(id));
+                    if paired || (instruction.result.is_none() && literal_store(module, value)?) {
                         operand(module, pointer, &vectors)?;
                         continue;
                     }
@@ -6963,6 +6990,52 @@ mod tests {
         let mut unknown = serde_json::to_value(&m).unwrap();
         unknown["target"]["strict_fp_profile"] = json!("unchecked_fp_v1");
         assert!(NativeModule::from_json(&serde_json::to_vec(&unknown).unwrap()).is_err());
+    }
+
+    #[test]
+    fn strict_fp_profile_limits_vector_literal_stores() {
+        let mut m = module();
+        m.target.strict_fp_profile = Some(StrictFpProfile::IntegerOnlyV1);
+        m.types.push(Type::Vector { element: 4, len: 4 });
+        m.types.push(Type::Vector { element: 3, len: 2 });
+        let store = |value, volatile| Instruction {
+            result: None,
+            operation: Operation::Store {
+                pointer: Operand::Null { ty: 3 },
+                value,
+                alignment: 1,
+                volatile,
+            },
+        };
+        let bytes = |first| Operand::Aggregate {
+            ty: 5,
+            elements: vec![first, integer(4, 1), integer(4, 2), integer(4, 3)],
+        };
+        for literal in [bytes(integer(4, 255)), Operand::AggregateZero { ty: 5 },
+                        Operand::AggregateZero { ty: 6 }] {
+            let block = &mut m.functions[0].blocks[0];
+            block.instructions.push(store(literal.clone(), false));
+            verify(&m).unwrap();
+            let mut invalid = m.clone();
+            invalid.target.strict_fp_profile = Some(StrictFpProfile::ScalarDynamicMulV1);
+            assert!(verify_strict_fp_profile(&invalid).is_err());
+            m.functions[0].blocks[0].instructions.pop();
+            m.functions[0].blocks[0].instructions.push(store(literal, true));
+            assert!(verify_strict_fp_profile(&m).is_err());
+            m.functions[0].blocks[0].instructions.pop();
+        }
+        for literal in [
+            bytes(Operand::Poison { ty: 4 }),
+            bytes(Operand::Undef { ty: 4 }),
+            Operand::Aggregate {
+                ty: 6,
+                elements: vec![Operand::Null { ty: 3 }; 2],
+            },
+        ] {
+            m.functions[0].blocks[0].instructions.push(store(literal, false));
+            assert!(verify_strict_fp_profile(&m).is_err());
+            m.functions[0].blocks[0].instructions.pop();
+        }
     }
 
     #[test]

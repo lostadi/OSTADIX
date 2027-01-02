@@ -1533,14 +1533,65 @@ class Reader:
         return dict(op="gep", base=self.operand(self.GetOperand(inst, 0), values),
                     offset=offset, inbounds=bool(self.IsInBounds(inst)))
 
+    def strict_copy_allocation(self, inst):
+        count, ty = self.GetOperand(inst, 0), self.GetAllocatedType(inst)
+        if (not self.IsAConstantInt(count) or self.GetIntTypeWidth(self.TypeOf(count)) > 64
+                or not self.TypeIsSized(ty)):
+            raise InventoryMismatch("unsupported strictfp copy allocation")
+        return dict(op="alloca", size=self.ConstIntGetZExtValue(count) * self.ABISizeOfType(self.layout, ty),
+                    alignment=self.GetAlignment(inst) or (1 << 32))
+
+    def literal_block_intrinsic(self, inst, callee, args):
+        """Pin neighboring lifetime and byte effects to the original callsite."""
+        name = self.name(callee)
+        lifetime = name in ("llvm.lifetime.start.p0", "llvm.lifetime.end.p0")
+        copy = name == "llvm.memcpy.p0.p0.i64"
+        pointer = dict(kind="pointer", address_space=0)
+        params = [pointer] if lifetime else [pointer, pointer if copy else dict(kind="int", bits=8),
+                                             dict(kind="int", bits=64), dict(kind="int", bits=1)]
+        family = name.partition(".p0")[0].encode()
+        if (not (lifetime or copy or name == "llvm.memset.p0.i64")
+                or self.GetIntrinsicID(callee) != self.LookupIntrinsicID(family, len(family))
+                or self.GetFunctionCallConv(callee) or self.GetInstructionCallConv(inst)
+                or self.GetFirstBasicBlock(callee) or self.GetNumOperandBundles(inst)
+                or self.GetCalledFunctionType(inst) != self.GlobalGetValueType(callee)
+                or len(args) != len(params) or self.shape(self.GetCalledFunctionType(inst)) != dict(
+                    kind="function", params=params, result=dict(kind="void"), variadic=False)):
+            raise InventoryMismatch("unsupported intrinsic in strictfp literal store block")
+        if lifetime:
+            return dict(op="lifetime", pointer=args[0], end=name == "llvm.lifetime.end.p0")
+        if args[3].get("kind") != "int" or args[3].get("bits") != "0":
+            raise InventoryMismatch("unsupported volatile intrinsic in strictfp literal store block")
+
+        def alignment(index):
+            kind = self.GetEnumAttributeKindForName(b"align", 5)
+            found = [self.GetEnumAttributeValue(a) for a in self.slot_attributes(inst, index, True)
+                     if self.IsEnumAttribute(a) and self.GetEnumAttributeKind(a) == kind]
+            if len(found) > 1:
+                raise InventoryMismatch("ambiguous strictfp literal block intrinsic alignment")
+            return found[0] if found else 1
+
+        if copy:
+            return dict(op="memory_copy", destination=args[0], source=args[1], length=args[2],
+                        destination_alignment=alignment(1), source_alignment=alignment(2),
+                        volatile=False, allow_overlap=False)
+        return dict(op="memory_set", destination=args[0], value=args[1], length=args[2],
+                    alignment=alignment(1), volatile=False)
+
     def strict_copy_inputs(self, vector_sites, positions, values, blocks):
-        """Trace the source SSA definitions of both endpoints, including loops."""
+        """Trace endpoints and operands of neighboring effects in literal blocks."""
         wanted = {site["block"] for site in vector_sites}
+        literals = {site["block"] for site in vector_sites
+                    if site["operation"]["op"] == "store" and strict_vector_literal(site["operation"]["value"])}
         pending, seen, rows = [], set(), []
         for inst, pos in positions.items():
             code = self.GetInstructionOpcode(inst)
             if pos["block"] in wanted and code in (27, 28):
                 pending.append(self.GetOperand(inst, 1 if code == 28 else 0))
+                if code == 28 and pos["block"] in literals:
+                    pending.append(self.GetOperand(inst, 0))
+            elif pos["block"] in literals and code == 45:
+                pending.append(inst)
         while pending:
             inst = pending.pop()
             if inst not in positions or inst in seen:
@@ -1550,16 +1601,16 @@ class Reader:
             if code == 29:
                 operation = self.strict_copy_address(inst, values)
             elif code == 26:
-                count, ty = self.GetOperand(inst, 0), self.GetAllocatedType(inst)
-                if not self.IsAConstantInt(count) or self.GetIntTypeWidth(self.TypeOf(count)) > 64:
-                    raise InventoryMismatch("unsupported strictfp copy allocation")
-                operation = dict(op="alloca", size=self.ConstIntGetZExtValue(count) * self.ABISizeOfType(self.layout, ty),
-                                 alignment=self.GetAlignment(inst) or (1 << 32))
+                operation = self.strict_copy_allocation(inst)
             elif code in (39, 40):
                 operation = dict(op="cast", kind="ptr_to_int" if code == 39 else "int_to_ptr",
                                  value=self.operand(self.GetOperand(inst, 0), values))
             elif code == 45:
-                # Original direct/indirect call operands have a separate audit.
+                # The call audit binds the operand IDs. A changed producer can
+                # keep its ID and still redirect a literal through a call.
+                if literals:
+                    pending.extend(self.GetOperand(inst, i) for i in range(self.GetNumArgOperands(inst)))
+                    pending.append(self.GetCalledValue(inst))
                 continue
             elif code in (8, 10, 12, 14, 15, 17, 18, 20, 21, 22, 23, 24, 25, 27, 30, 31, 32, 42, 44, 46, 68):
                 if code == 27 and self.GetOrdering(inst):
@@ -1579,6 +1630,8 @@ class Reader:
         sites would let a scalar store move across a vector copy unnoticed.
         """
         wanted = {site["block"] for site in vector_sites}
+        literals = {site["block"] for site in vector_sites
+                    if site["operation"]["op"] == "store" and strict_vector_literal(site["operation"]["value"])}
         effects = []
         for inst, position in positions.items():
             block = position["block"]
@@ -1587,13 +1640,19 @@ class Reader:
             code = self.GetInstructionOpcode(inst)
             if code in (27, 28) and not self.GetOrdering(inst):
                 effects.append(self.typed_source_site(inst, values, blocks, block))
+            elif code == 26 and block == 0 and block in literals:
+                effects.append(dict(block=block, result_id=values[inst], result_type=self.shape(self.TypeOf(inst)),
+                                    operation=self.strict_copy_allocation(inst)))
             elif code == 45:
                 callee = self.GetCalledValue(inst)
-                if self.IsAInlineAsm(callee) or (self.IsAFunction(callee) and self.GetIntrinsicID(callee)):
+                intrinsic = self.IsAFunction(callee) and self.GetIntrinsicID(callee)
+                if self.IsAInlineAsm(callee) or (intrinsic and block not in literals):
                     raise InventoryMismatch("unsupported intrinsic or assembly in strictfp copy block")
                 arguments = [self.operand(self.GetOperand(inst, i), values) for i in range(self.GetNumArgOperands(inst))]
+                operation = (self.literal_block_intrinsic(inst, callee, arguments) if intrinsic else
+                             dict(op="call", callee=self.operand(callee, values), args=arguments))
                 effects.append(dict(block=block, result_id=values.get(inst), result_type=self.shape(self.TypeOf(inst)),
-                                    operation=dict(op="call", callee=self.operand(callee, values), args=arguments)))
+                                    operation=operation))
             elif code not in (1, 2, 3, 4, 7, 8, 10, 12, 14, 15, 17, 18, 20, 21, 22, 23, 24, 25,
                               29, 30, 31, 32, 39, 40, 41, 42, 44, 46, 53, 54, 68):
                 raise InventoryMismatch("unsupported effect in strictfp copy block")
@@ -3138,11 +3197,38 @@ def contains_vector(shape):
             or any(contains_vector(value) for values in shape.values() if isinstance(values, list) for value in values))
 
 
+def strict_vector_literal(value):
+    """Recognize fully defined scalar lane bits in the independent LLVM census."""
+    shape = value.get("type", {})
+    if shape.get("kind") != "vector" or type(shape.get("len")) is not int or shape["len"] < 2:
+        return False
+    lane = shape["element"]
+    zero = value["kind"] == "aggregate_zero"
+    if lane["kind"] == "pointer":
+        return (zero and shape["len"] == 2 and type(lane.get("address_space")) is int
+                and lane["address_space"] == 0)
+    width = lane.get("bits")
+    if (lane["kind"] != "int" or type(width) is not int or width not in (8, 16, 32, 64)
+            or width * shape["len"] not in (32, 64, 128)):
+        return False
+    if zero:
+        return True
+    if value["kind"] != "aggregate" or len(value["elements"]) != shape["len"]:
+        return False
+    for element in value["elements"]:
+        bits = element.get("bits")
+        if (element["kind"] != "int" or element["type"] != lane or type(element["type"]["bits"]) is not int
+                or not isinstance(bits, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", bits)
+                or int(bits) >= 1 << width):
+            return False
+    return True
+
+
 def strict_integer_copies(original, profile):
     """Pair original vector memory sites independently of importer dispatch."""
     if contains_vector(original["type"]):
         raise InventoryMismatch("strictfp excludes vector function ABI")
-    pending, copies = {}, []
+    pending, copies, literals = {}, [], []
     for site in original["vector_sites"]:
         op, ty, result = site["operation"], site["result_type"], site["result_id"]
         if profile != "integer_only_v1" or op.get("volatile") is not False:
@@ -3158,11 +3244,13 @@ def strict_integer_copies(original, profile):
             if load is None or load["block"] != site["block"]:
                 raise InventoryMismatch("strictfp integer vector store lacks its same-block load")
             copies.append({"load": load, "store": site})
+        elif op["op"] == "store" and result is None and strict_vector_literal(op["value"]):
+            literals.append(site)
         else:
-            raise InventoryMismatch("strictfp vector use outside integer copy")
+            raise InventoryMismatch("strictfp vector use outside integer copy or literal store")
     if pending:
         raise InventoryMismatch("unused strictfp vector load")
-    return copies
+    return copies, literals
 
 
 def check_copy_inputs(expected, function, types, normalize):
@@ -5530,9 +5618,11 @@ def check_inventory(source, module):
                 check_fp_register_barrier_sites(original, translated, types)
                 check_vector_sites(original, translated, types, strict=source["strict_fp_required"])
                 if source.get("strict_fp_required"):
-                    copies = strict_integer_copies(original, module["target"]["strict_fp_profile"])
+                    copies, literals = strict_integer_copies(original, module["target"]["strict_fp_profile"])
                     if copies:
                         mappings.setdefault("strict_integer_copies", {})[name] = copies
+                    if literals:
+                        mappings.setdefault("strict_vector_literal_stores", {})[name] = literals
                 calls, consumed_calls, candidates = check_direct_call_extensions(original, translated, types)
                 for block_id, index, result, operation in candidates:
                     callee = operation["callee"]

@@ -1,4 +1,47 @@
 <h1>Recheck every production input in a static musl build</h1>
+<h2>Compare descriptor paths and list links</h2>
+<p>Clang stores short constant texts and pairs of null pointers as constant
+vectors. <code>o musl-literal</code> compares three musl functions that contain such
+stores, <code>__procfdname</code>, <code>insque</code> and <code>remque</code>, with their O-core versions.
+Use <code>o guide musl</code> or MCP <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;musl&quot;}</code> for both forms
+of the command. Start with <code>o musl-literal --help</code>. The comparison
+requires the clean original musl checkout, its static build trees, the
+completed coherent RAM replay, the independent audit and trusted digests
+of the audit and compiler. Run from the checkout recorded by the replay.
+Use the matching LLVM 22 tools, x86-64 Linux and QEMU user for AArch64
+and RV64. Set <code>OCORE_TEST_QEMU_AARCH64</code> and <code>OCORE_TEST_QEMU_RISCV64</code>
+to select the runners. Give each run a fresh output directory.</p>
+<pre><code class="language-bash">o musl-literal --source &quot;$MUSL&quot; --build-root &quot;$BUILD_ROOT&quot; \
+  --run &quot;$RUN/atomic&quot; --audit &quot;$RUN/atomic.checked.json&quot; \
+  --audit-sha256 &quot;$AUDIT_SHA256&quot; --ocorec-sha256 &quot;$OCOREC_SHA256&quot; \
+  --llvm-bin &quot;$MUSL_SDK/bin&quot; --output &quot;$RUN/literals&quot;
+</code></pre>
+<p>For MCP, pass <code>command: &quot;musl-literal&quot;</code> to <code>o_cli</code> with the same arguments
+as an array, <code>cwd</code> set to the recorded checkout and <code>background: true</code>.
+Keep the job ID and use <code>o_job_status</code> and <code>o_job_read</code> to check completion.
+Require exit 0, <code>MATCH</code> and empty <code>failures</code> in <code>literals/report.json</code>.
+Keep the linked images, maps, raw streams and receipts with that report.</p>
+<p>Each of six freestanding images writes 6,240 path records. They cover 195
+descriptor numbers at 32 start offsets and include the bytes around each
+path. Another 172 records hold all links after inserting and removing list
+nodes at addresses aligned to 16 or 8 bytes. All 463,040 bytes must agree
+with an independent oracle and across the three targets. The link checks
+leave out each object in turn and require the link to fail.</p>
+<p><code>__procfdname</code> has two constant vector stores on x86-64 and AArch64, and
+<code>insque</code> has one on AArch64. Clang emits scalar stores everywhere else, so
+the RV64 images compare scalar code.</p>
+<p>The <a href="../../validation/musl-literal-stores-20270101.json">full replay</a>
+covers 6,887 inputs. It retained all 2,070 previously verified objects
+and their MIR byte for byte. Another 27 AArch64 and six x86-64 objects
+verified. They contain 90 constant vector stores. LLVM bitcode of each
+unit produces the same object as its text. The independent reader refused
+all 661 altered versions of these stores. The comparison executes three
+functions. The remaining new objects have been verified but not run.</p>
+<p><code>inet_pton</code> and <code>regcomp</code> on x86-64 and AArch64 and <code>getmntent_r</code> on
+AArch64 also contain constant vector stores. They still fail import
+because of their vector loads. The replay leaves 4,633 import refusals,
+151 assembly inputs, complete provider closure, i686 and ARMv7
+unresolved.</p>
 <h2>Check trailing zeros in the allocator, sort and bit scans</h2>
 <p>Use <code>o guide musl</code> or MCP <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;musl&quot;}</code> for both
 forms of the command. Start with <code>o musl-cttz --help</code>. The comparison

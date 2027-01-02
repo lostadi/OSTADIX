@@ -1,0 +1,40 @@
+{
+  "carrier": "64655c30595d6e15b8ca325175f8b48894d0255f5392dc74c5d593cd426f3c8c",
+  "lanes": {
+    "aarch64": {
+      "original": {
+        "insque": "32232814f0ca3629ef48c07b2b808357d809ba9fbba3f029d041e7e95f1fd91f",
+        "procfdname": "ecb2abb08676e1221f73b36682fc0db1bb3b30f047b0080771e466ea87855dcc"
+      },
+      "probe": "fc6c2cef488f457ffad58075289839ad552ce2e3a2430150686862e905d504ef",
+      "reference": "6e6d7c766a9d9345178405678fb318a37135ec18dc5e7f70ce9bad18265e1bba"
+    },
+    "riscv64": {
+      "original": {
+        "insque": "7155738545c8ba5cca5d9aeada0f9e8fa992319b1d6b272cca8a47f2b08e8133",
+        "procfdname": "32b4a825c3788c1555193e57904fa7e523a23ffd7d1e9ae0c856b8cad311be8d"
+      },
+      "probe": "4199393186cb68c5880caabccf6ad378fba0dc1046cc2affbaec9724384fa462",
+      "reference": "99a0fdc515da6a6f288db87cb086fa2da697c4b39f9c4c97a98d43dc71180ff7"
+    },
+    "x86_64": {
+      "original": {
+        "insque": "4e741eb8b98d372e148eb28a1a82ae391743c93046ffb6dcad4613c43f46e3a4",
+        "procfdname": "4e40f3ccdb5742bcb1873b93d9f8391a681b271298f5fae297531001400d050e"
+      },
+      "probe": "bf3430a5fa45d22da2f6265e5dab628abdc8f174d0a64d6fe6a082c357cacbb8",
+      "reference": "661a1dfa5fcfca780accbdbe290c8df2656680ae425d4e4a26f4b19cb81654a3"
+    }
+  },
+  "musl_commit": "0784374d561435f7c787a555aeab8ede699ed298",
+  "probe_source": "bc3693fd933381432726d8a871fdea0967b7b8a30355ea7270a16a9e7d9962f0",
+  "sdk_pins": "ee2100d62de61f2969cd43c0584c49d9ff952478505c552615362aaf0eeb487d",
+  "workload": {
+    "bytes": 463040,
+    "corpus_sha256": "cd1c376ebd8093fac5280b7c841c38b7a191d23ebfb66d48253c83c66807f4c7",
+    "expected_sha256": "fc78ba43749ca10d96bc0a41904b72250c8c3faece027b30333e357d56b936b0",
+    "fd_count": 195,
+    "link_records": 172,
+    "path_records": 6240
+  }
+}

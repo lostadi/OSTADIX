@@ -5855,7 +5855,24 @@ class Importer:
             for storage in record.get("argument_storage", ()):
                 value_type(storage["ty"])
 
-        transport = False
+        def literal_store(value):
+            if (self.constrained_mul_seen or self.fp_register_barrier_seen or self.linux_syscall_profile
+                    or value["kind"] not in {"aggregate", "aggregate_zero"}):
+                return False
+            shape = self.types[value["ty"]]
+            if shape["kind"] != "vector" or shape["len"] < 2:
+                return False
+            lane = self.types[shape["element"]]
+            zero = value["kind"] == "aggregate_zero"
+            if lane["kind"] == "pointer":
+                return zero and lane["address_space"] == 0 and shape["len"] == 2
+            return (lane["kind"] == "int" and lane["bits"] in (8, 16, 32, 64)
+                    and shape["len"] * lane["bits"] in (32, 64, 128)
+                    and (zero or (len(value["elements"]) == shape["len"]
+                                  and all(v["kind"] == "int" and v["ty"] == shape["element"]
+                                          for v in value["elements"]))))
+
+        transport = literals = False
         for function in functions:
             self.symbol = function["name"]
             signature(function["signature"])
@@ -5882,6 +5899,10 @@ class Importer:
                           and op["value"]["id"] in pending):
                         values(op["pointer"])
                         pending.remove(op["value"]["id"])
+                    elif (op["op"] == "store" and result is None and not op["volatile"]
+                          and literal_store(op["value"])):
+                        values(op["pointer"])
+                        literals = True
                     else:
                         values(item)
                 if pending:
@@ -5913,12 +5934,16 @@ class Importer:
                     if name == "cast" and operation["kind"] not in {
                             "trunc", "z_ext", "s_ext", "ptr_to_int", "int_to_ptr", "bitcast"}:
                         self.reject("strictfp-integer-v1 requires integer/pointer-only casts")
-        if transport:
+        if transport or literals:
             self.refinements = {
                 note.replace("no FP/vector/stack-protector operation", "no FP/vector arithmetic or stack-protector operation")
                     .replace("vector execution", "vector arithmetic")
                 for note in self.refinements}
-            self.refinements.add("strictfp-integer-v1: fixed integer vectors only transport 64 or 128 raw bits from one ordinary load to one same-block store, preserving alignment and order without vector arithmetic or vector ABI")
+        if literals:
+            self.refinements.add("strictfp-integer-v1: ordinary vector literal stores retain defined 32/64/128-bit integer data or two zero AS0 pointers with exact alignment and order, without vector arithmetic or vector ABI")
+        if transport:
+            prefix = "vector SSA copies" if literals else "fixed integer vectors"
+            self.refinements.add(f"strictfp-integer-v1: {prefix} only transport 64 or 128 raw bits from one ordinary load to one same-block store, preserving alignment and order without vector arithmetic or vector ABI")
 
 
 

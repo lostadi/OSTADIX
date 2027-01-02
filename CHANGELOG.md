@@ -257,6 +257,13 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- O-core accepts stores of constant integer vectors in LLVM `strictfp`
+  functions. A store can have 32, 64 or 128 bits or write two null
+  pointers. Another 33 original musl objects now verify. Use
+  `o musl-literal` or the paired MCP call in `o guide musl` to compare
+  descriptor paths and list links with the original library. Full musl
+  lowering remains incomplete.
+
 - Pipe `o capabilities --json` into `ostadix-mcp-client --compare-catalog`
   to see which guides, commands and recipes each side advertises.
   Supply a saved MCP response to compare offline. No recipe runs.

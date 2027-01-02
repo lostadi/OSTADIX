@@ -408,7 +408,7 @@ def _run_agent_surface_smoke(
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
     guides = {}
-    for topic in ("compiler", "musl", "musl-fnmatch", "musl-memcpy", "musl-assembly", "musl-paired", "musl-wcscmp", "musl-catgets", "musl-cttz", "musl-wmem", "musl-reimport", "musl-reimport-check",
+    for topic in ("compiler", "musl", "musl-fnmatch", "musl-memcpy", "musl-assembly", "musl-paired", "musl-wcscmp", "musl-catgets", "musl-cttz", "musl-literal", "musl-wmem", "musl-reimport", "musl-reimport-check",
                   "musl-atomic-controls", "ocorec", "ostadix-lsp"):
         guides[topic] = call("o_guide", {"topic": topic})
         human_guide_job = call("o_cli", {"command": "o", "args": ["guide", topic, "--json"]})
@@ -437,6 +437,9 @@ def _run_agent_surface_smoke(
     if ("--ocorec-sha256" not in guides["musl-cttz"]["guide"]
             or "MATCH in COUNTS/report.json" not in guides["musl"]["guide"]):
         raise SmokeError("musl cttz compiler pin or result missing from discovery")
+    if ("--ocorec-sha256" not in guides["musl-literal"]["guide"]
+            or "MATCH in LITERALS/report.json" not in guides["musl"]["guide"]):
+        raise SmokeError("musl literal compiler pin or result missing from discovery")
     if ("--ocorec-sha256" not in guides["musl-catgets"]["guide"]
             or "MATCH in CATGETS/report.json" not in guides["musl"]["guide"]):
         raise SmokeError("musl catgets compiler pin or result missing from discovery")
@@ -493,6 +496,8 @@ def _run_agent_surface_smoke(
                          "--ocorec-sha256", "--llvm-bin", "--output", "wmemcpy", "wmemmove"),
         "musl-cttz": ("--source", "--build-root", "--run", "--audit", "--audit-sha256",
                          "--ocorec-sha256", "--llvm-bin", "--output", "trailing-zero", "musl"),
+        "musl-literal": ("--source", "--build-root", "--run", "--audit", "--audit-sha256",
+                         "--ocorec-sha256", "--llvm-bin", "--output", "procfdname", "insque"),
         "musl-catgets": ("--source", "--build-root", "--run", "--audit", "--audit-sha256",
                          "--ocorec-sha256", "--llvm-bin", "--output", "catgets", "bsearch"),
         "musl-paired": ("--trust", "--source", "--abi-dir", "--olangc", "--olangc-sha256", "--output", "--reference",

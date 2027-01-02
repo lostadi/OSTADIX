@@ -1233,6 +1233,25 @@ source sites and diagnostic and verification fails. The
 [wide-character comparison](../tools/ocore-runtime/libc/reimport/README.md#compare-wide-character-copies-and-moves)
 exercises original musl code on three Linux targets.
 
+The same profile stores constant vectors of 32, 64 or 128 bits. Every
+lane must be a defined 8-, 16-, 32- or 64-bit integer. A pair of null
+pointers in the default address space is also accepted. An undefined or
+poison lane, another size or a volatile store still rejects the unit.
+These stores add no vector arithmetic and no vector ABI value.
+
+The reader records the bits, address and alignment of each constant
+store. In the block that holds it, the reader also checks the order of
+loads, stores, calls, stack slots, lifetime markers, `memcpy` and
+`memset`. It follows their operands back to the definitions, through
+calls and across blocks. A changed offset fails verification even if
+every value keeps its identifier. Memory operations added to another
+block and changed branch targets stay outside this check, as they do for
+every imported function. The
+[path and list comparison](../tools/ocore-runtime/libc/reimport/README.md#compare-descriptor-paths-and-list-links)
+runs the original and O-core versions of three musl functions that
+contain such stores. Use `o musl-literal --help` or MCP `o_guide` with
+topic `musl`.
+
 Scalar `llvm.cttz.i32` and `llvm.cttz.i64` calls require a constant
 `i1` poison flag. The importer freezes the operand once, subtracts one
 with wrapping arithmetic and counts the set bits of `(x - 1) & ~x`.

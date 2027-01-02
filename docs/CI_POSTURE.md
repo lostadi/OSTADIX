@@ -34,13 +34,15 @@ missing download, tool, parser library, original source, compiler or test is a
 failed required job. It does not turn the older optional SDK suites into
 qualified executions.
 
-The required job compares Clang and O-core integer copies and trailing-zero
-counts under `strictfp`. Each floating-point environment includes 386
-defined trailing-zero results covering both widths and both poison flags.
+The required job compares Clang and O-core integer copies, constant vector
+stores and trailing-zero counts under `strictfp`. Each floating-point
+environment includes 386 defined trailing-zero results covering both widths
+and both poison flags. It also runs 19 constant stores at each of 16 byte
+offsets and checks the bytes between and around them.
 It runs both executables for each compiler target, using native x86-64
-Linux and QEMU user for AArch64 and RV64. The 13 strict tests and seven
+Linux and QEMU user for AArch64 and RV64. The 18 strict tests and seven
 trailing-zero tests check for missing profiles, incomplete execution pairs
-and changes to the source call, flag or operand. The job saves the observed
+and changes to the source call, flag, operand, constant lanes or address. The job saves the observed
 target triples, runner arguments, artifact and tool hashes, exit statuses
 and output in `strict-integer-result.json`. Missing tools, missing results,
 skips and changes to the selected binaries fail this step. The evidence
