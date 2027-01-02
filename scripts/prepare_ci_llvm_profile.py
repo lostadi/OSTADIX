@@ -30,6 +30,7 @@ PROFILE = ROOT / "ci/llvm-22.1.6-linux-x64.json"
 ARCHIVE_SHA256 = "c5ac8ef89ca39d30cb32e9b83772f995dd891c685ebc188d593c943a64d5f8b5"
 ARCHIVE_BYTES = 1937446204
 CHUNK = 1024 * 1024
+TOOLS = ("clang", "ld.lld", "llvm-ar", "llvm-as", "llvm-dis", "llvm-nm", "llvm-objcopy", "llvm-objdump")
 
 
 class ProfileError(RuntimeError):
@@ -132,7 +133,8 @@ def load_profile():
             or archive["browser_download_url"] != "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.6/LLVM-22.1.6-Linux-X64.tar.xz"
             or profile["version"] != "22.1.6"):
         raise ProfileError("official release identity changed")
-    if (len(profile["members"]) != 315
+    if (len(profile["members"]) != 317
+            or any(f"bin/{tool}" not in profile["members"] for tool in TOOLS)
             or len([p for p in profile["members"] if p.startswith("lib/clang/22/include/")]) != 305):
         raise ProfileError("required tool/resource membership changed")
     return profile
@@ -277,7 +279,7 @@ def inspect_tools(prefix, parser, rustc, profile, report):
     dependencies = {}
     ldd = Path(shutil.which("ldd") or "/missing").resolve(strict=True)
     report["dependency_inspector"] = identity(ldd)
-    for name in ("clang", "ld.lld", "llvm-ar", "llvm-nm", "llvm-objcopy", "llvm-objdump"):
+    for name in TOOLS:
         path = Path(prefix) / "bin" / name
         text = command([path, "--version"], report, name + "-version")
         if not re.search(r"\b(?:clang version|LLVM version|LLD) 22\.1\.6(?:\s|$)", text):

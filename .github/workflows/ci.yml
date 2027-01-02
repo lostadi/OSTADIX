@@ -34,7 +34,7 @@ jobs:
           import unittest
           suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_prepare_ci_llvm_profile")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun < 29 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun < 35 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("required LLVM archive/refusal controls must execute with no skips")
           PY
       - name: Verify reviewed embedded-provider source closure
@@ -375,6 +375,10 @@ jobs:
           if not passed:
               raise SystemExit("strict integer tests require all 20 cases, all three ISAs and unchanged tools")
           PYCOPY
+      - name: Require integer-unary and funnel-shift controls on the pinned SDK
+        run: |
+          set -euo pipefail
+          python3 -B -m scripts.check_ci_integer_controls 2>&1 | tee target/ocore-constrained-fp/integer-controls.log
       - name: Retain exact prerequisite and original-source execution evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

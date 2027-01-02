@@ -4618,6 +4618,7 @@ class SourceReleaseTests(unittest.TestCase):
         self.assertIn("crates/ostadix-api/src/ocore/common.rs", paths)
         self.assertIn("tests/test_ocore_llvm_strict_fp.py", paths)
         self.assertIn("tests/test_ocore_llvm_trailing_zeros.py", paths)
+        self.assertIn("scripts/check_ci_integer_controls.py", paths)
         self._commit()
         self._git("rm", *paths)
         self._git("commit", "-q", "-m", "remove mandatory exact-LLVM scalar FP source closure")

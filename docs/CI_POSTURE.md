@@ -46,17 +46,28 @@ and output in `strict-integer-result.json`. Missing tools, missing results,
 skips and changes to the selected binaries fail this step. The evidence
 covers these integer operations and their floating-point environment.
 
+The same job runs four integer-unary tests, 17 funnel-shift source and
+compiler controls, and four funnel-shift tests. Each suite must execute
+its exact test count without skips or expected failures. The source
+controls verify and emit objects for four original compiler-rt `multf3`
+captures. Execution of that routine remains open. A separate integer
+oracle checks 40,058 funnel-shift results per executable across widths
+1 through 64. It runs the reference and O-core versions on native x86-64
+Linux and under QEMU user for AArch64 and RV64. The job saves the
+execution pairs and tool hashes in `integer-controls-result.json` and
+retains the source and compiler receipts beside it.
+
 `scripts/prepare_ci_llvm_profile.py` authenticates the complete official
-`LLVM-22.1.6-Linux-X64.tar.xz`: 1,937,446,204 bytes, SHA-256
+`LLVM-22.1.6-Linux-X64.tar.xz` archive. Its 1,937,446,204 bytes have SHA-256
 `c5ac8ef89ca39d30cb32e9b83772f995dd891c685ebc188d593c943a64d5f8b5`.
-It streams only the exact members in `ci/llvm-22.1.6-linux-x64.json` into a
-new prefix: six executable bodies, all 305 resource headers, the original
-three aliases and archive license notice (653,779,274 regular-file bytes).
-It never extracts the full SDK. Cold provisioning needs about 2.6 GB for the
-compressed archive plus selected subset, with additional headroom for the
-compiler build and test outputs. An existing extracted SDK or version string
-alone does not establish archive membership. No global PATH, loader or tools
-are replaced.
+The profile in `ci/llvm-22.1.6-linux-x64.json` selects eight executables
+including `llvm-as` and `llvm-dis`, all 305 resource headers, three aliases
+and the archive license notice. The provisioner streams the selected
+665,946,002 regular-file bytes into a new directory. A cold download
+requires about 2.9 GB free for the archive, subset and transfer headroom.
+Allow additional space for the compiler build and test outputs. The job
+verifies the selected files against the archive and leaves the global
+PATH, loader and tools unchanged.
 
 The supplied tools require an x86-64 Linux host, its ELF loader and declared
 native DSOs. The job installs build-essential, make, Git, Python 3, xz,

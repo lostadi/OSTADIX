@@ -36,6 +36,16 @@
       "bytes": 52390304,
       "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629"
     },
+    "bin/llvm-as": {
+      "kind": "regular",
+      "bytes": 7290912,
+      "sha256": "320392690e320788ea6a47e3fef57ddc87204000f88a54be72ea5070e55e8496"
+    },
+    "bin/llvm-dis": {
+      "kind": "regular",
+      "bytes": 4875816,
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87"
+    },
     "bin/llvm-nm": {
       "kind": "regular",
       "bytes": 54115048,
@@ -1602,5 +1612,5 @@
     "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
   },
   "musl_commit": "0784374d561435f7c787a555aeab8ede699ed298",
-  "scope": "Provided upstream tools/parser and observed host DSOs; not O-core lowering or hermetic execution. Six tool bodies, all305 resource headers, original aliases and license notices only."
+  "scope": "Provided upstream tools, parser and observed host DSOs. Eight executable bodies, all 305 resource headers, original aliases and license notices. O-core lowering and hermetic execution remain separate."
 }

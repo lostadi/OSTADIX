@@ -17,6 +17,7 @@ import tomllib
 import unittest
 from unittest import mock
 
+from scripts import check_ci_integer_controls as integer
 from scripts import prepare_ci_llvm_profile as provision
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -322,16 +323,141 @@ class LlvmProfileTests(unittest.TestCase):
     def test_static_profile_declares_exact_minimal_closure(self):
         profile = provision.load_profile()
         members = profile["members"]
-        self.assertEqual({name for name, row in members.items() if name.startswith("bin/") and row["kind"] == "regular"}, {"bin/clang-22", "bin/lld", "bin/llvm-nm", "bin/llvm-objcopy", "bin/llvm-objdump", "bin/llvm-ar"})
+        self.assertEqual({name for name, row in members.items() if name.startswith("bin/") and row["kind"] == "regular"}, {"bin/clang-22", "bin/lld", "bin/llvm-nm", "bin/llvm-objcopy", "bin/llvm-objdump", "bin/llvm-ar", "bin/llvm-as", "bin/llvm-dis"})
         self.assertEqual(len([name for name in members if name.startswith("lib/clang/22/include/")]), 305)
-        self.assertEqual(sum(row["bytes"] for row in members.values() if row["kind"] == "regular"), 653779274)
+        self.assertEqual(sum(row["bytes"] for row in members.values() if row["kind"] == "regular"), 665946002)
         self.assertEqual(profile["parser"]["sha256"], "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09")
+
+    def test_bitcode_tools_require_both_exact_archive_members(self):
+        profile = provision.load_profile()
+        identities = {
+            "bin/llvm-as": (7290912, "320392690e320788ea6a47e3fef57ddc87204000f88a54be72ea5070e55e8496"),
+            "bin/llvm-dis": (4875816, "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87"),
+        }
+        path = self.root / "substituted.json"
+        for name, (size, sha) in identities.items():
+            changed = copy.deepcopy(profile)
+            row = changed["members"].pop(name)
+            self.assertEqual(row, dict(kind="regular", bytes=size, sha256=sha))
+            changed["members"]["bin/other"] = row
+            path.write_text(json.dumps(changed))
+            with self.subTest(name=name), mock.patch.object(provision, "PROFILE", path), self.assertRaisesRegex(
+                    provision.ProfileError, "membership"):
+                provision.load_profile()
+
+
+class RequiredIntegerControls(unittest.TestCase):
+    def test_mandatory_step_loads_each_complete_suite(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = workflow.split("  ocore-constrained-fp:\n", 1)[1].split("\n  boundary-contract:", 1)[0]
+        self.assertIn("set -euo pipefail\n          python3 -B -m scripts.check_ci_integer_controls ", job)
+        self.assertEqual(integer.SUITES, {"tests.test_ocore_llvm_integer_unary": 4,
+                                          "tests.test_ocore_llvm_funnel_shift": 17,
+                                          "tests.test_ocore_llvm_funnel_shifts": 4})
+        for name, expected in integer.SUITES.items():
+            self.assertEqual(unittest.defaultTestLoader.loadTestsFromName(name).countTestCases(), expected)
+
+    def test_required_counts_skips_and_expected_failures_are_independent(self):
+        for name in integer.SUITES:
+            for fault in ("none", "missing", "extra", "skip", "xfail", "error"):
+                def load(module):
+                    variant = fault if module == name else "none"
+                    n = integer.SUITES[module] + {"missing": -1, "extra": 1}.get(variant, 0)
+                    cases = [unittest.FunctionTestCase(lambda: None) for _ in range(n - 1)]
+
+                    class Last(unittest.TestCase):
+                        def runTest(self):
+                            if variant == "skip":
+                                self.skipTest("unavailable")
+                            if variant == "error":
+                                raise RuntimeError("failure")
+                            if variant == "xfail":
+                                self.fail("expected failure")
+                    if variant == "xfail":
+                        unittest.expectedFailure(Last)
+                    return unittest.TestSuite([*cases, Last()])
+
+                with self.subTest(module=name, fault=fault), contextlib.redirect_stderr(io.StringIO()), \
+                        mock.patch.object(unittest.defaultTestLoader, "loadTestsFromName", side_effect=load):
+                    reports = integer.run_suites()
+                    self.assertEqual(reports.keys(), integer.SUITES.keys())
+                    for module, report in reports.items():
+                        self.assertEqual(report["passed"], fault == "none" or name != module)
+
+    def test_wrong_assembler_or_missing_disassembler_prevents_all_suites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sdk = root / "llvm" / "bin"
+            sdk.mkdir(parents=True)
+            members = {}
+            for name in ("clang", "ld.lld", "llvm-as", "llvm-dis"):
+                (sdk / name).write_bytes(name.encode())
+                members["bin/" + name] = pin(name.encode())
+            tool = root / "compiler"
+            tool.write_bytes(b"inert")
+            profile = dict(members=members, parser=pin(b"inert"))
+            (root / "setup").mkdir()
+            setup = dict(OCORE_TEST_CLANG=str(sdk / "clang"), OCORE_TEST_LLVM_LIBRARY=str(tool),
+                         OCORE_TEST_LLVM_SHA256=integer.digest(tool))
+            (root / "setup/environment.json").write_text(json.dumps(setup))
+            (root / "compiler-pin.json").write_text(json.dumps(dict(path=str(tool), sha256=integer.digest(tool))))
+            with mock.patch.object(provision, "load_profile", return_value=profile), \
+                    mock.patch.object(integer.shutil, "which", return_value=str(tool)), \
+                    mock.patch.object(integer, "run_suites") as start:
+                for name in ("llvm-as", "llvm-dis"):
+                    path = sdk / name
+                    if name == "llvm-as":
+                        path.write_bytes(b"changed")
+                    else:
+                        path.unlink()
+                    with self.subTest(name=name), self.assertRaises((provision.ProfileError, FileNotFoundError)):
+                        integer.main(root)
+                    self.assertFalse(json.loads((root / "integer-controls-result.json").read_bytes())["passed"])
+                    path.write_bytes(name.encode())
+                start.assert_not_called()
+
+    def test_funnel_execution_cannot_omit_or_duplicate_a_target(self):
+        runners = {"aarch64": "qemu-aarch64", "riscv64": "qemu-riscv64"}
+        rows = [dict(isa=isa, kind=kind, exit_code=0, stdout="OCORE-FUNNEL-SHIFT PASS\n",
+                     triple=target[1], runner=[runners[isa]] if isa in runners else [],
+                     executable=__file__, sha256=integer.digest(__file__))
+                for isa, target in integer.TARGETS.items() for kind in ("native", "reference")]
+        record = dict(ok=True, checks_per_executable=40058, records=rows)
+        integer.check_execution(record, runners)
+        for wrong in (dict(record, checks_per_executable=0), dict(record, records=rows[:-1]),
+                      dict(record, records=[*rows[:-1], rows[0]]),
+                      dict(record, records=[*rows[:-1], dict(rows[-1], sha256="changed")]),
+                      dict(record, records=[*rows[:-1], dict(rows[-1], exit_code=1)])):
+            with self.assertRaisesRegex(ValueError, "execution pairs"):
+                integer.check_execution(wrong, runners)
+
+    def test_all_four_multf3_profiles_and_both_receipts_are_required(self):
+        profiles = ["x86_64", "aarch64", "riscv64-lp64", "riscv64-lp64d"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for compiled in (False, True):
+                folder = root / ("funnel-source-" + str(compiled))
+                folder.mkdir()
+                rows = [dict(abi_profile=p) for p in profiles]
+                if compiled:
+                    rows.extend(dict(profile=p) for p in profiles)
+                report = dict(records=rows, compiler_invoked=compiled, stable=True, native_artifacts_preserved=True)
+                path = folder / "receipt.json"
+                path.write_text(json.dumps(report))
+            integer.check_receipts(root)
+            rows.pop()
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(RuntimeError, "profiles"):
+                integer.check_receipts(root)
+            path.unlink()
+            with self.assertRaisesRegex(RuntimeError, "missing"):
+                integer.check_receipts(root)
 
 
 class RequiredFpContractTests(unittest.TestCase):
     def test_actual_workflow_controller_requires_both_complete_suites(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        self.assertIn("result.testsRun < 29", workflow[:workflow.index("  ocore-constrained-fp:\n")])
+        self.assertIn("result.testsRun < 35", workflow[:workflow.index("  ocore-constrained-fp:\n")])
         start = workflow.index("          import hashlib, json, os, pathlib, unittest\n")
         stop = workflow.index("          PYCODE\n", start)
         controller = compile(textwrap.dedent(workflow[start:stop]), "required-fp-workflow", "exec")
@@ -565,7 +691,7 @@ class RequiredFpContractTests(unittest.TestCase):
         self.assertIn("discovered == 13 and result.testsRun == 13", job)
         self.assertIn("failure-srcloc-tests-result.json", job)
         self.assertIn('"ocorec_or_olangc_public_flag": False', job)
-        self.assertIn("result.testsRun < 29", workflow[:workflow.index("  ocore-constrained-fp:\n")])
+        self.assertIn("result.testsRun < 35", workflow[:workflow.index("  ocore-constrained-fp:\n")])
         # The existing two-suite scalar-FP result has its own unchanged checker.
         self.assertIn('"schema": "ostadix.ci-required-scalar-fp-suites/v1"', job)
         self.assertIn('from scripts.prepare_ci_llvm_profile import required_test_report', job)

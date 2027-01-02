@@ -303,6 +303,7 @@ CONSTRAINED_FP_RELEASE_PATHS = frozenset(
         "docs/OCORE.md",
         "scripts/ocore_llvm_import.py",
         "scripts/prepare_ci_llvm_profile.py",
+        "scripts/check_ci_integer_controls.py",
         "src/bin/olangc/native_runtime.rs",
         "src/bin/olangc/native_runtime/floating_helper_tests.rs",
         "src/bin/olangc/native_runtime/source_inventory.py",

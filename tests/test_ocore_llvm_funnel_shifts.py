@@ -5,6 +5,7 @@ is exercised on x86-64, AArch64 and RV64 when their execution tools are present.
 This does not establish a complete runtime or kernel compilation profile.
 """
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -90,7 +91,8 @@ __asm__''' + reusable.split('#if defined(__x86_64__)\n__asm__', 1)[1]
 class FunnelShiftTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.library = importer.discover_library()
+        parser = os.environ.get("OCORE_TEST_LLVM_LIBRARY")
+        cls.library = Path(parser) if parser else importer.discover_library()
         cls.compiler = Path(os.environ.get("OCOREC", str(ROOT / "target/debug/ocorec")))
         cls.sdk = Path(os.environ.get("OCORE_TEST_LLVM22_BIN", str(weak.SDK)))
 
@@ -177,11 +179,14 @@ class FunnelShiftTests(unittest.TestCase):
             for kind, obj in (("native", native), ("reference", reference)):
                 executable = self.directory / f"{isa}-{kind}"
                 self.command([linker, "-static", "--build-id=none", "-e", "_start", host, obj, "-o", executable])
+                image_sha256 = hashlib.sha256(executable.read_bytes()).hexdigest()
                 result = self.command([*runners[isa], executable])
+                self.assertEqual(hashlib.sha256(executable.read_bytes()).hexdigest(), image_sha256)
                 self.assertEqual(result.stdout, b"OCORE-FUNNEL-SHIFT PASS\n")
                 self.assertEqual(result.stderr, b"")
                 records.append({"isa": isa, "kind": kind, "exit_code": result.returncode,
-                                "stdout": result.stdout.decode(), "executable": str(executable)})
+                                "stdout": result.stdout.decode(), "executable": str(executable),
+                                "sha256": image_sha256, "triple": triple, "runner": runners[isa]})
         (self.directory / "execution.json").write_text(json.dumps({"ok": True, "records": records,
             "checks_per_executable": 2 * sum(len(cases(width)) for width in range(1, 65))}, indent=2) + "\n")
 
