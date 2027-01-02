@@ -1525,6 +1525,11 @@ output is one rendering of that tree.</p>
 <td></td>
 <td><code>backends/typescript_shim.py</code>. Type-checks and compiles with tsc, runs the result with Node.js, and returns stdout. A type error fails the block.</td>
 </tr>
+<tr>
+<td><code>lua</code></td>
+<td></td>
+<td><code>backends/lua_shim.py</code>. Runs the block as a script on Lua 5.3 or newer and returns stdout. O values are Lua globals; lists and maps are tables. Reading a value Lua cannot hold fails the block. A <code>{defer}</code> block gets no O values.</td>
+</tr>
 </tbody></table>
 <h3>Python reference implementation (<code>o_lang/</code>)</h3>
 <p>Same core tag set minus Rust-only orchestration extensions.

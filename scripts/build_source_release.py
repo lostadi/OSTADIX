@@ -663,6 +663,7 @@ OSTADIX_API_RUNTIME_ASSET_PATHS = frozenset(
             "erlang_shim.py",
             "kotlin_shim.py",
             "typescript_shim.py",
+            "lua_shim.py",
         )
     }
 ) | frozenset(

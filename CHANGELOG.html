@@ -288,6 +288,15 @@ retained under <code>audits/</code> with byte identities.</p>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p><code>lua^(...)_lua</code> runs a Lua script and returns what it prints. O values are
+Lua globals inside the block: integers and floats keep their types, and
+lists and maps are tables. Reading a value that Lua cannot hold, such as
+an integer beyond 64 bits, is an error at that line instead of <code>nil</code>. A
+<code>{defer}</code> block gets no O values. The block uses the first of <code>lua</code>,
+<code>lua5.5</code>, <code>lua5.4</code> and <code>lua5.3</code> on <code>PATH</code>, which must be Lua 5.3 or newer.
+Before Lua 5.5, <code>print</code> rounds a float to 14 digits. To return every
+digit, print <code>string.format(&quot;%.16e&quot;, x)</code>.</p>
+</li>
 <li><p>O-core accepts stores of constant integer vectors in LLVM <code>strictfp</code>
 functions. A store can have 32, 64 or 128 bits or write two null
 pointers. Another 33 original musl objects now verify. Use

@@ -441,7 +441,7 @@ mod tests {
             .into_iter()
         )
         .is_ok());
-        for lang in ["go", "erlang", "kotlin"] {
+        for lang in ["go", "erlang", "kotlin", "lua"] {
             assert!(
                 validate_body(lang, [Segment::Value].into_iter()).is_err(),
                 "{lang}"

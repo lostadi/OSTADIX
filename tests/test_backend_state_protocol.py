@@ -4,6 +4,8 @@
 import os
 import base64
 import importlib.util
+import math
+import struct
 import subprocess
 import sys
 import tempfile
@@ -187,8 +189,111 @@ image = Image.new('RGB', (2, 2), (20, 30, 40))
         finally:
             shim.close()
 
-    def test_all_27_shims_report_their_truthful_state_tier(self):
-        self.assertEqual(27, len(ALL_SHIMS))
+    def test_lua_shim_writes_the_program_the_native_runner_writes(self):
+        embedded = ROOT / "crates/ostadix-api/backends/lua_shim.py"
+        self.assertEqual((BACKENDS / "lua_shim.py").read_bytes(), embedded.read_bytes())
+
+        def integer(value):
+            return {"t": "number", "v": {"kind": "int", "v": str(value)}}
+
+        bindings = {
+            "n": {"t": "int", "v": 42},
+            "name": {"t": "text", "v": {"utf8": "Ada\nLovelace", "encoding": "utf-8"}},
+            "ok": {"t": "bool", "v": True},
+            "none": {"t": "null"},
+            "end": integer(3),
+            "low": integer(-(2**63)),
+            "half": {"t": "float", "v": 0.5},
+            "whole": {"t": "number", "v": {
+                "kind": "binary_float", "format": "f64", "bits": list(struct.pack(">d", 3.0))}},
+            "xs": {"t": "list", "v": [
+                {"t": "str", "v": "a\"b\\c\r\0009\x7f\u00e9"},
+                {"t": "map", "v": {"b c": {"t": "int", "v": 2}, "a": {"t": "null"}}},
+            ]},
+            "big": integer(2**63),
+            "endless": {"t": "number", "v": {
+                "kind": "binary_float", "format": "f64", "bits": list(struct.pack(">d", math.inf))}},
+            "gap": {"t": "list", "v": [{"t": "int", "v": 1}, {"t": "null"}]},
+            "table": {"t": "blob", "v": "cG5n", "mime": "image/png"},
+        }
+        numeric = ("has an unsupported numeric value (an integer beyond 64 bits, a non-finite "
+                   "float or an exact rational, decimal or complex number cannot cross as a "
+                   "Lua binding)")
+        code = "\nprint(n)\r\n"
+        expected = (
+            'do local _G,error,setmetatable=_G,error,setmetatable;_G["big"]=nil;'
+            '_G["end"]=3;_G["endless"]=nil;_G["gap"]=nil;_G["half"]=0.5;'
+            '_G["low"]=0x8000000000000000;_G["n"]=42;_G["name"]="Ada\\010Lovelace";'
+            '_G["none"]=nil;_G["ok"]=true;_G["table"]=nil;_G["whole"]=3.0;'
+            '_G["xs"]={"a\\"b\\\\c\\013\\0009\\127\u00e9",{["a"]=nil,["b c"]=2}};'
+            'local refused={'
+            f'["big"]="lua binding `big` {numeric}",'
+            f'["endless"]="lua binding `endless` {numeric}",'
+            '["gap"]="lua binding `gap[2]` is null, and a Lua list cannot hold nil",'
+            '["table"]="lua binding `table` has unsupported value type `blob`",};'
+            'setmetatable(_G,{__index=function(_,name) '
+            'if refused[name] then error(refused[name],2) end end});end;'
+        ) + code
+        with tempfile.TemporaryDirectory() as directory:
+            # Only a versioned name is present, and the shim has to find it.
+            tool = Path(directory) / "lua5.4"
+            tool.write_text(f"#!{sys.executable}\n" + """
+import json, pathlib, sys
+print(json.dumps({
+    'options': sys.argv[1:-1],
+    'program': pathlib.Path(sys.argv[-1]).read_bytes().decode('utf-8'),
+    'input': sys.stdin.read(),
+}))
+""")
+            tool.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": directory}):
+                shim = ShimProcess("lua_shim.py")
+                try:
+                    response = shim.request({"cmd": "exec", "bindings": bindings, "code": code})
+                    self.assertEqual(response["status"], "ok", response)
+                    report = response["value"]["v"]
+                    self.assertEqual(report["program"], {"t": "str", "v": expected})
+                    # The shim's own input is the runtime's request stream.
+                    self.assertEqual(report["input"], {"t": "str", "v": ""})
+                    flag, check = (item["v"] for item in report["options"]["v"])
+                    self.assertEqual(flag, "-e")
+                    native = (ROOT / "crates/ostadix-api/src/backend.rs").read_text(encoding="utf-8")
+                    self.assertIn(check, native)
+                finally:
+                    shim.close()
+
+    def test_lua_shim_keeps_carriage_returns_and_replaces_bytes_that_are_not_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = Path(directory) / "lua"
+            tool.write_text(f"#!{sys.executable}\n" + """
+import sys
+sys.stdout.buffer.write(b'50%\\r100%\\r\\n\\xff done\\n')
+""")
+            tool.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": directory}):
+                shim = ShimProcess("lua_shim.py")
+                try:
+                    response = shim.request({"cmd": "exec", "bindings": {}, "code": ""})
+                    self.assertEqual(
+                        response,
+                        {"status": "ok", "value": {"t": "str", "v": "50%\r100%\r\n\ufffd done"}},
+                    )
+                finally:
+                    shim.close()
+
+    def test_lua_shim_reports_a_missing_interpreter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.dict(os.environ, {"PATH": directory}):
+                shim = ShimProcess("lua_shim.py")
+                try:
+                    response = shim.request({"cmd": "exec", "bindings": {}, "code": "print(1)"})
+                    self.assertEqual(response["status"], "err", response)
+                    self.assertIn("No Lua interpreter found", response["message"])
+                finally:
+                    shim.close()
+
+    def test_all_28_shims_report_their_truthful_state_tier(self):
+        self.assertEqual(28, len(ALL_SHIMS))
         for shim_name in ALL_SHIMS:
             with self.subTest(shim=shim_name):
                 shim = ShimProcess(shim_name)
@@ -234,8 +339,8 @@ image = Image.new('RGB', (2, 2), (20, 30, 40))
                     shim.close()
                 self.assertIn(f'{catalog_field}: "{identity}"', catalog)
 
-    def test_all_24_stateless_shims_round_trip_canonical_empty_state(self):
-        self.assertEqual(24, len(STATELESS))
+    def test_all_25_stateless_shims_round_trip_canonical_empty_state(self):
+        self.assertEqual(25, len(STATELESS))
         for shim_name in sorted(STATELESS):
             with self.subTest(shim=shim_name):
                 shim = ShimProcess(shim_name)

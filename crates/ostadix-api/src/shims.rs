@@ -84,6 +84,7 @@ pub const BUNDLED_SHIMS: &[(&str, &[u8])] = &[
         "typescript_shim.py",
         include_bytes!("../backends/typescript_shim.py"),
     ),
+    ("lua_shim.py", include_bytes!("../backends/lua_shim.py")),
 ];
 
 pub(crate) const BUNDLED_SHIM_SUPPORT_NAMES: &[&str] = &["o_shim_common.py", "o_native_objects.py"];
@@ -125,7 +126,8 @@ pub fn bundled_shim_state_class(name: &str) -> Option<BundledShimStateClass> {
         | "go_shim.py"
         | "erlang_shim.py"
         | "kotlin_shim.py"
-        | "typescript_shim.py" => Some(BundledShimStateClass::Stateless),
+        | "typescript_shim.py"
+        | "lua_shim.py" => Some(BundledShimStateClass::Stateless),
         // The common module is shipped beside executable shims but is not a
         // backend actor and therefore has no independent state tier.
         "o_shim_common.py" | "o_native_objects.py" => None,
@@ -248,7 +250,7 @@ mod tests {
             .filter(|(name, _)| !BUNDLED_SHIM_SUPPORT_NAMES.contains(name))
             .map(|(name, _)| (*name, bundled_shim_state_class(name)))
             .collect::<Vec<_>>();
-        assert_eq!(classified.len(), 27);
+        assert_eq!(classified.len(), 28);
         assert!(classified.iter().all(|(_, class)| class.is_some()));
         assert_eq!(
             classified

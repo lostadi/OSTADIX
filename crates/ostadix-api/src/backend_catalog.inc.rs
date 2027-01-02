@@ -192,6 +192,15 @@ runtime_requirement_catalog! {
         precision: Exact,
         alternatives: [["tsc", "node"]],
     },
+    {
+        key: "lua",
+        builtin: false,
+        // Lua's integers have had 64 bits since 5.3, so no older versioned
+        // name is listed. A plain `lua` may be older; the backend checks it
+        // before it runs a block.
+        precision: Exact,
+        alternatives: [["lua"], ["lua5.5"], ["lua5.4"], ["lua5.3"]],
+    },
 }
 
 backend_catalog! {
@@ -691,6 +700,20 @@ backend_catalog! {
         adapter: NativeRust,
         runtime: "typescript",
         integer_exactness: ExactMagnitudeBits(53),
+        rich_numbers: Collapsed,
+        state_support: Stateless,
+        morphism_profile: None,
+    },
+    {
+        name: "lua",
+        aliases: [],
+        pure: false,
+        renderer: Default,
+        execution: Shim,
+        authorities: [FileWrite, Process],
+        adapter: NativeRust,
+        runtime: "lua",
+        integer_exactness: TwosComplementBits(63),
         rich_numbers: Collapsed,
         state_support: Stateless,
         morphism_profile: None,

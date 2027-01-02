@@ -61,6 +61,10 @@ probe_args = ["--version"]
 executable = "llvm-objcopy"
 probe_args = ["--version"]
 
+[runtime_probes.lua]
+executable = "lua"
+probe_args = ["-v"]
+
 [runtime_probes.make]
 executable = "make"
 probe_args = ["--version"]
@@ -137,7 +141,7 @@ required_executables = ["cargo", "rustc"]
 required_executables = ["cargo", "rustc"]
 
 [suites.rust-tests]
-required_executables = ["bash", "clang", "nix", "node", "openssl", "python3", "sqlite3"]
+required_executables = ["bash", "clang", "lua", "nix", "node", "openssl", "python3", "sqlite3"]
 
 [suites.rust-hosted]
 required_executables = ["bash", "clang", "ip", "openssl", "python3", "readelf", "sqlite3"]

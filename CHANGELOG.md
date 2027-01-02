@@ -257,6 +257,15 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `lua^(...)_lua` runs a Lua script and returns what it prints. O values are
+  Lua globals inside the block: integers and floats keep their types, and
+  lists and maps are tables. Reading a value that Lua cannot hold, such as
+  an integer beyond 64 bits, is an error at that line instead of `nil`. A
+  `{defer}` block gets no O values. The block uses the first of `lua`,
+  `lua5.5`, `lua5.4` and `lua5.3` on `PATH`, which must be Lua 5.3 or newer.
+  Before Lua 5.5, `print` rounds a float to 14 digits. To return every
+  digit, print `string.format("%.16e", x)`.
+
 - O-core accepts stores of constant integer vectors in LLVM `strictfp`
   functions. A store can have 32, 64 or 128 bits or write two null
   pointers. Another 33 original musl objects now verify. Use

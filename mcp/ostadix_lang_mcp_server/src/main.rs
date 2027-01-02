@@ -4228,7 +4228,7 @@ mod tests {
             .filter(|backend| backend.state_support == "external-pinned")
             .map(|backend| backend.name)
             .collect::<Vec<_>>();
-        assert_eq!(stateless, 32);
+        assert_eq!(stateless, 33);
         assert_eq!(semantic, ["sql", "python"]);
         assert_eq!(external, ["ubuntu_vm"]);
 
@@ -4253,7 +4253,7 @@ mod tests {
                 .iter()
                 .filter(|backend| backend.morphism_profile.is_none())
                 .count(),
-            32
+            33
         );
     }
 
@@ -4384,6 +4384,7 @@ mod tests {
                 "erlang",
                 "kotlin",
                 "typescript",
+                "lua",
             ]
         );
         assert_eq!(

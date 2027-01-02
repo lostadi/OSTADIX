@@ -105,7 +105,7 @@ class ContractSurfacesTests(unittest.TestCase):
     def test_rust_suite_projects_openssl_from_one_manifest(self) -> None:
         for suite, executables in (
             ("rust-hosted", ["bash", "clang", "ip", "openssl", "python3", "readelf", "sqlite3"]),
-            ("rust-tests", ["bash", "clang", "nix", "node", "openssl", "python3", "sqlite3"]),
+            ("rust-tests", ["bash", "clang", "lua", "nix", "node", "openssl", "python3", "sqlite3"]),
         ):
             with self.subTest(suite=suite):
                 result = self.run_contracts("required-executables", "--suite", suite)

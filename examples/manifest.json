@@ -1172,6 +1172,34 @@
       }
     },
     {
+      "path": "lua_hello.O",
+      "editions": [
+        "rust"
+      ],
+      "classification": "integration",
+      "requirements": {
+        "backends": [
+          "O",
+          "lua"
+        ],
+        "programs": [
+          "lua"
+        ],
+        "authorities": [
+          "process",
+          "fs_write"
+        ]
+      },
+      "expected": {
+        "rust": {
+          "patterns": [
+            "hello from lua"
+          ]
+        }
+      },
+      "timeout_seconds": 30
+    },
+    {
       "path": "meta_eval.O",
       "editions": [
         "rust",

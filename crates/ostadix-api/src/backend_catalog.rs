@@ -1458,20 +1458,20 @@ mod tests {
     use super::*;
 
     const CATALOG_V4_WHOLE_SHA256: &str =
-        "e32d551236fd84825319272b65818170d62e23df496e34faaa4da7b9d4e8e965";
+        "caaf0f52368a51a1cf23cea6e4a430a33fffe467b84fbbe863f5027e88c4356b";
     const CATALOG_V4_SOURCE_SHA256: &str =
         "6d4e19cdf737982a5cfaf7d802c716e08ef5fc1e031465379a8a20348e08687a";
     const CATALOG_V4_SOURCE_BYTES: usize = 14_568;
     const CATALOG_V5_WHOLE_SHA256: &str =
-        "a863f65525e690a6ed6090c1a1d8ad28502d1a205bea022a23042f54e893c866";
+        "2aaa7492f3c67e91d77c37ad7c00d04e18d04e7fbf0c055adad16cf71310f652";
     const CATALOG_V5_SOURCE_SHA256: &str =
         "c5fd5baf4b282230f7be9be65af0728f2dfa722b85876865b8e7608a995df1bf";
     const CATALOG_V5_SOURCE_BYTES: usize = 15_630;
     const CATALOG_V6_WHOLE_SHA256: &str =
-        "1cffef558f7699118609e6a3b7d85e483bf72956d2cce83db0661dcdab727d74";
+        "741ba42f7b6dc67cec1f68765fc1ac97c6cf3d58dc4e2a0caccc036481189dd2";
     const CATALOG_V6_SOURCE_SHA256: &str =
-        "69f31de7a4e099bfe9a55c06a142af7f8a7dab3423ade68e159de2ce283427ef";
-    const CATALOG_V6_SOURCE_BYTES: usize = 18_436;
+        "0f205a4736f160de0ba90cf6ae679faeb9a11356309caddf59f22d168a07cf6e";
+    const CATALOG_V6_SOURCE_BYTES: usize = 19_150;
 
     const CATALOG_V3_SPEC_GOLDENS: &[(&str, &str)] = &[
         (
@@ -1613,6 +1613,10 @@ mod tests {
         (
             "typescript",
             "08ff691aa02f1f832e96dd836cbb69437f09af823229298bd54e843d28b49b8b",
+        ),
+        (
+            "lua",
+            "454b55a62c46624de1a547ea548348024071c3785e1f13b038bc1d6588bf1002",
         ),
     ];
 
@@ -1757,6 +1761,10 @@ mod tests {
             "typescript",
             "1385192ed64fb3a850d1a14480ca02ecf98918d011bef1ba7925801dc1db6853",
         ),
+        (
+            "lua",
+            "347774cb293a6685192ad2992aeb3c8d2378ca86d8049c1cd2ab1cdceee3c69b",
+        ),
     ];
 
     const CATALOG_V5_SPEC_GOLDENS: &[(&str, &str)] = &[
@@ -1899,6 +1907,10 @@ mod tests {
         (
             "typescript",
             "1c21c887df70297314ab412b7acd051d182c775426e67249804c81f9d1d628fb",
+        ),
+        (
+            "lua",
+            "472ad72bde0b32c7edff83ceb61e66d6965f73ad4da444e868acb5b13599ed10",
         ),
     ];
 
@@ -2043,6 +2055,10 @@ mod tests {
             "typescript",
             "ab7f46981bbb03dcbf3fa376ae1f48d1b50475fa0b93372257724017c77fcbb3",
         ),
+        (
+            "lua",
+            "463e35bb887e6c1e94f19ea2d7683060ccb88f41f92e1bbde6ca198247cc4c3b",
+        ),
     ];
 
     fn artifact(byte: u8) -> ArtifactId {
@@ -2085,7 +2101,7 @@ mod tests {
             (
                 "v3",
                 "593611154adeb4f3f8323e8b4e85ad12e31625c6",
-                "3fe2cec69eeca34bd91bb0acc20d36c06f9c275c5e4cbaf100634aa27d00d463",
+                "8c2198c525c584360af1d24f05e70fecacb7e9f056c51b9edd8e4eb5d36d5418",
                 "c489e11e27bf3b7677bcd14d91888978522ceb72ecea00374e2bf08bc3816d51",
                 13_180,
             ),
@@ -2652,7 +2668,7 @@ mod tests {
         assert_eq!(requirement_keys.len(), requirements.len());
 
         let mut referenced = std::collections::BTreeSet::new();
-        assert_eq!(registry.canonical_specs().len(), 35);
+        assert_eq!(registry.canonical_specs().len(), 36);
         for spec in registry.canonical_specs() {
             assert!(
                 requirement_keys.contains(spec.runtime_requirement_key),
@@ -2835,7 +2851,7 @@ mod tests {
         let registry = BackendRegistry::global();
         assert_eq!(
             registry.catalog_sha256_v3(),
-            "3fe2cec69eeca34bd91bb0acc20d36c06f9c275c5e4cbaf100634aa27d00d463"
+            "8c2198c525c584360af1d24f05e70fecacb7e9f056c51b9edd8e4eb5d36d5418"
         );
         let expected = [
             (
@@ -2978,6 +2994,10 @@ mod tests {
                 "typescript",
                 "08ff691aa02f1f832e96dd836cbb69437f09af823229298bd54e843d28b49b8b",
             ),
+            (
+                "lua",
+                "454b55a62c46624de1a547ea548348024071c3785e1f13b038bc1d6588bf1002",
+            ),
         ];
         assert_eq!(registry.canonical_specs().len(), expected.len());
         for (name, digest) in expected {
@@ -3005,7 +3025,7 @@ mod tests {
             }
         }
 
-        assert_eq!(stateless.len(), 32);
+        assert_eq!(stateless.len(), 33);
         assert_eq!(semantic, ["sql", "python"]);
         assert_eq!(external, ["ubuntu_vm"]);
 
@@ -3081,7 +3101,7 @@ mod tests {
                 .iter()
                 .filter(|(_, profile)| profile.is_none())
                 .count(),
-            32
+            33
         );
         assert_eq!(
             registry.morphism_profile_for("py"),
@@ -3436,6 +3456,47 @@ mod tests {
                 "{lang}"
             );
         }
+    }
+
+    #[test]
+    fn lua_is_a_catalogued_native_backend_with_64_bit_integers() {
+        let registry = BackendRegistry::global();
+        let requirements = registry.runtime_requirements_for("lua");
+        assert_eq!(
+            requirements
+                .alternatives
+                .iter()
+                .map(|alternative| alternative.join("+"))
+                .collect::<Vec<_>>(),
+            ["lua", "lua5.5", "lua5.4", "lua5.3"],
+            "no versioned name before 5.3, whose integers are the first with 64 bits"
+        );
+        assert_eq!(requirements.precision, RuntimeRequirementPrecision::Exact);
+        assert_eq!(registry.adapter_for("lua"), BackendAdapterKind::NativeRust);
+        assert_eq!(
+            registry.state_support_for("lua"),
+            Some(&BackendStateSupportV2::Stateless)
+        );
+        assert_eq!(registry.morphism_profile_for("lua"), None);
+        assert_eq!(registry.renderer_for("lua"), SpliceRenderer::Default);
+        assert_eq!(
+            registry.value_capabilities_for("lua"),
+            BackendValueCapabilities {
+                integer_exactness: IntegerExactness::TwosComplementBits(63),
+                rich_numbers: RichNumberPreservation::Collapsed,
+            }
+        );
+        let interface = registry.interface_for("lua");
+        assert_eq!(interface.canonical, "lua");
+        assert!(
+            !interface.pure,
+            "a Lua block runs an arbitrary host program"
+        );
+        assert_eq!(interface.execution, ExecutionMode::Shim);
+        assert_eq!(
+            interface.required_authorities,
+            [BackendAuthority::FileWrite, BackendAuthority::Process]
+        );
     }
 
     #[test]

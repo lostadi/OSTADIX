@@ -57,6 +57,7 @@ const NATIVE_BACKEND_HANDLERS: &[&str] = &[
     "erlang",
     "kotlin",
     "typescript",
+    "lua",
 ];
 
 pub fn run_backend_from_env_args() -> Result<bool> {
@@ -1299,6 +1300,7 @@ impl RustBackend {
             "erlang" => run_erlang(&self.tools, code),
             "kotlin" => run_kotlin(&self.tools, code),
             "typescript" => run_typescript(&self.tools, &javascript_preamble(&bindings)?, code),
+            "lua" => run_lua(&self.tools, &self.child_pid, &lua_preamble(&bindings), code),
             other => bail!("backend `{other}` is not implemented by the Rust backend runner"),
         }
     }
@@ -2187,6 +2189,8 @@ fn run_script_file(
         "backend.script_tool_verified",
         format!("language={lang} command={program}"),
     );
+    // Options come before the script; whatever follows it is the script's own.
+    configure(&mut command);
     // These are Command::output's defaults. Keep the stream semantics while
     // exposing the owned engine PID before waiting for its output.
     command
@@ -2194,7 +2198,6 @@ fn run_script_file(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    configure(&mut command);
     let child = command
         .spawn()
         .with_context(|| format!("failed to launch admitted `{program}` executable"))?;
@@ -3148,6 +3151,37 @@ fn run_typescript(tools: &BackendToolchain, preamble: &str, code: &str) -> Resul
     )
 }
 
+/// Lua runs this before it reads the block. Its integers have had 64 bits only
+/// since Lua 5.3, and an older interpreter would round them without a word.
+const LUA_VERSION_CHECK: &str = r#"if not math.type then error(_VERSION .. " is too old for a lua block, which needs Lua 5.3 or newer", 0) end"#;
+
+/// A Lua block is a script. Its standard output is the result.
+fn run_lua(
+    tools: &BackendToolchain,
+    child_pid: &std::sync::atomic::AtomicU32,
+    preamble: &str,
+    code: &str,
+) -> Result<OValue> {
+    let program = BackendRegistry::global()
+        .runtime_requirements_for("lua")
+        .alternatives
+        .iter()
+        .flat_map(|alternative| alternative.iter().copied())
+        .find(|program| tools.contains(program))
+        .context("admitted Lua runtime alternative contains no interpreter")?;
+    crate::process::lifecycle_trace(
+        "backend.script_prepare_started",
+        format!("language=lua command={program}"),
+    );
+    let temp = TempDir::new("o-backend-script")?;
+    let source = temp.path().join("main.lua");
+    fs::write(&source, [preamble, code].concat())?;
+    let output = run_script_file(tools, child_pid, "lua", program, &source, |command| {
+        command.args(["-e", LUA_VERSION_CHECK]);
+    })?;
+    output_to_value("lua", output)
+}
+
 fn run_nix(tools: &BackendToolchain, code: &str) -> Result<OValue> {
     let mut command = tools.command("nix")?;
     let output = command
@@ -3871,6 +3905,119 @@ fn ruby_preamble(bindings: &HashMap<String, OValue>) -> Result<String> {
         }
     }
     Ok(preamble)
+}
+
+/// Set each O value as a Lua global, all on the block's first line, so that the
+/// line numbers in Lua's messages stay the block's own. `_G["name"]` also
+/// takes a name that is a Lua keyword, such as `end`. The locals keep this
+/// working when an O value replaces one of the globals it uses.
+///
+/// An unset global reads as nil, so a value Lua cannot hold is not left out
+/// quietly: reading it raises the reason at the line that reads it.
+fn lua_preamble(bindings: &HashMap<String, OValue>) -> String {
+    if bindings.is_empty() {
+        return String::new();
+    }
+    let mut names = bindings.keys().collect::<Vec<_>>();
+    names.sort();
+    let mut preamble = String::from("do local _G,error,setmetatable=_G,error,setmetatable;");
+    let mut refused = String::new();
+    for name in names {
+        let key = lua_string_literal(name);
+        let literal = lua_value_literal(&bindings[name], name).unwrap_or_else(|reason| {
+            let reason = lua_string_literal(&reason.to_string());
+            refused.push_str(&format!("[{key}]={reason},"));
+            "nil".to_string()
+        });
+        preamble.push_str(&format!("_G[{key}]={literal};"));
+    }
+    if !refused.is_empty() {
+        preamble.push_str(&format!(
+            "local refused={{{refused}}};\
+             setmetatable(_G,{{__index=function(_,name) \
+             if refused[name] then error(refused[name],2) end end}});"
+        ));
+    }
+    preamble.push_str("end;");
+    preamble
+}
+
+/// Write a value as a Lua expression. Lists and maps become tables, and `path`
+/// names a place in one the way Lua indexes it, from 1.
+fn lua_value_literal(value: &OValue, path: &str) -> Result<String> {
+    match value {
+        OValue::Null => Ok("nil".to_string()),
+        OValue::Bool { v } => Ok(v.to_string()),
+        OValue::Text { v } => Ok(lua_string_literal(&v.utf8)),
+        OValue::Number { v } => lua_number_literal(v).ok_or_else(|| {
+            anyhow!(
+                "lua binding `{path}` has an unsupported numeric value (an integer beyond 64 bits, a non-finite float or an exact rational, decimal or complex number cannot cross as a Lua binding)"
+            )
+        }),
+        OValue::List { v } => {
+            let mut items = Vec::with_capacity(v.len());
+            for (index, item) in v.iter().enumerate() {
+                let place = format!("{path}[{}]", index + 1);
+                if matches!(item, OValue::Null) {
+                    bail!("lua binding `{place}` is null, and a Lua list cannot hold nil");
+                }
+                items.push(lua_value_literal(item, &place)?);
+            }
+            Ok(format!("{{{}}}", items.join(",")))
+        }
+        OValue::Map { v } => {
+            let mut keys = v.keys().collect::<Vec<_>>();
+            keys.sort();
+            let mut entries = Vec::with_capacity(keys.len());
+            for key in keys {
+                let item = lua_value_literal(&v[key], &format!("{path}.{key}"))?;
+                entries.push(format!("[{}]={item}", lua_string_literal(key)));
+            }
+            Ok(format!("{{{}}}", entries.join(",")))
+        }
+        other => bail!(
+            "lua binding `{path}` has unsupported value type `{}`",
+            other.type_name()
+        ),
+    }
+}
+
+/// A float keeps its point or exponent, which is what makes it a float in Lua.
+fn lua_number_literal(value: &ONumber) -> Option<String> {
+    let float = match value {
+        // Lua reads the digits before the sign, and 2^63 is a float. Only a
+        // hexadecimal integer wraps around.
+        ONumber::Int { v } if *v == BigInt::from(i64::MIN) => {
+            return Some("0x8000000000000000".to_string());
+        }
+        ONumber::Int { v } => return i64::try_from(v).ok().map(|integer| integer.to_string()),
+        ONumber::BinaryFloat {
+            format: FloatFormat::F32,
+            bits,
+        } => f64::from(f32::from_be_bytes(bits.as_slice().try_into().ok()?)),
+        ONumber::BinaryFloat {
+            format: FloatFormat::F64,
+            bits,
+        } => f64::from_be_bytes(bits.as_slice().try_into().ok()?),
+        _ => return None,
+    };
+    float.is_finite().then(|| format!("{float:?}"))
+}
+
+/// Lua strings are bytes, so UTF-8 passes as it is. A control character is
+/// written by its three-digit code, which keeps the string on one line.
+fn lua_string_literal(text: &str) -> String {
+    let mut literal = String::with_capacity(text.len() + 2);
+    literal.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' | '\\' => literal.extend(['\\', ch]),
+            ch if ch.is_ascii_control() => literal.push_str(&format!("\\{:03}", ch as u32)),
+            ch => literal.push(ch),
+        }
+    }
+    literal.push('"');
+    literal
 }
 
 fn is_identifier(name: &str) -> bool {
@@ -4609,6 +4756,151 @@ mod tests {
         ] {
             assert!(profile.go_args().is_empty(), "{profile:?}");
         }
+    }
+
+    #[test]
+    fn lua_bindings_are_globals_set_on_the_blocks_first_line() {
+        use super::lua_preamble;
+        use crate::value::OValue;
+        use std::collections::HashMap;
+
+        assert_eq!(lua_preamble(&HashMap::new()), "");
+        let preamble = lua_preamble(&HashMap::from([
+            ("n".to_owned(), OValue::int(42)),
+            ("name".to_owned(), OValue::str_("Ada\nLovelace")),
+            ("ok".to_owned(), OValue::bool_(true)),
+            ("none".to_owned(), OValue::Null),
+            // `end` closes blocks in Lua, so `end=3` would not parse.
+            ("end".to_owned(), OValue::int(3)),
+        ]));
+        assert_eq!(
+            preamble,
+            concat!(
+                "do local _G,error,setmetatable=_G,error,setmetatable;",
+                r#"_G["end"]=3;_G["n"]=42;_G["name"]="Ada\010Lovelace";_G["none"]=nil;_G["ok"]=true;"#,
+                "end;"
+            )
+        );
+        assert!(
+            !preamble.contains('\n'),
+            "a second line would shift every line number that Lua reports"
+        );
+    }
+
+    #[test]
+    fn lua_literals_keep_the_value_and_its_number_type() {
+        use super::lua_value_literal;
+        use crate::value::{FloatFormat, ONumber, OValue};
+        use std::collections::HashMap;
+
+        let single = OValue::number(ONumber::BinaryFloat {
+            format: FloatFormat::F32,
+            bits: 0.1_f32.to_bits().to_be_bytes().to_vec(),
+        });
+        for (value, literal) in [
+            (OValue::int(-7), "-7"),
+            (OValue::int(i64::MAX), "9223372036854775807"),
+            // Lua reads the digits before the sign, and 2^63 is a float. Only a
+            // hexadecimal integer wraps around.
+            (OValue::int(i64::MIN), "0x8000000000000000"),
+            // Without the point Lua would make these integers.
+            (OValue::float(3.0), "3.0"),
+            (OValue::float(-0.0), "-0.0"),
+            (OValue::float(1e300), "1e300"),
+            (OValue::float(0.1 + 0.2), "0.30000000000000004"),
+            (single, "0.10000000149011612"),
+            (OValue::str_(""), r#""""#),
+            (
+                OValue::str_("a\"b\\c\r\u{0}9\u{7f}é"),
+                r#""a\"b\\c\013\0009\127é""#,
+            ),
+            (
+                OValue::list(vec![
+                    OValue::int(1),
+                    OValue::str_("two"),
+                    OValue::list(vec![OValue::bool_(false)]),
+                ]),
+                r#"{1,"two",{false}}"#,
+            ),
+            (
+                OValue::map(HashMap::from([
+                    ("b c".to_owned(), OValue::int(2)),
+                    ("a".to_owned(), OValue::Null),
+                ])),
+                r#"{["a"]=nil,["b c"]=2}"#,
+            ),
+        ] {
+            assert_eq!(lua_value_literal(&value, "x").unwrap(), literal);
+        }
+    }
+
+    #[test]
+    fn a_value_lua_cannot_hold_is_refused_where_the_block_reads_it() {
+        use super::{lua_preamble, lua_value_literal};
+        use crate::value::{ONumber, OValue};
+        use std::collections::HashMap;
+
+        let number = "an unsupported numeric value (an integer beyond 64 bits, a non-finite \
+                      float or an exact rational, decimal or complex number cannot cross as a \
+                      Lua binding)";
+        for (value, reason) in [
+            (
+                OValue::big_int(9_223_372_036_854_775_808_u128),
+                format!("lua binding `x` has {number}"),
+            ),
+            (
+                OValue::float(f64::INFINITY),
+                format!("lua binding `x` has {number}"),
+            ),
+            (
+                OValue::number(ONumber::Decimal {
+                    coeff: 1.into(),
+                    exp10: -1,
+                    special: None,
+                }),
+                format!("lua binding `x` has {number}"),
+            ),
+            (
+                OValue::blob(b"png", "image/png"),
+                "lua binding `x` has unsupported value type `blob`".to_owned(),
+            ),
+            // `ipairs` stops at a nil and `#` may, so later items would go missing.
+            (
+                OValue::list(vec![OValue::int(1), OValue::Null, OValue::int(3)]),
+                "lua binding `x[2]` is null, and a Lua list cannot hold nil".to_owned(),
+            ),
+            // The message names the place as Lua would index it.
+            (
+                OValue::map(HashMap::from([(
+                    "rows".to_owned(),
+                    OValue::list(vec![OValue::float(f64::NAN)]),
+                )])),
+                format!("lua binding `x.rows[1]` has {number}"),
+            ),
+        ] {
+            assert_eq!(
+                lua_value_literal(&value, "x").unwrap_err().to_string(),
+                reason
+            );
+        }
+
+        // An unset Lua global reads as nil, so leaving the binding out without
+        // a word would hand the block a wrong value. Clearing it first also
+        // hides Lua's own global of that name, such as `table`.
+        let preamble = lua_preamble(&HashMap::from([
+            ("n".to_owned(), OValue::int(1)),
+            ("table".to_owned(), OValue::blob(b"png", "image/png")),
+        ]));
+        assert_eq!(
+            preamble,
+            concat!(
+                "do local _G,error,setmetatable=_G,error,setmetatable;",
+                r#"_G["n"]=1;_G["table"]=nil;"#,
+                r#"local refused={["table"]="lua binding `table` has unsupported value type `blob`",};"#,
+                "setmetatable(_G,{__index=function(_,name) ",
+                "if refused[name] then error(refused[name],2) end end});end;",
+            )
+        );
     }
 
     #[test]

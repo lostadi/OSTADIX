@@ -1185,6 +1185,7 @@ output is one rendering of that tree.
 | `erlang`     |         | `backends/erlang_shim.py`. Runs the block as an escript with a `main/1` and returns stdout. |
 | `kotlin`     |         | `backends/kotlin_shim.py`. Compiles with kotlinc to a runnable jar, runs it with java, and returns stdout. |
 | `typescript` |         | `backends/typescript_shim.py`. Type-checks and compiles with tsc, runs the result with Node.js, and returns stdout. A type error fails the block. |
+| `lua`        |         | `backends/lua_shim.py`. Runs the block as a script on Lua 5.3 or newer and returns stdout. O values are Lua globals; lists and maps are tables. Reading a value Lua cannot hold fails the block. A `{defer}` block gets no O values. |
 
 ### Python reference implementation (`o_lang/`)
 

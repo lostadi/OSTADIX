@@ -185,6 +185,7 @@
         "examples/lazy_defer_attrs_basic.O",
         "examples/lazy_request_basic.O",
         "examples/literate_report.O",
+        "examples/lua_hello.O",
         "examples/meta_eval.O",
         "examples/nested_splice.O",
         "examples/nix_basic.O",

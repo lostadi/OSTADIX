@@ -33,7 +33,8 @@
     X(go) \
     X(erlang) \
     X(kotlin) \
-    X(typescript)
+    X(typescript) \
+    X(lua)
 
 static inline StringSet *olang_default_backends(void) {
 #define OLANG_BACKEND_TAG(name) #name,

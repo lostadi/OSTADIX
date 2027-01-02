@@ -559,7 +559,7 @@ jobs:
       - name: Install semantic-test prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends acl clang nix-bin nix-setup-systemd openssl sqlite3
+          sudo apt-get install --yes --no-install-recommends acl clang lua5.4 nix-bin nix-setup-systemd openssl sqlite3
           ci_nix_profile_fail() {
             sudo systemctl status --no-pager --full --lines=20 nix-daemon.socket nix-daemon.service || true
             sudo systemctl cat --no-pager nix-daemon.socket nix-daemon.service || true
