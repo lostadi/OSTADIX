@@ -1,0 +1,19 @@
+O^(
+    let original = python^(__oval_result__ = 9007199254740993)_python
+    let digits = python^(__oval_result__ = str($original))_python
+    let rounded = javascript^(console.log($original);)_javascript
+    let tagged = javascript^(console.log("id:" + $digits);)_javascript
+    let weak = python^(__oval_result__ = $rounded > 0)_python
+    let strong = python^(__oval_result__ = $rounded % 2 == 1)_python
+    let direct = python^(__oval_result__ = $original % 2 == 1)_python
+    python^(
+__oval_result__ = {
+    "source": $original,
+    "rounded": $rounded,
+    "weak": $weak,
+    "strong": $strong,
+    "direct": $direct,
+    "reconstructed": int($tagged.split(":")[1])
+}
+)_python
+)_O

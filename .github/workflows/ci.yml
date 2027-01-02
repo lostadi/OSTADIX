@@ -1363,6 +1363,10 @@ jobs:
           case_name=ocore::native_machine_lift_aarch64::tests::shift_oracle::replay_pinned_aarch64_shift_observations
           cargo test --locked -p ostadix-api --lib -- --ignored --exact "$case_name" --format pretty | tee "$run/replay.log"
           grep -Fx "test $case_name ... ok" "$run/replay.log"
+      - name: Check candidate behavior and reconstruction observers
+        env:
+          OSTADIX_REQUIRE_RESEARCH_TOOLS: "1"
+        run: python3 -m unittest -v tests.test_research_observers
       - name: Verify imported IR contracts and complete capture inventories
         env:
           OCORE_TEST_POINTER_CONSTANTS_OUTPUT_DIR: target/ocore-pointer-initializers

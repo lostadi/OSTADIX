@@ -243,3 +243,58 @@ fn cbor_preserves_integer_but_javascript_crossing_changes_parity() {
         ],
     });
 }
+
+#[test]
+fn fanout_distinguishes_weak_and_strong_observers_and_retained_legend() {
+    if !support::require_runtimes(&["python3", "node"]) {
+        return;
+    }
+    let graph = run_case("multi_observer.O", "graph");
+    let serial = run_case("multi_observer.O", "serial");
+    let result: OValue = serde_json::from_value(graph["value"].clone()).unwrap();
+    assert_eq!(
+        result,
+        serde_json::from_value::<OValue>(serial["value"].clone()).unwrap()
+    );
+    let OValue::Map { v: fields } = result else {
+        panic!("expected multi-observer witness fields");
+    };
+    assert_eq!(fields["source"], OValue::int(9_007_199_254_740_993));
+    assert_eq!(fields["rounded"], OValue::int(9_007_199_254_740_992));
+    assert_eq!(fields["weak"], OValue::bool_(true));
+    assert_eq!(fields["strong"], OValue::bool_(false));
+    assert_eq!(fields["direct"], OValue::bool_(true));
+    assert_eq!(fields["reconstructed"], fields["source"]);
+    let records = graph["backend_crossings"].as_array().unwrap();
+    let mut lossy = 0;
+    for record in records {
+        let observation: BackendCrossingObservationV1 =
+            serde_json::from_value(record["observation"].clone()).unwrap();
+        observation
+            .verify(
+                record["sha256"].as_str().unwrap(),
+                &observation.admission_sha256,
+                &observation.graph_sha256,
+            )
+            .unwrap();
+        if observation.backend == "javascript" {
+            for binding in &observation.bindings {
+                if matches!(&binding.input_profile,
+                    RuntimeInputProfileV1::OutsideProfile { reason }
+                    if reason.kind == BackendMorphismRejectionKindV1::IntegerOutOfRange)
+                {
+                    lossy += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(
+        lossy, 1,
+        "only the numeric JavaScript crossing should be outside its range"
+    );
+    let chain = solve_witness_chain(&fields["source"], &fields["rounded"]);
+    assert_ne!(
+        chain["accumulated"],
+        serde_json::to_value(FidelityAssessmentV2::Lossless).unwrap()
+    );
+}

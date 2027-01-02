@@ -1,0 +1,68 @@
+{
+  "base": "f4985de4de274daf70aa1b3e0f80570d9eeb2f4c",
+  "host": "HP-Leemon x86_64 Linux",
+  "method": "OSTADIX MCP, isolated local Git worktree, fresh Cargo build",
+  "results": {
+    "fidelity_evaluation": {
+      "graph_and_serial": true,
+      "passed": 3
+    },
+    "fidelity_v2": {
+      "passed": 24
+    },
+    "iso_qemu": {
+      "distinct_rebuilds": 2,
+      "scope": "x86-64 UEFI Mode 0; not M3 guest lifecycle or physical boot",
+      "sha256": "c762547034aba3326ed1cf4200850d9db6fdd0ddd3bb152a377b543e123a0f2b",
+      "size_bytes": 9484288,
+      "status": "PASS"
+    },
+    "llvm_reassociation": {
+      "actual_pre_fix_records": "poison for x and y",
+      "manual_legend_control": "PASS",
+      "strict_salvage_gate": "EXPECTED_NEGATIVE_CONTROL",
+      "version": "21.1.8",
+      "wrong_legend_valid_ir": "PASS (validation accepted, independent observer rejected)"
+    },
+    "loss_contract": {
+      "finite_contract_states": 54,
+      "ordered_pairs": 2916,
+      "ordered_triples": 157464,
+      "passed": 3
+    },
+    "musl_errno": {
+      "archived_attempts": 24,
+      "fresh_run": "UNMET: exact pinned Clang 22.1.6 SDK and musl build inputs not identified",
+      "scope": "record replay, original provider harness recorded; not a fresh musl run"
+    },
+    "python_debug_assignment": {
+      "passed": 12
+    },
+    "python_iso_contracts": {
+      "passed": 38
+    },
+    "python_research_observers": {
+      "learned_model_invoked": false,
+      "passed": 5
+    }
+  },
+  "schema": "ostadix.research-observer-controls/v1",
+  "scope_limits": [
+    "deterministic translation candidates, no IRIS inference or general equivalence proof",
+    "finite loss algebra and concrete runtime crossing witnesses, not general theorem or a new production admission mechanism",
+    "LLVM debug observer tests, not an upstream LLVM upgrade or emitted debugger fidelity qualification",
+    "no deploy, push, physical boot, or website publication"
+  ],
+  "sources": [
+    "https://arxiv.org/abs/2605.08247",
+    "https://arxiv.org/abs/2611.17587",
+    "https://github.com/llvm/llvm-project/pull/182730"
+  ],
+  "test_sha256": {
+    ".github/workflows/ci.yml": "ad472b6bb776c80c64b49e06fade5652503092b6d3544b317b1f8b7a9d4d190f",
+    "benchmarks/fidelity/multi_observer.O": "387dd33ff89c1e410d9c55a1f5063e3939c9cff654bfbfd155180d0b6ad4c136",
+    "crates/ostadix-api/src/information/loss.rs": "c3143a1161aa8d2b9ebea1cc11413c2d945b1b5fa8174659a93d848ce19f5dcf",
+    "tests/fidelity_evaluation.rs": "7b7c5e06a9b10b44909d11e3b8fa5be33c66909c6f4c6244f785130beb5346c2",
+    "tests/test_research_observers.py": "fb14db829d7bc01eb2a4fc171c2009621d50c0d05487b9dae3a1ed3e5e0154f2"
+  }
+}
