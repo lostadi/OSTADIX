@@ -2276,6 +2276,12 @@ jobs:
           OCORE_M6A_TIMEOUT_SECONDS: "60"
         run: ocore/kernel/smoke-personality-qemu.sh
 
+      - name: Prove Mode 26 progress at shift-3 virtual timer cadence
+        env:
+          OCORE_M7_LINUX_PLAN9_QEMU_ICOUNT: shift=3,align=off,sleep=off
+          OCORE_M7_LINUX_PLAN9_TIMEOUT_SECONDS: "60"
+        run: ocore/kernel/smoke-live-linux-plan9-qemu.sh
+
       - name: Upload bounded BootInfo diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

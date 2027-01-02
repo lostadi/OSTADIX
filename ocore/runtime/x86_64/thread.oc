@@ -1619,13 +1619,18 @@ pub unsafe fn choose_next() -> u64 {
 
 // Priority is a bounded quantum weight, not queue order. FIFO order changes
 // only at explicit preemption, wake, cancellation, or termination boundaries.
-pub unsafe fn account_current_tick(force_preempt: bool) -> u64 {
+// RUN_TICKS counts every tick. Only a whole interval is charged to the quantum,
+// so a thread dispatched part way through one still gets its whole turn.
+pub unsafe fn account_current_tick(whole_interval: bool) -> u64 {
     let slot: usize = checked_thread(current_handle());
     if slot >= MAX_THREADS {
         return 0;
     }
     RUN_TICKS[slot] += 1;
-    if force_preempt || QUANTUM_LEFT[slot] <= 1 {
+    if !whole_interval {
+        return 0;
+    }
+    if QUANTUM_LEFT[slot] <= 1 {
         QUANTUM_LEFT[slot] = PRIORITIES[slot];
         return 1;
     }

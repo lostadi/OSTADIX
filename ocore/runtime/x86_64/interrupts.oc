@@ -1,6 +1,7 @@
 module runtime::interrupts;
 
 use runtime::serial::write_byte;
+use runtime::scheduler::interval_started as scheduler_interval_started;
 use runtime::scheduler::on_timer as scheduler_on_timer;
 
 @packed
@@ -112,6 +113,7 @@ unsafe fn configure_pit() -> void {
 @export
 @no_mangle
 pub unsafe fn kernel_timer_rearm() -> void {
+    scheduler_interval_started();
     // Retire the completed IRQ before lowering channel 0's OUT signal and
     // starting its next count. If host execution pauses between these two
     // operations, the already-terminal one-shot cannot accumulate timer debt.

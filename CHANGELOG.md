@@ -9,6 +9,12 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- A thread in the x86-64 O-core kernel could stop making progress when another
+  thread's system call or contained fault put it on the CPU late in a timer
+  interval. The pending tick ended its turn before its first instruction, and
+  could do so every time. It now also gets the whole next interval. The
+  Linux/Plan 9 QEMU test sometimes hung in CI because of this.
+
 - The REPL stripped the indentation of every line it read, so a Python loop or
   function typed inside a block failed with an indentation error. It now keeps
   the lines after the first one as typed.

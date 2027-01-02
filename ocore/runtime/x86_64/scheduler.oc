@@ -65,6 +65,8 @@ static mut PROCESS_ONE_TERMINATED: u8 = 0;
 static mut TERMINATION_TICK: u64 = 0;
 static mut PROCESS_TWO_SNAPSHOT: u64 = 0;
 static mut CONTEXT_SWITCHES: u64 = 0;
+// CONTEXT_SWITCHES as the running timer interval began.
+static mut INTERVAL_SWITCHES: u64 = 0;
 static mut IDLE_TICKS: u64 = 0;
 static mut LAST_TICK: u64 = 0;
 static mut PENDING_ACTION: u8 = 0;
@@ -176,6 +178,7 @@ pub unsafe fn init() -> void {
     TERMINATION_TICK = 0;
     PROCESS_TWO_SNAPSHOT = 0;
     CONTEXT_SWITCHES = 0;
+    INTERVAL_SWITCHES = 0;
     IDLE_TICKS = 0;
     LAST_TICK = 0;
     PENDING_ACTION = 0;
@@ -1747,6 +1750,13 @@ pub unsafe fn contain_current_process_fault(
     return next_frame;
 }
 
+// kernel_timer_rearm calls this just before it starts an interval. Any dispatch
+// that the last tick made is counted by then, so a CONTEXT_SWITCHES that has
+// moved on means that the current thread joined the interval part way through.
+pub unsafe fn interval_started() -> void {
+    INTERVAL_SWITCHES = CONTEXT_SWITCHES;
+}
+
 // Called from the assembly timer gate with kernel GS active and interrupts
 // masked. A nonzero return is an exact normalized frame for IRETQ. Zero asks
 // assembly to abandon the current frame and enter the management continuation.
@@ -1796,6 +1806,14 @@ pub unsafe fn on_timer(frame: *mut u64, now: u64, from_user: bool) -> usize {
                 running_process
             );
         }
+        // A system call or a contained fault dispatches in the middle of an
+        // interval that other threads have already spent, perhaps entirely.
+        // If this tick ended the new thread's turn, it could stop it before its
+        // first instruction. The next interval would then start at the same
+        // point of the rotation, so it could lose every later turn as well.
+        // Instead it keeps the CPU, and the next interval counts against its
+        // quantum. That makes its turn at most one tick longer.
+        let mut whole_interval: bool = INTERVAL_SWITCHES == CONTEXT_SWITCHES;
         if SCHEDULER_KIND == SCHEDULER_KIND_M2
             && (volatile_load(
                 (frame as *const u64) + FRAME_RFLAGS_WORD
@@ -1811,8 +1829,12 @@ pub unsafe fn on_timer(frame: *mut u64, now: u64, from_user: bool) -> usize {
                 return 0;
             }
             M2_PENDING_NT_THREAD = current_thread;
+            // Charge this tick in any case. The thread has priority 1, so that
+            // ends its turn. Returning to it would clear NT from the frame that
+            // consume_m2_pending_selection has yet to check.
+            whole_interval = true;
         }
-        let quantum_expired: u64 = account_current_tick(false);
+        let quantum_expired: u64 = account_current_tick(whole_interval);
         if SCHEDULER_KIND == SCHEDULER_KIND_LIVE
             && LIVE_FAULT_CONTAINMENTS == 0
             && LOADED_PHYSICAL[2] != 0

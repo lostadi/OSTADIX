@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR="${OCORE_BUILD_DIR:-$ROOT/target/ocore-m7-linux-plan9-live}"
 TIMEOUT_SECONDS="${OCORE_M7_LINUX_PLAN9_TIMEOUT_SECONDS:-180}"
+# Optional QEMU instruction-counted virtual time. CI pins shift 3, a cadence at
+# which a principal dispatched in the middle of a timer interval used to starve.
+QEMU_ICOUNT="${OCORE_M7_LINUX_PLAN9_QEMU_ICOUNT:-}"
 IMAGE_RECORD="$BUILD_DIR/m7-linux-plan9-image.path"
 LINUX_ELF_DIGEST="06240b6a840ed4262835aceff64a94f6ebd77838666f05eb7415d9a0d1b5868d"
 LINUX_ELF_BYTES=8520
@@ -126,7 +129,7 @@ if grep -Eq \
   exit 1
 fi
 
-python3 - \
+OCORE_M7_LINUX_PLAN9_QEMU_ICOUNT="$QEMU_ICOUNT" python3 - \
   "$BUILD_DIR/kernel.elf" "$TIMEOUT_SECONDS" \
   "$IMAGE_DIGEST" "$IMAGE_BYTES" \
   "$LINUX_ELF_DIGEST" "$LINUX_ELF_BYTES" \
@@ -158,6 +161,9 @@ command = [
     "-no-reboot",
     "-no-shutdown",
 ]
+icount = os.environ.get("OCORE_M7_LINUX_PLAN9_QEMU_ICOUNT", "").strip()
+if icount:
+    command.extend(["-icount", icount])
 
 process = subprocess.Popen(
     command,
@@ -456,5 +462,7 @@ print(
     "Mode 26 Linux/Plan 9 OVFS identity: "
     f"{image_bytes} bytes sha256={image_digest}"
 )
+if icount:
+    print(f"Mode 26 instruction-counted virtual time: {icount}")
 print("live Linux/Plan 9 9P2000 lifecycle: PASS")
 PY

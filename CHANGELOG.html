@@ -6,6 +6,12 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li><p>A thread in the x86-64 O-core kernel could stop making progress when another
+thread&#39;s system call or contained fault put it on the CPU late in a timer
+interval. The pending tick ended its turn before its first instruction, and
+could do so every time. It now also gets the whole next interval. The
+Linux/Plan 9 QEMU test sometimes hung in CI because of this.</p>
+</li>
 <li><p>The REPL stripped the indentation of every line it read, so a Python loop or
 function typed inside a block failed with an indentation error. It now keeps
 the lines after the first one as typed.</p>
