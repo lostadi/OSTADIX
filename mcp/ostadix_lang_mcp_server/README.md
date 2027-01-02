@@ -526,6 +526,40 @@ Discovery never runs a recipe. The server's catalog reflects its own build.
 If you connect to an older server, check `structuredContent.guide_topics`
 in the search results for the topics it offers.
 
+### Compare CLI and MCP catalogs
+
+If `o guide musl` works but the MCP server rejects `musl`, compare the
+workflow names, command IDs and recipe IDs each side advertises.
+
+```sh
+o capabilities --json | ostadix-mcp-client --compare-catalog
+```
+
+The client calls `o_capabilities` once on the local bridge. For a remote
+agent, call `o_capabilities` with `{}` in its session and save the tool result
+or its `structuredContent` object as `server.json`. Compare offline with the
+checkout script if the installed client lacks this option.
+
+```sh
+o capabilities --json | python3 scripts/ostadix_mcp_client.py --compare-catalog server.json
+```
+
+Use unfiltered results on both sides. The client rejects catalogs that
+declare a search filter. Older builds do not report whether a query was
+used. A false `unfiltered_declared.cli` or `unfiltered_declared.mcp` means
+the corresponding input needs a manual check for filtering.
+
+A successful
+comparison exits zero even when names differ. Read `structuredContent.same_names`
+and check `cli_only` and `mcp_only` in that object. For example, if `musl` is
+in `cli_only.guide_topics`, read it with `o guide musl`. For a command in
+`mcp_only.commands`, search with `o_capabilities` using its ID as the query.
+
+The comparison ignores resolution paths and availability. Matching names
+do not establish versions, guide contents, flags or runtime readiness. No
+recipe runs. Keep existing jobs in their original session and check their
+status before restarting any service.
+
 ### Check, plan and run from a shell
 
 The installed `ostadix-mcp-client` and the checkout script accept the same

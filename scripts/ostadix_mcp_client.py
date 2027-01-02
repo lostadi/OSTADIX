@@ -7,6 +7,8 @@ complete O document directly, use ``--check``, ``--plan`` or ``--execute`` with
 a path or ``-`` for UTF-8 source on standard input.
 Search the catalog with ``--find "runtime report"`` or read a workflow with
 ``--guide start``. Use ``--cli COMMAND [ARGS...]`` for o_cli in the caller's working directory.
+If a workflow or command is missing, compare advertised names with
+``o capabilities --json | ostadix-mcp-client --compare-catalog``.
 Place client flags first. Every argument after COMMAND goes to that command.
 Use ``--stdout-json --cli runtime-check --list-profiles --json`` to read
 the command's JSON directly. Diagnostics go to stderr.
@@ -800,8 +802,71 @@ def _stdin_text() -> str:
 def _unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
     result = dict(items)
     if len(result) != len(items):
-        raise BridgeError("duplicate field in tool argument JSON")
+        raise BridgeError("duplicate field in JSON input")
     return result
+
+
+def _catalog_names(data: Any, label: str) -> dict[str, set[str]]:
+    if (not isinstance(data, dict) or data.get("schema") != "ostadix.mcp-capabilities/v1"
+            or data.get("source_catalog") is not True):
+        raise BridgeError(f"expected {label} capabilities catalog (ostadix.mcp-capabilities/v1)")
+    if data.get("filtered", False) is not False:
+        raise BridgeError(f"expected an unfiltered {label} catalog. Omit the search query.")
+    names = {}
+    for field in ("guide_topics", "commands", "recipes"):
+        entries = data.get(field)
+        if not isinstance(entries, list) or not entries:
+            raise BridgeError(f"missing or empty {label} {field}. Use unfiltered catalogs.")
+        seen = set()
+        for entry in entries:
+            name = entry if field == "guide_topics" else entry.get("id") if isinstance(entry, dict) else None
+            if (not isinstance(name, str) or not name or not name.isprintable()
+                    or name.strip() != name or name in seen):
+                raise BridgeError(f"invalid or duplicate {label} name in {field}")
+            seen.add(name)
+        names[field] = seen
+    return names
+
+
+def _compare_catalog(saved: str | None, timeout: float | None) -> dict[str, Any]:
+    """Compare advertised names. Never run a program or recipe from either catalog."""
+    def parse(text: str) -> Any:
+        value = json.loads(text, object_pairs_hook=_unique_fields)
+        json.dumps(value, allow_nan=False)
+        return value
+
+    if sys.stdin.isatty():
+        raise BridgeError("pipe the output of o capabilities --json into --compare-catalog")
+    original = parse(_stdin_text())
+    cli = _catalog_names(original, "CLI")
+    if saved is None:
+        reply = _call_result("o_capabilities", {}, _tool_timeout({}, timeout, "o_capabilities"))
+    else:
+        with Path(saved).open("rb") as stream:
+            raw = stream.read(MAX_FRAME_BYTES + 1)
+        if len(raw) > MAX_FRAME_BYTES:
+            raise BridgeError("saved MCP response exceeds the 16 MiB transport bound")
+        reply = parse(raw.decode("utf-8"))
+    if not isinstance(reply, dict) or reply.get("isError", False) is not False:
+        raise BridgeError("expected a successful o_capabilities response")
+    # A saved export may contain only the structuredContent object.
+    data = reply if saved is not None and "structuredContent" not in reply else reply.get("structuredContent")
+    mcp = _catalog_names(data, "MCP")
+    return {
+        "schema": "ostadix.catalog-comparison/v1",
+        "mcp_input": "saved" if saved is not None else "local_bridge",
+        "unfiltered_declared": {"cli": "filtered" in original, "mcp": "filtered" in data},
+        "same_names": cli == mcp,
+        "cli_only": {key: sorted(cli[key] - mcp[key]) for key in cli},
+        "mcp_only": {key: sorted(mcp[key] - cli[key]) for key in cli},
+        "shared_counts": {key: len(cli[key] & mcp[key]) for key in cli},
+        "scope": "Advertised names only. Filtered results can hide names. Versions, flags and runtime readiness remain unchecked.",
+        "next_steps": [
+            "For CLI names use o guide TOPIC or o capabilities ID.",
+            "For MCP names use o_guide(topic) or o_capabilities(query).",
+            "Keep the original session for jobs. Inspect their status before considering a restart.",
+        ],
+    }
 
 
 def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
@@ -1019,6 +1084,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Read a workflow or exact command reference. Try --guide start or --guide ocorec.")
     action.add_argument("--find", metavar="QUERY", action="append",
                         help='Search the command catalog via o_capabilities. Quote phrases such as "runtime report".')
+    action.add_argument("--compare-catalog", metavar="MCP_JSON", nargs="?", const=True, action="append",
+                        help="Pipe in o capabilities --json. Compare names with the local bridge's o_capabilities "
+                             "or supply an unfiltered saved MCP response file for offline comparison.")
     action.add_argument("--check", metavar="INPUT", action="append", help="Parse a path or piped O source (-) without execution.")
     action.add_argument("--plan", metavar="INPUT", action="append", help="Plan a path or piped O source (-) without execution.")
     action.add_argument("--execute", metavar="INPUT", action="append", help="Run a trusted path or piped O source (-).")
@@ -1084,6 +1152,15 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.compact and (arguments.list_tools or arguments.status or arguments.stop or arguments.serve):
         parser.error("--compact requires a tool call")
     try:
+        if arguments.compare_catalog is not None:
+            if len(arguments.compare_catalog) != 1 or arguments.tool is not None:
+                parser.error("use --compare-catalog once with at most one MCP response file")
+            source = arguments.compare_catalog[0]
+            if source in ("", "-"):
+                parser.error("omit the MCP response file to query the bridge, or provide a file path")
+            comparison = _compare_catalog(None if source is True else source, arguments.timeout)
+            print(_render_tool({"isError": False, "structuredContent": comparison}, compact=arguments.compact))
+            return 0
         config = Configuration.from_environment()
         if arguments.serve:
             StdioBridge(config).run()
@@ -1115,7 +1192,7 @@ def main(argv: list[str] | None = None) -> int:
         if not arguments.tool and all(v is None for v in (arguments.guide, arguments.find,
                                                           arguments.check, arguments.plan, arguments.execute,
                                                           arguments.cli, arguments.jobs, arguments.job_read, arguments.job_status)):
-            parser.error("provide TOOL JSON, --guide TOPIC, --find QUERY, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, "
+            parser.error("provide TOOL JSON, --guide TOPIC, --find QUERY, --compare-catalog, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, "
                          "--jobs, --job-status ID, --job-read ID, --job-export ID DIRECTORY, --list-tools, --status, or --stop")
         tool, value = _tool_call(arguments)
         timeout = _tool_timeout(value, arguments.timeout, tool)

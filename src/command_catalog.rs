@@ -404,6 +404,7 @@ pub fn catalog(root: &Path, query: Option<&str>) -> Value {
     json!({
         "schema": "ostadix.mcp-capabilities/v1",
         "root": root,
+        "filtered": !query.is_empty(),
         "source_catalog": true,
         "runtime_readiness_verified": false,
         "installed_help_verified": false,
@@ -3670,6 +3671,11 @@ mod tests {
     #[test]
     fn discovery_is_explicitly_source_backed_and_never_probes_services() {
         let value = catalog(Path::new("/nonexistent-ostadix-catalog-test"), None);
+        assert_eq!(value["filtered"], false);
+        for (query, filtered) in [("  ", false), ("musl", true), ("no-such-id", true)] {
+            let result = catalog(Path::new("/nonexistent-ostadix-catalog-test"), Some(query));
+            assert_eq!(result["filtered"], filtered);
+        }
         assert_eq!(value["source_catalog"], true);
         assert_eq!(value["runtime_readiness_verified"], false);
         assert_eq!(value["installed_help_verified"], false);

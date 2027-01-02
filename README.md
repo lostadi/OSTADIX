@@ -101,6 +101,11 @@ printf '%s\n' 'python^(1 + 1)_python' | ostadix-mcp-client --compact --plan -
 
 Agents can call `o_guide` with `{"topic":"start"}` or `o_capabilities` with
 `{"query":"compile wasm"}` to get the same guide or search results.
+If a guide or command appears on just one side, run
+`o capabilities --json | ostadix-mcp-client --compare-catalog`.
+The [catalog comparison](mcp/ostadix_lang_mcp_server/README.md#compare-cli-and-mcp-catalogs)
+also accepts a saved response from a remote MCP server.
+
 Use `--execute` to run trusted input. The [local MCP client](mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell)
 also accepts JSON on standard input. Use `ostadix-mcp-client --compact --cli o guide compiler`
 to pass a command and its arguments directly to `o_cli`.

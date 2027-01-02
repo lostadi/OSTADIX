@@ -288,6 +288,10 @@ retained under <code>audits/</code> with byte identities.</p>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p>Pipe <code>o capabilities --json</code> into <code>ostadix-mcp-client --compare-catalog</code>
+to see which guides, commands and recipes each side advertises.
+Supply a saved MCP response to compare offline. No recipe runs.</p>
+</li>
 <li><p>O-core lowers 32-bit and 64-bit LLVM trailing-zero counts. Six more
 original musl objects now verify. Use <code>o musl-cttz</code> or the paired MCP
 call in <code>o guide musl</code> to compare allocator, sort and bit-scan behavior

@@ -606,6 +606,9 @@ class PersistentBridgeTests(unittest.TestCase):
             (["--find", " "], b""),
             (["--guide", "start", "--find", "runtime"], b""),
             (["--guide", "start", "--guide", "reports"], b""),
+            (["--compare-catalog", "--guide", "musl"], b""),
+            (["--compare-catalog", "--compare-catalog"], b""),
+            (["--compare-catalog", "file", "extra"], b""),
             (["--find=a", "--find=b"], b""),
             (["--find", "compiler", "--cli", "o"], b""),
             (["--guide", "start", "--check", "-"], b"trusted"),
@@ -969,6 +972,91 @@ class PersistentBridgeTests(unittest.TestCase):
                 client._ensure_connection(self.config)
         daemon.terminate.assert_called_once()
         daemon.wait.assert_called_once_with(timeout=2)
+
+
+class CatalogComparisonTests(unittest.TestCase):
+    @staticmethod
+    def catalog():
+        return {"schema": "ostadix.mcp-capabilities/v1", "source_catalog": True,
+                "guide_topics": ["all", "musl"], "commands": [{"id": "o"}, {"id": "O"}],
+                "recipes": [{"id": "musl-cttz", "human": "never run a recipe"}]}
+
+    def compare(self, *options, cli=None, response=None):
+        raw = json.dumps(self.catalog()).encode() if cli is None else cli
+        stdout = io.StringIO()
+        with patch.object(client.sys, "stdin", io.TextIOWrapper(io.BytesIO(raw))), \
+                patch.object(client.sys, "stdout", stdout), patch.object(
+                    client, "request", return_value={"result": response}) as rpc:
+            status = client.main(["--compare-catalog", *options])
+        return status, json.loads(stdout.getvalue()), rpc
+
+    def test_compares_names_in_both_directions_with_one_discovery_call(self):
+        server = self.catalog()
+        server.update(guide_topics=["all", "core"], commands=[{"id": "o"}],
+                      recipes=[{"id": "first"}, {"id": "build"}])
+        status, result, rpc = self.compare("--timeout", "7", response=dict(isError=False, structuredContent=server))
+        self.assertEqual(status, 0)
+        rpc.assert_called_once_with("tools/call", dict(name="o_capabilities", arguments={}), 7, config=None, start=True)
+        data = result["structuredContent"]
+        self.assertEqual(data["mcp_input"], "local_bridge")
+        self.assertIs(data["same_names"], False)
+        self.assertEqual(data["shared_counts"], dict(guide_topics=1, commands=1, recipes=0))
+        self.assertEqual(data["cli_only"], dict(guide_topics=["musl"], commands=["O"], recipes=["musl-cttz"]))
+        self.assertEqual(data["mcp_only"], dict(guide_topics=["core"], commands=[], recipes=["build", "first"]))
+        self.assertNotIn("never run a recipe", json.dumps(result))
+
+    def test_saved_response_or_structured_content_needs_no_local_server(self):
+        other = self.catalog()
+        other["commands"] = [{"id": "O", "available": False}, {"id": "o", "resolved_path": "private path"}]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                client.Configuration, "from_environment", side_effect=AssertionError("offline")):
+            path = Path(tmp) / "remote MCP.json"
+            for saved in (other, {"isError": False, "structuredContent": other}):
+                path.write_text(json.dumps(saved))
+                status, result, rpc = self.compare(str(path), "--compact")
+                rpc.assert_not_called()
+                self.assertEqual(status, 0)
+                self.assertEqual(result["structuredContent"]["mcp_input"], "saved")
+                self.assertIs(result["structuredContent"]["same_names"], True)
+                self.assertNotIn("private path", json.dumps(result))
+
+    def test_queries_are_rejected_and_legacy_catalogs_identified(self):
+        legacy = self.catalog()
+        complete = dict(legacy, filtered=False)
+        for bad in (True, None, 0, ""):
+            filtered = dict(legacy, filtered=bad)
+            status, result, rpc = self.compare(cli=json.dumps(filtered).encode())
+            rpc.assert_not_called()
+            self.assertEqual(status, 1)
+            self.assertIn("unfiltered CLI", result["error"])
+            status, result, _ = self.compare(response=dict(structuredContent=filtered))
+            self.assertEqual(status, 1)
+            self.assertIn("unfiltered MCP", result["error"])
+        for cli, mcp in ((legacy, complete), (complete, legacy), (complete, complete)):
+            status, result, _ = self.compare(cli=json.dumps(cli).encode(), response=dict(structuredContent=mcp))
+            self.assertEqual(status, 0)
+            self.assertEqual(result["structuredContent"]["unfiltered_declared"],
+                             {"cli": cli is complete, "mcp": mcp is complete})
+
+    def test_invalid_cli_input_never_contacts_the_bridge(self):
+        for raw in (b"", b'{"commands":[],"commands":[]}', b'{"extra":1e999}', b"[]",
+                    *(json.dumps(dict(self.catalog(), **changes)).encode() for changes in (
+                        {"guide_topics": []}, {"recipes": ["recipe"]}, {"commands": [{"id": "a"}, {"id": "a"}]},
+                        {"guide_topics": ["one", 2]}, {"source_catalog": 1}, {"schema": "unknown"}))):
+            status, result, rpc = self.compare(cli=raw)
+            rpc.assert_not_called()
+            self.assertEqual(status, 1)
+            self.assertIs(result["isError"], True)
+
+    def test_unsuccessful_or_missing_mcp_catalog_never_reports_equality(self):
+        for response in ({"isError": True, "structuredContent": self.catalog()}, {},
+                         {"structuredContent": dict(self.catalog(), recipes=[])},
+                         {"structuredContent": dict(self.catalog(), guide_topics=["all", "all"])}):
+            status, result, rpc = self.compare(response=response)
+            self.assertEqual(rpc.call_count, 1)
+            self.assertEqual(status, 1)
+            self.assertIs(result["isError"], True)
+            self.assertNotIn("structuredContent", result)
 
 
 class StdoutJsonTests(unittest.TestCase):

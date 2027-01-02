@@ -257,6 +257,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- Pipe `o capabilities --json` into `ostadix-mcp-client --compare-catalog`
+  to see which guides, commands and recipes each side advertises.
+  Supply a saved MCP response to compare offline. No recipe runs.
+
 - O-core lowers 32-bit and 64-bit LLVM trailing-zero counts. Six more
   original musl objects now verify. Use `o musl-cttz` or the paired MCP
   call in `o guide musl` to compare allocator, sort and bit-scan behavior

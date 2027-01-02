@@ -551,6 +551,30 @@ Quote a search phrase so it reaches the server as one query.</p>
 Discovery never runs a recipe. The server&#39;s catalog reflects its own build.
 If you connect to an older server, check <code>structuredContent.guide_topics</code>
 in the search results for the topics it offers.</p>
+<h3>Compare CLI and MCP catalogs</h3>
+<p>If <code>o guide musl</code> works but the MCP server rejects <code>musl</code>, compare the
+workflow names, command IDs and recipe IDs each side advertises.</p>
+<pre><code class="language-sh">o capabilities --json | ostadix-mcp-client --compare-catalog
+</code></pre>
+<p>The client calls <code>o_capabilities</code> once on the local bridge. For a remote
+agent, call <code>o_capabilities</code> with <code>{}</code> in its session and save the tool result
+or its <code>structuredContent</code> object as <code>server.json</code>. Compare offline with the
+checkout script if the installed client lacks this option.</p>
+<pre><code class="language-sh">o capabilities --json | python3 scripts/ostadix_mcp_client.py --compare-catalog server.json
+</code></pre>
+<p>Use unfiltered results on both sides. The client rejects catalogs that
+declare a search filter. Older builds do not report whether a query was
+used. A false <code>unfiltered_declared.cli</code> or <code>unfiltered_declared.mcp</code> means
+the corresponding input needs a manual check for filtering.</p>
+<p>A successful
+comparison exits zero even when names differ. Read <code>structuredContent.same_names</code>
+and check <code>cli_only</code> and <code>mcp_only</code> in that object. For example, if <code>musl</code> is
+in <code>cli_only.guide_topics</code>, read it with <code>o guide musl</code>. For a command in
+<code>mcp_only.commands</code>, search with <code>o_capabilities</code> using its ID as the query.</p>
+<p>The comparison ignores resolution paths and availability. Matching names
+do not establish versions, guide contents, flags or runtime readiness. No
+recipe runs. Keep existing jobs in their original session and check their
+status before restarting any service.</p>
 <h3>Check, plan and run from a shell</h3>
 <p>The installed <code>ostadix-mcp-client</code> and the checkout script accept the same
 options. Each shortcut makes one <code>o_execute</code> request. Choose <code>--check</code> for
