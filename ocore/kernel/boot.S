@@ -2850,9 +2850,11 @@ ocore_scheduler_idle:
   xor eax, eax
   xor edx, edx
   wrmsr
-  // The source syscall may have consumed most of the old one-shot interval.
-  // Start a fresh bounded tick with IF still clear before the first sleep.
-  call kernel_timer_rearm
+  // Leave the one-shot timer alone. Its tick is still counting or already
+  // waiting in the PIC, and either one wakes the loop below. QEMU's PIC keeps
+  // a waiting tick when the timer starts again, so a restart here would put
+  // two ticks in flight. A timer pass longer than the interval would then
+  // always end with the next tick waiting, and no thread would run again.
 .scheduler_idle_wait:
   cli
   sti

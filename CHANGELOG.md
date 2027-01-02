@@ -9,6 +9,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- Going idle in an x86-64 O-core kernel with the idle policy no longer restarts
+  the timer. QEMU kept a tick that was already waiting, so two were in flight,
+  and once a timer pass outlasted the interval no thread ran again.
+
 - The native O-core kernel probes under `ocore/kernel/native_*` build again.
   Their source lists had no file for the framebuffer module that `serial.oc`
   imports. A new test fails when one of those lists lacks an imported module.

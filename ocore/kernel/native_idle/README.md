@@ -33,10 +33,10 @@ emptiness publishes a private idle disposition. Failed context installation,
 deferral or queue validation cannot publish it. Assembly consumes the
 out-of-band disposition, restores management CR3/TSS/per-CPU state, switches to
 the owned management stack, sets FS=0 and GS_BASE=percpu/KERNEL_GS_BASE=0,
-rearms the existing one-shot PIT and enters a dedicated adjacent `sti; hlt`
-loop. Maskable interrupt recognition is delayed across STI's following
-instruction, so a pending PIT interrupt cannot be handled between enabling
-interrupts and HLT. See Intel's [STI instruction reference](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2b-manual.pdf).
+and enters a dedicated adjacent `sti; hlt` loop. It does not touch the one-shot
+PIT, whose tick is still counting or already pending. Maskable interrupt
+recognition is delayed across STI's following instruction, so a pending PIT
+interrupt cannot be handled between enabling interrupts and HLT. See Intel's [STI instruction reference](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2b-manual.pdf).
 
 The existing timer path wakes actual blocked TCBs, validates the selected frame
 and restores exact CPL3 context and thread-owned FS state. With no runnable
@@ -59,6 +59,11 @@ compares exact ELF bytes, boots only its own 128MiB/one-CPU QEMU, captures seria
 and interrupt traces, stops that QEMU through its own QMP socket, reads native
 state and live registers, then closes its process. Positive acceptance additionally requires a stopped HLT=1/IF=1 sample within the nm-derived dedicated idle function and actual management stack range; bounded resume/stop retries retain every sample. Input/source/tool identities
 and every compiler/linker command are retained in the output.
+
+Add `--icount shift=5` to run the same gate on QEMU's instruction-counted clock,
+with about 31,000 instructions in each timer interval. That is less than one
+timer pass takes, so the gate hangs there if idle entry leaves a second tick in
+flight.
 
 The positive fixture uses four separately loaded CPL3 address spaces with real
 FS-relative canary loads at four distinct nonzero virtual FS bases. All four tasks sleep, leaving a genuine empty

@@ -6,6 +6,10 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li><p>Going idle in an x86-64 O-core kernel with the idle policy no longer restarts
+the timer. QEMU kept a tick that was already waiting, so two were in flight,
+and once a timer pass outlasted the interval no thread ran again.</p>
+</li>
 <li><p>The native O-core kernel probes under <code>ocore/kernel/native_*</code> build again.
 Their source lists had no file for the framebuffer module that <code>serial.oc</code>
 imports. A new test fails when one of those lists lacks an imported module.</p>
