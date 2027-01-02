@@ -35,6 +35,8 @@ _active_native_operation = False
 # even when the shim's handle_exec has temporarily redirected sys.stdout to
 # a StringIO capture buffer for print() capture.
 _real_stdout = sys.stdout
+# The process stdin (fd 0) carries the runtime's commands.
+_real_stdin = sys.stdin
 _current_o_scope = {}
 _current_o_scope_wire = {}
 _INT64_MIN = -(2 ** 63)
@@ -261,10 +263,10 @@ class _OMod:
                 msg["scope"] = py_to_oval(scope_snapshot)
         write_wire_message(msg, _real_stdout.buffer)
         # Block until the runtime replies with eval_result.
-        resp = read_wire_message(sys.stdin.buffer)
+        resp = read_wire_message(_real_stdin.buffer)
         while resp is not None and resp.get("cmd") == "native_operation_v1":
             handle_native_operation(resp)
-            resp = read_wire_message(sys.stdin.buffer)
+            resp = read_wire_message(_real_stdin.buffer)
         if resp is None:
             raise RuntimeError("O.eval: runtime closed stdin before sending eval_result")
         if resp.get("cmd") != "eval_result":
@@ -1164,6 +1166,25 @@ class _CaptureFrame:
         write_wire_message({"status": "ok", "value": result}, _real_stdout.buffer)
 
 
+def _block_traceback(error):
+    """The traceback from the block's own code down, without this shim's frames."""
+    frame = error.__traceback__
+    while frame is not None and frame.tb_frame.f_code.co_filename != "<O-python>":
+        frame = frame.tb_next
+    return "".join(traceback.format_exception(type(error), error, frame)).rstrip("\n")
+
+
+@contextlib.contextmanager
+def _empty_stdin():
+    """Guest code that asks for input finds none. Reading the process stdin would
+    wait forever for the runtime's next command, or take it."""
+    sys.stdin = io.TextIOWrapper(io.BytesIO())
+    try:
+        yield
+    finally:
+        sys.stdin = _real_stdin
+
+
 def handle_exec(cmd, morphism_contract=None):
     global _current_o_scope, _current_o_scope_wire, _active_morphism_contract
     code = cmd.get("code", "")
@@ -1213,6 +1234,16 @@ def handle_exec(cmd, morphism_contract=None):
 
     buf = io.StringIO()
 
+    # One line of an eager REPL block: answer with what the line printed and how
+    # it ended beside its value. A line that raises is an answer too, because the
+    # block goes on after it.
+    eager_line = bool(cmd.get("eager_line")) and morphism_contract is None
+
+    def report_line(value=None, source="none", **ending):
+        write_wire_message({"status": "ok", "value": py_to_oval(value), "line": {
+            "stdout": buf.getvalue(), "source": source, **ending,
+        }}, _real_stdout.buffer)
+
     try:
         _active_morphism_contract = morphism_contract
         # Parse the whole code first.  If the last statement is a bare
@@ -1243,7 +1274,7 @@ def handle_exec(cmd, morphism_contract=None):
             ast.copy_location(trailing_expr, tail)
 
         trailing_value = None
-        with contextlib.redirect_stdout(buf):
+        with contextlib.redirect_stdout(buf), _empty_stdin():
             if module.body:
                 exec(compile(module, "<O-python>", "exec"), namespace, namespace)
             if trailing_expr is not None:
@@ -1272,6 +1303,13 @@ def handle_exec(cmd, morphism_contract=None):
             if namespace.get(_CAPTURE_HELPER) is not capture:
                 raise ValueError("returns.reserved-helper")
             capture.publish(result, explicit)
+        elif eager_line:
+            if explicit:
+                report_line(result, "explicit")
+            elif trailing_value is not None:
+                report_line(result, "expression")
+            else:
+                report_line()
         else:
             return_result(result)
 
@@ -1283,16 +1321,22 @@ def handle_exec(cmd, morphism_contract=None):
         code = e.code if e.code is not None else 0
         if capture is not None:
             send_err(f"returns.incomplete-execution: SystemExit({code})")
+        elif eager_line:
+            failure = {} if code == 0 else {"error": f"SystemExit({code})"}
+            report_line(ended="exited", **failure)
         elif code == 0:
             return_result(None)
         else:
             send_err(f"SystemExit({code})")
 
-    except Exception:
-        message = traceback.format_exc()
-        dump_path = dump_generated_python(code if isinstance(code, str) else "")
-        message += f"\nGenerated Python source: {dump_path}\n"
-        send_err(message)
+    except Exception as e:
+        if eager_line:
+            report_line(error=_block_traceback(e))
+        else:
+            message = traceback.format_exc()
+            dump_path = dump_generated_python(code if isinstance(code, str) else "")
+            message += f"\nGenerated Python source: {dump_path}\n"
+            send_err(message)
     finally:
         if capture is not None:
             namespace.pop(_CAPTURE_HELPER, None)

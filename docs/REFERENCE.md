@@ -3716,6 +3716,84 @@ The REPL keeps O-level `let` bindings and explicit backend environments alive
 between entries. It supports multiline typed expressions, history, scope
 inspection, reset, and terminal-aware output.
 
+#### Eager blocks
+
+At a terminal, `bash^(` or `python^(` alone on a line opens an eager block.
+Each line runs as you enter it, in one process that lasts until the closer:
+
+```text
+O> bash^(
+O bash 1> x=3
+O bash 2> echo "${x} files"
+#(1)> 3 files
+O bash 3> )_bash
+  returns that line of output
+```
+
+`O^(`, `quote^(` and every other block still run when they close, so the opener
+says whether a block is eager or frozen. A tag with an environment, such as
+`bash[0]^(`, keeps that environment after the closer. `let files = bash^(`
+binds the closed block's value.
+
+`:block` shows the last eager block with what each line did, and
+`:save FILE.O` writes that to a new file. The record is made of comments in the
+block's own language, so the file is ordinary O source:
+
+```text
+bash^(
+#(0) 2027-01-01T23:46:27.754-05:00
+#(0)> in /home/me/project
+#(0)> with 39 environment variables, fingerprint 2cbfe0ea7ffc
+x=3
+#(1) 2027-01-01T23:46:31.035-05:00
+echo "${x} files"
+#(1) 2027-01-01T23:46:40.120-05:00
+#(1)> 3 files
+)_bash
+```
+
+| Comment | Meaning |
+|---|---|
+| `#(n) TIME` | Run `n` of the line above began at this time |
+| `#(n)\|` | The line as it read then, if it has been edited since |
+| `#(n)>` | What the run printed, or the value it returned |
+| `#(n)!` | Its stderr, its exception or its exit status |
+| `#(0)` | Where the block began: the directory and a fingerprint of the environment |
+
+The number counts the runs of that one line. A run belongs to its line and
+stays with it when lines are inserted above or the line's own text changes. The
+state that a run saw is every run with an earlier time, wherever it sits in the
+block. The values of environment variables are left out because they often hold
+tokens.
+
+These commands work inside an eager block:
+
+| Command | Effect |
+|---|---|
+| `:list` | Show the lines with their numbers |
+| `:run N` | Run line `N` again |
+| `:edit N [TEXT]` | Change line `N` and run it |
+| `:insert N [TEXT]` | Put the next line before line `N` |
+| `:off N` | Turn line `N` into a comment |
+| `:block` or `:save FILE.O` | Show or write the block so far |
+| `)_TAG` or Ctrl+D | Close the block |
+
+The closed block returns what its text returns from a file. The REPL reads that
+from the runs and runs nothing again. A line that would stop a file, such as a
+Python exception or a bash syntax error, leaves the block open. The block then
+has no value until that line is changed or turned off. When lines ran again or
+out of order, the REPL says that a file can give another answer.
+
+- In `bash`, `$name` is an O value, as in any O block. The shell's own variable
+  is `${name}`.
+- Output appears when its line finishes.
+- A line's stdin is empty, so a command that asks for input gets none.
+- Ctrl+C stops a running line and its process. The block ends there without a
+  value, and `:save` still writes its record.
+- What Python writes to stderr goes to the terminal and not into the record.
+- Piped input keeps whole blocks unless it says `:eager on`. `:eager off` makes
+  `bash` and `python` blocks wait too.
+
 ### Use the local notebook
 
 ```bash
@@ -4437,7 +4515,8 @@ O --repl [backends_dir]
 With a file, `O` strips an optional shebang, parses the document, evaluates it,
 and prints the final OValue. With `--repl`, it keeps O-level scope and backend
 processes alive across entries. With no arguments in an interactive terminal,
-it enters the REPL automatically.
+it enters the REPL automatically. There, `bash` and `python` blocks run line by
+line; see [Use the REPL](#use-the-repl).
 
 `--backend-grant NAME=LANG[:RIGHT,...]` may be repeated before the input path
 for compatibility with older sources or embedding experiments. Ordinary backend

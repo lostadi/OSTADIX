@@ -13,6 +13,7 @@ use o_lang::shims::ExtractedShims;
 use o_lang::value::OValue;
 
 mod cli_source_structure;
+mod eager_block;
 mod run_signals;
 
 fn main() -> Result<()> {
@@ -781,6 +782,13 @@ fn run_repl(
     morphism_contract: Option<o_lang::backend_morphism::BackendCrossingContractV1>,
 ) -> Result<()> {
     let color = io::stderr().is_terminal();
+    // A person at a terminal gets eager blocks. Piped input keeps whole ones
+    // unless it says `:eager on`, so a script's output does not change. A
+    // morphism contract checks whole blocks only.
+    let eager_allowed = morphism_contract.is_none();
+    let mut eager = eager_allowed && io::stdin().is_terminal();
+    let mut eager_blocks = 0;
+    let mut last_block: Option<eager_block::Block> = None;
     let mut evaluator = Evaluator::new(shim_dir).with_registered_backends(backends.clone());
     if let Some(contract) = morphism_contract {
         evaluator = evaluator.with_morphism_contract(contract);
@@ -865,15 +873,87 @@ fn run_repl(
                             continue;
                         }
 
+                        ":block" => {
+                            match &last_block {
+                                Some(block) => print!("{}", block.source(&backends)),
+                                None => eprintln!("  no eager block yet"),
+                            }
+                            continue;
+                        }
+
+                        ":eager on" if !eager_allowed => {
+                            eprintln!("  a morphism contract checks whole blocks only");
+                            continue;
+                        }
+
+                        ":eager on" | ":eager off" => {
+                            eager = trimmed == ":eager on";
+                            eprintln!(
+                                "  {}",
+                                if eager {
+                                    "bash and python blocks run line by line"
+                                } else {
+                                    "every block runs when you close it"
+                                }
+                            );
+                            continue;
+                        }
+
                         "" => continue,
                         _ => {}
+                    }
+                    let (command, path) = trimmed
+                        .split_once(char::is_whitespace)
+                        .unwrap_or((trimmed, ""));
+                    if command == ":save" {
+                        let path = path.trim();
+                        let saved = match &last_block {
+                            Some(block) => block.save(path, &backends),
+                            None => Err(anyhow::anyhow!("no eager block yet")),
+                        };
+                        match saved {
+                            Ok(()) => eprintln!("  saved the last block to {path}"),
+                            Err(error) => eprintln!("  {error:#}"),
+                        }
+                        continue;
+                    }
+                    let opener = eager
+                        .then(|| eager_block::Opener::parse(trimmed, &backends))
+                        .flatten();
+                    if opener
+                        .as_ref()
+                        .is_some_and(|opener| opener.waits_unexpectedly())
+                    {
+                        eprintln!(
+                            "  this block runs when you close it; bash and python blocks run line by line"
+                        );
+                    }
+                    if let Some(opener) = opener.filter(|opener| opener.runs_eagerly()) {
+                        let _ = rl.add_history_entry(trimmed);
+                        let repl = eager_block::Repl {
+                            editor: &mut rl,
+                            evaluator: &mut evaluator,
+                            scope: &mut scope,
+                            backends: &backends,
+                            color,
+                        };
+                        eager_blocks += 1;
+                        match eager_block::run(opener, eager_blocks, repl) {
+                            Ok(block) => last_block = Some(block),
+                            Err(error) => {
+                                eprintln!("{}", o_lang::cli_diagnostics::render_error("O", &error))
+                            }
+                        }
+                        continue;
                     }
                 }
 
                 if !buf.is_empty() {
                     buf.push('\n');
                 }
-                buf.push_str(trimmed);
+                // Indentation is syntax inside a block, so only the first line
+                // of an expression loses its own.
+                buf.push_str(if cont { &line } else { trimmed });
 
                 if buf.trim().is_empty() {
                     buf.clear();
@@ -1028,12 +1108,21 @@ fn print_repl_help(color: bool) {
     eprintln!("  {h}:c{r} / {h}:clear{r} / {h}clear{r}  {d}clear the screen{r}");
     eprintln!("  {h}:?{r} / {h}:help{r}   {d}show this message{r}");
     eprintln!();
-    eprintln!("  {d}Multi-line expressions are accepted — keep typing until{r}");
-    eprintln!("  {d}the expression closes (the prompt changes to `...`):{r}");
+    eprintln!("  {d}bash^( or python^( alone on a line opens an eager block. Each line{r}");
+    eprintln!(
+        "  {d}runs as you enter it, until the closer ({r}{h}:?{r}{d} in there lists more):{r}"
+    );
     eprintln!();
     eprintln!("  {h}python^({r}");
-    eprintln!("  {h}  2 + 2{r}");
+    eprintln!("  {h}2 + 2{r}");
     eprintln!("  {h})_python{r}");
+    eprintln!();
+    eprintln!("  {d}O^( and every other block run when they close. The prompt is `...`{r}");
+    eprintln!("  {d}until then.{r}");
+    eprintln!();
+    eprintln!("  {h}:block{r}        {d}show the last eager block with what each line did{r}");
+    eprintln!("  {h}:save FILE.O{r}  {d}write that to a new file{r}");
+    eprintln!("  {h}:eager off{r}    {d}make bash and python wait too; {r}{h}:eager on{r}{d} undoes it{r}");
     eprintln!();
 }
 

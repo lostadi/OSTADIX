@@ -117,7 +117,8 @@ ignore      = "0.4"
 
 # REPL line editing: history, arrow keys, Ctrl+A/E, Ctrl+C/D
 # Rustyline 19 uses cfg_select!, unavailable at our Rust 1.93.1 floor.
-rustyline   = "18.0.1"
+# buffer-redux keeps the lines typed while an earlier one still runs.
+rustyline   = { version = "18.0.1", features = ["buffer-redux"] }
 
 # Hidden terminal input for one-use node pairing passcodes.
 rpassword  = "7.5.4"

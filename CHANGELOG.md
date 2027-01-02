@@ -9,6 +9,17 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- The REPL stripped the indentation of every line it read, so a Python loop or
+  function typed inside a block failed with an indentation error. It now keeps
+  the lines after the first one as typed.
+
+- Lines typed at the REPL while an earlier one still ran were lost after the
+  first. They now run in turn. This adds the `buffer-redux` crate through a
+  feature of `rustyline`.
+
+- `input()` in a Python block waited forever, because it read the stdin that
+  carries the runtime's commands. It now finds no input and raises `EOFError`.
+
 - The funnel-shift tests now use the compiler-rt captures shipped in the
   source archive. Required mode fails if the compiler, linker or a target
   runner is missing. The original multf3 objects have not been executed.
@@ -256,6 +267,12 @@ Package SemVer is only one of the independent coordinates documented in
   retained under `audits/` with byte identities.
 
 ### Added
+
+- `O --repl` runs `bash` and `python` blocks line by line when you type their
+  opener alone at a terminal. What each line did stays under it as numbered,
+  timed comments, so the closed block is still O source that runs from a file.
+  `O^(` holds a whole expression until it closes. See
+  [Use the REPL](docs/REFERENCE.md#use-the-repl).
 
 - `lua^(...)_lua` runs a Lua script and returns what it prints. O values are
   Lua globals inside the block: integers and floats keep their types, and

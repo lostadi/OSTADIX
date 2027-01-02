@@ -3366,6 +3366,120 @@ cargo run -- examples/hello.O
 <p>The REPL keeps O-level <code>let</code> bindings and explicit backend environments alive
 between entries. It supports multiline typed expressions, history, scope
 inspection, reset, and terminal-aware output.</p>
+<h4>Eager blocks</h4>
+<p>At a terminal, <code>bash^(</code> or <code>python^(</code> alone on a line opens an eager block.
+Each line runs as you enter it, in one process that lasts until the closer:</p>
+<pre><code class="language-text">O&gt; bash^(
+O bash 1&gt; x=3
+O bash 2&gt; echo &quot;${x} files&quot;
+#(1)&gt; 3 files
+O bash 3&gt; )_bash
+  returns that line of output
+</code></pre>
+<p><code>O^(</code>, <code>quote^(</code> and every other block still run when they close, so the opener
+says whether a block is eager or frozen. A tag with an environment, such as
+<code>bash[0]^(</code>, keeps that environment after the closer. <code>let files = bash^(</code>
+binds the closed block&#39;s value.</p>
+<p><code>:block</code> shows the last eager block with what each line did, and
+<code>:save FILE.O</code> writes that to a new file. The record is made of comments in the
+block&#39;s own language, so the file is ordinary O source:</p>
+<pre><code class="language-text">bash^(
+#(0) 2027-01-01T23:46:27.754-05:00
+#(0)&gt; in /home/me/project
+#(0)&gt; with 39 environment variables, fingerprint 2cbfe0ea7ffc
+x=3
+#(1) 2027-01-01T23:46:31.035-05:00
+echo &quot;${x} files&quot;
+#(1) 2027-01-01T23:46:40.120-05:00
+#(1)&gt; 3 files
+)_bash
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Comment</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>#(n) TIME</code></td>
+<td>Run <code>n</code> of the line above began at this time</td>
+</tr>
+<tr>
+<td><code>#(n)|</code></td>
+<td>The line as it read then, if it has been edited since</td>
+</tr>
+<tr>
+<td><code>#(n)&gt;</code></td>
+<td>What the run printed, or the value it returned</td>
+</tr>
+<tr>
+<td><code>#(n)!</code></td>
+<td>Its stderr, its exception or its exit status</td>
+</tr>
+<tr>
+<td><code>#(0)</code></td>
+<td>Where the block began: the directory and a fingerprint of the environment</td>
+</tr>
+</tbody></table>
+<p>The number counts the runs of that one line. A run belongs to its line and
+stays with it when lines are inserted above or the line&#39;s own text changes. The
+state that a run saw is every run with an earlier time, wherever it sits in the
+block. The values of environment variables are left out because they often hold
+tokens.</p>
+<p>These commands work inside an eager block:</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>:list</code></td>
+<td>Show the lines with their numbers</td>
+</tr>
+<tr>
+<td><code>:run N</code></td>
+<td>Run line <code>N</code> again</td>
+</tr>
+<tr>
+<td><code>:edit N [TEXT]</code></td>
+<td>Change line <code>N</code> and run it</td>
+</tr>
+<tr>
+<td><code>:insert N [TEXT]</code></td>
+<td>Put the next line before line <code>N</code></td>
+</tr>
+<tr>
+<td><code>:off N</code></td>
+<td>Turn line <code>N</code> into a comment</td>
+</tr>
+<tr>
+<td><code>:block</code> or <code>:save FILE.O</code></td>
+<td>Show or write the block so far</td>
+</tr>
+<tr>
+<td><code>)_TAG</code> or Ctrl+D</td>
+<td>Close the block</td>
+</tr>
+</tbody></table>
+<p>The closed block returns what its text returns from a file. The REPL reads that
+from the runs and runs nothing again. A line that would stop a file, such as a
+Python exception or a bash syntax error, leaves the block open. The block then
+has no value until that line is changed or turned off. When lines ran again or
+out of order, the REPL says that a file can give another answer.</p>
+<ul>
+<li>In <code>bash</code>, <code>$name</code> is an O value, as in any O block. The shell&#39;s own variable
+is <code>${name}</code>.</li>
+<li>Output appears when its line finishes.</li>
+<li>A line&#39;s stdin is empty, so a command that asks for input gets none.</li>
+<li>Ctrl+C stops a running line and its process. The block ends there without a
+value, and <code>:save</code> still writes its record.</li>
+<li>What Python writes to stderr goes to the terminal and not into the record.</li>
+<li>Piped input keeps whole blocks unless it says <code>:eager on</code>. <code>:eager off</code> makes
+<code>bash</code> and <code>python</code> blocks wait too.</li>
+</ul>
 <h3>Use the local notebook</h3>
 <pre><code class="language-bash">cargo run --features notebook --bin o-notebook -- backends
 </code></pre>
@@ -4428,7 +4542,8 @@ O --repl [backends_dir]
 <p>With a file, <code>O</code> strips an optional shebang, parses the document, evaluates it,
 and prints the final OValue. With <code>--repl</code>, it keeps O-level scope and backend
 processes alive across entries. With no arguments in an interactive terminal,
-it enters the REPL automatically.</p>
+it enters the REPL automatically. There, <code>bash</code> and <code>python</code> blocks run line by
+line; see <a href="#use-the-repl">Use the REPL</a>.</p>
 <p><code>--backend-grant NAME=LANG[:RIGHT,...]</code> may be repeated before the input path
 for compatibility with older sources or embedding experiments. Ordinary backend
 blocks do not need grants; the default evaluator gives hosted backends full

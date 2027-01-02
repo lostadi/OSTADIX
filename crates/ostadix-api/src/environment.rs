@@ -24,6 +24,26 @@ pub const LINKER_ISOLATED_ENV_ID: u32 = u32::MAX - 1;
 /// environments.  The two values above it are reserved protocol sentinels.
 pub const MAX_PERSISTENT_ENV_ID: u32 = u32::MAX - 2;
 
+/// How many ids at the top of the persistent range the REPL's eager blocks
+/// take for themselves.
+const EAGER_BLOCK_ENV_IDS: u32 = 1_000_000;
+
+/// The persistent environment of an eager REPL block whose tag names none. The
+/// block owns it from its opener to its closer. `serial` counts such blocks.
+pub const fn eager_block_env_id(serial: u32) -> u32 {
+    MAX_PERSISTENT_ENV_ID - serial % EAGER_BLOCK_ENV_IDS
+}
+
+/// The id to show a person. Nobody wrote the number of a fresh environment or
+/// of an eager block's own, so those have none.
+pub(crate) const fn shown_env_id(id: u32) -> Option<u32> {
+    if id <= MAX_PERSISTENT_ENV_ID - EAGER_BLOCK_ENV_IDS {
+        Some(id)
+    } else {
+        None
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind", content = "id")]
 pub enum EnvironmentRefV2 {
@@ -134,6 +154,19 @@ mod tests {
         );
         assert!(EnvironmentRefV2::LinkerIsolated.is_fresh());
         assert!(!EnvironmentRefV2::LinkerIsolated.is_persistent());
+    }
+
+    #[test]
+    fn an_eager_block_has_a_persistent_environment_without_a_shown_id() {
+        for serial in [0, 1, EAGER_BLOCK_ENV_IDS - 1, EAGER_BLOCK_ENV_IDS, u32::MAX] {
+            let id = eager_block_env_id(serial);
+            assert!(EnvironmentRefV2::from_encoded(id).is_persistent());
+            assert_eq!(shown_env_id(id), None);
+        }
+        assert_ne!(eager_block_env_id(1), eager_block_env_id(2));
+        assert_eq!(shown_env_id(0), Some(0));
+        assert_eq!(shown_env_id(7), Some(7));
+        assert_eq!(shown_env_id(EPHEMERAL_ENV_ID), None);
     }
 
     #[test]

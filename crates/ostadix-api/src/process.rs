@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use crate::backend_state::{
     ensure_evaluator_snapshot_bound, sandbox_policy_sha256, BackendCheckpointV1,
     BackendRestoreReceiptV1, BackendStateCapabilitiesV1, BackendStateTierV1, BackendWireCommandV2,
-    BackendWireResponseV2, EvaluatorActorCheckpointV1, EvaluatorStateSnapshotV1,
+    BackendWireResponseV2, EagerLineV1, EvaluatorActorCheckpointV1, EvaluatorStateSnapshotV1,
 };
 use crate::capability::BackendSandboxPolicy;
 use crate::step_knobs::parse_timeout_knob;
@@ -260,6 +260,10 @@ struct BackendProcess {
     plain_bash_key: Option<PlainBashHelperKey>,
     // set for one exec: the plan has another plain bash block ahead.
     plain_bash_next: bool,
+    // set for one exec: it is one line of an eager REPL block.
+    eager_line: bool,
+    // what that line did, until the evaluator takes it.
+    line_report: Option<EagerLineV1>,
     // a forced kill began with SIGTERM to a plain bash helper.
     graceful_term_sent: bool,
     // the backend said its job cleanup failed; it is never reused.
@@ -309,10 +313,9 @@ pub(crate) fn step_limit_text(limit: Duration) -> String {
 }
 
 fn session_label(lang: &str, env_id: u32) -> String {
-    if env_id <= crate::environment::MAX_PERSISTENT_ENV_ID {
-        format!("{lang}[{env_id}]")
-    } else {
-        lang.to_string()
+    match crate::environment::shown_env_id(env_id) {
+        Some(id) => format!("{lang}[{id}]"),
+        None => lang.to_string(),
     }
 }
 
@@ -321,7 +324,7 @@ fn session_label(lang: &str, env_id: u32) -> String {
 /// like the evaluator's own label.
 fn session_name(lang: &str, env_id: u32) -> String {
     if env_id <= crate::environment::MAX_PERSISTENT_ENV_ID {
-        format!("{lang}[{env_id}]")
+        session_label(lang, env_id)
     } else if lang == "bash" {
         "plain bash block".to_string()
     } else {
@@ -1491,6 +1494,8 @@ impl BackendProcess {
             native_operation_depth: 0,
             plain_bash_key: None,
             plain_bash_next: false,
+            eager_line: false,
+            line_report: None,
             graceful_term_sent: false,
             job_cleanup_failed: false,
             leader_reaped: false,
@@ -1776,7 +1781,10 @@ impl BackendProcess {
             BackendWireResponseV2::MorphismResultV1 { .. } => {
                 bail!("morphism.unexpected-receipt: no enforced execution is pending")
             }
-            BackendWireResponseV2::Ok { value } => Ok(ExecStep::Done(value)),
+            BackendWireResponseV2::Ok { value, line } => {
+                self.line_report = line;
+                Ok(ExecStep::Done(value))
+            }
             BackendWireResponseV2::Err { message } => {
                 if message.contains(JOB_CLEANUP_FAILED) {
                     self.job_cleanup_failed = true;
@@ -1825,6 +1833,8 @@ impl BackendProcess {
         if self.exec_pending || self.native_operation_depth > 0 {
             bail!("backend already has a pending execution");
         }
+        let eager_line = std::mem::take(&mut self.eager_line);
+        self.line_report = None;
         if let Some(contract) = contract {
             contract
                 .validate_bindings(&self.language, &bindings)
@@ -1848,6 +1858,7 @@ impl BackendProcess {
                 code: code.to_string(),
                 bindings,
                 plain_next,
+                eager_line,
             })?;
         }
         self.exec_pending = true;
@@ -2922,6 +2933,8 @@ pub struct ProcessRegistry {
     request_cancellation: Option<crate::cancellation::CancellationToken>,
     // for the next send_exec only; see [`Self::set_plain_bash_next`].
     plain_bash_next: bool,
+    // for the next send_exec only; see [`Self::set_eager_line`].
+    eager_line: bool,
 }
 
 pub(crate) struct FreshActorSuspension(String);
@@ -3165,6 +3178,7 @@ impl ProcessRegistry {
             lost_sessions: HashMap::new(),
             request_cancellation: None,
             plain_bash_next: false,
+            eager_line: false,
         }
     }
 
@@ -3181,6 +3195,7 @@ impl ProcessRegistry {
             lost_sessions: HashMap::new(),
             request_cancellation: None,
             plain_bash_next: false,
+            eager_line: false,
         }
     }
 
@@ -3230,6 +3245,7 @@ impl ProcessRegistry {
             .expect("backend was just inserted but is missing");
         process.write_cancellation = self.request_cancellation.clone();
         process.plain_bash_next = std::mem::take(&mut self.plain_bash_next);
+        process.eager_line = std::mem::take(&mut self.eager_line);
         let sent = process.begin_exec_with_morphism(code, bindings, morphism_contract);
         process.write_cancellation = None;
         if let Err(error) = &sent {
@@ -3262,6 +3278,33 @@ impl ProcessRegistry {
     /// fork, never a result.
     pub(crate) fn set_plain_bash_next(&mut self, ahead: bool) {
         self.plain_bash_next = ahead;
+    }
+
+    /// Ask the next `send_exec` to run its code as one line of an eager REPL
+    /// block and report on it; see [`Self::take_line_report`].
+    pub(crate) fn set_eager_line(&mut self, eager: bool) {
+        self.eager_line = eager;
+    }
+
+    /// What the eager line that `(lang, env_id)` ran last did.
+    pub(crate) fn take_line_report(
+        &mut self,
+        lang: &str,
+        env_id: u32,
+        sandbox: &BackendSandboxPolicy,
+    ) -> Result<Option<EagerLineV1>> {
+        let key = self.process_key(lang, env_id, sandbox)?;
+        Ok(self
+            .registry
+            .get_mut(&key)
+            .and_then(|process| process.line_report.take()))
+    }
+
+    /// Whether `(lang, env_id)` has a backend process, under any authority.
+    pub(crate) fn has_env(&self, lang: &str, env_id: u32) -> bool {
+        self.registry
+            .keys()
+            .any(|(candidate, environment, _, _)| candidate == lang && *environment == env_id)
     }
 
     /// Read the next step from the shim for `(lang, env_id)`.
@@ -5280,6 +5323,7 @@ mod tests {
                 &mut frame,
                 &BackendWireResponseV2::Ok {
                     value: OValue::str_(value),
+                    line: None,
                 },
             )?;
             Ok(frame.iter().map(|byte| format!("{byte:02x}")).collect())
@@ -5730,6 +5774,7 @@ mod tests {
         let beat = frame_hex(&BackendWireResponseV2::HeartbeatV1 { child: None })?;
         let done = frame_hex(&BackendWireResponseV2::Ok {
             value: OValue::int(5),
+            line: None,
         })?;
         let shim = temp.path().join("stall_then_resume.py");
         std::fs::write(
@@ -5771,6 +5816,7 @@ mod tests {
         let temp = tempfile::tempdir()?;
         let done = frame_hex(&BackendWireResponseV2::Ok {
             value: OValue::int(3),
+            line: None,
         })?;
         let shim = temp.path().join("old.py");
         std::fs::write(

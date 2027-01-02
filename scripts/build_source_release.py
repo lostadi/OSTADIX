@@ -762,6 +762,7 @@ OSTADIX_API_ENGINE_ONLY_PUBLIC_MODULES = frozenset({"native_leaf"})
 # library and the separately published runtime have different source sets.
 EVALUATOR_MODULE_PATHS = frozenset({
     "src/cli_source_structure.rs",
+    "src/eager_block.rs",
     "src/run_signals.rs",
 })
 

@@ -23,7 +23,7 @@ use crate::backend_catalog::{BackendAdapterKind, BackendRegistry};
 use crate::backend_state::{
     self, BackendCheckpointV1, BackendRestoreReceiptV1, BackendStateCapabilitiesV1,
     BackendStateErrorV1, BackendStateReasonV1, BackendStateTierV1, BackendWireCommandV2,
-    BackendWireResponseV2, SQL_CLI_CODEC_V1,
+    BackendWireResponseV2, EagerLineEndV1, EagerLineV1, EagerValueSourceV1, SQL_CLI_CODEC_V1,
 };
 use crate::runtime_exec::BackendToolchain;
 use crate::value::{FloatFormat, ONumber, OValue};
@@ -184,7 +184,9 @@ pub fn run_backend(lang: &str) -> Result<()> {
                 code,
                 bindings,
                 plain_next,
+                eager_line,
             } => {
+                let mut line = None;
                 let result = if lang == "javascript" && javascript_uses_native_bridge(&code, &bindings) {
                     run_javascript_native_bridge(&backend.tools, &code, &bindings, &mut reader, &mut stdout.lock())
                 } else {
@@ -197,7 +199,14 @@ pub fn run_backend(lang: &str) -> Result<()> {
                         Some(heartbeat) => heartbeat.step(),
                         None => HeartbeatStep { heartbeat: None },
                     };
-                    backend.exec(lang, &code, bindings)
+                    if eager_line {
+                        backend.exec_line(lang, &code, bindings).map(|(value, report)| {
+                            line = Some(report);
+                            value
+                        })
+                    } else {
+                        backend.exec(lang, &code, bindings)
+                    }
                 };
                 // the next plain block's shell, spawned before the answer so
                 // the host's next request finds it ready. only when the plan
@@ -215,7 +224,7 @@ pub fn run_backend(lang: &str) -> Result<()> {
                     }
                 }
                 match result {
-                    Ok(value) => BackendWireResponseV2::ok(value),
+                    Ok(value) => BackendWireResponseV2::Ok { value, line },
                     Err(error) => BackendWireResponseV2::err(format!("{error:#}")),
                 }
             }
@@ -424,9 +433,18 @@ struct BashSession {
     stdin: Option<BufWriter<ChildStdin>>,
     stdout: BufReader<ChildStdout>,
     serial: u64,
+    // eager REPL lines: the status the line before left, and how much of the
+    // session's two line-output files earlier lines already reported.
+    line_status: i32,
+    line_out: u64,
+    line_err: u64,
 }
 
 const BASH_SESSION_SENTINEL: &str = "__O_BASH_BLOCK_DONE__";
+
+/// How a block reports a shell that exited under it.
+const BASH_SESSION_ENDED: &str = "bash session ended during this block, dropping its \
+     variables, functions, and options; the next block starts a fresh session. bash";
 
 fn shell_single_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
@@ -533,7 +551,36 @@ impl BashSession {
             stdin: Some(BufWriter::new(stdin)),
             stdout: BufReader::new(stdout),
             serial: 0,
+            line_status: 0,
+            line_out: 0,
+            line_err: 0,
         })
+    }
+
+    /// Send one request line and return what follows the sentinel it prints
+    /// last. `None` means the shell ended before that.
+    fn answer(&mut self, request: &str) -> Result<Option<String>> {
+        let stdin = self.stdin.as_mut().context("bash session stdin closed")?;
+        stdin.write_all(request.as_bytes())?;
+        stdin.flush()?;
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if self.stdout.read_line(&mut line)? == 0 {
+                return Ok(None);
+            }
+            if let Some(rest) = line.trim_end().strip_prefix(BASH_SESSION_SENTINEL) {
+                return Ok(Some(rest.to_string()));
+            }
+        }
+    }
+
+    /// bash names the sourced file in its messages; the session's temp path is
+    /// an implementation detail, so it reads as `bash` instead.
+    fn readable_stderr(&self, stderr: &[u8], code_path: &Path) -> String {
+        String::from_utf8_lossy(stderr)
+            .replace(&*code_path.to_string_lossy(), "bash")
+            .replace(&*self.dir.path().to_string_lossy(), "<bash session>")
     }
 
     /// Run one block and return its captured output and exit status, plus
@@ -565,21 +612,9 @@ impl BashSession {
             shell_single_quote(&out_path.to_string_lossy()),
             shell_single_quote(&err_path.to_string_lossy()),
         );
-        let stdin = self.stdin.as_mut().context("bash session stdin closed")?;
-        stdin.write_all(request.as_bytes())?;
-        stdin.flush()?;
-        let mut status_code = None;
-        let mut line = String::new();
-        loop {
-            line.clear();
-            if self.stdout.read_line(&mut line)? == 0 {
-                break;
-            }
-            if let Some(rest) = line.trim_end().strip_prefix(BASH_SESSION_SENTINEL) {
-                status_code = Some(rest.parse::<i32>().unwrap_or(1));
-                break;
-            }
-        }
+        let status_code = self
+            .answer(&request)?
+            .map(|rest| rest.parse::<i32>().unwrap_or(1));
         let alive = status_code.is_some();
         let status = match status_code {
             Some(code) => std::process::ExitStatus::from_raw((code & 0xff) << 8),
@@ -588,8 +623,6 @@ impl BashSession {
                 self.child.wait()?
             }
         };
-        // bash names the sourced file in its messages; the session's temp
-        // path is an implementation detail, so it reads as `bash` instead.
         // the shell created the capture files before the block ran, so once
         // it has answered, a missing or unreadable one means the output is
         // unknown, never empty. a shell that died before answering already
@@ -603,10 +636,8 @@ impl BashSession {
                 }),
             }
         };
-        let stderr = capture(&err_path, "stderr")?;
-        let stderr = String::from_utf8_lossy(&stderr)
-            .replace(&*code_path.to_string_lossy(), "bash")
-            .replace(&*self.dir.path().to_string_lossy(), "<bash session>")
+        let stderr = self
+            .readable_stderr(&capture(&err_path, "stderr")?, &code_path)
             .into_bytes();
         let output = Output {
             status,
@@ -617,6 +648,84 @@ impl BashSession {
             let _ = fs::remove_file(path);
         }
         Ok((output, alive))
+    }
+
+    /// Run one line of an eager REPL block.
+    ///
+    /// The lines of a block behave as one script. `$?` starts as the status
+    /// the line before left. Output is appended to two files that last as long
+    /// as the session, so what a background job prints later is reported with
+    /// whichever line is running by then instead of being lost.
+    #[cfg(unix)]
+    fn run_line(&mut self, code: &str, env: &[(String, String)]) -> Result<BashLine> {
+        use std::os::unix::process::ExitStatusExt;
+        self.serial += 1;
+        let code_path = self.dir.path().join(format!("line-{}.sh", self.serial));
+        let out_path = self.dir.path().join("lines.out");
+        let err_path = self.dir.path().join("lines.err");
+        // `return` and `exit` skip the last line of this file, which is how a
+        // line that stopped the block is told from a line that failed.
+        fs::write(
+            &code_path,
+            format!("{code}\n__o_line_status=$? __o_line_done=1\n"),
+        )?;
+        let (inject, restore) = bash_injection(env);
+        // on the left of `||`, so a persisted `set -e` does not act on the
+        // earlier status a second time.
+        let resume = match self.line_status {
+            0 => String::new(),
+            status => format!("(exit {status}) || "),
+        };
+        let request = format!(
+            "__o_status=125; unset -v __o_line_status __o_line_done; {{ __o_inject_ok=1; {inject}if (( __o_inject_ok )); then {resume}source {}; __o_status=$?; else printf 'o: a let value could not be assigned, so the line did not run\\n' >&2; __o_line_done=1; fi; }} </dev/null >>{} 2>>{}; unset -v __o_inject_ok; {restore}printf '\\n{BASH_SESSION_SENTINEL}%d:%s\\n' \"${{__o_line_status-$__o_status}}\" \"${{__o_line_done-}}\"; unset -v __o_status __o_line_status __o_line_done\n",
+            shell_single_quote(&code_path.to_string_lossy()),
+            shell_single_quote(&out_path.to_string_lossy()),
+            shell_single_quote(&err_path.to_string_lossy()),
+        );
+        let answer = self.answer(&request)?;
+        let alive = answer.is_some();
+        let (status, finished) = match answer {
+            Some(rest) => {
+                let (code, done) = rest.split_once(':').unwrap_or((&rest, ""));
+                let code = code.parse::<i32>().unwrap_or(1);
+                let status = std::process::ExitStatus::from_raw((code & 0xff) << 8);
+                (status, done == "1")
+            }
+            None => {
+                self.stdin.take();
+                (self.child.wait()?, false)
+            }
+        };
+        self.line_status = if alive { status.code().unwrap_or(1) } else { 0 };
+        let stdout = read_appended(&out_path, &mut self.line_out)?;
+        let stderr = read_appended(&err_path, &mut self.line_err)?;
+        let stderr = self
+            .readable_stderr(&stderr, &code_path)
+            .split_inclusive('\n')
+            // `set -x` also traces the assignments around the line.
+            .filter(|line| !line.trim_start_matches(['+', ' ']).starts_with("__o_"))
+            .collect::<String>()
+            .into_bytes();
+        let _ = fs::remove_file(&code_path);
+        Ok(BashLine {
+            output: Output {
+                status,
+                stdout,
+                stderr,
+            },
+            alive,
+            finished,
+        })
+    }
+
+    #[cfg(not(unix))]
+    fn run_line(&mut self, code: &str, env: &[(String, String)]) -> Result<BashLine> {
+        let (output, alive) = self.run(code, env)?;
+        Ok(BashLine {
+            output,
+            alive,
+            finished: alive,
+        })
     }
 
     #[cfg(not(unix))]
@@ -641,6 +750,30 @@ impl BashSession {
         let shell = i32::try_from(self.child.id()).ok();
         stop_backend_descendants(JOB_CLEANUP_WINDOW, shell).report()
     }
+}
+
+/// One eager line: its output, whether the shell outlived it, and whether the
+/// line ran to its own end instead of leaving through `return` or `exit`.
+struct BashLine {
+    output: Output,
+    alive: bool,
+    finished: bool,
+}
+
+/// What a session's line-output file gained since `offset`.
+#[cfg(unix)]
+fn read_appended(path: &Path, offset: &mut u64) -> Result<Vec<u8>> {
+    let mut file = match fs::File::open(path) {
+        Ok(file) => file,
+        // the shell ended before its first line created the file.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error).context("bash line output is unreadable"),
+    };
+    file.seek(SeekFrom::Start(*offset))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    *offset += bytes.len() as u64;
+    Ok(bytes)
 }
 
 // ############################################################################
@@ -1229,38 +1362,17 @@ impl RustBackend {
                 }
                 let session = self.bash.as_mut().expect("bash session started");
                 let (output, alive) = session.run(code, &env)?;
+                session.line_status = 0;
                 if self.plain_bash {
                     return self.finish_plain_bash_block(output, alive);
                 }
                 if !alive {
-                    self.child_pid
-                        .store(0, std::sync::atomic::Ordering::Relaxed);
-                    // a shell killed by a signal lost its state without any
-                    // block asking for that: fail this block and every later
-                    // one (fail closed) instead of starting a fresh shell.
-                    // latched before cleanup, so a failed cleanup cannot
-                    // leave the session looking alive.
-                    if let Some(signal) = exit_signal(&output.status) {
-                        self.bash_killed = Some(signal);
-                    }
-                    if let Some(mut ended) = self.bash.take() {
-                        ended.shutdown()?;
-                    }
-                    if let Some(signal) = exit_signal(&output.status) {
-                        bail!(
-                            "bash session was killed by signal {signal} during this block; its state is gone"
-                        );
-                    }
+                    self.end_bash_shell(&output.status)?;
                     // a failing block that ends the session, for example
                     // under a persisted `set -e`, also drops every variable,
                     // function, and option; say so instead of resetting
                     // silently.
-                    return output_to_value(
-                        "bash session ended during this block, dropping its \
-                         variables, functions, and options; the next block starts \
-                         a fresh session. bash",
-                        output,
-                    );
+                    return output_to_value(BASH_SESSION_ENDED, output);
                 }
                 output_to_value("bash", output)
             }
@@ -1303,6 +1415,82 @@ impl RustBackend {
             "lua" => run_lua(&self.tools, &self.child_pid, &lua_preamble(&bindings), code),
             other => bail!("backend `{other}` is not implemented by the Rust backend runner"),
         }
+    }
+
+    /// The session shell is gone: clear up after it. A shell killed by a
+    /// signal lost its state without any block asking for that, so this block
+    /// and every later one fail (fail closed) instead of starting a fresh
+    /// shell. Latched before cleanup, so a failed cleanup cannot leave the
+    /// session looking alive.
+    fn end_bash_shell(&mut self, status: &std::process::ExitStatus) -> Result<()> {
+        self.child_pid
+            .store(0, std::sync::atomic::Ordering::Relaxed);
+        let signal = exit_signal(status);
+        if signal.is_some() {
+            self.bash_killed = signal;
+        }
+        if let Some(mut ended) = self.bash.take() {
+            ended.shutdown()?;
+        }
+        if let Some(signal) = signal {
+            bail!(
+                "bash session was killed by signal {signal} during this block; its state is gone"
+            );
+        }
+        Ok(())
+    }
+
+    /// Run one line of an eager REPL block and say what it did. A failing line
+    /// is an answer, not an error: the block goes on after it, as a script
+    /// does.
+    fn exec_line(
+        &mut self,
+        lang: &str,
+        code: &str,
+        bindings: HashMap<String, OValue>,
+    ) -> Result<(OValue, EagerLineV1)> {
+        if lang != "bash" {
+            bail!("the {lang} backend does not run eager lines");
+        }
+        if let Some(signal) = self.bash_killed {
+            bail!(
+                "bash session was killed by signal {signal} during an earlier block; its state is gone"
+            );
+        }
+        let env = bash_values(bindings)?;
+        if code.contains('\0') {
+            bail!("the line contains a NUL byte, which bash cannot hold, so it did not run");
+        }
+        self.prespawn_bash()?;
+        let session = self.bash.as_mut().expect("bash session started");
+        let line = session.run_line(code, &env)?;
+        if !line.alive {
+            self.end_bash_shell(&line.output.status)?;
+        }
+        let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+        let mut report = EagerLineV1 {
+            status: line.output.status.code(),
+            stdout: text(line.output.stdout),
+            stderr: text(line.output.stderr),
+            ..Default::default()
+        };
+        match (line.alive, line.finished, report.status) {
+            (true, true, _) => {}
+            (false, ..) => report.ended = Some(EagerLineEndV1::Exited),
+            (true, false, Some(0)) => report.ended = Some(EagerLineEndV1::Returned),
+            // a syntax error, or a `return` that fails: a static run stops
+            // here without a value. the shell is still there, so the line can
+            // be changed and the block goes on.
+            (true, false, status) => {
+                let said = std::mem::take(&mut report.stderr);
+                report.error = Some(if said.trim().is_empty() {
+                    format!("returned {}", status.unwrap_or(1))
+                } else {
+                    said
+                });
+            }
+        }
+        Ok((OValue::Null, report))
     }
 
     fn run_sql(&mut self, code: &str) -> Result<OValue> {
@@ -1507,12 +1695,7 @@ impl RustBackend {
                 );
             }
             // the same words a plain block got from its own backend before.
-            return output_to_value(
-                "bash session ended during this block, dropping its \
-                 variables, functions, and options; the next block starts \
-                 a fresh session. bash",
-                output,
-            );
+            return output_to_value(BASH_SESSION_ENDED, output);
         }
         output_to_value("bash", output)
     }
@@ -3534,6 +3717,75 @@ fn run_webassembly(tools: &BackendToolchain, code: &str) -> Result<OValue> {
     bail!("admitted WebAssembly runtime alternative contains neither `wasmtime` nor `wasmer`")
 }
 
+/// Whether a block of this canonical backend can run one line at a time. It
+/// takes a backend that keeps state between blocks: where every run starts a
+/// fresh process, a line could not see the one before it.
+pub fn supports_eager_lines(canonical: &str) -> bool {
+    matches!(canonical, "bash" | "python")
+}
+
+/// The value a static run of these lines returns, in the order the block holds
+/// them. This follows `output_to_value` for bash and the result order of
+/// `python_shim.py` for Python.
+pub fn eager_block_value(canonical: &str, lines: &[(OValue, EagerLineV1)]) -> Result<OValue> {
+    if let Some(error) = lines.iter().find_map(|(_, line)| line.error.as_deref()) {
+        bail!("{error}");
+    }
+    let last = lines.last();
+    let stdout: String = lines.iter().map(|(_, line)| line.stdout.as_str()).collect();
+    match canonical {
+        "bash" => bash_block_value(
+            last.is_some_and(|(_, line)| line.ended == Some(EagerLineEndV1::Exited)),
+            last.and_then(|(_, line)| line.status).unwrap_or(0),
+            stdout,
+            lines.iter().map(|(_, line)| line.stderr.as_str()).collect(),
+        ),
+        "python" => {
+            // SystemExit(0) is a null result, whatever the block printed.
+            if last.is_some_and(|(_, line)| line.ended.is_some()) {
+                return Ok(OValue::Null);
+            }
+            let explicit = lines
+                .iter()
+                .rev()
+                .find(|(_, line)| line.source == EagerValueSourceV1::Explicit);
+            let trailing = last.filter(|(_, line)| line.source == EagerValueSourceV1::Expression);
+            Ok(match explicit.or(trailing) {
+                Some((value, _)) => value.clone(),
+                None if stdout.is_empty() => OValue::Null,
+                None => OValue::str_(stdout),
+            })
+        }
+        other => bail!("the {other} backend does not run eager lines"),
+    }
+}
+
+/// The value a bash block returns for everything it printed and the status it
+/// ended with, as [`RustBackend::exec`] computes it for a static run.
+fn bash_block_value(
+    shell_exited: bool,
+    status: i32,
+    stdout: String,
+    stderr: String,
+) -> Result<OValue> {
+    #[cfg(unix)]
+    let status = std::os::unix::process::ExitStatusExt::from_raw((status & 0xff) << 8);
+    #[cfg(windows)]
+    let status = std::os::windows::process::ExitStatusExt::from_raw(status as u32);
+    output_to_value(
+        if shell_exited {
+            BASH_SESSION_ENDED
+        } else {
+            "bash"
+        },
+        Output {
+            status,
+            stdout: stdout.into_bytes(),
+            stderr: stderr.into_bytes(),
+        },
+    )
+}
+
 fn output_to_value(label: &str, output: Output) -> Result<OValue> {
     expect_success(format!("{label} exited with failure"), &output)?;
     let stdout = match String::from_utf8(output.stdout) {
@@ -4957,5 +5209,86 @@ mod tests {
         ] {
             assert!(!has_native_backend(backend), "{backend}");
         }
+    }
+}
+
+#[cfg(test)]
+mod eager_line_tests {
+    use super::*;
+
+    fn printed(stdout: &str) -> (OValue, EagerLineV1) {
+        (
+            OValue::Null,
+            EagerLineV1 {
+                stdout: stdout.into(),
+                status: Some(0),
+                ..Default::default()
+            },
+        )
+    }
+
+    fn valued(value: OValue, source: EagerValueSourceV1) -> (OValue, EagerLineV1) {
+        (
+            value,
+            EagerLineV1 {
+                source,
+                ..Default::default()
+            },
+        )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_block_is_read_as_one_output_not_line_by_line() {
+        // Each line alone would be a number; the block is two lines of text.
+        let value = eager_block_value("bash", &[printed("1\n"), printed("2\n")]).unwrap();
+        assert_eq!(value, OValue::str_("1\n2"));
+        let value = eager_block_value("bash", &[printed("4"), printed("2\n")]).unwrap();
+        assert_eq!(value, OValue::int(42));
+        assert_eq!(eager_block_value("bash", &[]).unwrap(), OValue::str_(""));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_last_shell_status_fails_the_block() {
+        let mut failed = printed("");
+        failed.1.status = Some(3);
+        failed.1.stderr = "no such thing\n".into();
+        assert_eq!(
+            eager_block_value("bash", &[failed.clone(), printed("ok\n")]).unwrap(),
+            OValue::str_("ok")
+        );
+        let error = eager_block_value("bash", &[printed("ok\n"), failed]).unwrap_err();
+        assert!(error.to_string().contains("(code 3)"), "{error}");
+        assert!(error.to_string().contains("no such thing"), "{error}");
+    }
+
+    #[test]
+    fn python_prefers_an_explicit_result_then_the_last_expression_then_output() {
+        use EagerValueSourceV1::{Explicit, Expression};
+        let explicit = valued(OValue::int(1), Explicit);
+        let expression = valued(OValue::int(2), Expression);
+        assert_eq!(
+            eager_block_value("python", &[explicit, printed("x\n"), expression.clone()]).unwrap(),
+            OValue::int(1)
+        );
+        assert_eq!(
+            eager_block_value("python", &[printed("x\n"), expression.clone()]).unwrap(),
+            OValue::int(2)
+        );
+        // An expression counts only in last place.
+        assert_eq!(
+            eager_block_value("python", &[expression, printed("x\n")]).unwrap(),
+            OValue::str_("x\n")
+        );
+        assert_eq!(eager_block_value("python", &[]).unwrap(), OValue::Null);
+    }
+
+    #[test]
+    fn an_error_on_any_line_is_the_blocks_error() {
+        let mut failed = printed("");
+        failed.1.error = Some("NameError: nope".into());
+        let error = eager_block_value("python", &[failed, printed("later\n")]).unwrap_err();
+        assert_eq!(error.to_string(), "NameError: nope");
     }
 }

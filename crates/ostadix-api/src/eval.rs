@@ -33,8 +33,8 @@ use crate::backend_catalog::{
     BackendAdapterKind, BackendInterface, BackendRegistry, ExecutionMode,
 };
 use crate::backend_state::{
-    ensure_evaluator_snapshot_bound, sandbox_policy_sha256, EvaluatorActorCheckpointV1,
-    EvaluatorStateSnapshotV1,
+    ensure_evaluator_snapshot_bound, sandbox_policy_sha256, EagerLineV1,
+    EvaluatorActorCheckpointV1, EvaluatorStateSnapshotV1,
 };
 pub mod migration;
 use crate::capability::{fresh_bearer_identity, BackendAuthorityBroker, BackendSandboxPolicy};
@@ -454,6 +454,10 @@ pub struct Evaluator {
     /// Member failures of a `batch(...)` forced at runtime by `now(...)`,
     /// as (member index, message), waiting for the plan node that forced it.
     forced_batch_failures: Vec<(usize, String)>,
+    /// The document being evaluated is one line of an eager REPL block.
+    eager_line: bool,
+    /// What that line did, once its backend answered.
+    eager_line_report: Option<EagerLineV1>,
     crossing_observations: bool,
 
     /// Digest-bound pre-execution decision that authorized the most recent
@@ -858,6 +862,8 @@ impl Evaluator {
             last_execution_plan: None,
             last_execution_trace: None,
             forced_batch_failures: Vec::new(),
+            eager_line: false,
+            eager_line_report: None,
             crossing_observations: false,
             last_execution_admission: None,
             last_hgraph_schedule: None,
@@ -2269,7 +2275,10 @@ impl Evaluator {
         let outer_trace = self.last_execution_trace.take();
         let outer_admission = self.last_execution_admission.take();
         let outer_schedule = self.last_hgraph_schedule.take();
+        // A fragment that an eager line evaluates is not itself the line.
+        let eager_line = std::mem::take(&mut self.eager_line);
         let outcome = self.eval_ir_program_with_scope(&program, &mut snapshot);
+        self.eager_line = eager_line;
         self.last_execution_plan = outer_plan;
         self.last_execution_trace = outer_trace;
         self.last_execution_admission = outer_admission;
@@ -2590,6 +2599,38 @@ impl Evaluator {
             None,
             None,
         )
+    }
+
+    /// Run one line of an eager REPL block and say what it did.
+    ///
+    /// `line` is a typed expression whose body is that line and whose
+    /// environment is the block's own persistent one. Blocks nested in the
+    /// line run before it, as they do anywhere. A line that fails inside its
+    /// backend is an answer; an error from here means that it gave none.
+    pub fn eval_eager_line(
+        &mut self,
+        line: ONode,
+        scope: &mut HashMap<String, OValue>,
+        cancellation: CancellationToken,
+    ) -> Result<(OValue, EagerLineV1)> {
+        self.eager_line = true;
+        self.eager_line_report = None;
+        let value = self.eval_document_with_scope_controlled(vec![line], scope, cancellation, None);
+        self.eager_line = false;
+        let report = self.eager_line_report.take();
+        let value = value?;
+        let report = report.context("the backend did not report on the eager line")?;
+        Ok((value, report))
+    }
+
+    /// Whether a persistent environment still has its backend process.
+    pub fn has_environment(&self, canonical_backend: &str, env_id: u32) -> bool {
+        self.registry.has_env(canonical_backend, env_id)
+    }
+
+    /// End a persistent environment: its process and everything it holds.
+    pub fn end_environment(&mut self, canonical_backend: &str, env_id: u32) -> Result<()> {
+        self.registry.cleanup_env(canonical_backend, env_id)
     }
 
     /// Lower and execute a top-level document only if its freshly recomputed,
@@ -3523,7 +3564,10 @@ impl Evaluator {
             EnvironmentRefV2::Ephemeral if runtime_lang == "bash" => "plain bash block".to_string(),
             EnvironmentRefV2::Ephemeral => format!("{runtime_lang}[*ephemeral*]"),
             EnvironmentRefV2::LinkerIsolated => format!("{runtime_lang}[*linked*]"),
-            EnvironmentRefV2::Persistent(id) => format!("{runtime_lang}[{id}]"),
+            EnvironmentRefV2::Persistent(id) => match crate::environment::shown_env_id(id) {
+                Some(id) => format!("{runtime_lang}[{id}]"),
+                None => runtime_lang.to_string(),
+            },
         };
 
         // Reentrancy guard: a nested O.eval evaluation must never dispatch a new
@@ -3548,11 +3592,13 @@ impl Evaluator {
             &executable_leases,
             &launch_generation,
         )?;
+        let eager_line = self.eager_line && plan.roots.contains(&node_id);
         let execution: Result<OValue> = (|| {
             self.registry
                 .set_request_cancellation(self.active_request_cancellation.clone());
             self.registry
                 .set_plain_bash_next(frame.plain_bash_block_ahead(plan, node_id));
+            self.registry.set_eager_line(eager_line);
             self.registry
                 .send_exec(
                     runtime_lang,
@@ -3737,6 +3783,12 @@ impl Evaluator {
                 }
             }
         })();
+
+        if eager_line && execution.is_ok() {
+            self.eager_line_report =
+                self.registry
+                    .take_line_report(runtime_lang, runtime_env_id, &sandbox)?;
+        }
 
         if environment.is_fresh() {
             settle_fresh_backend_result(

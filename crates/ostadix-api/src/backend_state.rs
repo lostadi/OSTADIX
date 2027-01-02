@@ -480,6 +480,54 @@ pub struct BackendMorphismReceiptV1 {
     pub value: OValue,
 }
 
+/// Where a line's value came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EagerValueSourceV1 {
+    /// The line has no value of its own. Anything it printed is in `stdout`.
+    #[default]
+    None,
+    /// The line's last statement is an expression with a value.
+    Expression,
+    /// The line assigned `__oval_result__`.
+    Explicit,
+}
+
+/// How a line ended the block: a static run stops after it too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EagerLineEndV1 {
+    /// A shell `return` left the block. The shell itself is still there.
+    Returned,
+    /// The shell exited, or Python raised `SystemExit`.
+    Exited,
+}
+
+/// What one line of an eager REPL block did, reported next to its value.
+///
+/// In an eager block each line runs as soon as it is entered, in the block's
+/// own persistent environment. A line that fails is an answer too, because the
+/// block goes on after it. `backend::eager_block_value` turns the lines back
+/// into the value that a static run of the same block returns.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EagerLineV1 {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stdout: String,
+    /// Empty for a backend whose stderr goes straight to the terminal.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stderr: String,
+    /// The exit status of a shell line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<i32>,
+    #[serde(default)]
+    pub source: EagerValueSourceV1,
+    /// Why the line failed in a way that stops a static run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<EagerLineEndV1>,
+}
+
 /// Internal backend wire V2. Legacy variants intentionally match the serde
 /// shape of `value::OWireCommand`; tests lock that compatibility down.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -507,6 +555,11 @@ pub enum BackendWireCommandV2 {
         // the wire when false, which keeps the legacy shape byte-identical.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         plain_next: bool,
+        // one line of an eager REPL block: the answer also says what the line
+        // printed and how it ended, and a failing line is an answer rather
+        // than an error. absent on the wire when false, like `plain_next`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        eager_line: bool,
     },
     Cleanup,
     Shutdown,
@@ -568,6 +621,9 @@ pub enum BackendWireResponseV2 {
     },
     Ok {
         value: OValue,
+        /// Only in the answer to an `eager_line` request.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<EagerLineV1>,
     },
     Err {
         message: String,
@@ -602,7 +658,7 @@ pub enum BackendWireResponseV2 {
 
 impl BackendWireResponseV2 {
     pub fn ok(value: OValue) -> Self {
-        Self::Ok { value }
+        Self::Ok { value, line: None }
     }
 
     pub fn err(message: impl Into<String>) -> Self {
@@ -835,6 +891,7 @@ mod tests {
                     code: "value + 1".to_string(),
                     bindings,
                     plain_next: false,
+                    eager_line: false,
                 },
             ),
             (OWireCommand::Ping, BackendWireCommandV2::Ping),
@@ -855,6 +912,24 @@ mod tests {
                 crate::wire::encode_message(&state_aware).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn a_report_survives_the_wire_and_an_empty_one_stays_small() {
+        let line = EagerLineV1 {
+            stdout: "a\n".into(),
+            stderr: "b\n".into(),
+            status: Some(7),
+            source: EagerValueSourceV1::Expression,
+            error: Some("c".into()),
+            ended: Some(EagerLineEndV1::Returned),
+        };
+        let text = serde_json::to_string(&line).unwrap();
+        assert_eq!(serde_json::from_str::<EagerLineV1>(&text).unwrap(), line);
+        assert_eq!(
+            serde_json::to_string(&EagerLineV1::default()).unwrap(),
+            r#"{"source":"none"}"#
+        );
     }
 
     #[test]
